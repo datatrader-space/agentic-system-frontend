@@ -214,7 +214,7 @@
                 </button>
               </form>
               <small :id="`rm-price-help-${m.key}`" class="rm-help" data-test="rm-price-now">
-                <template v-if="m.for_sale === false">Its licence does not allow commercial use: it is yours to test, never offered to people or sold.</template>
+                <template v-if="m.for_sale === false">Its licence does not allow commercial use: everyone may use it, and AADML charges only for the GPU and resources it uses, never for the model.</template>
                 <template v-else-if="m.usd_per_image == null">Not for sale. Every paid call is refused until a price is set.</template>
                 <template v-else>Now {{ m.price_text || `$${m.usd_per_image} an image` }}. Empty it to stop selling.</template>
               </small>
@@ -223,13 +223,12 @@
               <div class="rm-admin-only">
                 <label class="rm-check" :for="`rm-admin-only-${m.key}`">
                   <input :id="`rm-admin-only-${m.key}`" type="checkbox" :checked="!!m.admin_only"
-                         :disabled="isBusy(m.key) || m.admin_only_locked" :aria-describedby="`rm-admin-only-help-${m.key}`"
+                         :disabled="isBusy(m.key)" :aria-describedby="`rm-admin-only-help-${m.key}`"
                          data-test="rm-admin-only" @change="saveAdminOnly(m, $event.target.checked)" />
                   <span>Admin only</span>
                 </label>
                 <small :id="`rm-admin-only-help-${m.key}`" class="rm-help" data-test="rm-admin-only-help">
-                  <template v-if="m.admin_only_locked">Its licence does not allow commercial use, so it stays admin only: people see it in Ready to use, disabled.</template>
-                  <template v-else-if="m.admin_only">People see it in Ready to use, disabled; only platform administrators try it, use it and choose it for agents.</template>
+                  <template v-if="m.admin_only">People see it in Ready to use, disabled; only platform administrators try it, use it and choose it for agents.</template>
                   <template v-else>Everyone may try it, use it and choose it for agents. Tick it to keep it for platform administrators.</template>
                 </small>
               </div>
@@ -265,7 +264,7 @@
         </div>
         <!-- The licence rules, said once. -->
         <ul class="rm-rules" aria-label="Licence rules">
-          <li><ShieldCheck :size="15" aria-hidden="true" /><span><strong>Licence that does not allow commercial use:</strong> the model is yours to test only. It stays Admin only and is never sold.</span></li>
+          <li><ShieldCheck :size="15" aria-hidden="true" /><span><strong>Licence that does not allow commercial use:</strong> everyone may use, train and release it. AADML never charges for the model, only for the GPU and resources it uses.</span></li>
           <li><Lock :size="15" aria-hidden="true" /><span><strong>Gated model:</strong> accept its terms on AADML's Hugging Face account first; AADML fetches it with its own token.</span></li>
         </ul>
 
@@ -307,7 +306,7 @@
                   <span v-if="r.downloads">{{ r.downloads.toLocaleString() }} downloads</span>
                 </span>
                 <span class="rm-found-tags">
-                  <span v-if="r.commercial === false" class="rm-tag is-warn">Not for commercial use: yours to test only</span>
+                  <span v-if="r.commercial === false" class="rm-tag is-warn">Non-commercial licence: no model price</span>
                   <span v-if="r.gated" class="rm-tag">Gated</span>
                   <span v-if="r.task" class="rm-tag is-plain">{{ r.task }}</span>
                 </span>

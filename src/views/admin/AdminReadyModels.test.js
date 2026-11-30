@@ -336,7 +336,7 @@ describe('AdminReadyModels', () => {
     await flushPromises()
     expect(api.readyModelSearch).toHaveBeenCalledWith({ q: 'llama', kind: 'all' })
     const found = add.get('[data-test="rm-found"]').text()
-    expect(found).toContain('Not for commercial use: yours to test only')
+    expect(found).toContain('Non-commercial licence: no model price')
     expect(found).toContain("Accept its terms on AADML's Hugging Face account first.")
     expect(found).toContain('no server for text-to-image models yet')
     expect(add.get('[data-test="rm-found-use-black-forest-labs/FLUX.1-dev"]').attributes('disabled')).toBeDefined()
@@ -371,7 +371,7 @@ describe('AdminReadyModels', () => {
     expect((await showModel('qwen3-small')).text()).toContain('Price per 1,000 tokens (USD)')
     const mine = (await showModel('research-lm'))
     expect(mine.get('[data-test="rm-price"]').attributes('disabled')).toBeDefined()
-    expect(mine.get('[data-test="rm-price-now"]').text()).toContain('never offered to people or sold')
+    expect(mine.get('[data-test="rm-price-now"]').text()).toContain('never for the model')
   })
 
   it('searches as the admin types, after a short pause, and shows only the newest answer', async () => {
@@ -596,13 +596,15 @@ describe('AdminReadyModels', () => {
     expect(w.get('[data-test="rm-admin-tag"]').text()).toBe('Admin only')
   })
 
-  it('shows a non-commercial model as admin only, locked', async () => {
-    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ admin_only: true, admin_only_locked: true, for_sale: false })) })
+  // Owner, 2026-11-30: a licence limits no one; a non-commercial model has no model price, only its GPU and resources.
+  it('shows a non-commercial model for everyone, with no model price and the Admin only switch free', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ admin_only: false, for_sale: false })) })
     await render()
     const box = w.get('[data-test="rm-admin-only"]')
-    expect(box.element.checked).toBe(true)
-    expect(box.attributes('disabled')).toBeDefined()
-    expect(w.get('[data-test="rm-admin-only-help"]').text()).toContain('stays admin only')
+    expect(box.element.checked).toBe(false)
+    expect(box.attributes('disabled')).toBeUndefined()
+    expect(w.get('[data-test="rm-admin-only-help"]').text()).toContain('Everyone may try it')
+    expect(w.text()).toContain('AADML charges only for the GPU and resources it uses, never for the model.')
   })
 
   // ADM-1365 phase 2c: image and video generation models are added from the same form.
