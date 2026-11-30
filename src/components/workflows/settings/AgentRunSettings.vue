@@ -1,7 +1,7 @@
 <!--
-  A "Run agent" step's settings (ADM-1333): the agent, the prompt, and the output (text, a JSON object, or typed schema
-  fields that downstream steps pick as nodes.<id>.output.<field>). Every change is a history operation; the schema rows
-  are written as a whole list.
+  A "Run agent" step's settings (ADM-1333): the agent, the prompt, the workflows the agent may run in this step (ADM-1399),
+  and the output (text, a JSON object, or typed schema fields that downstream steps pick as nodes.<id>.output.<field>).
+  Every change is a history operation; the schema rows and the workflow list are written as a whole list.
 -->
 <template>
   <div class="ar">
@@ -22,6 +22,29 @@
         v-bind="editor.bindText('prompt', 'Prompt')"
       />
     </div>
+
+    <fieldset class="ar-schema" :aria-describedby="`${uid}-wf-help`">
+      <legend class="ar-label">Workflows this agent may use</legend>
+      <input
+        v-if="workflowChoices.length > 6" v-model="workflowFilter" class="ar-in" type="search"
+        placeholder="Search workflows…" aria-label="Search workflows" autocomplete="off"
+      >
+      <p v-if="!workflowChoices.length" class="ar-help">No other workflows yet. Build and publish one to give it to this agent.</p>
+      <ul v-else class="ar-wf-list">
+        <li v-for="w in shownWorkflows" :key="w.id">
+          <label class="ar-wf">
+            <input type="checkbox" :checked="pickedWorkflows.includes(w.id)" @change="toggleWorkflow(w.id, $event.target.checked)">
+            <span class="ar-wf-name">{{ w.name }}</span>
+            <span v-if="w.missing" class="ar-wf-tag">not found</span>
+            <span v-else-if="!w.published" class="ar-wf-tag">draft</span>
+          </label>
+        </li>
+      </ul>
+      <p :id="`${uid}-wf-help`" class="ar-help">
+        Besides the agent's own assigned workflows. Picking one here is your approval: the agent runs its published
+        version in this step without asking.
+      </p>
+    </fieldset>
 
     <div class="ar-field">
       <label class="ar-label" :for="`${uid}-mode`">Output</label>
@@ -55,7 +78,7 @@
 </template>
 
 <script setup>
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useNodeEditor } from './nodeEditor'
@@ -74,6 +97,25 @@ const agentIndex = computed(() => {
 function pickAgent(index) {
   const a = agents.value[Number(index)]
   if (a) editor.patch({ agent_id: a.id, agent_name: a.name }, 'Agent')
+}
+
+// Workflows (ADM-1399): stored as public ids in data.workflows. One that is no longer listed (deleted, or no longer
+// shared) still shows, marked, so it can be unticked; Publish refuses it.
+const workflowFilter = ref('')
+const pickedWorkflows = computed(() => (Array.isArray(editor.data.value.workflows) ? editor.data.value.workflows.map(String) : []))
+const workflowChoices = computed(() => {
+  const listed = editor.lists.value.workflows || []
+  const known = new Set(listed.map((w) => w.id))
+  const missing = pickedWorkflows.value.filter((id) => !known.has(id)).map((id) => ({ id, name: id, published: false, missing: true }))
+  return [...missing, ...listed]
+})
+const shownWorkflows = computed(() => {
+  const q = workflowFilter.value.trim().toLowerCase()
+  return q ? workflowChoices.value.filter((w) => w.name.toLowerCase().includes(q) || pickedWorkflows.value.includes(w.id)) : workflowChoices.value
+})
+function toggleWorkflow(id, on) {
+  const rest = pickedWorkflows.value.filter((x) => x !== id)
+  editor.set('workflows', on ? [...rest, id] : rest, 'Workflows')
 }
 
 const writeSchema = (next) => editor.set('output_schema', next, 'Output fields')
@@ -112,6 +154,13 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 }
 .ar-add:hover { background: var(--vm-primary-soft); border-color: var(--vm-primary-line); }
 .ar-help { margin: 0; font-size: 12px; color: var(--vm-ink-faint); }
+.ar-wf-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 200px; overflow-y: auto; }
+.ar-wf { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 6px; border-radius: 6px; font-size: 13px; color: var(--vm-ink); cursor: pointer; }
+.ar-wf:hover { background: var(--vm-primary-soft); }
+.ar-wf input { accent-color: var(--vm-primary); }
+.ar-wf input:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
+.ar-wf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-wf-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--vm-amber-soft, #FEF3C7); color: var(--vm-amber-ink); font-size: 11px; font-weight: 600; }
 .ar-help code { font-family: var(--vm-font-mono, ui-monospace, monospace); }
-@media (pointer: coarse) { .ar-in, .ar-add { min-height: 44px; } .ar-icon-btn { width: 44px; height: 44px; } }
+@media (pointer: coarse) { .ar-in, .ar-add, .ar-wf { min-height: 44px; } .ar-icon-btn { width: 44px; height: 44px; } }
 </style>

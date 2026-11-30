@@ -16,9 +16,9 @@ export function changedFields(current, base) {
 
 // Keys the agent endpoint only ever RETURNS. The editor holds them (a step reads `agent.tools`, a child
 // merges `sub_agents` back in), so they can differ from the server copy — but a save must never send
-// them: the writable twins are `tool_ids`, `knowledge_source_ids`, `sub_agent_ids`, `skill_ids`, and
+// them: the writable twins are `tool_ids`, `knowledge_source_ids`, `sub_agent_ids`, `skill_ids`, `workflow_ids`, and
 // `web_intelligence` saves through its own endpoint.
-export const READ_ONLY_KEYS = ['tools', 'knowledge_sources', 'sub_agents', 'skills', 'knowledge_files', 'web_intelligence']
+export const READ_ONLY_KEYS = ['tools', 'knowledge_sources', 'sub_agents', 'skills', 'workflows', 'knowledge_files', 'web_intelligence']
 
 export function withoutReadOnly(changes) {
   const out = { ...(changes || {}) }
@@ -27,7 +27,8 @@ export function withoutReadOnly(changes) {
 }
 
 // Each write-only id list and the read-only rows it mirrors.
-const ID_LISTS = { tool_ids: 'tools', knowledge_source_ids: 'knowledge_sources', sub_agent_ids: 'sub_agents', skill_ids: 'skills' }
+const ID_LISTS = { tool_ids: 'tools', knowledge_source_ids: 'knowledge_sources', sub_agent_ids: 'sub_agents', skill_ids: 'skills',
+  workflow_ids: 'workflows' }
 
 // The id lists of an agent the SERVER returned, derived from its rows (a response never carries the id
 // lists themselves). Taken before the snapshot, so a step that reads `skill_ids` finds it already there

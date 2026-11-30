@@ -25,9 +25,10 @@ describe('agent editor never sends what the server only returns', () => {
       name: 'B', tool_ids: [1], knowledge_source_ids: [2], sub_agent_ids: [3], skill_ids: [4],
       tools: [{ id: 1 }], knowledge_sources: [{ id: 2 }], sub_agents: [{ id: 3 }], skills: [{ id: 4 }],
       knowledge_files: [{ id: 5 }], web_intelligence: { search_model: null },
+      workflow_ids: [6], workflows: [{ id: 6 }],
     }
     expect(withoutReadOnly(changes)).toEqual({
-      name: 'B', tool_ids: [1], knowledge_source_ids: [2], sub_agent_ids: [3], skill_ids: [4],
+      name: 'B', tool_ids: [1], knowledge_source_ids: [2], sub_agent_ids: [3], skill_ids: [4], workflow_ids: [6],
     })
   })
 
@@ -57,8 +58,8 @@ describe('agent editor derives the id lists from what the server returned', () =
   })
 
   it('gives an empty list for rows the server did not return', () => {
-    expect(idListsFrom({ id: 1 })).toEqual({ tool_ids: [], knowledge_source_ids: [], sub_agent_ids: [], skill_ids: [] })
-    expect(idListsFrom(undefined)).toEqual({ tool_ids: [], knowledge_source_ids: [], sub_agent_ids: [], skill_ids: [] })
+    expect(idListsFrom({ id: 1 })).toEqual({ tool_ids: [], knowledge_source_ids: [], sub_agent_ids: [], skill_ids: [], workflow_ids: [] })
+    expect(idListsFrom(undefined)).toEqual({ tool_ids: [], knowledge_source_ids: [], sub_agent_ids: [], skill_ids: [], workflow_ids: [] })
   })
 
   it('leaves alone the lists a partial response says nothing about', () => {

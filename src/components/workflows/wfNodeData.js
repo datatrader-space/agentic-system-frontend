@@ -88,7 +88,12 @@ export function nodeBadge(type, data) {
   if (!nodeIsConfigured(type, d)) return { text: 'Needs setup', needsSetup: true }
   if (TRIGGER_KIND[type]) return { text: TRIGGER_KIND[type](d), needsSetup: false }
   if (type === 'llm.call') return { text: d.model_id || 'Default model', needsSetup: false }
-  if (type === 'agent.run') return { text: d.agent_name || `Agent #${d.agent_id}`, needsSetup: false }
+  if (type === 'agent.run') {
+    // The workflows the step gives its agent (ADM-1399), counted on the chip.
+    const n = Array.isArray(d.workflows) ? d.workflows.length : 0
+    const who = d.agent_name || `Agent #${d.agent_id}`
+    return { text: n ? `${who} · ${n} workflow${n === 1 ? '' : 's'}` : who, needsSetup: false }
+  }
   if (type === 'logic.condition') return { text: 'true / false', needsSetup: false }
   if (type === 'logic.approval') return { text: 'Waits for approval', needsSetup: false }
   if (type === 'media.generate') return { text: d.operation ? `Media · ${d.operation}` : 'Media', needsSetup: false }

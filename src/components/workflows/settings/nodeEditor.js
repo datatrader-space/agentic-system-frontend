@@ -168,6 +168,11 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     graphs: (doc.allGraphs.value || [])
       .filter((g) => String(g.id) !== String(doc.meta.id) && String(g.public_id) !== String(doc.meta.publicId))
       .map((g) => [g.id, g.name]),
+    // The workflows an Agent step may give its agent (ADM-1399): every other one, by public id, with whether it is
+    // published (only a published version runs).
+    workflows: (doc.allGraphs.value || [])
+      .filter((g) => g.public_id && String(g.id) !== String(doc.meta.id) && String(g.public_id) !== String(doc.meta.publicId))
+      .map((g) => ({ id: String(g.public_id), name: g.name, published: g.published ?? g.status === 'published' })),
     scripts: (doc.scripts.value || []).map((s) => [s.id, s.name || s.file_path || `Script #${s.id}`]),
     agents: doc.agents.value || [],
     secretVars: secretVarNames(doc.vars.value),

@@ -124,6 +124,7 @@ import AgentIdentityStep from '../components/agent-editor/AgentIdentityStep.vue'
 import KnowledgeToolsStep from '../components/agent-editor/KnowledgeToolsStep.vue'
 import SubAgentsStep from '../components/agent-editor/SubAgentsStep.vue'
 import SkillsStep from '../components/agent-editor/SkillsStep.vue'
+import WorkflowsStep from '../components/agent-editor/WorkflowsStep.vue'
 import CredentialsStep from '../components/agent-editor/CredentialsStep.vue'
 import AutonomySafetyStep from '../components/agent-editor/AutonomySafetyStep.vue'
 import ScopeAssistantStep from '../components/agent-editor/ScopeAssistantStep.vue'
@@ -180,6 +181,7 @@ const BASE_STEPS = [
   { key: 'tools', title: 'Knowledge & Tools', sub: 'Sources & capabilities' },
   { key: 'team', title: 'Team & Sub-Agents', sub: 'Delegate to your other agents' },
   { key: 'skills', title: 'Skills', sub: 'Playbooks & know-how' },
+  { key: 'workflows', title: 'Workflows', sub: 'Automations it can run' },
   { key: 'credentials', title: 'Credentials', sub: 'Vault & permissions' },
   { key: 'autonomy', title: 'Autonomy & Safety', sub: 'Controls & limits' },
   // Staff-only "Scope & Assistant" is spliced in here (before the final step).
@@ -211,7 +213,8 @@ const stepDone = (i) => i < stepIndex.value
 // The step on screen, as one dynamic component with its props and listeners (see the template).
 const STEP_COMPONENTS = {
   identity: markRaw(AgentIdentityStep), brain: markRaw(DefineBrainStep), tools: markRaw(KnowledgeToolsStep),
-  team: markRaw(SubAgentsStep), skills: markRaw(SkillsStep), credentials: markRaw(CredentialsStep),
+  team: markRaw(SubAgentsStep), skills: markRaw(SkillsStep), workflows: markRaw(WorkflowsStep),
+  credentials: markRaw(CredentialsStep),
   autonomy: markRaw(AutonomySafetyStep), scope: markRaw(ScopeAssistantStep), final: markRaw(TestPublishMonitorStep),
 }
 const stepComponent = computed(() => STEP_COMPONENTS[step.value] || null)
@@ -220,7 +223,7 @@ const stepProps = computed(() => {
   const props = { agent: agent.value, 'onUpdate:agent': (value) => { agent.value = value } }
   switch (step.value) {
     case 'identity': return { ...props, isNew: isNew.value }
-    case 'tools': case 'team': case 'skills': return { ...props, onSaved: mergeAgent }
+    case 'tools': case 'team': case 'skills': case 'workflows': return { ...props, onSaved: mergeAgent }
     case 'autonomy': return { ...props, onOpenStep: openStep }
     case 'final': return { ...props, saveFirst: flushPendingEdits, onPublished: onPublished }
     default: return props
