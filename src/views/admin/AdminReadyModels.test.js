@@ -126,14 +126,14 @@ describe('AdminReadyModels', () => {
   })
 
   it('shows an idle model as Idle with why, and still offers Stop', async () => {
-    // Owner, 2026-11-30: a model on a machine nobody called for an hour is idle; the next call starts it again.
-    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ state: 'idle', host: 'machine', idle_minutes: 60,
+    // Owner, 2026-11-30: a model on a machine nobody called for 30 minutes is idle; the next call starts it again.
+    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ state: 'idle', host: 'machine', idle_minutes: 30,
       machine: { id: 4, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } })) })
     await render()
     const card = await showModel('sam3')
     expect(card.get('[data-test="rm-state"]').text()).toBe('Idle')
-    expect(card.get('[data-test="rm-idle"]').text()).toContain('Nobody called it for 60 minutes')
-    expect(card.get('[data-test="rm-idle"]').text()).toContain('The next call starts it again')
+    expect(card.get('[data-test="rm-idle"]').text()).toContain('Nobody called it for 30 minutes')
+    expect(card.get('[data-test="rm-idle"]').text()).toContain('The model stays on the machine')
     expect(card.find('[data-test="rm-stop"]').exists()).toBe(true)
     expect(w.get('[data-test="rm-row-sam3"] [data-test="rm-row-state"]').text()).toBe('Idle')
   })

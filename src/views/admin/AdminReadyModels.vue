@@ -129,8 +129,9 @@
               <progress v-else :aria-label="`Files of ${m.name || m.key} are being fetched`"></progress>
             </div>
             <p v-if="m.state === 'idle'" class="rm-idle" data-test="rm-idle">
-              <Moon :size="15" aria-hidden="true" />Nobody called it for {{ m.idle_minutes || 60 }} minutes, so its server
-              was stopped and uses nothing of the machine. The next call starts it again there, in a minute or two.
+              <Moon :size="15" aria-hidden="true" />Nobody called it for {{ m.idle_minutes || 30 }} minutes, so its server
+              was stopped to free the machine's GPU and memory for other models. The model stays on the machine: the next
+              call starts it again there, in a minute or two.
             </p>
             <p v-if="m.state === 'failed' && m.failure_reason" class="rm-failure" role="alert" data-test="rm-failure">
               <TriangleAlert :size="15" aria-hidden="true" />{{ m.failure_reason }}
@@ -442,7 +443,7 @@ import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
 
 // The admin API (backend FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md section 10.5). The model list always comes from it.
-// idle (owner, 2026-11-30): on a machine, no call for an hour stopped its server; the next call starts it again there.
+// idle (owner, 2026-11-30): on a machine, no call for 30 minutes stopped its server; the next call starts it again there.
 const STATE_WORD = { on: 'On', idle: 'Idle', starting: 'Starting', off: 'Off', failed: 'Failed' }
 const STATE_ICON = { on: CircleCheck, idle: Moon, starting: LoaderCircle, off: CircleOff, failed: TriangleAlert }
 const POLL_MS = 5000
