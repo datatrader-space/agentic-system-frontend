@@ -383,6 +383,18 @@ export default {
   openRouterManagementUpdateKey: (hash, body) => api.patch(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`, body),
   openRouterManagementDeleteKey: (hash) => api.delete(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`),
   openRouterManagementUseAsAadml: (body) => api.post('/admin/openrouter-management/keys/use-as-aadml/', body),
+  // Phases 2 and 3: every other area, through the operations the server pins from OpenRouter's own API spec.
+  openRouterManagementOps: () => api.get('/admin/openrouter-management/ops/'),
+  openRouterManagementOpSchema: (opId) => api.get(`/admin/openrouter-management/ops/${encodeURIComponent(opId)}/schema/`),
+  // One call: `params` carries the path and query values, `body` the settings (POST, PUT, PATCH).
+  openRouterManagementOp: (opId, method, { params, body } = {}) => {
+    const url = `/admin/openrouter-management/ops/${encodeURIComponent(opId)}/`
+    const m = method.toLowerCase()
+    if (m === 'get') return api.get(url, { params, noCache: true })
+    if (m === 'delete') return api.delete(url, { params })
+    return api[m](url, body ?? {}, { params })
+  },
+  openRouterManagementAadmlUsage: () => api.get('/admin/openrouter-management/usage/aadml/', { noCache: true }),
   createPartnerKey: (userId, name) => api.post('/admin/partner-keys/', { user_id: userId, name }),
   revokePartnerKey: (id) => api.post(`/admin/partner-keys/${id}/revoke/`),
   togglePartnerKey: (id, revoked) => api.post(`/admin/partner-keys/${id}/toggle/`, { revoked }),

@@ -7,9 +7,9 @@
           <div class="orm-eyebrow">AI &amp; agents</div>
           <h1 class="admin-page-title">OpenRouter management</h1>
           <p>
-            The OpenRouter account, managed with its management key: the account balance and every API key on the
-            account. The management key cannot call models. It is checked with OpenRouter before it is kept, stored
-            encrypted, and never shown again.
+            The OpenRouter account, managed with its management key: the balance, the API keys, rules and budgets,
+            usage, workspaces, provider keys, logging, presets and the organization. The management key cannot call
+            models. It is checked with OpenRouter before it is kept, stored encrypted, and never shown again.
           </p>
         </div>
       </div>
@@ -99,8 +99,26 @@
         </form>
       </section>
 
+      <!-- Everything else the management key controls, one tab per area (all on this one page). -->
+      <div v-if="state.has_key" class="orm-tabs" role="tablist" aria-label="OpenRouter account areas" data-test="orm-tabs" @keydown="tabKey">
+        <button v-for="t in TABS" :id="`orm-tab-${t.id}`" :key="t.id" ref="tabButtons" class="orm-tab" type="button" role="tab"
+                :aria-selected="tab === t.id" :aria-controls="`orm-panel-${t.id}`" :tabindex="tab === t.id ? 0 : -1"
+                :data-test="`orm-tab-${t.id}`" @click="pickTab(t.id)">
+          <component :is="t.icon" :size="15" aria-hidden="true" />{{ t.label }}
+        </button>
+      </div>
+
+      <div v-if="state.has_key && workspaces.length > 1 && WORKSPACED_TABS.includes(tab)" class="orm-ws-pick">
+        <label class="orm-label" for="orm-ws">Workspace</label>
+        <select id="orm-ws" v-model="pickedWorkspace" class="orm-input" data-test="orm-ws-pick">
+          <option value="">The default workspace</option>
+          <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
+        </select>
+      </div>
+
       <!-- The account's API keys -->
-      <section v-if="state.has_key" class="orm-card admin-surface" aria-labelledby="orm-keys-title" data-test="orm-keys">
+      <div v-if="state.has_key" v-show="tab === 'keys'" id="orm-panel-keys" role="tabpanel" aria-labelledby="orm-tab-keys" tabindex="0">
+      <section class="orm-card admin-surface" aria-labelledby="orm-keys-title" data-test="orm-keys">
         <div class="orm-card-head">
           <div>
             <h2 id="orm-keys-title">API keys on the account</h2>
@@ -201,17 +219,91 @@
           </li>
         </ul>
       </section>
+      </div>
+
+      <template v-if="state.has_key">
+        <!-- A panel is built the first time its tab is opened, then kept (its state survives switching tabs). -->
+        <div v-if="seen.rules" v-show="tab === 'rules'" id="orm-panel-rules" role="tabpanel" aria-labelledby="orm-tab-rules" tabindex="0">
+          <OpenRouterArea title="Guardrails" id-prefix="guardrails" :params="wsParams" create-label="Create guardrail"
+                          intro="Rules on API keys: a spending limit, the providers and models they may use, data regions, zero data retention and content filters."
+                          :ops="{ list: 'guardrails.list', create: 'guardrails.create', update: 'guardrails.update', remove: 'guardrails.delete' }"
+                          :omit="['workspace_id', 'enforce_zdr']" :sub="(g) => g.description || ''" :facts="guardrailFacts" empty-text="There are no guardrails.">
+            <template #item="{ item }">
+              <OpenRouterGuardrailKeys :guardrail-id="item.id" :guardrail-name="item.name" :keys="keysData?.keys || []" />
+            </template>
+          </OpenRouterArea>
+          <OpenRouterArea v-for="p in POLICY_AREAS" :key="p.id" :title="p.title" :intro="p.intro" :id-prefix="`policy-${p.id}`" :params="p.workspaced ? wsParams : {}"
+                          :ops="p.ops" :defaults="p.defaults" update-mode="put" :omit="['workspace_id', 'policy_type']" create-label="Create policy"
+                          :facts="policyFacts" :badges="(x) => (x.is_workspace_default || x.is_default ? ['Default'] : [])" empty-text="There are no policies of this kind." />
+        </div>
+
+        <div v-if="seen.usage" v-show="tab === 'usage'" id="orm-panel-usage" role="tabpanel" aria-labelledby="orm-tab-usage" tabindex="0">
+          <OpenRouterUsage />
+        </div>
+
+        <div v-if="seen.workspaces" v-show="tab === 'workspaces'" id="orm-panel-workspaces" role="tabpanel" aria-labelledby="orm-tab-workspaces" tabindex="0">
+          <OpenRouterArea title="Workspaces" id-prefix="workspaces" create-label="Create workspace"
+                          intro="Each workspace has its own keys, rules, budgets and logging. AADML's key is in the default workspace unless it was moved."
+                          :ops="{ list: 'workspaces.list', create: 'workspaces.create', update: 'workspaces.update', remove: 'workspaces.delete' }"
+                          :sub="(w) => w.slug" :facts="workspaceFacts" @loaded="workspaces = $event">
+            <template #item="{ item }">
+              <OpenRouterWorkspaceExtras :workspace-id="item.id" :workspace-name="item.name" />
+            </template>
+          </OpenRouterArea>
+        </div>
+
+        <div v-if="seen.byok" v-show="tab === 'byok'" id="orm-panel-byok" role="tabpanel" aria-labelledby="orm-tab-byok" tabindex="0">
+          <OpenRouterArea title="Provider keys (BYOK)" id-prefix="byok" :params="wsParams" create-label="Add provider key"
+                          intro="Your own provider keys (for example OpenAI or Anthropic) used through OpenRouter. A key is write-only: OpenRouter never returns it. To rotate one, change it and paste the new key."
+                          :ops="{ list: 'byok.list', create: 'byok.create', update: 'byok.update', remove: 'byok.delete' }" :omit="['workspace_id']"
+                          :name="(b) => b.name || b.provider" :sub="(b) => `${b.provider} · ${b.label || ''}`" :badges="(b) => (b.disabled ? ['Disabled'] : [])"
+                          :facts="byokFacts" empty-text="No provider keys are added." />
+        </div>
+
+        <div v-if="seen.logging" v-show="tab === 'logging'" id="orm-panel-logging" role="tabpanel" aria-labelledby="orm-tab-logging" tabindex="0">
+          <OpenRouterArea title="Logging destinations" id-prefix="logging" :params="wsParams" create-label="Add destination"
+                          intro="Where OpenRouter sends a copy of each request's record (Langfuse, Datadog, a webhook and others). OpenRouter allows up to 5 enabled destinations per workspace. Secret settings are never shown back; leave them out of a change to keep them."
+                          :ops="{ list: 'logging.list', create: 'logging.create', update: 'logging.update', remove: 'logging.delete' }" :omit="['workspace_id']"
+                          :sub="(d) => d.type" :badges="(d) => (d.enabled ? [] : ['Off'])" :facts="loggingFacts" empty-text="No logging destinations." />
+        </div>
+
+        <div v-if="seen.presets" v-show="tab === 'presets'" id="orm-panel-presets" role="tabpanel" aria-labelledby="orm-tab-presets" tabindex="0">
+          <OpenRouterPresets />
+        </div>
+
+        <div v-if="seen.organization" v-show="tab === 'organization'" id="orm-panel-organization" role="tabpanel" aria-labelledby="orm-tab-organization" tabindex="0">
+          <section class="orm-card admin-surface" aria-labelledby="orm-org-title" data-test="orm-org-settings">
+            <h2 id="orm-org-title">Organization settings</h2>
+            <div v-if="org.loading" class="orm-skeleton orm-skeleton-sm" role="status" aria-label="Loading the organization settings"></div>
+            <p v-else-if="org.needsOrg" class="orm-note" role="note" data-test="orm-org-needs">{{ org.needsOrg }}</p>
+            <p v-else-if="org.error" class="orm-state is-bad" role="alert">{{ org.error }}</p>
+            <label v-else-if="org.settings" class="orm-check" for="orm-org-filtered">
+              <input id="orm-org-filtered" type="checkbox" :checked="!!org.settings.is_filtered_model_catalog_enabled" :disabled="readOnly || !!busy" @change="setFilteredCatalog($event)">
+              <span>Each key and member sees only the models it may use</span>
+            </label>
+          </section>
+          <OpenRouterArea title="Organization members" id-prefix="org-members" :ops="{ list: 'organization.members' }"
+                          :name="(m) => [m.first_name, m.last_name].filter(Boolean).join(' ') || m.email || m.id" :sub="(m) => m.email"
+                          :facts="(m) => [['Role', String(m.role || '').replace('org:', '')]]" empty-text="No members." />
+        </div>
+      </template>
     </template>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { Activity, ArrowRightLeft, CircleCheck, Copy, KeyRound, Pencil, Plus, Power, PowerOff, RefreshCw, Replace, Save, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { Activity, ArrowRightLeft, BarChart3, Building2, CircleCheck, Copy, FileStack, KeyRound, Layers, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Replace, Save, ScrollText, ShieldCheck, Trash2, TriangleAlert } from 'lucide-vue-next'
 import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import KeyFields from './OpenRouterKeyFields.vue'
+import OpenRouterArea from './OpenRouterArea.vue'
+import OpenRouterGuardrailKeys from './OpenRouterGuardrailKeys.vue'
+import OpenRouterPresets from './OpenRouterPresets.vue'
+import OpenRouterUsage from './OpenRouterUsage.vue'
+import OpenRouterWorkspaceExtras from './OpenRouterWorkspaceExtras.vue'
+import { call, errorKind, errorText as opErrorText, readOnly } from './openRouterOps'
 
 // The OpenRouter account on one page (backend ADM-1396, OPENROUTER_ACCOUNT_ADMIN_PLAN.md phase 1): the management key,
 // the account balance and every API key on the account. Platform admins only; the server checks every change with
@@ -236,7 +328,6 @@ const today = new Date().toISOString().slice(0, 10)
 const keysData = ref(null)
 const keysLoading = ref(false)
 const keysError = ref('')
-const readOnly = ref(false)
 const creating = ref(false)
 const editing = ref(null)
 const draft = ref(emptyDraft())
@@ -245,6 +336,121 @@ const secret = ref(null)
 const copied = ref(false)
 const switchError = ref('')
 const previousLabel = ref('')
+
+// --- Phases 2 and 3: one tab per area -------------------------------------------------------------------------
+const TABS = [
+  { id: 'keys', label: 'API keys', icon: KeyRound },
+  { id: 'rules', label: 'Rules', icon: ShieldCheck },
+  { id: 'usage', label: 'Usage', icon: BarChart3 },
+  { id: 'workspaces', label: 'Workspaces', icon: Layers },
+  { id: 'byok', label: 'Provider keys', icon: Plug },
+  { id: 'logging', label: 'Logging', icon: ScrollText },
+  { id: 'presets', label: 'Presets', icon: FileStack },
+  { id: 'organization', label: 'Organization', icon: Building2 },
+]
+const policyOps = (kind) => ({ list: `policies.${kind}.list`, create: `policies.${kind}.create`, update: `policies.${kind}.update`, remove: `policies.${kind}.delete` })
+const POLICY_AREAS = [
+  { id: 'budget', title: 'Budget policies', workspaced: true, defaults: { policy_type: 'budget' }, ops: policyOps('budget'),
+    intro: 'A reusable spending limit with a reset period, put on keys or members, or made the workspace default.' },
+  { id: 'model', title: 'Model availability policies', workspaced: true, defaults: { policy_type: 'model_availability' }, ops: policyOps('model_availability'),
+    intro: 'Which providers and models keys may use, data regions and zero data retention.' },
+  { id: 'moderation', title: 'Moderation policies', workspaced: true, defaults: { policy_type: 'moderation' }, ops: policyOps('moderation'),
+    intro: 'Content filters (personal data, secrets, prompt injection): redact, block or flag.' },
+  { id: 'account', title: 'Workspace-wide policies', workspaced: false, defaults: {}, ops: policyOps('account'),
+    intro: 'A policy of any kind over whole workspaces, or every workspace by default.' },
+]
+const tabIds = TABS.map((t) => t.id)
+const fromHash = () => {
+  const id = (typeof window !== 'undefined' ? window.location.hash : '').replace('#tab-', '')
+  return tabIds.includes(id) ? id : 'keys'
+}
+const tab = ref(fromHash())
+const seen = reactive({ [tab.value]: true })
+const tabButtons = ref([])
+function pickTab(id) {
+  tab.value = id
+  seen[id] = true
+  if (typeof window !== 'undefined') window.history.replaceState(window.history.state, '', `#tab-${id}`)
+  if (id === 'organization' && !org.settings && !org.loading) loadOrg()
+}
+function tabKey(e) {
+  const i = tabIds.indexOf(tab.value)
+  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabIds.length - 1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  const id = tabIds[(next + tabIds.length) % tabIds.length]
+  pickTab(id)
+  nextTick(() => tabButtons.value[tabIds.indexOf(id)]?.focus())
+}
+
+// The workspace the workspaced areas show: the account's default unless several exist and one is picked.
+const workspaces = ref([])
+const pickedWorkspace = ref('')
+const WORKSPACED_TABS = ['rules', 'byok', 'logging']
+const wsParams = computed(() => (pickedWorkspace.value ? { workspace_id: pickedWorkspace.value } : {}))
+async function loadWorkspaces() {
+  try {
+    workspaces.value = (await call('workspaces.list'))?.data || []
+  } catch {
+    workspaces.value = []      // the picker only appears with several workspaces; the Workspaces tab says why it failed
+  }
+}
+
+const list = (v) => (Array.isArray(v) && v.length ? v.join(', ') : 'Any')
+const RESET = { daily: 'each day', weekly: 'each week', monthly: 'each month' }
+function guardrailFacts(g) {
+  return [
+    ['Limit', g.limit_usd == null ? 'No limit' : `${money(g.limit_usd)}${g.reset_interval ? ` ${RESET[g.reset_interval]}` : ''}`],
+    ['Providers', list(g.allowed_providers)], ['Models', list(g.allowed_models)],
+    ['Data regions', list(g.allowed_data_regions)],
+  ]
+}
+function policyFacts(p) {
+  const c = p.config || {}
+  const out = []
+  if ('limit_usd' in c) out.push(['Limit', c.limit_usd == null ? 'No limit' : `${money(c.limit_usd)}${c.reset_interval ? ` ${RESET[c.reset_interval]}` : ''}`])
+  if (c.allowed_providers !== undefined) out.push(['Providers', list(c.allowed_providers)])
+  if (c.allowed_models !== undefined) out.push(['Models', list(c.allowed_models)])
+  if (p.policy_type) out.push(['Kind', String(p.policy_type).replace('_', ' ')])
+  if (Array.isArray(p.api_key_hashes)) out.push(['On keys', String(p.api_key_hashes.length)])
+  return out
+}
+const workspaceFacts = (w) => [['Description', w.description || 'None'], ['Default text model', w.default_text_model || 'Not set'],
+  ['Request logging', w.is_observability_io_logging_enabled ? 'On' : 'Off']]
+const byokFacts = (b) => [['Models', list(b.allowed_models)], ['Keys', b.allowed_api_key_hashes?.length ? String(b.allowed_api_key_hashes.length) : 'Any'],
+  ['Fallback only', b.is_fallback ? 'Yes' : 'No'], ['Data region', b.declared_region || 'Not declared']]
+const loggingFacts = (d) => [['Regions', list(d.regions)], ['Sampling', `${Math.round(Number(d.sampling_rate ?? 1) * 100)}%`],
+  ['Bodies sent', d.privacy_mode ? 'No (metadata only)' : 'Yes']]
+
+const org = reactive({ loading: false, settings: null, needsOrg: '', error: '' })
+async function loadOrg() {
+  org.loading = true
+  org.error = ''
+  try {
+    org.settings = (await call('organization.settings'))?.data || {}
+  } catch (e) {
+    if (errorKind(e) === 'needs_organization') org.needsOrg = opErrorText(e, 'This needs an OpenRouter organization account.')
+    else org.error = opErrorText(e, 'The organization settings could not be read. Try again.')
+  } finally {
+    org.loading = false
+  }
+}
+async function setFilteredCatalog(e) {
+  const on = e.target.checked
+  const ok = await confirm({ title: on ? 'Show each key only its allowed models?' : 'Show every model to every key?',
+    message: 'This changes the model list every key and member of the OpenRouter organization sees.', confirmText: 'Save' })
+  if (!ok) { e.target.checked = !on; return }
+  busy.value = 'org'
+  try {
+    org.settings = (await call('organization.update_settings', { body: { is_filtered_model_catalog_enabled: on } }))?.data || { is_filtered_model_catalog_enabled: on }
+    notify.success('Organization setting saved.')
+  } catch (err) {
+    e.target.checked = !on
+    notify.error(opErrorText(err, 'OpenRouter did not save it. Try again.'))
+  } finally {
+    busy.value = ''
+  }
+}
 
 const expiresSoon = computed(() => {
   if (!state.value.expires_on) return false
@@ -300,6 +506,10 @@ async function load() {
     loading.value = false
   }
   await loadKeys()
+  if (state.value.has_key) {
+    loadWorkspaces()
+    if (tab.value === 'organization') loadOrg()
+  }
 }
 
 async function save() {
@@ -519,66 +729,4 @@ async function useAsAadml() {
 onMounted(load)
 </script>
 
-<style scoped>
-.orm-heading { display: flex; gap: 14px; align-items: flex-start; }
-.orm-page-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; color: #2563eb; flex: none; }
-.orm-eyebrow { font-size: 12px; font-weight: 600; color: #64748b; }
-.orm-heading p { max-width: 70ch; color: #475569; line-height: 1.6; }
-.orm-card { padding: 18px 20px; margin-top: 16px; }
-.orm-card h2 { font-size: 16px; margin: 0 0 4px; }
-.orm-card h3 { font-size: 14px; margin: 0 0 4px; }
-.orm-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.orm-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
-.orm-badge.is-good { background: #ecfdf5; color: #047857; }
-.orm-badge.is-info { background: #eff6ff; color: #1d4ed8; }
-.orm-badge.is-off { background: #f1f5f9; color: #475569; }
-.orm-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 20px; margin: 14px 0 0; }
-.orm-facts dt, .orm-key-facts dt { font-size: 12px; font-weight: 600; color: #64748b; }
-.orm-facts dd, .orm-key-facts dd { margin: 2px 0 0; font-size: 14px; color: #0f172a; overflow-wrap: anywhere; }
-.orm-facts dd.is-bad, .orm-facts dd.is-bad strong { color: #b91c1c; }
-.orm-muted { color: #64748b; font-weight: 400; }
-.orm-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-.orm-help { color: #475569; font-size: 13px; line-height: 1.6; margin: 6px 0; }
-.orm-steps { margin: 10px 0 14px; padding-left: 22px; list-style: decimal; color: #334155; font-size: 14px; line-height: 1.7; }
-.orm-steps li { display: list-item; }
-.orm-steps a, .orm-note a { color: #1d4ed8; overflow-wrap: anywhere; }
-.orm-steps a:focus-visible, .orm-note a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
-.orm-form { display: grid; gap: 4px; max-width: 520px; }
-.orm-subform { margin-top: 16px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; max-width: none; }
-.orm-label { font-weight: 600; font-size: 13px; margin-top: 8px; }
-.orm-input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font: inherit; font-size: 16px; }
-.orm-input:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; border-color: #2563eb; }
-.orm-input[aria-invalid="true"] { border-color: #dc2626; }
-.orm-date { max-width: 220px; }
-.orm-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-.orm-actions-tight { margin-top: 10px; }
-.orm-actions .btn { min-height: 44px; }
-.orm-remove { color: #b91c1c; border-color: #fecaca; }
-.orm-remove:hover:not(:disabled) { background: #fef2f2; }
-.orm-state { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 13px; line-height: 1.5; }
-.orm-state svg { flex: none; margin-top: 2px; }
-.orm-state.is-bad { color: #b91c1c; }
-.orm-note { margin: 12px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; }
-.orm-note.is-bad { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
-.orm-inline-btn { margin-left: 6px; min-height: 36px; }
-.orm-secret { margin-top: 16px; padding: 14px 16px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; }
-.orm-secret-row { display: flex; gap: 10px; margin-top: 8px; }
-.orm-secret-row .btn { min-height: 44px; flex: none; }
-.orm-keys { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-.orm-key { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
-.orm-key.is-off { background: #f8fafc; }
-.orm-key-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
-.orm-key-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.orm-key-badges { display: flex; gap: 6px; flex-wrap: wrap; }
-.orm-key-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 18px; margin: 10px 0 0; }
-.orm-key-why { margin-top: 6px; }
-.orm-loading { margin-top: 16px; }
-.orm-skeleton { height: 160px; border-radius: 12px; background: #f1f5f9; }
-.orm-skeleton-sm { height: 80px; margin-top: 14px; }
-.orm-load-error { display: flex; gap: 10px; align-items: center; padding: 14px 16px; margin-top: 16px; color: #b91c1c; }
-@media (max-width: 640px) {
-  .orm-actions { flex-direction: column; align-items: stretch; }
-  .orm-date { max-width: none; }
-  .orm-secret-row { flex-direction: column; }
-}
-</style>
+<style src="./openRouterManagement.css"></style>

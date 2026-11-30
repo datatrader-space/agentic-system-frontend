@@ -9,6 +9,8 @@ const api = vi.hoisted(() => ({
   openRouterManagementTest: vi.fn(), openRouterManagementRemove: vi.fn(),
   openRouterManagementKeys: vi.fn(), openRouterManagementCreateKey: vi.fn(), openRouterManagementUpdateKey: vi.fn(),
   openRouterManagementDeleteKey: vi.fn(), openRouterManagementUseAsAadml: vi.fn(),
+  openRouterManagementOps: vi.fn(), openRouterManagementOpSchema: vi.fn(), openRouterManagementOp: vi.fn(),
+  openRouterManagementAadmlUsage: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 const notifyMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
@@ -17,6 +19,7 @@ const confirmMock = vi.hoisted(() => vi.fn())
 vi.mock('../../composables/useConfirm', () => ({ confirm: confirmMock }))
 
 import AdminOpenRouterManagement from './AdminOpenRouterManagement.vue'
+import { resetOps } from './openRouterOps'
 
 const KEY = 'sk-or-v1-mgmt-never-shown'
 const connection = { id: 15, name: 'sajid', is_active: true }
@@ -35,9 +38,14 @@ const keysPayload = (over = {}) => ({ keys: [keyRow(1, { label: 'sk-or-v1-aad...
   keyRow(2, { limit: 10, limit_remaining: 4, limit_reset: 'monthly' })], aadml_label: 'sk-or-v1-aad...1', aadml_key_known: true, ...over })
 
 let w
+const CATALOG = { ops: { 'workspaces.list': { method: 'GET' }, 'guardrails.list': { method: 'GET' } } }
 beforeEach(() => {
   vi.clearAllMocks()
+  resetOps()
+  window.history.replaceState(null, '', '#')
   api.openRouterManagementKeys.mockResolvedValue({ data: keysPayload() })
+  api.openRouterManagementOps.mockResolvedValue({ data: CATALOG })
+  api.openRouterManagementOp.mockResolvedValue({ data: { data: [], total_count: 0 } })
 })
 afterEach(() => { w?.unmount() })
 
