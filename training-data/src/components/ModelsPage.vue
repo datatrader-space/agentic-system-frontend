@@ -9,6 +9,7 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import ApprovalDialog from './ApprovalDialog.vue';
 import ModelEvaluations from './ModelEvaluations.vue';
+import MachinePicker from './MachinePicker.vue';
 import { modelsApi, catalogue, measureText, meets, msText, unanswered, newestEvaluation } from '../api/models.js';
 import { startKey } from '../api/train.js';
 
@@ -55,6 +56,9 @@ async function act(model, action, body) {
 // One dialog at a time: a reason (reject / restore) or an evaluation. Approving and revoking are ApprovalDialog's.
 const dialog = ref(null); const dialogError = ref(''); const text = ref('');
 const form = ref(null); const choice = ref({ test_version: '', golden_version: '', previous: '', max_runtime: '' });
+// Where the evaluation runs, in the one picker of every page (MachinePicker): the workspace's machines first, then AADML's.
+const AADML_EVAL = { title: "AADML's machines", small: 'as always', text: "Its test photos are measured on AADML's machines.", value: '' };
+const loadEvalMachines = computed(() => { const rows = form.value?.machines || []; return async () => ({ machines: rows, note: '' }); });
 function ask(type, model) { dialog.value = { type, model }; dialogError.value = ''; text.value = ''; }
 const dialogTitle = computed(() => ({ reject: 'Reject this model', restore: 'Register it again', evaluate: 'Evaluate this model' }[dialog.value?.type] || ''));
 const approving = ref(null);
@@ -292,11 +296,7 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
             <select v-model.number="choice.max_runtime" class="text-input"><option v-for="r in form.runtimes" :key="r.value" :value="r.value">{{ r.label }}</option></select></label>
           <!-- Where it runs: AADML's machines, or one of the workspace's own (MACHINE_RUNPOD_PARITY_PLAN.md), each with its
                fee; one that cannot take it is listed with the reason and cannot be chosen. -->
-          <label v-if="form.machines?.length" class="field-label">Where it runs
-            <select v-model="choice.machine" class="text-input">
-              <option value="">AADML's machines</option>
-              <option v-for="m in form.machines" :key="m.key" :value="m.key" :disabled="!m.fits">{{ m.label || m.name }}, {{ m.gpu_name || 'CPU' }}: {{ m.fits ? m.price_text : m.why_not }}</option>
-            </select></label>
+          <MachinePicker v-if="form.machines?.length" v-model="choice.machine" :load="loadEvalMachines" :aadml="AADML_EVAL"/>
           <p v-if="choice.machine" class="muted">Its test photos go to your machine; if the machine is offline it says so, and nothing moves to RunPod.</p>
         </template>
         <p v-if="dialogError" class="field-error" role="alert">{{ dialogError }}</p>

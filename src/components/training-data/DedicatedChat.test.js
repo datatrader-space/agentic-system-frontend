@@ -67,14 +67,12 @@ describe('Dedicated Deployment of a chat project\'s trained model', () => {
     await flushPromises();
     const versions = wrapper.find('#ded-model').findAll('option').map(o => o.text());
     expect(versions).toEqual(['chat-v2']);                                  // chat-v1 has no approval
-    const kinds = wrapper.find('select.machine-kind');
-    await kinds.setValue('gpu');
-    const gpus = wrapper.find('select.machine-select').findAll('option').map(o => o.attributes('value'));
-    expect(gpus).toEqual([GPU_SMALL.instance_type]);                        // the 48 GB one is not listed for it
-    expect(wrapper.find('select.machine-kind').findAll('option').find(o => o.attributes('value') === 'cpu').text())
-      .toBe('CPU: this model needs a GPU');
-    await kinds.setValue('own_machine');
-    expect(wrapper.find('select.machine-select').findAll('option').map(o => o.attributes('value'))).toEqual(['machine:7']);
+    const group = label => wrapper.find('select.machine-select').findAll('optgroup')
+      .find(g => g.attributes('label') === label).findAll('option');
+    expect(group('RunPod').map(o => o.attributes('value'))).toEqual(['__auto', GPU_SMALL.instance_type]);   // not the 48 GB
+    expect(group('CPU').map(o => o.text())).toEqual(['CPU: this model needs a GPU']);
+    expect(group('Your machines').map(o => o.attributes('value'))).toEqual(['machine:7']);
+    expect(wrapper.find('select.machine-select').element.value).toBe('machine:7');   // your machine first
     await wrapper.find('#ded-name').setValue('bakery-dev');
     await wrapper.find('form').trigger('submit');
     await flushPromises();

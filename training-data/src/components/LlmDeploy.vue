@@ -99,6 +99,13 @@ async function decide() {
 // The merged weights are made on AADML's machines, or on one of the workspace's own (``mergeOn``, by model version),
 // at its fee; one that cannot hold the base model is listed with the reason and cannot be chosen.
 const mergeOn = ref({});
+// Where the merged weights are made, in the one picker of every page (MachinePicker): your machines first, then AADML's.
+const AADML_MERGE = { title: "AADML's machines", small: 'as always', text: "The merged weights are made on AADML's machines.", value: '' };
+const mergeLoads = new Map();
+const mergeLoad = model => {
+  if (!mergeLoads.has(model.version)) mergeLoads.set(model.version, () => Promise.resolve({ machines: model.machines || [], note: '' }));
+  return mergeLoads.get(model.version);
+};
 const merge = model => run(() => llmApi.merge(ref_.value, model.version, mergeOn.value[model.version] || ''));
 
 // ── apps (the project's Owner) ──
@@ -308,11 +315,8 @@ const revoked = m => m.approvals.filter(a => !a.active);
             <a class="button" :href="downloadUrl(ref_, m.version, 'adapter')" download><Download :size="14" /> Adapter</a>
             <a v-if="m.merged?.state === 'ready'" class="button" :href="downloadUrl(ref_, m.version, 'merged')" download><Download :size="14" /> Merged weights</a>
             <template v-else-if="m.merged?.state !== 'preparing'">
-              <label v-if="m.machines?.length" class="deploy-where"><span class="sr-only">Where the merged weights are made</span>
-                <select v-model="mergeOn[m.version]" class="compact-select" :disabled="busy">
-                  <option value="">On AADML's machines</option>
-                  <option v-for="o in m.machines" :key="o.key" :value="o.key" :disabled="!o.fits">On {{ o.name }}: {{ o.fits ? o.price_text : o.why_not }}</option>
-                </select></label>
+              <MachinePicker v-if="m.machines?.length" v-model="mergeOn[m.version]" class="deploy-where" :load="mergeLoad(m)"
+                             :aadml="AADML_MERGE" :disabled="busy" legend="Where the merged weights are made"/>
               <UiButton :disabled="busy" @click="merge(m)">{{ m.merged?.state === 'failed' ? 'Make the merged weights again' : 'Make the merged weights' }}</UiButton>
             </template>
           </div>

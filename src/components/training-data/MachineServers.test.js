@@ -8,9 +8,11 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import MachinePicker from '../../../training-data/src/components/MachinePicker.vue';
 
-// What the two dropdowns show: the kinds (with the fee and the counts), then the machines of the kind chosen.
+// The one dropdown (MachinePicker): your machines, then AADML's own server in place of Auto, then CPU.
 const shown = w => w.text();
-const kindOption = (w, value) => w.find('select.machine-kind').findAll('option').find(o => o.attributes('value') === value);
+const option = (w, value) => w.find('select.machine-select').findAll('option').find(o => o.attributes('value') === value);
+const groupOptions = (w, label) => w.find('select.machine-select').findAll('optgroup')
+  .find(g => g.attributes('label') === label).findAll('option');
 
 
 const MINE = { key: 'machine:2', kind: 'own_machine', machine_id: 2, name: 'garage box', device: 'gpu',
@@ -27,37 +29,37 @@ async function picker(machines) {
 }
 
 describe("Where it runs, with AADML's own server as a choice", () => {
-  it("chooses AADML's server first, never an empty choice; GPU and CPU are listed but not choosable", async () => {
-    const wrapper = await picker([MINE]);
+  it("chooses your machine that can run it first, else AADML's server, never an empty choice", async () => {
+    const mine = await picker([MINE]);
+    expect(mine.emitted('update:modelValue').at(-1)).toEqual(['machine:2']);     // owner: your machine before RunPod
+    const wrapper = await picker([CPU_ONLY]);
     expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['aadml']);
-    expect(wrapper.text()).toContain("AADML's GPU server");
-    expect(wrapper.findAll('option')[0].text()).toContain("AADML's GPU server");  // no Auto: AADML's server is its own choice
+    const served = groupOptions(wrapper, "AADML's GPU server");
+    expect(served[0].text()).toContain("AADML's GPU server (as always)");       // no Auto: AADML's server is its own choice
     expect(wrapper.text()).not.toContain('Auto:');
-    expect(kindOption(wrapper, 'gpu').attributes('disabled')).toBeDefined();
-    expect(kindOption(wrapper, 'cpu').attributes('disabled')).toBeDefined();
-    expect(kindOption(wrapper, 'gpu').text()).toContain("AADML's GPU server runs it");
+    expect(served[1].attributes('disabled')).toBeDefined();
+    expect(served[1].text()).toContain("not chosen here: AADML's GPU server runs it");
+    expect(groupOptions(wrapper, 'CPU')[0].attributes('disabled')).toBeDefined();
   });
 
   it('offers your machine with its fee, and lists one that cannot hold the model with the reason', async () => {
     const wrapper = await picker([CPU_ONLY, MINE]);
     expect(shown(wrapper)).toContain('$0.10 an hour, on your machine');
     expect(wrapper.text()).not.toContain('free, on your hardware');
-    await wrapper.find('select.machine-kind').setValue('own_machine');
-    await wrapper.find('select.machine-select').setValue('machine:2');
     expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['machine:2']);
-    const laptop = wrapper.findAll('option').find(o => o.attributes('value') === 'machine:3');
+    const laptop = option(wrapper, 'machine:3');
     expect(laptop.attributes('disabled')).toBeDefined();
     expect(laptop.text()).toContain('needs an NVIDIA GPU');
-    await wrapper.find('select.machine-kind').setValue('auto');
+    await wrapper.find('select.machine-select').setValue('__auto');
     expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['aadml']);
   });
 
   it('with no machine of yours offered, still offers the server and says Your machine has none, not choosable', async () => {
     const wrapper = await picker([]);
     expect(wrapper.text()).not.toContain('No machine that can hold this model is free now');
-    const none = kindOption(wrapper, 'own_machine');
+    const [none] = groupOptions(wrapper, 'Your machines');
     expect(none.attributes('disabled')).toBeDefined();
-    expect(none.text()).toContain('Your machine: none connected for this model');
+    expect(none.text()).toBe('None connected for this model');
   });
 });
 
@@ -80,8 +82,7 @@ describe('the chat Test page on your machine', () => {
     const wrapper = mount(LlmTest, { props: { project: { ref: 'bot' } } });
     await flushPromises();
     expect(api.trialMachines).toHaveBeenCalledWith('bot', { base_model: 'qwen2.5-0.5b-instruct' });
-    await wrapper.find('select.machine-kind').setValue('own_machine');
-    await wrapper.find('select.machine-select').setValue('machine:2');
+    expect(wrapper.find('select.machine-select').element.value).toBe('machine:2');   // chosen first: it can run it
     await flushPromises();
     const running = { id: 1, state: 'ready', state_label: 'Ready', model: 'qwen2.5-0.5b-instruct (base model)', model_version: null,
       base_model: 'qwen2.5-0.5b-instruct', failure: '',
@@ -101,6 +102,8 @@ describe('the chat Test page on your machine', () => {
     api.trialMachines.mockResolvedValue({ machines: [MINE], note: '' });
     api.startTrial.mockClear();
     const wrapper = mount(LlmTest, { props: { project: { ref: 'bot' } } });
+    await flushPromises();
+    await wrapper.find('select.machine-select').setValue('__auto');                // AADML's server, chosen by hand
     await flushPromises();
     await wrapper.findAll('button').find(b => b.text().includes('Start the test server')).trigger('click');
     await flushPromises();

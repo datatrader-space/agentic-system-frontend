@@ -6,9 +6,10 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MachinePicker from '../../../training-data/src/components/MachinePicker.vue';
 
-// What the two dropdowns show: the kinds (with the fee and the counts), then the machines of the kind chosen.
+// The one dropdown (MachinePicker): your machines, then AADML's chat serving in place of Auto, then CPU.
 const shown = w => w.text();
-const kindOption = (w, value) => w.find('select.machine-kind').findAll('option').find(o => o.attributes('value') === value);
+const groupOptions = (w, label) => w.find('select.machine-select').findAll('optgroup')
+  .find(g => g.attributes('label') === label).findAll('option');
 
 
 const MINE = { key: 'machine:2', kind: 'own_machine', machine_id: 2, name: 'gpu box', device: 'gpu',
@@ -35,13 +36,13 @@ vi.mock('../../../training-data/src/api/llm.js', async original => ({
 describe('Where a chat version answers: AADML or your machine', () => {
   beforeEach(() => { deployAct.mockReset(); deployAct.mockResolvedValue({ ...page(), said: 'started' }); });
 
-  it('offers AADML first, RunPod GPU and CPU listed but not choosable, and starts at once on AADML', async () => {
-    const wrapper = mount(MachinePicker, { props: { load: async () => ({ machines: [MINE] }), modelValue: '', aadml: AADML } });
+  it('offers your machines first, then AADML (GPU and CPU listed, not choosable), and starts at once on AADML', async () => {
+    const wrapper = mount(MachinePicker, { props: { load: async () => ({ machines: [SMALL] }), modelValue: '', aadml: AADML } });
     await flushPromises();
     expect(wrapper.text()).toContain("AADML's chat serving");
-    expect(kindOption(wrapper, 'gpu').attributes('disabled')).toBeDefined();       // listed, not choosable here
-    expect(kindOption(wrapper, 'cpu').attributes('disabled')).toBeDefined();
-    expect(wrapper.find('select.machine-select').exists()).toBe(false);
+    const served = groupOptions(wrapper, 'AADML');
+    expect(served[1].attributes('disabled')).toBeDefined();                       // listed, not choosable here
+    expect(groupOptions(wrapper, 'CPU')[0].attributes('disabled')).toBeDefined();
     expect(wrapper.text()).not.toContain('Auto found');
     expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['']);
     const run = vi.fn();
@@ -52,9 +53,7 @@ describe('Where a chat version answers: AADML or your machine', () => {
   it('chooses your machine with its fee, and lists one that cannot hold the version with the reason', async () => {
     const wrapper = mount(MachinePicker, { props: { load: async () => ({ machines: [SMALL, MINE] }), modelValue: '', aadml: AADML } });
     await flushPromises();
-    await wrapper.find('select.machine-kind').setValue('own_machine');
-    await wrapper.find('select.machine-select').setValue('machine:2');
-    expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['machine:2']);
+    expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['machine:2']);   // chosen first: it can hold it
     expect(shown(wrapper)).toContain('$0.10 an hour, on your machine');
     const small = wrapper.findAll('option').find(o => o.attributes('value') === 'machine:3');
     expect(small.attributes('disabled')).toBeDefined();
@@ -67,10 +66,11 @@ describe('Where a chat version answers: AADML or your machine', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Where it answers in staging');
     const deployButton = () => wrapper.findAll('button').find(b => b.text().includes('Deploy to staging'));
+    await wrapper.find('select.machine-select').setValue('__auto');               // AADML, chosen by hand
+    await flushPromises();
     await deployButton().trigger('click');
     await flushPromises();
     expect(deployAct).toHaveBeenLastCalledWith('bot', 'staging', 'deploy', { model: 1 });
-    await wrapper.find('select.machine-kind').setValue('own_machine');
     await wrapper.find('select.machine-select').setValue('machine:2');
     await flushPromises();
     await deployButton().trigger('click');
