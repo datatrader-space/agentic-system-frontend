@@ -62,13 +62,12 @@ export function useFileSearch({ systemId, repoId, text }) {
   function scroll() {
     nextTick(() => listEl.value?.querySelector?.('.fr-item.on')?.scrollIntoView?.({ block: 'nearest' }))
   }
-  // Up / Down / Enter / Escape (Tab picks too when `tabPicks`). Returns true when the key was this list's.
-  function onKey(e, { pick, close, tabPicks = false }) {
+  // Up / Down / Enter / Escape. Returns true when the key was this list's.
+  function onKey(e, { pick, close }) {
     const n = items.value.length
     if (e.key === 'ArrowDown') { e.preventDefault(); if (n) active.value = (active.value + 1) % n; scroll(); return true }
     if (e.key === 'ArrowUp') { e.preventDefault(); if (n) active.value = (active.value - 1 + n) % n; scroll(); return true }
-    if (e.key === 'Enter' || (tabPicks && e.key === 'Tab')) {
-      if (!n && e.key === 'Tab') return false
+    if (e.key === 'Enter') {
       e.preventDefault(); pick(items.value[active.value]); return true
     }
     if (e.key === 'Escape') { e.preventDefault(); close(); return true }

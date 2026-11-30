@@ -69,7 +69,7 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import api from '../../services/api'
 import { useRoute, useRouter } from 'vue-router'
-import { House, ListChecks, CodeXml, Bot, BookOpen, Files, Workflow, Database, Clapperboard, CalendarClock, Activity, ShieldCheck, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
+import { House, ListChecks, CodeXml, SquareTerminal, Bot, BookOpen, Files, Workflow, Database, Clapperboard, CalendarClock, Activity, ShieldCheck, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
 import BrandMark from '../common/BrandMark.vue'
 import { prefetchFromEvent, prefetchRoutesWhenIdle } from '../../utils/prefetchRoute'
 import { useLayoutStore } from '../../stores/useLayoutStore'
@@ -132,6 +132,8 @@ const primaryNav = [
   // Every run across the person's chats, and what each needs (the badge counts the ones waiting on them).
   { to: '/dashboard/sessions', match: '/dashboard/sessions', label: 'Sessions', 'data-tour': 'sessions', iconComponent: ListChecks },
   { to: '/dashboard/lets-code', match: '/dashboard/lets-code', label: "Let's Code", 'data-tour': 'lets-code', iconComponent: CodeXml },
+  // Remote chats: the person's AADML Code chats on their PCs (Remote Control, RC4).
+  { to: '/dashboard/code', match: '/dashboard/code', label: 'Code', 'data-tour': 'code', iconComponent: SquareTerminal },
   { to: '/dashboard/agents', match: '/dashboard/agents', label: 'Agents', 'data-tour': 'agents', iconComponent: Bot },
   { to: '/dashboard/knowledge', match: '/dashboard/knowledge', label: 'Knowledge & RAG', 'data-tour': 'knowledge', iconComponent: BookOpen },
   // The AADML Asset Library: the files of the person's chats only (Video Studio and Training Data keep their own).

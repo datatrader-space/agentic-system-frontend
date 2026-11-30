@@ -1,0 +1,15 @@
+{
+  "id": "/dashboard/code",
+  "name": "AADML Code",
+  "short_name": "AADML Code",
+  "description": "Your AADML Code chats on your PCs, continued from your phone.",
+  "start_url": "/dashboard/code",
+  "scope": "/dashboard/code",
+  "display": "standalone",
+  "background_color": "#F8FBFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

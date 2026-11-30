@@ -8,6 +8,10 @@
             <h1 class="lc-title">{{ t('landing.title') }}</h1>
             <p class="lc-sub">{{ t('landing.sub') }}</p>
           </div>
+          <a class="lc-remote" :href="REMOTE_CHATS_HREF" target="_blank" rel="noopener" :aria-label="t('ide.remoteChatsLabel')"
+             :title="t('ide.remoteChatsTitle')" data-test="lc-remote-chats">
+            <Icon icon="lucide:laptop-minimal" aria-hidden="true" /> {{ t('ide.remoteChats') }} <Icon icon="lucide:external-link" class="ext" aria-hidden="true" />
+          </a>
         </header>
 
         <div class="lc-cols">
@@ -202,6 +206,12 @@
                 :title="ideDark ? t('ide.toLight') : t('ide.toDark')" @click="toggleIdeTheme">
           <Icon :icon="ideDark ? 'lucide:moon' : 'lucide:sun'" aria-hidden="true" />
         </button>
+        <!-- Remote chats (AADML Code Remote Control, RC5): the person's chats running on their PCs, on the Code page in a
+             new tab, without the editor. A plain link, so middle-click, the keyboard and "open in new window" work. -->
+        <a class="ide-remote" :href="REMOTE_CHATS_HREF" target="_blank" rel="noopener" :aria-label="t('ide.remoteChatsLabel')"
+           :title="t('ide.remoteChatsTitle')" data-test="ide-remote-chats">
+          <Icon icon="lucide:laptop-minimal" aria-hidden="true" /> <span class="ide-remote-t">{{ t('ide.remoteChats') }}</span> <Icon icon="lucide:external-link" class="ext" aria-hidden="true" />
+        </a>
         <a v-if="active.github_url" class="ide-gh" :href="githubWebUrl(active.github_url)" target="_blank" rel="noopener noreferrer" :aria-label="t('ide.openOnGithub')">
           <Icon icon="lucide:github" aria-hidden="true" /> <span class="ide-gh-t">{{ t('ide.openOnGithub') }}</span> <Icon icon="lucide:external-link" class="ext" aria-hidden="true" />
         </a>
@@ -241,7 +251,7 @@
                   :system-id="active.system_id" :repo-id="active.repo_id" :crs-ready="ready"
                   :chat-id="linkedChatId" pill-to="#lc-phone-pill" @chat-opened="onChatOpened"
                   @changes="onChanges" @activity="onActivity" @view-changes="onViewChanges" @review-changes="onReviewChanges"
-                  @open-preview="onOpenPreview"
+                  @open-preview="onOpenPreview" @open-file="onOpenFile"
                 />
               </template>
             </CodeBrowser>
@@ -297,6 +307,7 @@ import { isReady, phaseTone, relativeTime, githubWebUrl, linkedProject, openQuer
 import { useChatStore } from '@/stores/useChatStore'
 import { usePlanReviewStore } from '@/stores/usePlanReviewStore'
 import { t } from '../components/letscode/messages'
+import { REMOTE_CHATS_HREF } from '../components/letscode/remoteChats'
 // The phone view is its own chunk, fetched only when it is shown (ADM-1330).
 const LetsCodeLight = lazyComponent(() => import('../components/letscode/LetsCodeLight.vue'), { loadingLabel: 'Loading the project…' })
 
@@ -925,6 +936,12 @@ function onChanges() { codeBrowser.value?.refresh?.() }
 function onViewChanges() { phoneView.value = 'files'; codeBrowser.value?.showSourceControl?.() }
 // "Review changes" under an answer (ADM-1314): that turn's changes, one at a time, in the editor's Review tab.
 function onReviewChanges(p) { codeBrowser.value?.openReview?.(p) }
+// A file the chat names (a tool row's path, AADML Code chat-ui): opened in the editor, in front of the chat tabs.
+function onOpenFile(path) {
+  if (!path) return
+  phoneView.value = 'files'
+  codeBrowser.value?.openAt?.({ path: String(path).replace(/^\/+/, '') })
+}
 function onActivity(lines) { if (Array.isArray(lines)) activity.value = lines }
 
 onMounted(async () => { await loadProjects(); openLinkedProject(); loadGithubRepos() })
@@ -1100,6 +1117,12 @@ onBeforeUnmount(() => {
 .ide-gh:hover { border-color: var(--vm-violet); background: var(--vm-violet-soft); }
 .ide-gh :deep(svg) { width: 15px; height: 15px; }
 .ide-gh .ext { width: 13px; height: 13px; color: var(--vm-ink-faint); }
+/* Remote chats (RC5): the same bordered link as "Open on GitHub", in the editor's bar and the landing page's header. */
+.ide-remote, .lc-remote { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; text-decoration: none; border: 1px solid var(--vm-line-2); border-radius: 8px; background: var(--vm-surface); color: var(--vm-ink); font: 600 13px var(--vm-font-sans); white-space: nowrap; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.ide-remote:hover, .lc-remote:hover { border-color: var(--vm-violet); background: var(--vm-violet-soft); }
+.ide-remote:focus-visible, .lc-remote:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
+.ide-remote :deep(svg), .lc-remote :deep(svg) { width: 15px; height: 15px; flex: 0 0 auto; }
+.ide-remote .ext, .lc-remote .ext { width: 13px; height: 13px; color: var(--vm-ink-faint); }
 /* With no GitHub link the Deploy button takes the link's place at the end of the bar. */
 .ide-theme {
   margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
@@ -1164,7 +1187,7 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .lc-wrap { padding: 24px 16px 48px; }
   .lc-title { font-size: 26px; }
-  .lc-btn, .ide-back, .ide-gh, .ide-branch { min-height: 44px; }
+  .lc-btn, .ide-back, .ide-gh, .ide-branch, .lc-remote { min-height: 44px; }
   .ide-theme { width: 44px; height: 44px; }
   .ide-phone { display: grid; width: 44px; height: 44px; }
   .gh-acct-actions { width: 100%; }

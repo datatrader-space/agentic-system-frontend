@@ -10,4 +10,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # The private AADML Code chat packages: `npm ci` in the image reads them with this token, a BuildKit secret
+      # taken from AADML_PACKAGES_TOKEN in your shell (README), never a build argument.
+      secrets:
+        - aadml_packages_token
     image: ${ECR_REGISTRY:-local}/${ECR_REPOSITORY:-aadml-frontend}:${IMAGE_TAG:-dev}
+
+secrets:
+  aadml_packages_token:
+    environment: AADML_PACKAGES_TOKEN

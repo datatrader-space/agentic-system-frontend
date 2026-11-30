@@ -87,8 +87,8 @@ describe('the More menu', () => {
     bar()
     const menu = await open('lpb-more')
     expect(texts(menu)).toEqual(['Branch: main', 'Commands', 'Variables', 'Pull request tasks', 'Deploy', 'Open on GitHub',
-      'Source control', 'Search in files', 'Problems (2)', 'Log', 'Dark editor', 'Simple phone view', 'AADML menu'])
-    expect(menu.querySelectorAll('.lpb-item').length).toBe(13)        // each 44 px tall (.lpb-item, min-height 44px)
+      'Source control', 'Search in files', 'Problems (2)', 'Log', 'Dark editor', 'Simple phone view', 'Remote chats', 'AADML menu'])
+    expect(menu.querySelectorAll('.lpb-item').length).toBe(14)       // each 44 px tall (.lpb-item, min-height 44px)
     expect(menu.querySelector('a[href="https://github.com/o/shop"]').getAttribute('target')).toBe('_blank')
   })
 

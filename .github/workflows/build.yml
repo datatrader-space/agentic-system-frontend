@@ -42,7 +42,11 @@ jobs:
           node-version: 24
           cache: npm
 
+      # The AADML Code chat packages are private on GitHub Packages: npm reads the token from AADML_PACKAGES_TOKEN
+      # through .npmrc (a read:packages token, the repository secret of the same name). Never echoed.
       - name: Install dependencies
+        env:
+          AADML_PACKAGES_TOKEN: ${{ secrets.AADML_PACKAGES_TOKEN }}
         run: npm ci
 
       # Known-vulnerable production dependencies stop the build (security audit H-23). Only what ships
@@ -103,6 +107,10 @@ jobs:
           # ECR renders the provenance attestation as a stray untagged "unknown"
           # manifest; we do not consume it, so skip it.
           provenance: false
+          # The image's `npm ci` reads the private chat packages with this token, mounted as a BuildKit secret for that
+          # one step (Dockerfile): it is in no layer, build argument or log.
+          secrets: |
+            aadml_packages_token=${{ secrets.AADML_PACKAGES_TOKEN }}
           tags: |
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.meta.outputs.tag }}
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
@@ -124,6 +132,8 @@ jobs:
           context: .
           push: true
           provenance: false
+          secrets: |
+            aadml_packages_token=${{ secrets.AADML_PACKAGES_TOKEN }}
           tags: |
             ${{ steps.ecr_retry.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.meta.outputs.tag }}
             ${{ steps.ecr_retry.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
@@ -159,7 +169,8 @@ jobs:
   # that got heavier or slower never ships. It builds the app on the runner (the image builds its own
   # copy inside Docker, without the report, so stats.html never reaches production: dist is in
   # .dockerignore and ANALYZE is unset there).
-  # No AWS, no secrets: read-only permissions.
+  # No AWS: read-only permissions. Its one secret is the read:packages token `npm ci` needs for the private chat
+  # packages.
   web-perf:
     name: Bundle budget and Lighthouse
     runs-on: ubuntu-latest
@@ -189,6 +200,8 @@ jobs:
             ci/lighthouse/package-lock.json
 
       - name: Install dependencies
+        env:
+          AADML_PACKAGES_TOKEN: ${{ secrets.AADML_PACKAGES_TOKEN }}
         run: npm ci
 
       # Lighthouse CI has its own pinned manifest (ci/lighthouse), so the app's lockfile and image build

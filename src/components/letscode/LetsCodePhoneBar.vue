@@ -158,6 +158,13 @@
             <DropdownMenuItem class="lpb-item" data-test="lpb-phone-view" @select="emit('phone-view')">
               <Icon icon="lucide:monitor-smartphone" class="lpb-item-ic" aria-hidden="true" /><span class="lpb-item-t">{{ t('phone.phoneView') }}</span>
             </DropdownMenuItem>
+            <!-- Remote chats (RC5): the person's AADML Code chats on their PCs, on the Code page in a new tab. -->
+            <DropdownMenuItem as-child class="lpb-item">
+              <a :href="REMOTE_CHATS_HREF" target="_blank" rel="noopener" :aria-label="t('phone.remoteChatsLabel')" data-test="lpb-remote-chats">
+                <Icon icon="lucide:laptop-minimal" class="lpb-item-ic" aria-hidden="true" /><span class="lpb-item-t">{{ t('phone.remoteChats') }}</span>
+                <Icon icon="lucide:external-link" class="lpb-item-end" aria-hidden="true" />
+              </a>
+            </DropdownMenuItem>
             <DropdownMenuItem class="lpb-item" data-test="lpb-app-menu" @select="emit('app-menu')">
               <Icon icon="lucide:menu" class="lpb-item-ic" aria-hidden="true" /><span class="lpb-item-t">{{ t('phone.appMenu') }}</span>
             </DropdownMenuItem>
@@ -180,6 +187,7 @@ import { CODING_CHAT_TABS } from '@/stores/useCodingChatTabs'
 import { phaseLabel, phaseTone } from './projectStatus'
 import { t, tn } from './messages'
 import { FOCUS_FALLBACK } from './returnFocus'
+import { REMOTE_CHATS_HREF } from './remoteChats'
 
 const props = defineProps({
   project: { type: Object, required: true },

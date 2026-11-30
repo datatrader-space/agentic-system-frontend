@@ -17,9 +17,15 @@ ENV npm_config_audit=false \
 # Dependencies first, in their own layer: this only re-runs when package.json or
 # package-lock.json actually change, so ordinary source edits reuse the cached
 # install (both locally and via the GitHub Actions layer cache).
-COPY package.json package-lock.json ./
+#
+# The AADML Code chat packages are private on GitHub Packages (.npmrc names the registry and reads the token from
+# AADML_PACKAGES_TOKEN). The token reaches `npm ci` ONLY as a BuildKit secret (`--secret id=aadml_packages_token`,
+# from the workflow's AADML_PACKAGES_TOKEN Actions secret): mounted at /run/secrets for this one RUN, never an ARG or
+# ENV, so it is in no image layer, no build cache key and no log. The image's own .npmrc holds only the variable name.
+COPY package.json package-lock.json .npmrc ./
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci
+    --mount=type=secret,id=aadml_packages_token,required=true \
+    AADML_PACKAGES_TOKEN="$(cat /run/secrets/aadml_packages_token)" npm ci
 
 COPY . .
 # CI runners have plenty of RAM — this was 2560 only to fit the small EC2 box that

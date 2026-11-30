@@ -73,14 +73,7 @@
         <VoiceReply v-if="message.voiceReply" :reply="message.voiceReply" />
 
         <!-- Why the run ended (backend-determined stop reason + confidence) -->
-        <div v-if="message.status !== 'streaming' && stopBadge" class="mt-1.5">
-          <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ring-1"
-                :class="[stopBadge.tone.bg, stopBadge.tone.text, stopBadge.tone.ring]" :title="stopBadge.title">
-            <span class="w-1.5 h-1.5 rounded-full" :class="stopBadge.tone.dot"></span>
-            {{ stopBadge.label }}
-            <span class="opacity-60">· {{ stopBadge.confidence }}</span>
-          </span>
-        </div>
+        <StopReasonBadge v-if="message.status !== 'streaming'" :stop-reason="message.stopReason" :confidence="message.confidence" />
 
         <!-- Provenance footer (always-on when answer_basis present): where this answer came from. -->
         <ProvenanceFooter v-if="message.status !== 'streaming' && message.answerBasis"
@@ -167,21 +160,7 @@
 
         <!-- Thumbs-down detail: optional, dismissible. The thumb itself is already recorded, so
              skipping this costs nothing — it just adds the "why" when the user is willing. -->
-        <div v-if="showReasons" class="fb-sheet">
-          <div class="fb-head">
-            <span>What went wrong?</span>
-            <button class="fb-skip" @click="showReasons = false">Skip</button>
-          </div>
-          <div class="fb-chips">
-            <button v-for="[key, label] in REASONS" :key="key" class="fb-chip"
-                    :class="{ on: chosenReasons.includes(key) }" @click="toggleReason(key)">
-              {{ label }}
-            </button>
-          </div>
-          <textarea v-model="reasonComment" class="fb-note" rows="2"
-                    placeholder="Anything else? (optional)"></textarea>
-          <button class="fb-submit" @click="submitReasons">Send feedback</button>
-        </div>
+        <FeedbackReasons v-if="showReasons" @submit="submitReasons" @skip="showReasons = false" />
       </div>
     </template>
 
@@ -189,14 +168,7 @@
     <template v-else>
       <div class="user-col">
         <!-- Edit mode -->
-        <div v-if="editing" class="user-edit">
-          <textarea ref="editArea" v-model="editText" class="user-edit-area" rows="2"
-                    @keydown="onEditKey" @input="autoGrowEdit"></textarea>
-          <div class="user-edit-actions">
-            <button class="ue-cancel" @click="cancelEdit">Cancel</button>
-            <button class="ue-save" :disabled="!editText.trim()" @click="saveEdit">Save &amp; submit</button>
-          </div>
-        </div>
+        <UserMessageEditor v-if="editing" :initial="message.content || ''" @save="saveEdit" @cancel="cancelEdit" />
 
         <!-- Normal bubble -->
         <div v-else class="bubble user" :class="{ collapsed: isLong && !expanded, 'work-box': workBox }"
@@ -265,7 +237,6 @@ import VoiceReply from './VoiceReply.vue'
 import { renderUntrustedMarkdown, hasMath } from '../../utils/safeMarkdown'
 import { ensureMath, mathVersion } from '../../utils/mathRenderer'
 import { highlightCodeIn } from '../../utils/codeHighlight'
-import api from '../../services/api'
 import AgentActivityTimeline from '../AgentActivityTimeline.vue'
 import WorkTimeline from './WorkTimeline.vue'
 import TokenUsage from '../activity/TokenUsage.vue'
@@ -273,9 +244,12 @@ import MemoryChips from './MemoryChips.vue'
 import FileCard from './FileCard.vue'
 import { usePlanReviewStore } from '../../stores/usePlanReviewStore'
 import SourcesList from './SourcesList.vue'
+import FeedbackReasons from './FeedbackReasons.vue'
+import UserMessageEditor from './UserMessageEditor.vue'
+import StopReasonBadge from './StopReasonBadge.vue'
+import { panelCitations as citationsOf, hasFullAnswer, loadFullAnswer } from './answerMeta'
 import ProvenanceFooter from './ProvenanceFooter.vue'
 import ChatActionButtons from './ChatActionButtons.vue'
-import { stopReasonBadge } from '../../composables/stopReason'
 import { reasoningItems } from '../../composables/useAgentTimeline'
 import { useChatStore } from '../../stores/useChatStore'
 import { stripThinkBlocks } from '../../utils/thinkFilter'
@@ -344,31 +318,11 @@ const expanded = ref(false)
 
 // ── Edit a user message + re-submit ──
 const editing = ref(false)
-const editText = ref('')
-const editArea = ref(null)
-const startEdit = async () => {
-  editText.value = props.message.content || ''
-  editing.value = true
-  await nextTick()
-  editArea.value?.focus()
-  autoGrowEdit()
-}
+const startEdit = () => { editing.value = true }
 const cancelEdit = () => { editing.value = false }
-const saveEdit = () => {
-  const t = editText.value.trim()
-  if (!t) return
+const saveEdit = (t) => {
   editing.value = false
   emit('edit', t)
-}
-const onEditKey = (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit() }
-  else if (e.key === 'Escape') { cancelEdit() }
-}
-const autoGrowEdit = () => {
-  const el = editArea.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = Math.min(el.scrollHeight, 240) + 'px'
 }
 
 // ── Share ──
@@ -381,42 +335,18 @@ const share = () => chat.openShare(props.message.serverId || null)
 // Thumbs-up posts straight through. Thumbs-down opens a short reason sheet first: "which answers
 // were bad" is far less actionable than "why", and the reason is the part that improves the agent.
 const showReasons = ref(false)
-const chosenReasons = ref([])
-const reasonComment = ref('')
-const REASONS = [
-  ['incorrect', "Not factually correct"],
-  ['not_helpful', "Didn't help"],
-  ['incomplete', 'Incomplete answer'],
-  ['didnt_follow_instructions', "Didn't follow instructions"],
-  ['too_long', 'Too long'],
-  ['unsafe', 'Unsafe or inappropriate'],
-]
-
 const onThumb = (value) => {
   if (value === 'down' && props.message.feedback !== 'down') {
     emit('feedback', 'down')
-    chosenReasons.value = []
-    reasonComment.value = ''
     showReasons.value = true
     return
   }
   showReasons.value = false
   emit('feedback', value)
 }
-
-const toggleReason = (key) => {
-  const i = chosenReasons.value.indexOf(key)
-  if (i >= 0) chosenReasons.value.splice(i, 1)
-  else chosenReasons.value.push(key)
-}
-
-const submitReasons = () => {
-  const reasons = [...chosenReasons.value]
-  const comment = reasonComment.value.trim()
-  // The thumb itself was already recorded when the sheet opened. Sending again with nothing
-  // selected would be a second write that changes nothing, and — because an identical value is
-  // treated as a toggle — it would actually CLEAR the thumb the user just gave.
-  if (reasons.length || comment) emit('feedback', 'down', { reasons, comment })
+// The sheet (FeedbackReasons) gives what was chosen; the thumb itself was already recorded when it opened.
+const submitReasons = ({ reasons, comment }) => {
+  emit('feedback', 'down', { reasons, comment })
   showReasons.value = false
 }
 
@@ -474,7 +404,6 @@ const preparingLabel = computed(() => {
   const last = rows[rows.length - 1]
   return (chat.liveStatus && chat.liveStatus.label) || (last && last.label) || 'Working…'
 })
-const stopBadge = computed(() => stopReasonBadge(props.message.stopReason, props.message.confidence))
 // Paused because the balance ran out or a budget was reached, on the latest reply (an older one was continued).
 const BUDGET_PAUSES = ['balance_empty', 'cost_budget_reached']
 const budgetPaused = computed(() => {
@@ -489,11 +418,7 @@ function continuePausedRun() {
 }
 
 // Panel sources: prefer the answer_basis cited-or-top-4 set (provenance) when present; else the full list.
-const panelCitations = computed(() => {
-  const ab = props.message.answerBasis
-  if (ab && Array.isArray(ab.citations) && ab.citations.length) return ab.citations
-  return props.message.citations || []
-})
+const panelCitations = computed(() => citationsOf(props.message))
 
 // Long-answer rehydration: stored content is a bounded stub; the full answer is
 // fetched on demand from the long-answer endpoint and shown in place.
@@ -588,27 +513,16 @@ const onCodeCopy = async (e) => {
     setTimeout(() => { btn.classList.remove('is-copied'); btn.textContent = 'Copy' }, 1500)
   } catch { /* clipboard blocked — ignore */ }
 }
-const canShowFull = computed(
-  () =>
-    !isStreaming.value &&
-    props.message.isLongResponse &&
-    props.message.longAnswerRef &&
-    !fullContent.value,
-)
+const canShowFull = computed(() => hasFullAnswer(props.message) && !fullContent.value)
 
 const showFullAnswer = async () => {
   if (loadingFull.value) return
   loadingFull.value = true
   fullError.value = ''
   try {
-    const res = await api.get(
-      `/conversations/${props.message.conversationId}/long-answer/`,
-      { params: { ref: props.message.longAnswerRef } },
-    )
-    fullContent.value = res.data?.content || ''
-    if (!fullContent.value) fullError.value = 'Full answer is empty.'
+    fullContent.value = await loadFullAnswer(props.message)
   } catch (e) {
-    fullError.value = e?.response?.data?.error || 'Could not load the full answer.'
+    fullError.value = e.message
   } finally {
     loadingFull.value = false
   }
@@ -842,23 +756,6 @@ a.user-attach-file:hover { opacity: 1; border-bottom-color: rgba(255,255,255,.8)
 .msg-action svg { width: 15px; height: 15px; }
 .msg-action.active { color: var(--vm-violet-d, var(--vm-link)); }
 
-/* Thumbs-down detail sheet — inline under the message actions, never a blocking dialog. */
-.fb-sheet { margin-top: 8px; padding: 12px 14px; border-radius: 12px; max-width: 480px;
-  border: 1px solid var(--vm-line-2); background: var(--vm-surface-soft); }
-.fb-head { display: flex; align-items: center; justify-content: space-between; font-size: .8rem;
-  font-weight: 600; color: var(--vm-ink-soft); margin-bottom: 9px; }
-.fb-skip { background: none; border: 0; padding: 0; cursor: pointer; font-size: .76rem; color: var(--vm-ink-faint); }
-.fb-skip:hover { color: var(--vm-ink-soft); }
-.fb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fb-chip { padding: 5px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: var(--vm-surface);
-  color: var(--vm-ink-soft); font-size: .75rem; cursor: pointer; transition: background-color .12s, border-color .12s, color .12s, opacity .12s, box-shadow .12s, transform .12s; }
-.fb-chip:hover { border-color: #94a3b8; }
-.fb-chip.on { background: var(--vm-violet-d, #4f46e5); border-color: var(--vm-violet-d, #4f46e5); color: #fff; }
-.fb-note { width: 100%; margin-top: 9px; padding: 7px 9px; border-radius: 8px; border: 1px solid #cbd5e1;
-  font: inherit; font-size: .78rem; resize: vertical; color: var(--vm-ink-soft); background: var(--vm-surface); }
-.fb-submit { margin-top: 8px; padding: 6px 14px; border: 0; border-radius: 8px;
-  background: var(--vm-violet-d, #4f46e5); color: #fff; font-size: .78rem; font-weight: 600; cursor: pointer; }
-
 /* User column: bubble + actions, right-aligned. margin-left:auto pushes it to the
    right; max-width caps it; children size by their own intrinsic width (fit-content). */
 .user-col { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 80%; margin-left: auto; }
@@ -880,32 +777,6 @@ a.user-attach-file:hover { opacity: 1; border-bottom-color: rgba(255,255,255,.8)
   padding: 2px 4px;
 }
 .showmore:hover { text-decoration: underline; }
-
-/* User edit mode — viewport-based width (not %-of-auto-parent, which would collapse). */
-.user-edit { width: min(520px, 70vw); }
-.user-edit-area {
-  width: 100%;
-  border: 1.5px solid var(--vm-sky, #0ea5e9);
-  border-radius: 14px;
-  padding: 10px 13px;
-  font-size: 0.9375rem;
-  font-family: inherit;
-  line-height: 1.5;
-  color: var(--vm-ink, var(--vm-ink));
-  background: var(--vm-surface);
-  outline: none;
-  resize: none;
-  box-shadow: 0 0 0 4px rgba(14, 165, 233, .12);
-}
-.user-edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.ue-cancel, .ue-save {
-  font-size: 0.8125rem; font-weight: 600; padding: 6px 14px; border-radius: 9px; cursor: pointer;
-  border: 1px solid var(--vm-line, var(--vm-line-2));
-}
-.ue-cancel { background: var(--vm-surface); color: var(--vm-ink-soft); }
-.ue-cancel:hover { background: var(--vm-surface-soft); }
-.ue-save { background: var(--vm-g-brand); color: #fff; border-color: transparent; }
-.ue-save:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Calm, readable answer typography: compact enough for chat, structured enough for long responses. */
 .bubble.assistant :deep(p) { margin: 0 0 14px; }

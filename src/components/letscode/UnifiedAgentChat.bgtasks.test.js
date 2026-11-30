@@ -40,12 +40,7 @@ vi.mock('@/composables/useVoiceInput', () => ({
   useVoiceInput: () => new Proxy({}, { get: (_t, k) => (k === 'toggle' ? () => {} : { value: false }) }),
 }))
 
-// The shared list, reduced to what this panel relies on: one row per message and the `after-message` slot.
-const ChatMessageList = {
-  setup: () => ({ chat }),
-  template: `<div><div v-for="m in chat.messages" :key="m.id" class="row">{{ m.content }}<slot name="after-message" :message="m" /></div></div>`,
-}
-const stubs = { Icon: true, HITLModal: true, PermissionCard: true, AgentModelPicker: true, ChatMessageList }
+const stubs = { Icon: true, HITLModal: true, PermissionCard: true, AgentModelPicker: true }
 
 // The page's chat-tab controller (the editor draws its tabs); each mount gets a fresh one, as each page does.
 let ctl = null
@@ -168,7 +163,7 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
     chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'started', task: wf })
     await vi.waitFor(() => expect(w.find('[data-test="uac-bg-started"] [data-test="bgc-open"]').exists()).toBe(true), { timeout: 20000 })
     const started = w.find('[data-test="uac-bg-started"]')
-    expect(w.findAll('.row')[1].find('[data-test="uac-bg-started"]').exists()).toBe(true)   // under the answer
+    expect(w.findAll('.vl-row')[1].find('[data-test="uac-bg-started"]').exists()).toBe(true)   // under the answer
     expect(started.find('[data-test="bgc-open"]').text()).toBe('wave5-cache-eval-and-frontier')
     expect(started.find('[data-test="bgc-meta"]').text()).toMatch(/^Workflow 8 agents 1m 2\ds$/)
     expect(started.find('[data-test="bgc-squares"]').attributes('aria-label')).toBe('Progress: 1 of 3 done, 1 running')
@@ -194,7 +189,7 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
       { id: 'm3', role: 'assistant', content: 'Later.', runId: 'run_other' }]
     chat.conversationId = 77
     await vi.waitFor(() => expect(w.find('[data-test="uac-bg-started"] [data-test="bgc-open"]').exists()).toBe(true), { timeout: 20000 })
-    const rows = w.findAll('.row')
+    const rows = w.findAll('.vl-row')
     expect(rows[1].findAll('[data-test="bgc-open"]').map((x) => x.text())).toEqual(['wave6-adversarial-audit'])
     expect(rows[2].find('[data-test="uac-bg-started"]').exists()).toBe(false)
     expect(w.text()).not.toContain('no start card')
@@ -215,7 +210,7 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
       { id: 'm4', role: 'assistant', content: 'Next.', runId: 'run_next' }]
     await settle()
     expect(w.findAll('[data-test="uac-bg-started"] [data-test="bgc-open"]')).toHaveLength(1)
-    expect(w.findAll('.row')[1].find('[data-test="uac-bg-started"]').exists()).toBe(true)
+    expect(w.findAll('.vl-row')[1].find('[data-test="uac-bg-started"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -368,7 +363,7 @@ describe('the pill shows only while something runs', () => {
     expect(w.find('[data-test="bgs"]').exists()).toBe(true)              // the open list stays, with Finished 1
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await settle()
-    expect(document.activeElement).toBe(w.find('#uac-input').element)
+    expect(document.activeElement).toBe(w.find('textarea').element)
     w.unmount()
   })
 })
@@ -391,8 +386,8 @@ describe('the project is warmed before the person sends', () => {
     const w = await mountChat([])
     expect(api.wakeProject).toHaveBeenCalledTimes(1)
     expect(api.wakeProject).toHaveBeenCalledWith(14)
-    const box = w.find('#uac-input')
-    await box.trigger('focus')
+    const box = w.find('textarea')
+    await box.trigger('focusin')
     for (const ch of 'hello') { await box.setValue(ch); await box.trigger('input') }
     expect(api.wakeProject).toHaveBeenCalledTimes(1)
     now.mockReturnValue(1_000_000 + timing.CHAT_WARM_EVERY_MS)
@@ -409,7 +404,7 @@ describe('the project is warmed before the person sends', () => {
     const w = mount(Chat, { props: { systemId: 5, repoId: 15, crsReady: false }, attachTo: document.body,
                             global: { stubs, provide: { [CODING_CHAT_TABS]: createCodingChatTabs() } } })
     await flushPromises()
-    await w.find('#uac-input').trigger('focus')
+    await w.find('textarea').trigger('focusin')
     expect(api.wakeProject).not.toHaveBeenCalled()
     w.unmount()
   })
@@ -418,7 +413,7 @@ describe('the project is warmed before the person sends', () => {
     api.wakeProject.mockImplementationOnce(() => Promise.reject(new Error('429')))
     const w = await mountChat([])
     await flushPromises()
-    expect(w.find('#uac-input').exists()).toBe(true)
+    expect(w.find('textarea').exists()).toBe(true)
     w.unmount()
   })
 })

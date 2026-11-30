@@ -69,6 +69,10 @@ export default defineConfig(({ mode, isSsrBuild }) => {
             // Pinning it to a chunk that always loads keeps it out of everyone's import graph.
             if (id.includes('vite/preload-helper')) return 'vue-core'
             if (!id.includes('node_modules')) return
+            // The AADML Code chat packages (@aadml/*, private, AADML Code plan W1) and what only they use (zod, their own
+            // marked): the Let's Code chat's chunk, loaded with that page. Before `marked` below, so chat-ui's own copy
+            // stays with it; in the `vendor` catch-all they put ~100 kB gzip on every page's first load.
+            if (/\/node_modules\/(@aadml|zod)\//.test(id)) return 'aadml-chat'
             // Monaco (code editor) is by far the biggest — isolate it.
             if (id.includes('monaco-editor')) return 'monaco'
             // Vim keys (ADM-1322) are imported only when someone turns them on: their own chunk, never `vendor`.

@@ -220,6 +220,10 @@ const router = createRouter({
         { path: 'projects/:id', name: 'dashboard-project', component: () => import('./views/ProjectPage.vue') },
         { path: 'lets-code', name: 'dashboard-lets-code', component: LetsCode },
         { path: 'systems', redirect: '/dashboard/lets-code' },
+        // Remote chats (AADML Code Remote Control, RC4): the person's AADML Code chats on their PCs, continued from
+        // here. One view for the list and an open chat (viewKey), so opening a chat keeps the page's socket.
+        { path: 'code/tokens', name: 'dashboard-code-tokens', component: () => import('./views/CodeCiTokens.vue') },
+        { path: 'code/:deviceId?/:sessionId?', name: 'dashboard-code', component: () => import('./views/CodeRemote.vue'), meta: { viewKey: 'code' } },
         // Legacy pages re-housed inside the shell so navigation never leaves it.
         // (The old top-level routes below remain for back-compat / deep links.)
         { path: 'agents', name: 'dashboard-agents', component: AgentLibrary },

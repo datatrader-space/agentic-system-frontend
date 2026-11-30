@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Let's Code chat is the SAME chat as the main agent chat (owner, 2026-11-06): the shared store streams it and
-// ChatMessageList draws it. This panel only points the store at the project (its socket and the shared Coding
+// chat-ui's Transcript draws it (AADML Code W1). This panel only points the store at the project (its socket and the shared Coding
 // Agent), sends through it, and adds a project turn's own lines under the answer: the files it changed (which open
 // Source control) and the running app. There is no diff card: the person commits and pushes in Source control.
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
@@ -39,20 +39,19 @@ vi.mock('@/composables/useVoiceInput', () => ({
   useVoiceInput: () => new Proxy({}, { get: (_t, k) => (k === 'toggle' ? () => {} : { value: false }) }),
 }))
 
-// The shared list, reduced to what this panel relies on: one row per message and the `after-message` slot.
-const ChatMessageList = {
-  setup: () => ({ chat }),
-  template: `<div><div v-for="m in chat.messages" :key="m.id" class="row">{{ m.content }}<slot name="after-message" :message="m" /></div></div>`,
-}
-const stubs = { Icon: true, HITLModal: true, PermissionCard: true, AgentModelPicker: true, ChatMessageList }
+// The project's permission card, by its own name (chat-ui has a PermissionCard of its own, not used here).
+const PermissionCardStub = { name: 'LcPermissionCard', props: ['requests'], emits: ['respond'], template: '<div class="pc-stub" />' }
+// The main chat's share sheet, by its own name (it is fetched lazily).
+const ShareModalStub = { name: 'ShareModal', props: ['open', 'conversationId', 'title', 'upToMessageId'], emits: ['close'], template: '<div class="share-stub" />' }
+const stubs = { Icon: true, HITLModal: true, PermissionCard: PermissionCardStub, AgentModelPicker: true, ShareModal: ShareModalStub }
 
 // The page's chat-tab controller (the editor draws its tabs); each mount gets a fresh one, as each page does.
 let ctl = null
-async function mountChat() {
+async function mountChat(opts = {}) {
   const Chat = (await import('./UnifiedAgentChat.vue')).default
   const { CODING_CHAT_TABS, createCodingChatTabs } = await import('@/stores/useCodingChatTabs')
   ctl = createCodingChatTabs()
-  const w = mount(Chat, { props: { systemId: 5, repoId: 14, crsReady: true },
+  const w = mount(Chat, { props: { systemId: 5, repoId: 14, crsReady: true }, ...opts,
                           global: { stubs, provide: { [CODING_CHAT_TABS]: ctl } } })
   await flushPromises()
   return w
@@ -84,7 +83,7 @@ describe('UnifiedAgentChat on the shared chat', () => {
   it('sends through the shared chat, with no mode of its own', async () => {
     const w = await mountChat()
     await w.find('textarea').setValue('fix the header')
-    await w.find('button.send').trigger('click')
+    await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('fix the header')
     expect(w.text()).not.toContain('Ask')
@@ -157,7 +156,7 @@ describe('UnifiedAgentChat on the shared chat', () => {
     const w = await mountChat()
     chat.surfaceHandler({ type: 'permission_request', card: { capability: 'run_command', command: 'npm i', reason: 'it installs packages' } })
     await flushPromises()
-    const card = () => w.findComponent({ name: 'PermissionCard' }).props('requests')
+    const card = () => w.findComponent(PermissionCardStub).props('requests')
     expect(card().map((r) => r.expired)).toEqual([false])
     expect(chat.surfaceHandler({ type: 'turn_started', conversation_id: '5', message_id: 9 })).toBe(false)
     await flushPromises()
@@ -170,10 +169,12 @@ describe('UnifiedAgentChat on the shared chat', () => {
   it('runs the request again on Allow only for a protected file card, never for an action card', async () => {
     const w = await mountChat()
     await w.find('textarea').setValue('read the config')
-    await w.find('button.send').trigger('click')
+    await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     chat.sendMessage.mockClear()
-    const card = w.findComponent({ name: 'PermissionCard' })
+    chat.surfaceHandler({ type: 'permission_request', card: { capability: 'access_secret', path: '.env' } })
+    await flushPromises()
+    const card = w.findComponent(PermissionCardStub)
     card.vm.$emit('respond', { card: { capability: 'run_command', command: 'curl x' }, choice: 'allow_once' })
     await flushPromises()
     expect(chat.sendRaw).toHaveBeenCalledWith(expect.objectContaining({ type: 'permission_response' }))
@@ -386,7 +387,11 @@ describe('UnifiedAgentChat: files and images go with a message (ADM-1205 phase E
   it('nothing is attached while the agent is working', async () => {
     chat.isBusy = true
     const w = await mountChat()
-    expect(w.get('[data-test="uac-attach"]').attributes('disabled')).toBeDefined()
+    // The Composer's paperclip asks for the file picker; the page opens none while the agent works.
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+    await w.get('button[aria-label="Attach images or files"]').trigger('click')
+    expect(click).not.toHaveBeenCalled()
+    click.mockRestore()
     await w.get('.uac-box').trigger('drop', { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.txt')] } })
     expect(chat.addAttachments).not.toHaveBeenCalled()
     w.unmount()
@@ -397,27 +402,29 @@ describe('UnifiedAgentChat: @ mentions and the selection reach the agent as code
   beforeEach(() => { chat.conversationId = null; chat.isBusy = false; chat.todos = []; localStorage.clear() })
 
   const typeInBox = async (w, text) => {
-    const box = w.get('#uac-input')
+    const box = w.get('textarea')
     box.element.value = text
     box.element.selectionStart = box.element.selectionEnd = text.length
     await box.trigger('input')
+    await flushPromises()
+    await box.trigger('keyup')
   }
 
   it('@ searches the project like Go to file; Enter picks (never sends); the file goes with the message', async () => {
     const api = (await import('@/services/api')).default
     const w = await mountChat()
     await typeInBox(w, 'explain @views')
-    expect(w.find('[data-test="uac-mention"]').exists()).toBe(true)
     await new Promise((r) => setTimeout(r, 160))
     await flushPromises()
     expect(api.getRepositoryFiles).toHaveBeenCalledWith(5, 14, { search: 'views' })
-    expect(w.findAll('.fr-item').map((li) => li.text())).toEqual([expect.stringContaining('views.py')])
-    await w.get('#uac-input').trigger('keydown', { key: 'Enter' })
+    // The Composer's `@` menu lists the project's files, under its heading.
+    expect(w.findAll('.cp-menu-row').map((li) => li.text())).toEqual([expect.stringContaining('views.py')])
+    expect(w.get('.cp-menu-head').text()).toBe('Files and context')
+    await w.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(chat.sendMessage).not.toHaveBeenCalled()
-    expect(w.get('#uac-input').element.value).toBe('explain @app/views.py ')
-    expect(w.find('[data-test="uac-mention"]').exists()).toBe(false)
-    await w.get('#uac-input').trigger('keydown', { key: 'Enter' })
+    expect(w.get('textarea').element.value).toBe('explain @app/views.py ')
+    await w.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('explain @app/views.py', { codeContext: { files: ['app/views.py'], selection: undefined } })
     w.unmount()
@@ -426,10 +433,12 @@ describe('UnifiedAgentChat: @ mentions and the selection reach the agent as code
   it('a mention deleted from the text is not sent; Escape closes the list', async () => {
     const w = await mountChat()
     await typeInBox(w, '@vie')
-    await w.get('#uac-input').trigger('keydown', { key: 'Escape' })
-    expect(w.find('[data-test="uac-mention"]').exists()).toBe(false)
+    await new Promise((r) => setTimeout(r, 160))
+    await flushPromises()
+    await w.get('textarea').trigger('keydown', { key: 'Escape' })
+    expect(w.get('.cp-menu').isVisible()).toBe(false)
     await typeInBox(w, 'just text')
-    await w.get('#uac-input').trigger('keydown', { key: 'Enter' })
+    await w.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('just text')
     w.unmount()
@@ -441,7 +450,7 @@ describe('UnifiedAgentChat: @ mentions and the selection reach the agent as code
     await flushPromises()
     expect(w.get('[data-test="uac-selection"]').text()).toContain('views.py:10-24')
     await typeInBox(w, 'why is this slow?')
-    await w.get('#uac-input').trigger('keydown', { key: 'Enter' })
+    await w.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('why is this slow?', { codeContext: { files: [], selection: {
       path: 'app/views.py', start_line: 10, end_line: 24, text: 'def index(request):' } } })
@@ -747,7 +756,7 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     expect(toggle.attributes('aria-pressed')).toBe('false')
     expect(toggle.attributes('aria-label')).toBe('Work on a new branch')
     await w.find('textarea').setValue('add a cart')
-    await w.find('button.send').trigger('click')
+    await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('add a cart')
     w.unmount()
@@ -758,7 +767,7 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     await w.find('[data-test="uac-own-branch"]').trigger('click')
     expect(w.find('[data-test="uac-own-branch"]').attributes('aria-pressed')).toBe('true')
     await w.find('textarea').setValue('add a cart')
-    await w.find('button.send').trigger('click')
+    await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('add a cart', { ownBranch: true })
     chat.conversationId = '91'
@@ -777,7 +786,7 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     const w = await mountChat()
     await w.find('[data-test="uac-own-branch"]').trigger('click')
     await w.find('textarea').setValue('x')
-    await w.find('button.send').trigger('click')
+    await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     chat.conversationId = '92'
     await flushPromises()
@@ -791,6 +800,184 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     expect(ctl.branches['93']).toBe('lets-code/93')
     chat.parkedFrameHandler('94', { type: 'lets_code_branch', chat_id: 94, branch: 'lets-code/94', own_branch: true })
     expect(ctl.branches['94']).toBe('lets-code/94')
+    w.unmount()
+  })
+})
+
+describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W1 to W3)', () => {
+  beforeEach(() => { chat.conversationId = null; chat.isBusy = false; chat.isStreaming = false; chat.messages = []; chat.todos = [] })
+
+  it("draws the conversation with chat-ui: the person's message, the agent's rail with its tool, the answer", async () => {
+    const w = await mountChat()
+    chat.messages = [
+      { id: 'u1', role: 'user', content: 'run the tests', status: 'done' },
+      { id: 'a1', role: 'assistant', content: 'All 12 pass.', status: 'done', turnMode: 'work', timeline: { steps: [
+        { stepId: 's1', tool: 'CODE_RUN_COMMAND', label: 'npm test', status: 'ok', input: { command: 'npm test' },
+          output: '{"ok":true}\n--- stdout ---\n12 passed', durationMs: 900 }] } },
+    ]
+    await flushPromises()
+    expect(w.findAll('[data-test="user-message"]').map((x) => x.text())).toEqual([expect.stringContaining('run the tests')])
+    expect(w.findAll('[data-test="tool-row"]')).toHaveLength(1)
+    expect(w.text()).toContain('All 12 pass.')
+    w.unmount()
+  })
+
+  it("the / menu lists the page's commands by group; a command is carried out, never sent", async () => {
+    chat.compactNow = vi.fn()
+    const w = await mountChat()
+    const box = w.get('textarea')
+    box.element.value = '/'
+    box.element.selectionStart = box.element.selectionEnd = 1
+    await box.trigger('input')
+    await flushPromises()
+    await box.trigger('keyup')
+    expect(w.findAll('.cp-menu-head').map((x) => x.text())).toEqual(['Session', 'Mode', 'Project'])
+    expect(w.findAll('.cp-menu-row').map((x) => x.find('.cp-menu-label').text())).toContain('/compact [what to keep]')
+    await box.setValue('/compact keep the API notes')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    expect(chat.compactNow).toHaveBeenCalledWith('keep the API notes')
+    expect(chat.sendMessage).not.toHaveBeenCalled()
+    expect(box.element.value).toBe('')
+    await box.setValue('/plan')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    expect(chat.setTurnMode).toHaveBeenLastCalledWith('plan')
+    w.unmount()
+  })
+
+  it('"Fork from here" is not offered (the web app has no fork); Rewind is the restore of that message', async () => {
+    const w = await mountChat()
+    chat.messages = [{ id: 'u1', role: 'user', content: 'go', status: 'done', serverId: 41, restoreCheckpointId: 'cp' },
+      { id: 'a1', role: 'assistant', content: 'done', status: 'done' }]
+    await flushPromises()
+    await w.get('button[aria-label="Message actions"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const items = w.findAll('[role="menuitem"]').map((x) => x.text())
+    expect(items.some((x) => x.includes('Fork'))).toBe(false)
+    expect(items.some((x) => x.includes('Rewind code to here'))).toBe(true)
+    w.unmount()
+  })
+
+  it('a 5,000-message chat keeps a bounded DOM: only the rows near the view are drawn', async () => {
+    const w = await mountChat()
+    const list = []
+    for (let i = 0; i < 2500; i++) {
+      list.push({ id: `u${i}`, role: 'user', content: `question ${i}`, status: 'done' })
+      list.push({ id: `a${i}`, role: 'assistant', content: `answer ${i}`, status: 'done', turnMode: 'work', timeline: { steps: [] } })
+    }
+    chat.messages = list
+    await flushPromises()
+    const rows = w.findAll('.vl-row').length
+    expect(rows).toBeGreaterThan(0)
+    expect(rows).toBeLessThan(80)
+    expect(w.findAll('[data-test="user-message"]').length).toBeLessThan(80)
+    w.unmount()
+  })
+})
+
+// Everything the person had under a message before the chat moved to chat-ui (no regression), drawn with the main
+// chat's own parts in the Transcript's `after-entry` slot.
+describe('UnifiedAgentChat keeps every message action of the main chat (no regression)', () => {
+  beforeEach(() => {
+    chat.conversationId = '55'; chat.isBusy = false; chat.isStreaming = false; chat.todos = []; chat.messages = []
+    chat.shareOpen = false; chat.shareAnchorId = null
+    chat.editAndResend = vi.fn(); chat.setFeedback = vi.fn(); chat.openShare = vi.fn(); chat.closeShare = vi.fn()
+    chat.regenerate = vi.fn()
+  })
+  const answer = (extra = {}) => ({ id: 'a1', role: 'assistant', content: 'Done.', status: 'done', serverId: 902, ...extra })
+
+  it('1. edit and resend: the main chat editor, then editAndResend with the new words', async () => {
+    const w = await mountChat()
+    chat.messages = [{ id: 'u1', role: 'user', content: 'fix it', status: 'done' }, answer()]
+    await flushPromises()
+    await w.get('[data-test="edit-message"]').trigger('click')
+    const ta = w.get('[data-test="user-edit"] textarea')
+    expect(ta.element.value).toBe('fix it')
+    await ta.setValue('fix the header')
+    await w.get('[data-test="user-edit"] button.ue-save').trigger('click')
+    expect(chat.editAndResend).toHaveBeenCalledWith('u1', 'fix the header')
+    expect(w.find('[data-test="user-edit"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('2. share: opens the share sheet at this answer, and the main chat share sheet shows', async () => {
+    const w = await mountChat()
+    chat.messages = [answer()]
+    await flushPromises()
+    await w.get('[data-test="share"]').trigger('click')
+    expect(chat.openShare).toHaveBeenCalledWith(902)
+    chat.shareOpen = true; chat.shareAnchorId = 902
+    await vi.waitFor(() => expect(w.findComponent(ShareModalStub).exists()).toBe(true), { timeout: 20000 })
+    expect(w.findComponent(ShareModalStub).props()).toMatchObject({ open: true, conversationId: '55', upToMessageId: 902 })
+    w.findComponent(ShareModalStub).vm.$emit('close')
+    expect(chat.closeShare).toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('3. thumbs down records the thumb, then the reasons sheet sends why', async () => {
+    const w = await mountChat()
+    chat.messages = [answer()]
+    await flushPromises()
+    await w.get('[data-test="fb-down"]').trigger('click')
+    expect(chat.setFeedback).toHaveBeenCalledWith('a1', 'down')
+    await w.findAll('[data-test="fb-sheet"] .fb-chip')[1].trigger('click')
+    await w.get('[data-test="fb-sheet"] button.fb-submit').trigger('click')
+    expect(chat.setFeedback).toHaveBeenLastCalledWith('a1', 'down', { reasons: ['not_helpful'], comment: '' })
+    expect(w.find('[data-test="fb-sheet"]').exists()).toBe(false)
+    await w.get('[data-test="fb-up"]').trigger('click')
+    expect(chat.setFeedback).toHaveBeenLastCalledWith('a1', 'up')
+    w.unmount()
+  })
+
+  it('4. the sources and the provenance footer of an answer', async () => {
+    const w = await mountChat()
+    chat.messages = [answer({ citations: [{ id: 1, title: 'README.md' }, { id: 2, title: 'docs/api.md' }],
+                              answerBasis: { answer_basis: 'sources', citations: [{ id: 2, title: 'docs/api.md' }] } })]
+    await flushPromises()
+    expect(w.findComponent({ name: 'SourcesList' }).props('citations')).toEqual([{ id: 2, title: 'docs/api.md' }])
+    expect(w.findComponent({ name: 'ProvenanceFooter' }).props('basis')).toMatchObject({ answer_basis: 'sources' })
+    w.unmount()
+  })
+
+  it('5. the token-usage and the stop-reason badges', async () => {
+    const w = await mountChat()
+    chat.messages = [answer({ usage: { prompt_tokens: 1200, completion_tokens: 300, total_tokens: 1500 },
+                              stopReason: 'user_input_required', confidence: 'medium' })]
+    await flushPromises()
+    expect(w.findComponent({ name: 'TokenUsage' }).props('usage')).toMatchObject({ total_tokens: 1500 })
+    expect(w.get('[data-test="stop-badge"]').text()).toContain('Needs your input')
+    w.unmount()
+  })
+
+  it('6. "Show full answer" loads the long answer and the transcript shows the whole text', async () => {
+    const api = (await import('@/services/api')).default
+    api.get = vi.fn(() => Promise.resolve({ data: { content: 'The whole long answer, every line.' } }))
+    const w = await mountChat()
+    chat.messages = [answer({ content: 'The whole long', isLongResponse: true, longAnswerRef: 'la-1', conversationId: 55 })]
+    await flushPromises()
+    await w.get('[data-test="show-full"]').trigger('click')
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledWith('/conversations/55/long-answer/', { params: { ref: 'la-1' } })
+    expect(w.text()).toContain('The whole long answer, every line.')
+    expect(w.find('[data-test="show-full"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('7. a picture the person sent is a thumbnail again, and opens in the lightbox; an image link in an answer too', async () => {
+    const w = await mountChat({ attachTo: document.body })
+    chat.messages = [{ id: 'u1', role: 'user', content: 'see this', status: 'done',
+                       attachments: [{ name: 'shot.png', isImage: true, url: 'https://cdn.example/shot.png' }] }, answer()]
+    await flushPromises()
+    const thumb = w.get('[data-test="user-thumb"]')
+    expect(thumb.element.tagName).toBe('IMG')
+    await thumb.trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-test="img-lightbox"] img').getAttribute('src')).toBe('https://cdn.example/shot.png')
+    document.querySelector('[data-test="img-lightbox"]').click()
+    await flushPromises()
+    w.findComponent({ name: 'Transcript' }).vm.$emit('open-link', 'https://cdn.example/chart.webp')
+    await flushPromises()
+    expect(document.querySelector('[data-test="img-lightbox"] img').getAttribute('src')).toBe('https://cdn.example/chart.webp')
     w.unmount()
   })
 })

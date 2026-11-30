@@ -1,13 +1,5 @@
-// `@` file mentions in the Let's Code chat (ADM-1205 phase E): where the `@word` being typed is, and which picked
-// files the message still mentions when it is sent.
-
-// The mention being typed at `caret`: an `@` at the start or after a space, then no space. { start, query } or null.
-export function mentionAt(text, caret) {
-  const before = String(text || '').slice(0, caret ?? String(text || '').length)
-  const m = /(^|\s)@([^\s@]*)$/.exec(before)
-  if (!m) return null
-  return { start: before.length - m[2].length - 1, query: m[2] }
-}
+// `@` file mentions in the Let's Code chat (ADM-1205 phase E): which picked files the message still mentions when it
+// is sent. (The `@word` being typed is found by the chat-ui Composer's own `@` menu.)
 
 // The picked paths the text still mentions as `@path` (a mention the person deleted is not sent), in pick order.
 export function mentionedPaths(text, picked) {

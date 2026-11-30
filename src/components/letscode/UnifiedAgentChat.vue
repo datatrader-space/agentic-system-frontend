@@ -1,6 +1,8 @@
 <!--
   UnifiedAgentChat: the Let's Code coding chat. It is the SAME chat as the main agent chat, the Super Agent and
-  Video Studio (owner, 2026-11-06): the shared chat store streams the turn and ChatMessageList draws it (the step
+  Video Studio (owner, 2026-11-06): the shared chat store streams the turn. Since AADML Code phase W1 (plan 9.9) the
+  conversation is drawn by the shared AADML Code chat components (@aadml/chat-ui's Transcript and Composer, the ones
+  the VS Code extension draws), from the store's messages through lcChatAdapter.js (the
   timeline, the answer, tokens, approvals). What is Let's Code's own stays here: the chat history of this project, and the lines a project turn adds under
   its answer (the files it changed, linking to Source control; a permission ask; the running app's preview). The agent is the one shared Coding Agent; the socket is the project's
   (ws/chat/repository/<id>/, the store's `repoId`). No native dialogs: useNotify only.
@@ -38,72 +40,170 @@
 
     <!-- The chats are EDITOR tabs (ADM-1221, owner 2026-11-12): the editor's tab bar draws them beside the files
          (CodeBrowser, through useCodingChatTabs), and this panel is the chat of the tab in front. -->
-    <div id="uac-panel" ref="scrollEl" class="uac-stream" role="log" :aria-label="t('chat.conversation')" aria-live="polite" aria-relevant="additions">
+    <!-- The conversation: chat-ui's Transcript (the shared AADML Code chat components, plan W1/W3), from the shared
+         store's messages through the one adapter (lcChatAdapter.js). A virtual list: only the rows near the view are
+         in the page, so a 5,000-message chat stays fast. The project's own lines hang under each entry. -->
+    <div id="uac-panel" class="uac-stream aadml-root" data-test="uac-stream">
       <div v-if="!chat.messages.length" class="uac-empty">
         <Icon icon="lucide:sparkles" aria-hidden="true" />
         <p>{{ t('chat.empty') }}</p>
       </div>
-      <ChatMessageList v-else>
-        <template #after-message="{ message }">
-          <!-- Undo per message: the project's files go back to the checkpoint taken before this message's turn
-               first changed one (AGENT_ENGINE_CAPABILITIES_PLAN.md section 9). -->
-          <div v-if="message.role === 'user' && message.restoreCheckpointId && message.serverId" class="uac-restore">
-            <button
-              type="button" class="uac-restore-btn" data-test="restore-message"
-              :disabled="chat.isBusy || restoringId !== null"
-              :title="chat.isBusy ? t('chat.restoreWait') : t('chat.restoreTitle')"
-              @click="restoreTo(message)"
-            >
-              <Icon :icon="String(restoringId) === String(message.serverId) ? 'lucide:loader-2' : 'lucide:undo-2'"
-                    :class="{ spin: String(restoringId) === String(message.serverId) }" aria-hidden="true" />
-              {{ String(restoringId) === String(message.serverId) ? t('chat.restoring') : t('chat.restore') }}
-            </button>
-            <!-- ADM-1314: the same review as the turn card's, kept after a reload (it hangs on the saved checkpoint). -->
-            <button
-              type="button" class="uac-restore-btn" data-test="review-message"
-              :title="t('chat.reviewTitle')"
-              @click="emit('review-changes', { messageId: message.serverId, conversationId: chat.conversationId || null, count: null })"
-            >
-              <Icon icon="lucide:list-checks" aria-hidden="true" />
-              {{ t('chat.review') }}
-            </button>
-          </div>
-          <!-- A background task this turn started (ADM-1360 release): its live card, as Claude Code's chat shows one. It
-               follows the task's frames and opens it when pressed. -->
-          <div v-if="bgStartCards[message.id]" class="uac-bgstart" data-test="uac-bg-started">
-            <BackgroundTaskCard v-for="bt in bgStartCards[message.id]" :key="bt.id" :task="bt" variant="chat" />
-          </div>
-          <div v-if="message.lcCard" class="uac-cards">
-            <div v-if="message.lcCard.changes" class="ai-changes">
-              <Icon icon="lucide:file-diff" aria-hidden="true" />
-              <span class="ai-changes-text">{{ changesText(message.lcCard.changes) }}</span>
-              <button type="button" class="ai-changes-open" @click="emit('view-changes')">{{ t('chat.viewChanges') }}</button>
-              <!-- ADM-1314: the changes since the message that started this turn, one at a time, in a Review tab. -->
-              <button v-if="message.lcCard.changes.files && message.lcCard.changes.files.length" type="button"
-                      class="ai-changes-open ai-changes-review" data-test="review-changes" @click="reviewChanges(message)">
-                {{ t('chat.review') }}
-              </button>
-            </div>
-            <div v-if="message.lcCard.preview" class="ai-preview">
-              <Icon icon="lucide:monitor-play" aria-hidden="true" />
-              <span class="ai-preview-text">{{ t('chat.appRunning', { port: message.lcCard.preview.port }) }}</span>
-              <button type="button" class="ai-preview-open" @click="openPreview(message.lcCard)">{{ t('chat.openPreview') }}</button>
-              <span v-if="message.lcCard.preview.error" class="ai-preview-err" role="alert">{{ message.lcCard.preview.error }}</span>
-            </div>
+      <Transcript v-else ref="transcriptEl" class="uac-tx" :state="tx.state" :loading-older="!!chat.loadingOlder"
+                  :starting="chat.isBusy && !chat.isStreaming" :can-fork="false"
+                  @open-link="openLink" @copy="copyText" @open-diff="emit('view-changes')" @open-file="(p) => emit('open-file', p)"
+                  @load-result="loadResult" @action="onErrorAction" @rewind="onRewind" @load-older="chat.loadOlderMessages()">
+        <template #after-entry="{ entry }">
+          <template v-for="(message, mi) in [tx.messageOf.get(entry.id)]" :key="mi">
+            <template v-if="message">
+              <!-- A background task ended (ADM-1360): the server's note, one card per task. -->
+              <div v-if="message.kind === 'system_event' && (message.backgroundTasks || []).length" class="uac-bgevent">
+                <BackgroundEventCard v-for="bt in message.backgroundTasks" :key="bt.id" :task="bt" />
+              </div>
+              <!-- The person's voice note and files: a picture as its thumbnail (opens the lightbox), a file as a link,
+                   as in the main chat. -->
+              <div v-if="message.role === 'user' && userFiles(message).length" class="uac-ufiles">
+                <template v-for="(a, i) in userFiles(message)" :key="i">
+                  <VoiceNotePlayer v-if="a.isVoiceNote" :src="a.url" tone="brand" label="your voice note" />
+                  <MediaThumb v-else-if="a.isImage" :item="a" :src="a.url" class="uac-uthumb" :alt="a.name" data-test="user-thumb"
+                              title="Click to open preview" @click="lightboxEl?.open(a.url)" />
+                  <a v-else class="uac-ufile" :href="a.url" target="_blank" rel="noopener" :download="a.name">
+                    <Icon icon="lucide:paperclip" aria-hidden="true" />{{ a.name }}
+                  </a>
+                </template>
+              </div>
+              <!-- Edit the message and send it again (the main chat's editor and store call). -->
+              <div v-if="message.role === 'user' && canEdit(message)" class="uac-uacts">
+                <UserMessageEditor v-if="editingId === message.id" :initial="message.content || ''"
+                                   @save="(text) => saveEdit(message, text)" @cancel="editingId = null" />
+                <button v-else type="button" class="uac-act" :aria-label="t('chat.edit')" :title="t('chat.edit')"
+                        :disabled="chat.isBusy" data-test="edit-message" @click="editingId = message.id">
+                  <Icon icon="lucide:pencil" aria-hidden="true" />
+                </button>
+              </div>
+              <!-- Undo per message: the project's files go back to the checkpoint taken before this message's turn
+                   first changed one (AGENT_ENGINE_CAPABILITIES_PLAN.md section 9). -->
+              <div v-if="message.role === 'user' && message.restoreCheckpointId && message.serverId" class="uac-restore">
+                <button
+                  type="button" class="uac-restore-btn" data-test="restore-message"
+                  :disabled="chat.isBusy || restoringId !== null"
+                  :title="chat.isBusy ? t('chat.restoreWait') : t('chat.restoreTitle')"
+                  @click="restoreTo(message)"
+                >
+                  <Icon :icon="String(restoringId) === String(message.serverId) ? 'lucide:loader-2' : 'lucide:undo-2'"
+                        :class="{ spin: String(restoringId) === String(message.serverId) }" aria-hidden="true" />
+                  {{ String(restoringId) === String(message.serverId) ? t('chat.restoring') : t('chat.restore') }}
+                </button>
+                <!-- ADM-1314: the same review as the turn card's, kept after a reload (it hangs on the saved checkpoint). -->
+                <button
+                  type="button" class="uac-restore-btn" data-test="review-message"
+                  :title="t('chat.reviewTitle')"
+                  @click="emit('review-changes', { messageId: message.serverId, conversationId: chat.conversationId || null, count: null })"
+                >
+                  <Icon icon="lucide:list-checks" aria-hidden="true" />
+                  {{ t('chat.review') }}
+                </button>
+              </div>
+              <template v-if="message.role === 'assistant'">
+                <!-- The plan this answer gives for review (plan mode): its file, opened beside the chat. The person
+                     answers the plan with their next message (PLAN_REVIEW_LIKE_CLAUDE_PLAN.md). -->
+                <FileCard v-if="message.planFile && message.planFile.path" class="uac-plan" :path="message.planFile.path"
+                          :subtitle="planSubtitle(message)" icon="plan" data-test="plan-file-card" @open="openPlan(message)" />
+                <VoiceReply v-if="message.voiceReply" :reply="message.voiceReply" />
+                <!-- "Show full answer": the history keeps a long answer as a bounded stub; the whole text replaces it. -->
+                <div v-if="hasFullAnswer(message) && !fullText[message.id]" class="uac-full">
+                  <button type="button" class="uac-restore-btn" :disabled="!!loadingFull[message.id]" data-test="show-full"
+                          @click="showFullAnswer(message)">
+                    <Icon icon="lucide:chevron-down" aria-hidden="true" />
+                    {{ loadingFull[message.id] ? t('chat.fullLoading') : t('chat.fullShow') }}
+                  </button>
+                  <span v-if="fullError[message.id]" class="ai-preview-err" role="alert">{{ fullError[message.id] }}</span>
+                </div>
+                <!-- Why the run ended, where the answer came from, its sources and its tokens: the main chat's own parts. -->
+                <div v-if="message.status !== 'streaming'" class="uac-meta">
+                  <StopReasonBadge :stop-reason="message.stopReason" :confidence="message.confidence" />
+                  <ProvenanceFooter v-if="message.answerBasis" :basis="message.answerBasis" />
+                  <SourcesList v-if="panelCitations(message).length" :citations="panelCitations(message)" />
+                  <TokenUsage :usage="message.usage" />
+                </div>
+                <MemoryChips v-if="message.status !== 'streaming' && message.memories && message.memories.length" :message="message" />
+                <MemoryChips v-if="message.memoriesSaved && message.memoriesSaved.length" :message="message"
+                             field="memoriesSaved" label="Saved to memory" />
+                <ChatActionButtons v-if="message.status !== 'streaming' && message.chatActions && message.chatActions.length"
+                                   :message="message" />
+                <!-- THE RUN PAUSED FOR MONEY (backend budget_pause.py), on the latest reply only: Top up and Continue. -->
+                <div v-if="budgetPaused(message)" class="uac-pause" data-test="budget-pause-row">
+                  <router-link v-if="message.stopReason === 'balance_empty'" to="/dashboard/billing" class="uac-restore-btn"
+                               data-test="pause-topup">{{ t('chat.pauseTopup') }}</router-link>
+                  <button type="button" class="uac-restore-btn" data-test="pause-continue" :disabled="chat.isStreaming"
+                          @click="continuePausedRun">
+                    <Icon icon="lucide:play" aria-hidden="true" />{{ t('chat.pauseContinue') }}
+                  </button>
+                </div>
+                <!-- A background task this turn started (ADM-1360 release): its live card, as Claude Code's chat shows
+                     one. It follows the task's frames and opens it when pressed. -->
+                <div v-if="bgStartCards[message.id]" class="uac-bgstart" data-test="uac-bg-started">
+                  <BackgroundTaskCard v-for="bt in bgStartCards[message.id]" :key="bt.id" :task="bt" variant="chat" />
+                </div>
+                <div v-if="message.lcCard" class="uac-cards">
+                  <div v-if="message.lcCard.changes" class="ai-changes">
+                    <Icon icon="lucide:file-diff" aria-hidden="true" />
+                    <span class="ai-changes-text">{{ changesText(message.lcCard.changes) }}</span>
+                    <button type="button" class="ai-changes-open" @click="emit('view-changes')">{{ t('chat.viewChanges') }}</button>
+                    <!-- ADM-1314: the changes since the message that started this turn, one at a time, in a Review tab. -->
+                    <button v-if="message.lcCard.changes.files && message.lcCard.changes.files.length" type="button"
+                            class="ai-changes-open ai-changes-review" data-test="review-changes" @click="reviewChanges(message)">
+                      {{ t('chat.review') }}
+                    </button>
+                  </div>
+                  <div v-if="message.lcCard.preview" class="ai-preview">
+                    <Icon icon="lucide:monitor-play" aria-hidden="true" />
+                    <span class="ai-preview-text">{{ t('chat.appRunning', { port: message.lcCard.preview.port }) }}</span>
+                    <button type="button" class="ai-preview-open" @click="openPreview(message.lcCard)">{{ t('chat.openPreview') }}</button>
+                    <span v-if="message.lcCard.preview.error" class="ai-preview-err" role="alert">{{ message.lcCard.preview.error }}</span>
+                  </div>
+                </div>
+                <!-- Feedback and regenerate on a finished answer: the same store calls as the main chat. -->
+                <div v-if="message.content && message.status !== 'streaming' && message.status !== 'error'" class="uac-acts">
+                  <button type="button" class="uac-act" :class="{ on: message.feedback === 'up' }" :aria-pressed="message.feedback === 'up' ? 'true' : 'false'"
+                          :aria-label="t('chat.good')" :title="t('chat.good')" data-test="fb-up" @click="onThumb(message, 'up')">
+                    <Icon icon="lucide:thumbs-up" aria-hidden="true" />
+                  </button>
+                  <button type="button" class="uac-act" :class="{ on: message.feedback === 'down' }" :aria-pressed="message.feedback === 'down' ? 'true' : 'false'"
+                          :aria-label="t('chat.bad')" :title="t('chat.bad')" data-test="fb-down" @click="onThumb(message, 'down')">
+                    <Icon icon="lucide:thumbs-down" aria-hidden="true" />
+                  </button>
+                  <button type="button" class="uac-act" :aria-label="t('chat.share')" :title="t('chat.share')" data-test="share"
+                          @click="chat.openShare(message.serverId || null)">
+                    <Icon icon="lucide:share" aria-hidden="true" />
+                  </button>
+                  <button v-if="isLatestAnswer(message)" type="button" class="uac-act" :aria-label="t('chat.regenerate')" :title="t('chat.regenerate')"
+                          :disabled="chat.isBusy" data-test="regenerate" @click="chat.regenerate(message.id)">
+                    <Icon icon="lucide:refresh-cw" aria-hidden="true" />
+                  </button>
+                </div>
+                <FeedbackReasons v-if="reasonsFor === message.id" class="uac-reasons"
+                                 @submit="(r) => submitReasons(message, r)" @skip="reasonsFor = null" />
+              </template>
+            </template>
+          </template>
+        </template>
+        <!-- Approvals, questions (ASK_USER) and permission asks: the shared approval card and the project's permission
+             card, after the newest turn (where the run waits). -->
+        <template #bottom>
+          <div v-if="chat.hitlRequests.length || permissionRequests.length" class="uac-pending" data-test="uac-pending">
+            <HITLModal v-if="chat.hitlRequests.length" inline :requests="chat.hitlRequests" show-stop
+                       @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+            <PermissionCard :requests="permissionRequests" @respond="onPermissionRespond" />
           </div>
         </template>
-        <!-- A WORK turn's approvals, questions and permission asks go on its rail, under its last row (ADM-1302). -->
-        <template v-if="chat.latestTurnIsWork && (chat.hitlRequests.length || permissionRequests.length)" #rail-pending>
-          <HITLModal v-if="chat.hitlRequests.length" inline :requests="chat.hitlRequests" show-stop
-                     @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
-          <PermissionCard :requests="permissionRequests" @respond="onPermissionRespond" />
-        </template>
-      </ChatMessageList>
-      <HITLModal v-if="chat.hitlRequests.length && !onRail" inline :requests="chat.hitlRequests" show-stop
-                 @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+      </Transcript>
     </div>
-
-    <PermissionCard v-if="!onRail" :requests="permissionRequests" @respond="onPermissionRespond" />
+    <!-- With no message yet, an approval or permission ask still shows. -->
+    <div v-if="!chat.messages.length && (chat.hitlRequests.length || permissionRequests.length)" class="uac-pending">
+      <HITLModal v-if="chat.hitlRequests.length" inline :requests="chat.hitlRequests" show-stop
+                 @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+      <PermissionCard :requests="permissionRequests" @respond="onPermissionRespond" />
+    </div>
 
     <!-- The agent's task list for this chat, the same list the main chat shows (the shared store's `todos`). -->
     <div v-if="chat.todos && chat.todos.length" class="uac-tasks"><ChatTaskList :todos="chat.todos" :running="chat.isStreaming" compact :start-closed="narrow" /></div>
@@ -131,46 +231,37 @@
       </Transition>
       </Teleport>
       <BackgroundTasksSheet v-if="bg.sheetOpen" @close="closeBgSheet" />
-      <!-- @ mentions a project file: Go to file's own search and list (useFileSearch, FileResultList). -->
-      <div v-if="mention" class="uac-mention" data-test="uac-mention">
-        <p class="uac-mention-status" role="status" aria-live="polite">{{ mentionStatus }}</p>
-        <div v-if="mentionItems.length" ref="mentionList" class="uac-mention-list">
-          <FileResultList list-id="uac-mention-list" :label="t('chat.filesToMention')" :items="mentionItems" :active="mentionActive"
-                          :highlight="mentionHighlight" :recent-tag="!mention.query"
-                          @hover="mentionActive = $event" @pick="pickMention" />
-        </div>
-      </div>
-      <div class="uac-box" :class="{ focused, dragging }"
-           @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
-        <!-- Files and images for the next message: the main chat's own upload (ADM-1205 phase E). -->
-        <AttachmentStrip class="uac-attach" :attachments="chat.pendingAttachments" @remove="chat.removeAttachment($event)" />
-        <!-- Code selected in the editor ("Ask the Coding Agent about this", Ctrl+L), sent with the next message. -->
-        <div v-if="selection" class="uac-sel" data-test="uac-selection">
-          <Icon icon="lucide:text-select" aria-hidden="true" />
-          <span class="uac-sel-t" translate="no" :title="selection.path">{{ selectionLabel }}</span>
-          <button type="button" class="uac-sel-x" :aria-label="t('chat.removeNamed', { name: selectionLabel })" :title="t('chat.remove')" @click="selection = null">×</button>
-        </div>
+      <!-- The message box: chat-ui's Composer (plan W2), with its `/` menu of this page's commands and its `@` menu of the
+           project's files (Go to file's own search, useFileSearch). The page's own controls sit in its slots: the
+           files, the editor selection, the mic, "Work on a new branch", the model, Chat / Work / Plan, the context ring.
+           Pasted and dropped files go to the main chat's upload (useComposerAttachments), as before. -->
+      <div class="uac-box aadml-root" :class="{ focused, dragging }" data-test="uac-box"
+           @paste.capture="onPasteCapture" @drop.capture="onDropCapture"
+           @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave"
+           @focusin="onFocusBox" @focusout="focused = false">
         <input ref="fileEl" type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" @change="onFiles" />
-        <div class="uac-box-top">
-          <label class="sr-only" for="uac-input">{{ t('chat.inputLabel') }}</label>
-          <textarea
-            id="uac-input" ref="inputEl" v-model="input" :disabled="!crsReady"
-            :placeholder="crsReady ? t('chat.placeholder') : t('chat.preparing')"
-            rows="1" :aria-controls="mention ? 'uac-mention-list' : undefined" :aria-expanded="mention ? 'true' : 'false'"
-            :aria-activedescendant="mention && mentionItems.length ? `uac-mention-list-${mentionActive}` : undefined"
-            @input="onInput" @keydown="onKeydown" @paste="onPaste" @click="findMention" @focus="onFocusBox" @blur="onBlur"
-          ></textarea>
-          <!-- Mic: records a voice note (VOICE_NOTES_PLAN.md); off and explains why without a transcription model. -->
-          <VoiceNoteMic :agent-id="agentId || null" data-test="uac-mic"
-                        @voice-note="sendVoiceNote" />
-        </div>
-
-        <div class="uac-box-bar">
-          <div class="uac-bar-left">
-            <button type="button" class="uac-attach-btn" :aria-label="t('chat.attach')" :title="t('chat.attach')"
-                    :disabled="!crsReady || chat.isBusy" data-test="uac-attach" @click="fileEl?.click()">
-              <Icon icon="lucide:paperclip" />
-            </button>
+        <Composer ref="composerEl" class="uac-cp" :text="input" mode="default" :running="chat.isBusy"
+                  :disabled-reason="crsReady ? null : t('chat.preparing')" :placeholder-text="t('chat.placeholder')"
+                  :commands="slashList" :mention-items="mentionSuggestions" :has-content="chat.pendingAttachments.length > 0"
+                  raw-files
+                  @update:text="onText" @send="onComposerSend" @stop="chat.stop()" @mention-query="onMentionQuery"
+                  @pick-files="pickFiles" @files="(f) => chat.addAttachments(f)">
+          <template #above>
+            <!-- Files and images for the next message: the main chat's own upload (ADM-1205 phase E). -->
+            <AttachmentStrip class="uac-attach" :attachments="chat.pendingAttachments" @remove="chat.removeAttachment($event)" />
+            <!-- Code selected in the editor ("Ask the Coding Agent about this", Ctrl+L), sent with the next message. -->
+            <div v-if="selection" class="uac-sel" data-test="uac-selection">
+              <Icon icon="lucide:text-select" aria-hidden="true" />
+              <span class="uac-sel-t" translate="no" :title="selection.path">{{ selectionLabel }}</span>
+              <button type="button" class="uac-sel-x" :aria-label="t('chat.removeNamed', { name: selectionLabel })" :title="t('chat.remove')" @click="selection = null">×</button>
+            </div>
+            <p v-if="mentionOpen && mentionNote" class="uac-mention-status" role="status" aria-live="polite" data-test="uac-mention">{{ mentionNote }}</p>
+          </template>
+          <template #input-end>
+            <!-- Mic: records a voice note (VOICE_NOTES_PLAN.md); off and explains why without a transcription model. -->
+            <VoiceNoteMic :agent-id="agentId || null" data-test="uac-mic" @voice-note="sendVoiceNote" />
+          </template>
+          <template #controls>
             <!-- ADM-1327 "Work on a new branch": only while the chat is new (off by default). The chat then works on its
                  own branch lets-code/<chat>, in its own copy of the project, and ends in a pull request. -->
             <button v-if="!chat.conversationId" type="button" class="uac-attach-btn uac-branch-btn" :class="{ on: ownBranch }"
@@ -182,23 +273,13 @@
             </button>
             <!-- The same pick as the main chat for a shared agent: the person's own model for the Coding Agent. -->
             <AgentModelPicker v-if="agentId" :agent-id="agentId" />
-            <!-- Chat / Work / Plan: the main chat's own switch (one control, the shared chat store). Plan mode's file
-                 lives in this project (`docs/plans/<date>-<request>-<run>.md`), so a project chat is where it matters most. -->
+            <!-- Chat / Work / Plan: the main chat's own switch (one control, the shared chat store). -->
             <TurnModeSwitch compact class="uac-turnmode" />
-          </div>
-          <div class="uac-send">
-          <ContextUsageRing />
-          <button v-if="chat.isBusy" type="button" class="uac-circle stop" :title="t('chat.stop')" :aria-label="t('chat.stop')" @click="chat.stop()">
-            <Icon icon="lucide:square" />
-          </button>
-          <button
-            v-else type="button" class="uac-circle send" :title="t('chat.send')" :aria-label="t('chat.send')"
-            :disabled="(!input.trim() && !chat.pendingAttachments.length) || !crsReady || !agentId" @click="send()"
-          >
-            <Icon icon="lucide:arrow-up" />
-          </button>
-          </div>
-        </div>
+          </template>
+          <template #status>
+            <ContextUsageRing />
+          </template>
+        </Composer>
       </div>
       <!-- A background task's state changes, said to a screen reader (the list itself may be closed). -->
       <p class="sr-only" role="status" aria-live="polite" data-test="uac-bg-live">{{ bg.announcement }}</p>
@@ -209,11 +290,17 @@
     </div>
     <!-- Open on a background task: its output, a subagent's transcript or a schedule, in a side drawer. -->
     <BackgroundTaskDrawer v-if="bg.opened" @open-chat="openChat" />
+    <!-- Pictures open full size here (a person's attachment, or an image link in an answer). -->
+    <ImageLightbox ref="lightboxEl" />
+    <!-- Share a snapshot of this chat up to a message: the main chat's share sheet. -->
+    <ShareModal v-if="chat.shareOpen" :open="chat.shareOpen" :conversation-id="chat.conversationId" :title="shareTitle"
+                :up-to-message-id="chat.shareAnchorId" @close="chat.closeShare()" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import VoiceNoteMic from '@/components/chat/VoiceNoteMic.vue'
 import api from '@/services/api'
@@ -224,21 +311,41 @@ import { usePermission } from '@/composables/usePermission'
 import { useChatStore } from '@/stores/useChatStore'
 import ContextUsageRing from '@/components/chat/ContextUsageRing.vue'
 import { CODING_CHAT_TABS, createCodingChatTabs } from '@/stores/useCodingChatTabs'
-import ChatMessageList from '@/components/chat/ChatMessageList.vue'
+import { Transcript, Composer, FileCard } from '@aadml/chat-ui'
+import '@aadml/chat-ui/style.css'
+import './lcChatTokens.css'
+import { buildLcChatState } from './lcChatAdapter'
+import { slashCommands, runSlash } from './lcSlashCommands'
+import BackgroundEventCard from '@/components/chat/BackgroundEventCard.vue'
+import VoiceNotePlayer from '@/components/chat/VoiceNotePlayer.vue'
+import VoiceReply from '@/components/chat/VoiceReply.vue'
+import MemoryChips from '@/components/chat/MemoryChips.vue'
+import ChatActionButtons from '@/components/chat/ChatActionButtons.vue'
+import FeedbackReasons from '@/components/chat/FeedbackReasons.vue'
+import UserMessageEditor from '@/components/chat/UserMessageEditor.vue'
+import StopReasonBadge from '@/components/chat/StopReasonBadge.vue'
+import ProvenanceFooter from '@/components/chat/ProvenanceFooter.vue'
+import SourcesList from '@/components/chat/SourcesList.vue'
+import TokenUsage from '@/components/activity/TokenUsage.vue'
+import ImageLightbox from '@/components/chat/ImageLightbox.vue'
+import MediaThumb from '@/components/common/MediaThumb.vue'
+import { panelCitations, hasFullAnswer, loadFullAnswer } from '@/components/chat/answerMeta'
+import { usePlanReviewStore } from '@/stores/usePlanReviewStore'
 import ChatTaskList from '@/components/chat/ChatTaskList.vue'
 import HITLModal from '@/components/HITLModal.vue'
 import PermissionCard from '@/components/letscode/PermissionCard.vue'
 import AgentModelPicker from '@/components/agent/AgentModelPicker.vue'
 import TurnModeSwitch from '@/components/chat/TurnModeSwitch.vue'
 import AttachmentStrip from '@/components/chat/AttachmentStrip.vue'
-import FileResultList from '@/components/letscode/FileResultList.vue'
 import ChatBranchBar from '@/components/letscode/ChatBranchBar.vue'
 import { useComposerAttachments } from '@/composables/useComposerAttachments'
 import { useFileSearch } from '@/composables/useFileSearch'
-import { mentionAt, mentionedPaths } from '@/utils/codeMentions'
+import { mentionedPaths } from '@/utils/codeMentions'
 import { t, tn } from './messages'
 import { lazyComponent } from '@/utils/lazyComponent'
 import { BACKGROUND_TASKS, createBackgroundTasks, counts as bgCountsOf, startCardsByMessage } from '@/stores/useBackgroundTasks'
+// The share sheet is its own chunk, fetched when a share is first opened.
+const ShareModal = lazyComponent(() => import('@/components/chat/ShareModal.vue'), { showLoading: false })
 // The background-tasks popover / sheet and drawer are their own chunks, fetched when first opened.
 const BackgroundTasksSheet = lazyComponent(() => import('./BackgroundTasksSheet.vue'), { showLoading: false })
 const BackgroundTaskDrawer = lazyComponent(() => import('./BackgroundTaskDrawer.vue'), { showLoading: false })
@@ -255,13 +362,16 @@ const props = defineProps({
   pillTo: { type: String, default: '#uac-head-slot' },
 })
 // `chat-opened`: the chat on screen changed (opened, or a new one given its id), for the page's address.
-const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened'])
+const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file'])
 
 const chat = useChatStore()
 const input = ref('')
 const agentId = ref('')           // the shared Coding Agent (from unified-config)
-const scrollEl = ref(null)
+const transcriptEl = ref(null)
+const composerEl = ref(null)
+// The Composer's text box, for the paste helper (it puts pasted text at the caret).
 const inputEl = ref(null)
+watch(composerEl, (c) => { inputEl.value = c?.$el?.querySelector?.('textarea') || null }, { flush: 'post' })
 const focused = ref(false)
 const fileEl = ref(null)
 // The file picker, a pasted image or long text, and files dropped on the box: the same code as the main chat's
@@ -270,7 +380,7 @@ const { dragging, onFiles, onPaste, onDragEnter, onDragOver, onDragLeave, onDrop
   attach: (files) => chat.addAttachments(files),
   inputEl,
   text: input,
-  afterInsert: () => autoGrow(),
+  afterInsert: () => {},
   disabled: () => !props.crsReady || chat.isBusy,
 })
 const historyOpen = ref(false)
@@ -291,8 +401,102 @@ let previous = null
 
 const { permissionRequests, handlePermissionEvent, respondPermission, expirePermissions } =
   usePermission((obj) => chat.sendRaw(obj))
-// The approvals and permission asks are on the newest turn's rail when it is a Work turn (ADM-1302), and here otherwise.
-const onRail = computed(() => !!chat.latestTurnIsWork && chat.messages.length > 0)
+
+// ── The transcript (AADML Code W1/W3): chat-core state from the store's messages, one cached entry list per message ──
+const txCache = new WeakMap()
+const loadedIo = reactive({})          // a tool call's full IN/OUT, loaded on "Show the full result", by its ref
+const fullText = reactive({})          // a long answer's whole text, by message id ("Show full answer")
+const loadingFull = reactive({})
+const fullError = reactive({})
+const tx = computed(() => buildLcChatState(chat.messages, {
+  liveSteps: chat.liveSteps, loaded: loadedIo, fullText, streaming: !!chat.isStreaming, hasMore: !!chat.messagesHasMore,
+  cache: txCache,
+}))
+const lightboxEl = ref(null)
+// An answer's picture is shown as a link (chat-ui never loads a remote image by itself); it opens in the lightbox.
+const IMAGE_URL = /\.(png|jpe?g|gif|webp|avif|bmp|svg)(\?|#|$)/i
+function openLink(url) {
+  if (IMAGE_URL.test(String(url || '')) && lightboxEl.value) { lightboxEl.value.open(url); return }
+  try { window.open(url, '_blank', 'noopener,noreferrer') } catch { /* blocked: nothing to do */ }
+}
+async function showFullAnswer(m) {
+  if (loadingFull[m.id]) return
+  loadingFull[m.id] = true
+  fullError[m.id] = ''
+  try { fullText[m.id] = await loadFullAnswer(m, chat.conversationId) }
+  catch (e) { fullError[m.id] = e.message }
+  finally { loadingFull[m.id] = false }
+}
+// Thumbs up posts straight through; thumbs down records the thumb and opens the reasons sheet (as the main chat).
+const reasonsFor = ref(null)
+function onThumb(m, value) {
+  if (value === 'down' && m.feedback !== 'down') {
+    chat.setFeedback(m.id, 'down')
+    reasonsFor.value = m.id
+    return
+  }
+  reasonsFor.value = null
+  chat.setFeedback(m.id, value)
+}
+function submitReasons(m, detail) {
+  chat.setFeedback(m.id, 'down', detail)
+  reasonsFor.value = null
+}
+// Edit a message and send it again: the main chat's editor and its store call (editAndResend).
+const editingId = ref(null)
+function canEdit(m) {
+  return !!(m.content && m.content.trim()) && !(m.attachments || []).some((a) => a && a.isVoiceNote) && !m.queued
+    && m.kind !== 'plan_approval' && m.kind !== 'system_event'
+}
+function saveEdit(m, text) {
+  editingId.value = null
+  chat.editAndResend(m.id, text)
+}
+const shareTitle = computed(() => { const tab = activeTab(); return tab ? tabTitle(tab) : '' })
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(String(text || '')); notify.success(t('chat.copied')) }
+  catch { notify.error(t('chat.copyFailed')) }
+}
+async function loadResult(ref) {
+  const cid = chat.conversationId
+  if (!ref || !cid || loadedIo[ref]) return
+  try {
+    const res = await api.get(`/conversations/${cid}/tool-result/`, { params: { ref } })
+    const d = (res && res.data) || {}
+    loadedIo[ref] = { input: d.input, output: d.output }
+  } catch (e) {
+    notify.error(e?.response?.status === 404 ? t('chat.fullTextGone') : t('chat.fullTextFailed'))
+  }
+}
+const router = useRouter()
+function onErrorAction(req) {
+  if (req?.action === 'topup') router.push('/dashboard/billing')
+  else if (req?.action === 'retry') chat.retryLast()
+}
+function onRewind(recordId) {
+  const m = chat.messages.find((x) => x.role === 'user' && String(x.serverId ?? '') === String(recordId))
+  if (m) restoreTo(m)
+}
+function userFiles(m) {
+  return (Array.isArray(m.attachments) ? m.attachments : []).filter((a) => a && a.url)
+}
+function planSubtitle(m) {
+  const path = String(m.planFile?.path || '')
+  const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+  return dir ? `${t('chat.planFile')} · ${dir}` : t('chat.planFile')
+}
+function openPlan(m) {
+  const plans = usePlanReviewStore()
+  plans.show(m.planFile, m.conversationId || chat.conversationId)
+  plans.openPanel()
+}
+function isLatestAnswer(m) { return lastAssistant() === m }
+// Paused because the balance ran out or a budget was reached, on the latest reply only (an older one was continued).
+const BUDGET_PAUSES = ['balance_empty', 'cost_budget_reached']
+function budgetPaused(m) {
+  return m.role === 'assistant' && m.status !== 'streaming' && BUDGET_PAUSES.includes(m.stopReason) && isLatestAnswer(m)
+}
+function continuePausedRun() { if (!chat.isStreaming) chat.sendMessage('Continue') }
 
 function lastAssistant() {
   for (let i = chat.messages.length - 1; i >= 0; i--) if (chat.messages[i].role === 'assistant') return chat.messages[i]
@@ -349,8 +553,7 @@ async function send(text) {
   lastCodeContext = codeContext
   activity.length = 0
   input.value = ''
-  mention.value = null
-  nextTick(autoGrow)
+  mentionText.value = null
   const startsOwnBranch = ownBranch.value && !chat.conversationId
   const opts = { ...(codeContext ? { codeContext } : {}), ...(startsOwnBranch ? { ownBranch: true } : {}) }
   if (startsOwnBranch) pendingOwnBranch = true
@@ -373,46 +576,67 @@ function sendVoiceNote(n) {
 }
 
 // ── @ mentions and the editor's selection (ADM-1205 phase E): sent as `code_context`, read on the server ──
-const mention = ref(null)                // { start, query } while an @word is being typed
-const mentionList = ref(null)
+// The Composer's `@` menu asks for suggestions as the word is typed (`mention-query`); Go to file's own search answers.
+const mentionText = ref(null)            // the @word being typed, '' right after @, null when none
 let picked = []                          // paths picked from the @ list, in order
 let lastCodeContext = null
-const mentionQuery = computed(() => mention.value?.query || '')
+const mentionQuery = computed(() => mentionText.value || '')
 const {
-  items: mentionItems, found: mentionFound, busy: mentionBusy, error: mentionError, active: mentionActive,
-  highlight: mentionHighlight, listEl: mentionListEl, reset: resetMentionSearch, onKey: onMentionKey,
+  items: mentionItems, found: mentionFound, busy: mentionBusy, error: mentionError, reset: resetMentionSearch,
 } = useFileSearch({ systemId: () => Number(props.systemId), repoId: () => Number(props.repoId), text: mentionQuery })
-watch(mentionList, (el) => { mentionListEl.value = el })
-const mentionStatus = computed(() => {
+const mentionOpen = computed(() => mentionText.value !== null)
+const mentionSuggestions = computed(() => mentionItems.value.map((f) => {
+  const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''
+  return { kind: 'file', value: f.path, label: f.name || f.path.split('/').pop(), detail: dir, path: f.path }
+}))
+// Said while the menu has nothing to show yet: searching, no such file, or why the search failed.
+const mentionNote = computed(() => {
   if (mentionError.value) return mentionError.value
-  if (!mentionQuery.value) return mentionItems.value.length ? t('chat.recentFiles') : t('chat.typeFileName')
+  if (!mentionQuery.value) return mentionItems.value.length ? '' : t('chat.typeFileName')
   if (mentionBusy.value && !mentionFound.value.length) return t('chat.searching')
-  const n = mentionItems.value.length
-  return n ? tn('chat.files', n) : t('chat.noSuchFile')
+  return mentionItems.value.length ? '' : t('chat.noSuchFile')
 })
-
-function findMention() {
-  const el = inputEl.value
-  const next = props.crsReady && el ? mentionAt(input.value, el.selectionStart) : null
-  if (next && !mention.value) resetMentionSearch()
-  mention.value = next
+function onMentionQuery(q) {
+  if (!props.crsReady) return
+  if (mentionText.value === null) resetMentionSearch()
+  mentionText.value = q
 }
-function onInput() { autoGrow(); findMention(); warmProject() }   // at most once a minute (the helper)
-function onBlur() { focused.value = false; setTimeout(() => { mention.value = null }, 150) }
-function pickMention(f) {
-  const m = mention.value
-  if (!f || !m) return
-  const el = inputEl.value
-  const caret = el ? el.selectionStart : input.value.length
-  const insert = `@${f.path} `
-  input.value = input.value.slice(0, m.start) + insert + input.value.slice(caret)
-  if (!picked.includes(f.path)) picked.push(f.path)
-  mention.value = null
-  nextTick(() => {
-    autoGrow()
-    const pos = m.start + insert.length
-    try { el.focus(); el.selectionStart = el.selectionEnd = pos } catch { /* the box went away */ }
-  })
+function onText(v) {
+  input.value = v
+  // The @word is gone (sent, deleted, or a space typed after it): the menu's search stops.
+  if (mentionText.value !== null && !/(?:^|\s)@[^\s@]*$/.test(v)) mentionText.value = null
+  warmProject()                          // at most once a minute (the helper)
+}
+function pickFiles() { if (props.crsReady && !chat.isBusy) fileEl.value?.click() }
+// A file pasted or dropped goes to the store's upload, and long pasted text becomes a text file, as before. Handled
+// here first (capture), so the Composer does not read the same paste again.
+function onPasteCapture(e) { onPaste(e); if (e.defaultPrevented) e.stopPropagation() }
+function onDropCapture(e) { onDrop(e); e.stopPropagation() }
+
+// The / menu (AADML Code W2): this page's own commands, grouped. A command is carried out, never sent.
+const slashList = slashCommands()
+const slashCtx = {
+  newChat: () => newChat(),
+  openHistory: () => { historyOpen.value = true; loadHistory() },
+  compact: (instructions) => chat.compactNow(instructions),
+  rewindLast: () => {
+    const m = [...chat.messages].reverse().find((x) => x.role === 'user' && x.restoreCheckpointId && x.serverId)
+    if (m) restoreTo(m)
+    else notify.info(t('chat.nothingToRewind'))
+  },
+  setMode: (mode) => chat.setTurnMode(mode),
+  viewChanges: () => emit('view-changes'),
+  newBranch: () => {
+    if (chat.conversationId) { notify.info(t('chat.branchOnlyNew')); return }
+    ownBranch.value = true
+    notify.info(t('chat.branchOn'))
+  },
+}
+function onComposerSend(req) {
+  const text = String(req?.text || '')
+  if (runSlash(text, slashCtx)) { input.value = ''; mentionText.value = null; return }
+  for (const m of req?.mentions || []) if (m?.value && !picked.includes(m.value)) picked.push(m.value)
+  send(text)
 }
 
 // The editor's "Ask the Coding Agent about this": shown above the box until sent or removed.
@@ -426,7 +650,7 @@ const selectionLabel = computed(() => {
 function addSelection(sel) {
   if (!sel || !sel.path || !sel.text) return
   selection.value = { path: sel.path, start_line: sel.start_line, end_line: sel.end_line, text: sel.text }
-  nextTick(() => inputEl.value && inputEl.value.focus())
+  nextTick(() => composerEl.value?.focus())
 }
 
 function codeContextFor(msg) {
@@ -473,22 +697,11 @@ async function restoreTo(message) {
   }
 }
 
-function scrollDown() { nextTick(() => { const el = scrollEl.value; if (el) el.scrollTop = el.scrollHeight }) }
-watch(() => [chat.messages.length, chat.messages.at(-1)?.content, chat.hitlRequests.length], scrollDown)
+// The transcript follows the end by itself while the person is there (chat-ui's VirtualList); a card or a sent
+// message brings it back.
+function scrollDown() { nextTick(() => transcriptEl.value?.scrollToBottom()) }
 // A turn that ended may have saved a restore point on its message: show its button now, not on the next load.
 watch(() => chat.isBusy, (busy, was) => { if (was && !busy) chat.refreshRestorePoints() })
-
-function autoGrow() {
-  const el = inputEl.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = Math.min(el.scrollHeight, 200) + 'px'
-}
-function onKeydown(e) {
-  // While the @ list is open, its keys pick a file: Enter never sends then.
-  if (mention.value && onMentionKey(e, { pick: pickMention, close: () => { mention.value = null }, tabPicks: true })) return
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() }
-}
 
 // ── Background tasks (ADM-1360 release): the page's controller (the bottom panel's Tasks tab reads it too), or one of
 // its own when nothing provides it. The chat on screen's list is read on opening it and after the socket comes back;
@@ -539,7 +752,7 @@ function toggleBgSheet() { if (bg.sheetOpen) closeBgSheet(); else bg.openSheet()
 function closeBgSheet() {
   bg.closeSheet()
   // The pill is gone when the last task ended while the list was open: the message box takes the focus then.
-  nextTick(() => (bgPillEl.value || inputEl.value)?.focus())
+  nextTick(() => (bgPillEl.value ? bgPillEl.value.focus() : composerEl.value?.focus()))
 }
 watch(() => chat.conversationId, (id) => bg.setConversation(id || ''))
 watch(() => chat.connectionLost, (lost, was) => { if (was && !lost && bg.conversationId) bg.load() })
@@ -633,7 +846,7 @@ function newChat() {
   historyOpen.value = false
   saveTabs()
   emit('chat-opened', null)
-  nextTick(() => inputEl.value && inputEl.value.focus())
+  nextTick(() => composerEl.value?.focus())
 }
 // Closing a chat tab never stops its chat (it stays in Chat history). With none left, the editor shows its files.
 async function closeTab(t) {
@@ -932,16 +1145,34 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-hitem-meta { font-size: 11.5px; color: var(--vm-ink-faint); }
 
 /* ── The conversation: the shared transcript, fitted to this narrow side panel (as Video Studio does) ── */
-.uac-stream { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.uac-stream { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+/* chat-ui's Transcript is the scroller (a virtual list); the page's own lines under an entry line up with its rows. */
+.uac-tx { flex: 1 1 auto; min-height: 0; }
+.uac-tx :deep(.vl-scroll) { padding: 8px 4px 12px; }
+.uac-stream .uac-empty { padding: 12px; }
+.uac-pending { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; }
+.uac-pending :deep(.hitl-modal) { width: 100%; min-width: 0; max-height: none; }
+.uac-ufiles, .uac-bgevent { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 6px; justify-content: flex-end; }
+.uac-bgevent { justify-content: flex-start; }
+.uac-ufile { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border: 1px solid var(--vm-line); border-radius: 8px; font-size: 12px; color: var(--vm-ink-soft); text-decoration: none; }
+.uac-ufile:hover { background: var(--vm-surface-soft); color: var(--vm-ink); }
+.uac-ufile :deep(svg) { width: 13px; height: 13px; }
+.uac-plan { margin: 0 12px 6px 30px; }
+.uac-pause { display: flex; gap: 6px; padding: 0 12px 6px 30px; }
+.uac-acts { display: flex; gap: 2px; padding: 0 12px 8px 26px; }
+.uac-uacts { display: flex; justify-content: flex-end; padding: 0 12px 6px; }
+.uac-uthumb { max-width: 160px; max-height: 160px; border-radius: 8px; border: 1px solid var(--vm-line-2); cursor: zoom-in; }
+.uac-full, .uac-meta { padding: 0 12px 6px 30px; }
+.uac-full { display: flex; align-items: center; gap: 8px; }
+.uac-reasons { margin: 0 12px 8px 30px; }
+.uac-act { display: grid; place-items: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: transparent; color: var(--vm-ink-faint); cursor: pointer; transition: background-color .15s, color .15s; }
+.uac-act:hover:not(:disabled), .uac-act.on { background: var(--vm-surface-soft); color: var(--vm-ink); }
+.uac-act.on { color: var(--vm-violet); }
+.uac-act:disabled { opacity: .45; cursor: not-allowed; }
+.uac-act:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
+.uac-act :deep(svg) { width: 14px; height: 14px; }
 .uac-empty { margin: auto; text-align: center; color: var(--vm-ink-soft); max-width: 320px; font-size: 13.5px; line-height: 1.5; }
 .uac-empty :deep(svg) { width: 24px; height: 24px; margin-bottom: 8px; color: var(--vm-violet); }
-.uac-stream :deep(.msg-list-inner) { padding: 0 0 8px; }
-.uac-stream :deep(.msg) { max-width: none; margin: 0 0 14px; padding: 0; gap: 8px; }
-.uac-stream :deep(.avatar) { width: 22px; height: 22px; }
-.uac-stream :deep(.user-col) { max-width: 92%; }
-.uac-stream :deep(.bubble.user) { padding: 9px 12px; font-size: 13px; line-height: 1.6; }
-.uac-stream :deep(.bubble.assistant) { font-size: 13.5px; line-height: 1.6; }
-.uac-stream :deep(.hitl-modal) { width: 100%; min-width: 0; max-height: none; }
 
 .uac-cards { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 14px 30px; }
 .ai-changes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--vm-line); border-radius: 10px; background: var(--vm-surface); font-size: 12.5px; color: var(--vm-ink-soft); }
@@ -991,13 +1222,7 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 
 /* ── @ mentions and the selection (ADM-1205 phase E) ── */
 .uac-composer { position: relative; }
-.uac-mention {
-  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20; max-height: 280px; display: flex; flex-direction: column;
-  background: var(--vm-surface); color: var(--vm-ink); border: 1px solid var(--vm-line-2); border-radius: 10px;
-  box-shadow: var(--vm-shadow-l, 0 12px 32px rgba(0, 0, 0, .18)); overflow: hidden; font: 13px var(--vm-font-sans);
-}
-.uac-mention-status { margin: 0; padding: 8px 12px 4px; font-size: 12px; color: var(--vm-ink-faint); }
-.uac-mention-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.uac-mention-status { margin: 0; padding: 4px 4px 0; font-size: 12px; color: var(--vm-ink-faint); }
 .uac-sel { display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 4px 6px 4px 8px; border: 1px solid var(--vm-line); border-radius: 8px; background: var(--vm-bg); font: 12px var(--vm-font-mono); color: var(--vm-ink-soft); }
 .uac-sel :deep(svg) { width: 14px; height: 14px; flex: 0 0 auto; color: var(--vm-violet); }
 .uac-sel-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1021,20 +1246,20 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-composer { border-top: 1px solid var(--vm-line); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .uac-box { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--vm-surface); border: 1.5px solid var(--vm-line-2); border-radius: 16px; transition: border-color .18s var(--vm-ease2), box-shadow .18s; }
 .uac-box.focused { border-color: var(--vm-focus); box-shadow: 0 0 0 4px color-mix(in srgb, var(--vm-focus) 18%, transparent); }
-.uac-box-top { display: flex; align-items: flex-start; gap: 6px; }
-.uac-box-top textarea { flex: 1; min-width: 0; resize: none; border: none; outline: none; background: transparent; padding: 5px 2px; font: inherit; font-size: 14px; line-height: 1.5; color: var(--vm-ink); max-height: 200px; }
-.uac-box-top textarea::placeholder { color: var(--vm-ink-faint); }
-.uac-box-top textarea:disabled { color: var(--vm-ink-faint); cursor: not-allowed; }
-.uac-box-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.uac-send { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.uac-bar-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.uac-circle { flex: 0 0 auto; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer; color: var(--uac-on-solid); transition: background-color .15s, opacity .15s; }
-.uac-circle :deep(svg) { width: 16px; height: 16px; }
-.uac-circle.send { background: var(--vm-violet); }
-.uac-circle.send:hover:not(:disabled) { background: var(--vm-violet-d); }
-.uac-circle.send:disabled { opacity: .4; cursor: not-allowed; }
-.uac-circle.stop { background: var(--vm-danger); }
-.uac-circle.stop:hover { opacity: .88; }
+/* chat-ui's Composer inside the page's box: the box is the page's (its radius and focus ring); the Composer brings the
+   input, the / and @ menus and the bar. Send and Stop keep the page's round buttons. */
+.uac-cp { padding: 0; gap: 4px; }
+.uac-cp :deep(.cp-box) { border: none; background: transparent; border-radius: 0; }
+.uac-cp :deep(.cp-input) { font-size: 14px; line-height: 1.5; min-height: 40px; max-height: 200px; padding: 5px 2px; color: var(--vm-ink); }
+.uac-cp :deep(.cp-input-wrap) { display: flex; align-items: flex-start; gap: 6px; }
+.uac-cp :deep(.cp-input) { flex: 1 1 auto; min-width: 0; }
+.uac-cp :deep(.cp-bar) { gap: 6px; padding: 2px 0 0; }
+.uac-cp :deep(.cp-send), .uac-cp :deep(.cp-stop) { width: 34px; height: 34px; border-radius: 50%; border: none; }
+.uac-cp :deep(.cp-send) { background: var(--vm-violet); color: var(--uac-on-solid, #fff); }
+.uac-cp :deep(.cp-send:hover:not(:disabled)) { background: var(--vm-violet-d); }
+.uac-cp :deep(.cp-stop) { background: var(--vm-danger); color: var(--uac-on-solid, #fff); }
+.uac-cp :deep(.cp-menu) { box-shadow: var(--vm-shadow-l); border-radius: 12px; }
+.uac-sel, .uac-attach { margin: 0 2px 2px; }
 .uac-hint { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 11.5px; color: var(--vm-ink-faint); }
 .uac-conn { display: inline-flex; align-items: center; gap: 5px; color: var(--vm-ink-faint); }
 .uac-conn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--vm-amber); }
@@ -1043,11 +1268,12 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 
 @media (max-width: 640px) {
   .uac-hbtn { width: 44px; height: 44px; }
-  .uac-circle { width: 44px; height: 44px; }
+  .uac-cp :deep(.cp-send), .uac-cp :deep(.cp-stop) { width: 44px; height: 44px; }
+  .uac-act { width: 44px; height: 44px; }
   .uac-attach-btn { width: 44px; height: 44px; }
   .uac-hint > span:last-child { display: none; }
   .ai-changes-open, .ai-preview-open, .uac-restore-btn, .uac-bg-pill { min-height: 44px; }
-  .uac-box-top textarea { font-size: 16px; }
+  .uac-cp :deep(.cp-input) { font-size: 16px; }
   /* WRAP, never overlap (ADM-1330, live at 375 px 2026-11-23): the attach button, the model picker and the Chat/Work
      switch at their 44 px size do not fit one row beside Send/Stop, which then covered the switch. Send/Stop stays at
      the bottom right, as in ChatComposer (the two rows are set below). */
@@ -1059,9 +1285,9 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
   .uac-tasks { flex: 0 1 auto; min-height: 0; max-height: 25%; overflow-y: auto; overscroll-behavior: contain; }
   /* The task list starts closed on a phone (ChatTaskList `start-closed`): closed, it is its one-line summary. */
   .uac-tasks :deep(.ctl:not(.open) .ctl-rail) { display: none; }
-  .uac > :deep(.pc), .uac > :deep(.cbb) { flex-shrink: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .uac > .uac-pending, .uac > :deep(.cbb) { flex-shrink: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* A long message grows the box only so far; it scrolls inside after that. */
-  .uac-box-top textarea { max-height: min(200px, 15dvh); }
+  .uac-cp :deep(.cp-input) { max-height: min(200px, 15dvh); }
   /* The pill took 40 px above the box: here it is in the pane's top row, beside History (its list opens as a bottom
      sheet), and the connection line under the box shows only while the chat is reconnecting. */
   .uac-head-slot { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
@@ -1071,16 +1297,17 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
   /* The box's controls in TWO rows, never three, and never overlapping (ADM-1330): attach, a new branch and the model
      on the first, the model's name shortened to fit; Chat/Work and Send/Stop on the second. The zero-height item is
      the break between them. */
-  .uac-box-bar { flex-wrap: wrap; align-items: center; gap: 6px; }
-  .uac-box-bar::before { content: ''; order: 2; flex: 0 0 100%; height: 0; }
-  .uac-bar-left { display: contents; }
-  .uac-bar-left > :deep(*) { order: 1; }
-  .uac-bar-left > :deep(.amp) { flex: 1 1 0; min-width: 0; }
-  .uac-bar-left :deep(.amp-btn) { min-height: 44px; max-width: 100%; }
-  .uac-bar-left :deep(.amp-label) { min-width: 0; }
-  .uac-bar-left > :deep(.uac-turnmode) { order: 3; margin-right: auto; }
-  .uac-bar-left :deep([role="radiogroup"] > button) { min-height: 44px; }
-  .uac-send { order: 3; }
+  .uac-cp :deep(.cp-bar) { flex-wrap: wrap; align-items: center; gap: 6px; }
+  .uac-cp :deep(.cp-bar::before) { content: ''; order: 2; flex: 0 0 100%; height: 0; }
+  .uac-cp :deep(.cp-bar > *) { order: 1; }
+  .uac-cp :deep(.cp-bar > .a-icon-btn:not(.cp-stop)) { width: 44px; height: 44px; }
+  .uac-cp :deep(.cp-spacer) { display: none; }
+  .uac-cp :deep(.cp-bar > .amp) { flex: 1 1 0; min-width: 0; }
+  .uac-cp :deep(.amp-btn) { min-height: 44px; max-width: 100%; }
+  .uac-cp :deep(.amp-label) { min-width: 0; }
+  .uac-cp :deep(.cp-bar > .uac-turnmode) { order: 3; margin-right: auto; }
+  .uac-cp :deep([role="radiogroup"] > button) { min-height: 44px; }
+  .uac-cp :deep(.cp-bar > .cur), .uac-cp :deep(.cp-bar > .cp-stop), .uac-cp :deep(.cp-bar > .cp-send) { order: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .uac-restore-btn .spin, .uac-bg-pill .spin { animation: none; }

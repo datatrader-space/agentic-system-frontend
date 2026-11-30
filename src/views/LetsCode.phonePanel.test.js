@@ -292,8 +292,9 @@ describe('the phone layout rules', () => {
     const css = phoneCss('../components/letscode/UnifiedAgentChat.vue')
     expect(css).toMatch(/\.uac-composer \{ flex: 0 0 auto; \}/)
     expect(css).toMatch(/\.uac-tasks \{ flex: 0 1 auto; min-height: 0;[^}]*overflow-y: auto;/)
-    expect(css).toMatch(/\.uac > :deep\(\.pc\), \.uac > :deep\(\.cbb\) \{ flex-shrink: 1; min-height: 0; overflow-y: auto;/)
-    expect(css).toMatch(/\.uac-box-top textarea \{ max-height: min\(200px, 15dvh\); \}/)
+    // A permission card before the first message sits in `.uac-pending`; after it, inside the conversation's scroller.
+    expect(css).toMatch(/\.uac > \.uac-pending, \.uac > :deep\(\.cbb\) \{ flex-shrink: 1; min-height: 0; overflow-y: auto;/)
+    expect(css).toMatch(/\.uac-cp :deep\(\.cp-input\) \{ max-height: min\(200px, 15dvh\); \}/)
   })
 })
 

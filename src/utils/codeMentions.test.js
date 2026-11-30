@@ -1,18 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mentionAt, mentionedPaths, codeSelection } from './codeMentions'
-
-describe('mentionAt', () => {
-  it('finds the @word being typed at the cursor', () => {
-    expect(mentionAt('fix @vie', 8)).toEqual({ start: 4, query: 'vie' })
-    expect(mentionAt('@', 1)).toEqual({ start: 0, query: '' })
-    expect(mentionAt('fix @views.py now', 8)).toEqual({ start: 4, query: 'vie' })
-  })
-  it('an email, a finished word or no @ is not a mention', () => {
-    expect(mentionAt('mail me@site.com', 16)).toBeNull()
-    expect(mentionAt('@views done', 11)).toBeNull()
-    expect(mentionAt('plain', 5)).toBeNull()
-  })
-})
+import { mentionedPaths, codeSelection } from './codeMentions'
 
 describe('mentionedPaths', () => {
   it('keeps the picked paths still in the text, in pick order, once', () => {

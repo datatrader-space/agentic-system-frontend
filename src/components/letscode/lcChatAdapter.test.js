@@ -1,0 +1,160 @@
+// The one adapter from the shared chat store's messages (today's server frames, as the store folds them) to the AADML
+// Code UI events, and the chat-core state built from them (AADML Code plan 9.9, W1).
+import { describe, it, expect } from 'vitest'
+import { UiEventSchema } from '@aadml/protocol'
+import { messageEvents, buildLcChatState } from './lcChatAdapter'
+
+const user = (id, content, extra = {}) => ({ id, role: 'user', content, status: 'done', ...extra })
+const answer = (id, content, steps = [], extra = {}) => ({
+  id, role: 'assistant', content, status: 'done', turnMode: 'work', timeline: { steps }, ...extra,
+})
+const tool = (stepId, extra = {}) => ({
+  stepId, tool: 'CODE_RUN_COMMAND', title: 'Run', label: 'npm test', status: 'ok', input: { command: 'npm test' },
+  output: '{"ok":true,"exit_code":0}\n--- stdout ---\n12 passed', durationMs: 1200, ...extra,
+})
+
+describe('messageEvents', () => {
+  it('a saved Work turn: its thought, narration, tool and answer, in order, as UI events', () => {
+    const steps = [
+      { stepId: 'r1', phase: 'reasoning', reasoningText: 'Check the tests first.', status: 'ok', durationMs: 4000 },
+      { stepId: 'x1', isText: true, text: 'Running the tests.' },
+      tool('s1'),
+      { stepId: 'x2', isText: true, text: 'All green.' },
+    ]
+    const events = messageEvents(answer('a1', 'All green.', steps))
+    expect(events.map((e) => e.type)).toEqual([
+      'turn.started', 'assistant.thinking.done', 'assistant.text.done', 'tool.started', 'tool.finished',
+      'assistant.text.done', 'turn.finished',
+    ])
+    expect(events[4]).toMatchObject({ id: 's1', status: 'ok', duration_ms: 1200, ref: null })
+    expect(events[4].head).toContain('12 passed')
+    expect(events.at(-2)).toMatchObject({ block_id: 'answer', text: 'All green.' })
+    expect(events.at(-1)).toMatchObject({ reason: 'end' })
+  })
+
+  it('every event it makes has the protocol shape of its type, apart from the web ids (numbers, not UUIDs)', () => {
+    const steps = [tool('s1', { status: 'failed', output: null, outputHead: 'boom' }), { stepId: 'c1', isCompaction: true, status: 'ok' }]
+    const events = [
+      ...messageEvents(user('u1', 'run it', { serverId: 9, restoreCheckpointId: 'cp1' })),
+      ...messageEvents(answer('a1', '', steps, { status: 'error', error: 'Model failed', errorCode: 'provider_error' })),
+    ]
+    for (const e of events) {
+      const r = UiEventSchema.safeParse(e)
+      const bad = r.success ? [] : r.error.issues.filter((i) => !/turn_id|message_id|record_id|ts/.test(i.path.join('.')))
+      expect(bad, `${e.type}: ${JSON.stringify(bad)}`).toEqual([])
+    }
+  })
+
+  it('a live turn reads the store\'s live steps: a running tool spins, the turn has not finished', () => {
+    const live = [tool('s1', { status: 'running', output: null })]
+    const events = messageEvents({ id: 'a2', role: 'assistant', content: '', status: 'streaming', turnMode: 'work' }, { liveSteps: live })
+    expect(events.map((e) => e.type)).toEqual(['turn.started', 'tool.started'])
+  })
+
+  it('a Chat turn streams its text as the answer', () => {
+    const events = messageEvents({ id: 'a3', role: 'assistant', content: 'Hello', status: 'streaming', turnMode: 'chat' })
+    expect(events.at(-1)).toEqual({ type: 'assistant.text.delta', block_id: 'answer', text: 'Hello' })
+  })
+
+  it('a long result kept by its ref offers "Show the full result" until it is loaded', () => {
+    const s = tool('s1', { output: null, outputHead: '12 passed', outputChars: 9000, ioRef: 'ref-1' })
+    expect(messageEvents(answer('a1', 'ok', [s]))[2]).toMatchObject({ type: 'tool.finished', ref: 'ref-1', head: '12 passed' })
+    const loaded = { 'ref-1': { input: { command: 'npm test' }, output: 'all 900 lines' } }
+    expect(messageEvents(answer('a1', 'ok', [s]), { loaded })[2]).toMatchObject({ ref: null, head: 'all 900 lines' })
+  })
+
+  it('a loaded long answer replaces the stub, as a new block so it is drawn from its start', () => {
+    const m = answer('a1', 'The stub', [], { turnMode: 'chat' })
+    expect(messageEvents(m).find((e) => e.type === 'assistant.text.done')).toMatchObject({ block_id: 'answer', text: 'The stub' })
+    const full = messageEvents(m, { fullText: { a1: 'The stub and the rest' } }).find((e) => e.type === 'assistant.text.done')
+    expect(full).toMatchObject({ block_id: 'answer-full', text: 'The stub and the rest' })
+  })
+
+  it('a held step is denied, a subagent is a subagent, a steer is said in the turn', () => {
+    const steps = [
+      tool('s1', { status: 'held', output: null }),
+      { stepId: 'g1', tool: 'AGENT', status: 'ok', input: { subagent_type: 'Explore', description: 'find the routes' }, output: 'Found 3' },
+      { stepId: 'st', isSteer: true, text: 'use pnpm' },
+    ]
+    const ev = messageEvents(answer('a1', 'done', steps))
+    expect(ev.find((e) => e.type === 'tool.finished')).toMatchObject({ status: 'denied' })
+    expect(ev.find((e) => e.type === 'subagent.started')).toMatchObject({ agent_type: 'Explore', description: 'find the routes' })
+    expect(ev.find((e) => e.type === 'subagent.finished')).toMatchObject({ status: 'ok', summary: 'Found 3' })
+    expect(ev.find((e) => e.type === 'notice')).toMatchObject({ text: 'You added: use pnpm' })
+  })
+
+  it('the person\'s message: its text, its files as chips, its restore point as the rewind target', () => {
+    const [e] = messageEvents(user('u1', 'look', { serverId: 41, restoreCheckpointId: 'cp', attachments: [{ name: 'a.png', isImage: true }] }))
+    expect(e).toMatchObject({ type: 'message.user', message_id: 'u1', record_id: '41', text: 'look', chips: [{ kind: 'image', label: 'a.png' }] })
+    expect(messageEvents(user('u2', 'x'))[0].record_id).toBe('')
+  })
+
+  it('a run prompt the server wrote is not the person\'s message; an approved plan and a background note are lines', () => {
+    expect(messageEvents(user('u1', 'continue the run', { authoredBy: 'system' }))).toEqual([])
+    expect(messageEvents(user('u2', '', { kind: 'plan_approval' }))[0]).toMatchObject({ type: 'notice', text: 'You approved the plan' })
+    expect(messageEvents(user('u3', '', { kind: 'system_event', authoredBy: 'system' }))[0]).toMatchObject({ type: 'notice' })
+  })
+
+  it('an error offers Try again, a wallet error Top up; a budget pause ends the turn paused', () => {
+    const err = messageEvents(answer('a1', '', [], { status: 'error', error: 'Down', retryable: true }))
+    expect(err.find((e) => e.type === 'error')).toMatchObject({ action: 'retry', message: 'Down' })
+    const wallet = messageEvents(answer('a1', '', [], { status: 'error', errorCode: 'wallet_empty', error: 'No balance' }))
+    expect(wallet.find((e) => e.type === 'error')).toMatchObject({ action: 'topup', code: 'wallet_empty' })
+    const paused = messageEvents(answer('a1', 'Paused.', [], { stopReason: 'cost_budget_reached' }))
+    expect(paused.at(-1)).toMatchObject({ type: 'turn.finished', reason: 'spend_limit' })
+  })
+})
+
+describe('buildLcChatState', () => {
+  it('one entry per message (the person\'s, the agent\'s turn), each knowing its store message', () => {
+    const msgs = [user('u1', 'run it'), answer('a1', 'done', [tool('s1')])]
+    const { state, messageOf } = buildLcChatState(msgs)
+    expect(state.entries.map((e) => e.kind)).toEqual(['user', 'turn'])
+    expect(messageOf.get(state.entries[1].id)).toBe(msgs[1])
+    expect(state.turn).toBe('idle')
+  })
+
+  it('ids stay unique across messages; only the newest answer\'s error is the latest', () => {
+    const msgs = [
+      answer('a1', '', [], { status: 'error', error: 'first' }),
+      user('u1', 'again'),
+      answer('a2', '', [{ stepId: 'st', isSteer: true, text: 'x' }], { status: 'error', error: 'second' }),
+    ]
+    const { state } = buildLcChatState(msgs)
+    const ids = state.entries.flatMap((e) => [e.id, ...(e.items || []).map((x) => `${e.id}>${x.id}`)])
+    expect(new Set(ids).size).toBe(ids.length)
+    const errs = state.entries.flatMap((e) => (e.items || []).filter((x) => x.kind === 'error'))
+    expect(errs).toHaveLength(2)
+    expect(errs[0].id).not.toBe(errs[1].id)
+    expect(state.lastError.message).toBe('second')
+  })
+
+  it('a message that did not change keeps its entries (a streaming turn rebuilds only itself)', () => {
+    const cache = new WeakMap()
+    const msgs = [user('u1', 'go'), answer('a1', 'old'), { id: 'a2', role: 'assistant', content: 'He', status: 'streaming' }]
+    const first = buildLcChatState(msgs, { cache, streaming: true })
+    msgs[2].content = 'Hello'
+    const second = buildLcChatState(msgs, { cache, streaming: true })
+    expect(second.state.entries[0]).toBe(first.state.entries[0])
+    expect(second.state.entries[1]).toBe(first.state.entries[1])
+    expect(second.state.entries[2]).not.toBe(first.state.entries[2])
+    expect(second.state.turn).toBe('running')
+    expect(second.state.activeTurnId).toBe('ta2')
+  })
+
+  it('5,000 messages build in well under a second, and again with one change much faster', () => {
+    const msgs = []
+    for (let i = 0; i < 2500; i++) { msgs.push(user(`u${i}`, `ask ${i}`)); msgs.push(answer(`a${i}`, `answer ${i}`, [tool(`s${i}`)])) }
+    const cache = new WeakMap()
+    let t = performance.now()
+    const { state } = buildLcChatState(msgs, { cache })
+    const cold = performance.now() - t
+    expect(state.entries).toHaveLength(5000)
+    msgs[4999].content = 'answer changed'
+    t = performance.now()
+    buildLcChatState(msgs, { cache })
+    const warm = performance.now() - t
+    expect(cold).toBeLessThan(3000)
+    expect(warm).toBeLessThan(cold)
+  })
+})

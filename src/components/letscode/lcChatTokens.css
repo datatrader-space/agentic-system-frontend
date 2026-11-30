@@ -1,0 +1,74 @@
+/*
+  The token layer of the AADML Code chat components (@aadml/chat-ui, plan D10) in the web app: every `--aadml-*`
+  token they read, mapped to the app's own `--vm-*` design tokens (src/style.css). The dark theme redefines the
+  `--vm-*` tokens under [data-theme="dark"], so the chat follows it with no rule of its own. Scoped to the Let's Code
+  chat panel (`.uac`) and the Remote chats page's session (`.crm-chat`, views/CodeRemote.vue).
+*/
+.uac,
+.crm-chat {
+  --aadml-font: var(--vm-font-sans);
+  --aadml-font-size: 13.5px;
+  --aadml-mono: var(--vm-font-mono);
+  --aadml-mono-size: 12.5px;
+  --aadml-radius: 8px;
+  --aadml-radius-lg: 12px;
+
+  --aadml-fg: var(--vm-ink);
+  --aadml-fg-muted: var(--vm-ink-faint);
+  --aadml-bg: var(--vm-surface);
+  --aadml-bg-raised: var(--vm-surface);
+  --aadml-hover: var(--vm-surface-soft);
+  --aadml-sel-bg: var(--vm-violet-soft);
+  --aadml-border: var(--vm-line);
+  --aadml-border-strong: var(--vm-line-2);
+  --aadml-focus: var(--vm-focus);
+  --aadml-contrast-border: transparent;
+  --aadml-contrast-active: transparent;
+  --aadml-shadow: rgba(15, 23, 42, 0.12);
+
+  --aadml-accent: var(--vm-violet);
+  --aadml-accent-fg: #ffffff;
+  --aadml-accent-hover: var(--vm-violet-d);
+  --aadml-btn-border: transparent;
+  --aadml-btn2-bg: var(--vm-surface-soft);
+  --aadml-btn2-fg: var(--vm-ink);
+  --aadml-btn2-hover: var(--vm-line);
+  --aadml-link: var(--vm-link);
+
+  --aadml-input-bg: var(--vm-surface);
+  --aadml-input-fg: var(--vm-ink);
+  --aadml-input-border: var(--vm-line-2);
+  --aadml-placeholder: var(--vm-ink-faint);
+
+  --aadml-menu-bg: var(--vm-surface);
+  --aadml-menu-fg: var(--vm-ink);
+  --aadml-menu-sel-bg: var(--vm-violet-soft);
+  --aadml-menu-sel-fg: var(--vm-ink);
+
+  --aadml-badge-bg: var(--vm-violet-soft);
+  --aadml-badge-fg: var(--vm-ink);
+  --aadml-progress: var(--vm-violet);
+  --aadml-code-bg: var(--vm-surface-soft);
+
+  --aadml-ok: var(--vm-green-ink);
+  --aadml-warn: var(--vm-amber-ink);
+  --aadml-err: var(--vm-red-ink);
+  --aadml-info: var(--vm-link);
+
+  --aadml-diff-add-bg: var(--vm-green-soft);
+  --aadml-diff-del-bg: var(--vm-red-soft);
+  --aadml-diff-add-fg: var(--vm-green-ink);
+  --aadml-diff-del-fg: var(--vm-red-ink);
+
+  --aadml-syn-keyword: var(--vm-violet-ink);
+  --aadml-syn-string: var(--vm-green-ink);
+  --aadml-syn-number: var(--vm-amber-ink);
+  --aadml-syn-function: var(--vm-link);
+  --aadml-syn-type: var(--vm-teal-ink);
+  --aadml-syn-variable: var(--vm-ink);
+  --aadml-syn-comment: var(--vm-ink-faint);
+}
+[data-theme="dark"] .uac,
+[data-theme="dark"] .crm-chat {
+  --aadml-shadow: rgba(0, 0, 0, 0.45);
+}
