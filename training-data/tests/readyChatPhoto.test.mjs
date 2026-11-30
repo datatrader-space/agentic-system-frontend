@@ -78,7 +78,7 @@ test('a generation model is tried with the generate form, asked once and followe
   assert.match(vue, /<template v-if="needsPhoto\(mediaTask\)">/);
   assert.match(vue, /<template v-if="isVideo">[\s\S]*?id="gen-seconds"[\s\S]*?id="gen-fps"/);
   // Words are needed to make something (a try-on needs its two photos instead: tryOn.test.mjs).
-  assert.match(vue, /:disabled="!ready\|\|generating\|\|!genReady"/);
+  assert.match(vue, /:disabled="!usable\|\|generating\|\|!!waking\|\|!genReady"/);
   assert.match(vue, /const genReady = computed\(\(\) => \(tryingOn\.value \? Boolean\(tryOn\.value\.person && tryOn\.value\.garment\) : Boolean\(gen\.value\.prompt\.trim\(\)\)\)\);/);
   assert.match(vue, /class="gen-status" role="status" aria-live="polite"/);
   assert.match(vue, /Generating the video… this can take a few minutes/);

@@ -205,6 +205,7 @@ async function generate() {
     made = generateBody({ ...gen.value, image, size }, mediaTask.value);
   }
   if (made.error) { showGenError(made.error, made.field); return; }
+  if (!(await wakeFirst())) return;
   const key = trying.value.key;
   generating.value = true; genSeconds.value = 0; clearInterval(genTimer);
   genTimer = setInterval(() => { genSeconds.value += 1; }, 1000);
@@ -321,6 +322,35 @@ async function ask(picked) {
   } finally { asking.value = false; }
 }
 const ready = computed(() => state.value?.phase === 'ready');
+// An open model idle on one of the workspace's machines (owner, 2026-12-01: it went idle after 30 minutes without a
+// call, and starts by itself on the next try): the try form stays open, and a try starts it again on that machine,
+// waits until it is ready, then goes on (wakeFirst).
+const asleep = computed(() => (isOpen.value && state.value?.phase === 'idle' && state.value?.asleep_on) || null);
+const usable = computed(() => ready.value || Boolean(asleep.value));
+const waking = ref('');
+const WAKE_POLL_MS = 3000; const WAKE_MOST_MS = 20 * 60 * 1000;
+async function wakeFirst() {
+  if (ready.value) return true;
+  const where = asleep.value;
+  if (!where || !trying.value) return false;
+  const key = trying.value.key;
+  waking.value = `Starting it again on ${where.label}…`;
+  try {
+    const now = await publishedApi.act(key, 'start', `machine:${where.id}`);
+    if (trying.value?.key !== key) return false;
+    state.value = now;
+    const until = Date.now() + WAKE_MOST_MS;
+    while (alive && trying.value?.key === key && Date.now() < until && ['starting', 'preparing'].includes(state.value?.phase)) {
+      await new Promise(resolve => setTimeout(resolve, WAKE_POLL_MS));
+      await loadState();
+    }
+    if (state.value?.phase === 'ready') return true;
+    tryError.value = state.value?.refused || `It did not start again on ${where.label}. Choose where it runs and start it.`;
+    return false;
+  } catch (e) {
+    tryError.value = e.message; await loadState(); return false;
+  } finally { waking.value = ''; }
+}
 // What one call of an open model is, in its words: a message, a photo, an image or a video.
 const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image') : 'photo'));
 function publishedBadge(row) {
@@ -388,6 +418,7 @@ onUnmounted(() => { if (openPhotoUrl.value) URL.revokeObjectURL(openPhotoUrl.val
 async function sendChat() {
   const text = chatText.value.trim();
   if (!text || !trying.value) return;
+  if (!(await wakeFirst())) return;
   chatLines.value.push({ role: 'user', content: text }); chatText.value = ''; chatting.value = true; tryError.value = '';
   try {
     const body = await publishedApi.chat(trying.value.key, { messages: chatLines.value.map(({ role, content }) => ({ role, content })) });
@@ -404,6 +435,7 @@ async function chooseOpen(event) {
   tryError.value = '';
   if (!picked) return;
   if (!PHOTO_TYPES.includes(picked.type)) { tryError.value = 'Choose a JPEG, PNG or WebP photo.'; return; }
+  if (!(await wakeFirst())) return;
   if (openPhotoUrl.value) URL.revokeObjectURL(openPhotoUrl.value);
   openAnswer.value = null; openPhotoUrl.value = URL.createObjectURL(picked);
   asking.value = true;
@@ -599,6 +631,8 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
             <p v-if="state.phase==='failed'&&state.published?.failure_reason" class="field-error">{{ state.published.failure_reason }}</p>
             <details v-if="state.log" class="json"><summary>The end of its log</summary><pre>{{ state.log }}</pre></details>
             <p v-if="state.refused" class="field-error">{{ state.refused }}</p>
+            <p v-if="asleep&&!waking" class="muted" data-test="asleep">Idle on {{ asleep.label }}: nobody used it for {{ asleep.idle_minutes || 30 }} minutes, so its server was stopped to free the machine for other models. Your next try starts it again there, in a minute or two.</p>
+            <p v-if="waking" class="waiting" role="status" data-test="waking"><span class="spinner" aria-hidden="true"></span>{{ waking }}</p>
             <p v-if="isOpen&&ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text }}, charged by the second of each call. Each {{ openUnit }} goes to {{ state.machine.name }} and is not kept. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
             <p v-else-if="isOpen&&ready" class="muted">Its server is ready. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
             <p v-else-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text || 'the platform fee for your machine' }}, charged by the second it runs. Each photo you try goes to {{ state.machine.name }} and is not kept. It is yours alone, and stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
@@ -616,7 +650,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           <!-- A workspace's open chat model: its messages go to its own server (published/<key>/chat/). -->
           <template v-else-if="state && openChat">
             <ol class="open-chat" aria-label="Conversation" aria-live="polite"><li v-for="(line, i) in chatLines" :key="i" :class="line.role"><strong>{{ line.role==='user' ? 'You' : trying.name }}</strong><span>{{ line.content }}</span></li></ol>
-            <form class="open-chat-ask" @submit.prevent="sendChat"><input v-model="chatText" class="text-input" :disabled="!ready||chatting" placeholder="Write a message…" aria-label="Your message"><UiButton type="submit" variant="primary" :disabled="!ready||chatting||!chatText.trim()">{{ chatting ? 'Waiting for the answer…' : 'Send' }}</UiButton></form>
+            <form class="open-chat-ask" @submit.prevent="sendChat"><input v-model="chatText" class="text-input" :disabled="!usable||chatting||!!waking" placeholder="Write a message…" aria-label="Your message"><UiButton type="submit" variant="primary" :disabled="!usable||chatting||!!waking||!chatText.trim()">{{ chatting ? 'Waiting for the answer…' : 'Send' }}</UiButton></form>
           </template>
           <!-- A hosted image or video generation model (ADM-1365 phase 2c): words (and a photo) in, an image or a video out. -->
           <form v-else-if="state && readyMedia" class="gen-form" novalidate :aria-busy="generating" data-test="gen-form" @submit.prevent="generate">
@@ -684,13 +718,13 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
             </div>
             <p id="gen-seed-hint" class="muted gen-hint">{{ tryingOn ? 'The same photos, choices and seed make the same image again.' : `The same words, size and seed make the same ${isVideo ? 'video' : 'image'} again.` }}</p>
             <p v-if="genError" id="gen-error" class="field-error" role="alert" data-test="gen-error">{{ genError }}</p>
-            <UiButton type="submit" variant="primary" class="gen-go" :disabled="!ready||generating||!genReady" data-test="gen-go">
+            <UiButton type="submit" variant="primary" class="gen-go" :disabled="!usable||generating||!!waking||!genReady" data-test="gen-go">
               <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
             <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
           </form>
           <template v-else-if="state && readyPipeline">
             <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
+              <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!usable||asking||!!waking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
           </template>
           <template v-else-if="state">
             <div v-if="findsByName" class="find-classes">

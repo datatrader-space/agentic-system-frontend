@@ -55,7 +55,7 @@ test('the Try panel shows two labelled photo inputs and the category for a try-o
   // The prompt, the photo to start from and the sizes are the words panel's, under its own template.
   assert.match(vue, /<template v-else>\s*<label class="field-label" for="gen-prompt">/);
   assert.match(vue, /tryingOn \? 'Try it on' : 'Generate the image'/);
-  assert.match(vue, /:disabled="!ready\|\|generating\|\|!genReady"/);
+  assert.match(vue, /:disabled="!usable\|\|generating\|\|!!waking\|\|!genReady"/);
   assert.match(vue, /made = tryOnBody\(\{ \.\.\.photos, category: tryOn\.value\.category, garmentType: tryOn\.value\.garmentType, seed: gen\.value\.seed \}\)/);
   assert.match(vue, /person_image: 'gen-person', garment_image: 'gen-garment', category: 'gen-category'/);
 });
@@ -66,4 +66,16 @@ test("both Try panels default an image-to-image model to the photo's own size", 
   assert.doesNotMatch(vue, /SIZE_PRESETS\[isVideo/);
   assert.match(testPage, /const sizes = computed\(\(\) => sizeChoices\(loraTask\.value\)\)/);
   assert.doesNotMatch(testPage, /SIZE_PRESETS\[isVideo/);
+});
+
+test('an open model idle on a machine keeps its try open, and a try starts it again there first', () => {
+  // Owner, 2026-12-01: every model on a machine goes idle after 30 minutes without a call and starts by itself on the
+  // next try (the backend's asleep_on: the machine it went idle on).
+  assert.match(vue, /const asleep = computed\(\(\) => \(isOpen\.value && state\.value\?\.phase === 'idle' && state\.value\?\.asleep_on\) \|\| null\)/);
+  assert.match(vue, /const usable = computed\(\(\) => ready\.value \|\| Boolean\(asleep\.value\)\)/);
+  assert.match(vue, /publishedApi\.act\(key, 'start', `machine:\$\{where\.id\}`\)/);
+  // Each kind of try waits for it first: the image or try-on, a chat message, a photo.
+  assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 3);
+  assert.match(vue, /data-test="asleep">Idle on \{\{ asleep\.label \}\}/);
+  assert.match(vue, /:disabled="!usable\|\|asking\|\|!!waking" aria-label="Choose a photo to try" @change="chooseOpen"/);
 });
