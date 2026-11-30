@@ -7,7 +7,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 const api = vi.hoisted(() => ({
   openRouterManagementStatus: vi.fn(), openRouterManagementKeys: vi.fn(), openRouterManagementOps: vi.fn(),
-  openRouterManagementOpSchema: vi.fn(), openRouterManagementOp: vi.fn(), openRouterManagementAadmlUsage: vi.fn(),
+  openRouterManagementOpSchema: vi.fn(), openRouterManagementOp: vi.fn(), openRouterManagementUsageReport: vi.fn(),
+  billingAdminCharges: vi.fn(), billingAdminSpendSummary: vi.fn(), billingAdminChargesCsv: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 const notifyMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
@@ -211,21 +212,100 @@ describe('an area of the account', () => {
   })
 })
 
-describe('usage', () => {
-  it('sets OpenRouter\'s cost per day beside AADML\'s own, and lists every model', async () => {
-    api.openRouterManagementOp.mockResolvedValue({ data: { data: [
-      { date: '2026-11-29', model: 'a/x', provider_name: 'P', usage: 1.5, requests: 3, prompt_tokens: 10, completion_tokens: 5 },
-      { date: '2026-11-29', model: 'b/y', provider_name: 'Q', usage: 0.5, requests: 1, prompt_tokens: 1, completion_tokens: 1 },
-      { date: '2026-11-30', model: 'a/x', provider_name: 'P', usage: 2, requests: 2, prompt_tokens: 4, completion_tokens: 4 },
-    ] } })
-    api.openRouterManagementAadmlUsage.mockResolvedValue({ data: { days: [{ date: '2026-11-29', cost_usd: '1.80', requests: 4 }] } })
+const day = (date, over = {}) => ({ date, openrouter_usd: '0', openrouter_aadml_key_usd: '0', openrouter_other_keys_usd: '0', recorded_usd: '0',
+  billed_cost_usd: '0', charged_usd: '0', earned_usd: '0', charges: 0, unaccounted_usd: '0', ...over })
+const REPORT = {
+  first_day: '2026-11-01', last_day: '2026-11-30', days: 30, aadml_key_known: true, countries_truncated: false, countries_error: '',
+  totals: { openrouter_account_usd: '178.550000', openrouter_aadml_key_usd: '178.550000', openrouter_other_keys_usd: '0',
+    recorded_usd: '136.000000', billed_cost_usd: '120.000000', charged_usd: '144.000000', earned_usd: '24.000000', margin_pct: '20.0',
+    recorded_not_billed_usd: '16.000000', unaccounted_usd: '42.550000', people_charged: 3, charges: 2 },
+  daily: [day('2026-11-29', { openrouter_aadml_key_usd: '16.40', recorded_usd: '0.91', charged_usd: '1.10', earned_usd: '0.19', unaccounted_usd: '15.49' }),
+    day('2026-11-30', { earned_usd: '-0.05' })],
+  keys: [{ hash: 'h1', name: 'sajid-key', label: 'sk-or-v1-50e...c8e', disabled: false, in_use_by_aadml: true, cost_usd: '178.55', requests: 19372,
+    countries: [{ country: 'US', cost_usd: '135.85', requests: 17667 }, { country: 'PK', cost_usd: '42.48', requests: 1688 }] },
+  { hash: 'h2', name: 'local-dev-sajid-pc', label: 'sk-or-v1-625...c93', disabled: false, in_use_by_aadml: false, cost_usd: '0', requests: 0, countries: [] }],
+  models: [{ model: 'anthropic/claude-sonnet-4.6', openrouter_usd: '19.80', openrouter_requests: 434, recorded_usd: '0', recorded_calls: 0,
+    billed_cost_usd: '0', charged_usd: '0', earned_usd: '0', charges: 0, unaccounted_usd: '19.80' }],
+}
+const CHARGE = (id) => ({ id, created_at: '2026-11-30T10:00:00Z', email: 'person@x.test', username: 'p', description: 'AI model: openai/gpt-x',
+  model: 'openai/gpt-x', provider: 'openrouter', provider_cost_usd: '1.000000', amount_usd: '-1.200000' })
+
+describe('usage: every OpenRouter usage traced', () => {
+  beforeEach(() => {
+    api.openRouterManagementUsageReport.mockResolvedValue({ data: REPORT })
+    api.billingAdminSpendSummary.mockResolvedValue({ data: { groups: [{ key: { wallet__user_id: 7, wallet__user__email: 'person@x.test' }, count: 2, cost_usd: '1.0', charged_usd: '1.2', margin_usd: '0.2' }] } })
+    api.billingAdminCharges.mockImplementation(async (params) => ({ data: params.before ? { charges: [CHARGE(1)], next_before: null } : { charges: [CHARGE(2)], next_before: 2 } }))
+  })
+
+  it('shows the cards: OpenRouter charged, recorded, charged to people, earned and what is not accounted for', async () => {
     w = mount(OpenRouterUsage); await flushPromises()
-    const days = w.find('[data-test="oru-days"]').text()
-    expect(days).toContain('$4.00')
-    expect(days).toContain('$1.80')
-    const rows = w.findAll('[data-test="oru-models"] tbody tr')
-    expect(rows.map((r) => r.find('th').text())).toEqual(['a/x', 'b/y'])
-    expect(w.find('svg[role="img"]').attributes('aria-label')).toContain('table below')
+    expect(w.find('[data-test="oru-kpi-openrouter"]').text()).toContain('$179')
+    expect(w.find('[data-test="oru-kpi-charged"]').text()).toContain('3 people')
+    expect(w.find('[data-test="oru-kpi-earned"]').text()).toContain('20.0% on cost')
+    const gap = w.find('[data-test="oru-kpi-unaccounted"]')
+    expect(gap.classes()).toContain('is-warn')
+    expect(gap.text()).toContain('$42.55')
+    expect(w.findAll('svg[role="img"]').length).toBe(2)
+  })
+
+  it('says where: each key with the countries its requests came from', async () => {
+    w = mount(OpenRouterUsage); await flushPromises()
+    const rows = w.findAll('[data-test="oru-keys"] tbody tr')
+    expect(rows[0].text()).toContain("AADML's key")
+    expect(rows[0].text()).toContain('US $135.85 (17,667) · PK $42.48 (1,688)')
+    expect(rows[1].text()).toContain('Not used')
+    expect(w.find('[data-test="oru-models"]').text()).toContain('anthropic/claude-sonnet-4.6')
+  })
+
+  it('asks the billing API for OpenRouter charges only, by person and every charge, in the same days', async () => {
+    w = mount(OpenRouterUsage); await flushPromises()
+    expect(api.billingAdminSpendSummary).toHaveBeenCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30', group_by: 'user' })
+    expect(api.billingAdminCharges).toHaveBeenCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30' })
+    expect(w.find('[data-test="oru-people"]').text()).toContain('person@x.test')
+    expect(w.findAll('[data-test="oru-charge-rows"] tbody tr').length).toBe(1)
+    await w.find('[data-test="oru-more"]').trigger('click'); await flushPromises()
+    expect(api.billingAdminCharges).toHaveBeenLastCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30', before: 2 })
+    expect(w.findAll('[data-test="oru-charge-rows"] tbody tr').length).toBe(2)
+    expect(w.find('[data-test="oru-more"]').exists()).toBe(false)
+    expect(w.find('[data-test="oru-charge-rows"]').text()).toContain('$0.20')
+  })
+
+  it('shows the days chosen: a quick choice or From and To, the same days for the report and the charges', async () => {
+    w = mount(OpenRouterUsage); await flushPromises()
+    const first = api.openRouterManagementUsageReport.mock.calls[0][0]
+    expect(first.to).toBe(new Date().toISOString().slice(0, 10))
+    expect((Date.parse(first.to) - Date.parse(first.from)) / 86400000 + 1).toBe(30)
+    await w.find('[data-test="oru-preset-7"]').trigger('click'); await flushPromises()
+    const seven = api.openRouterManagementUsageReport.mock.calls.at(-1)[0]
+    expect((Date.parse(seven.to) - Date.parse(seven.from)) / 86400000 + 1).toBe(7)
+    expect(w.find('[data-test="oru-preset-7"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-test="oru-from-day"]').setValue('2026-10-01')
+    await w.find('[data-test="oru-to-day"]').setValue('2026-10-31')
+    await w.find('[data-test="oru-range"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementUsageReport).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' })
+  })
+
+  it('a range that cannot be shown says why and asks nothing', async () => {
+    w = mount(OpenRouterUsage); await flushPromises()
+    const calls = api.openRouterManagementUsageReport.mock.calls.length
+    await w.find('[data-test="oru-from-day"]').setValue('2026-11-20')
+    await w.find('[data-test="oru-to-day"]').setValue('2026-11-10')
+    expect(w.find('[data-test="oru-range-problem"]').text()).toContain('on or before')
+    expect(w.find('[data-test="oru-show"]').attributes('disabled')).toBeDefined()
+    await w.find('[data-test="oru-from-day"]').setValue('2024-01-01')
+    await w.find('[data-test="oru-to-day"]').setValue('2026-11-10')
+    expect(w.find('[data-test="oru-range-problem"]').text()).toContain('366')
+    await w.find('[data-test="oru-range"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementUsageReport.mock.calls.length).toBe(calls)
+  })
+
+  it('exports the same OpenRouter charges as CSV', async () => {
+    api.billingAdminChargesCsv.mockResolvedValue({ data: new Blob(['id,amount_usd'], { type: 'text/csv' }) })
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    w = mount(OpenRouterUsage); await flushPromises()
+    await w.find('[data-test="oru-csv"]').trigger('click'); await flushPromises()
+    expect(api.billingAdminChargesCsv).toHaveBeenCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30' })
   })
 })
 

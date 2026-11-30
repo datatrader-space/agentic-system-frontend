@@ -394,7 +394,9 @@ export default {
     if (m === 'delete') return api.delete(url, { params })
     return api[m](url, body ?? {}, { params })
   },
-  openRouterManagementAadmlUsage: () => api.get('/admin/openrouter-management/usage/aadml/', { noCache: true }),
+  // Every OpenRouter usage traced: OpenRouter's cost per key, day, model and country against what AADML recorded, charged and earned.
+  // ?from=&to= (UTC days, both included; the last 30 days when not given).
+  openRouterManagementUsageReport: (params = {}) => api.get('/admin/openrouter-management/usage/report/', { params, noCache: true }),
   createPartnerKey: (userId, name) => api.post('/admin/partner-keys/', { user_id: userId, name }),
   revokePartnerKey: (id) => api.post(`/admin/partner-keys/${id}/revoke/`),
   togglePartnerKey: (id, revoked) => api.post(`/admin/partner-keys/${id}/toggle/`, { revoked }),

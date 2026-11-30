@@ -1,78 +1,174 @@
 <!--
-  Usage of the OpenRouter account (backend ADM-1396, phase 2): what OpenRouter charged per day for the last 30 days
-  (GET /activity) beside what AADML itself recorded for its OpenRouter calls (LLMRequestLog), the same per model, and
-  a free query over OpenRouter's analytics (POST /analytics/query).
+  Every OpenRouter usage, traced (backend ADM-1396, GET .../usage/report/ + the billing charges API): for the last 30
+  UTC days, what OpenRouter charged (per key, day, model and the country the requests came from) against what AADML
+  recorded, charged the people who used it, and earned. Then every charge itself: who, when, what, OpenRouter's cost,
+  what they paid; all of them reachable (Load more) and exportable as CSV.
 
-  Chart rules (dataviz skill): one axis (both are US dollars), two series in fixed order (OpenRouter blue, AADML
-  orange, validated light and dark), the AADML line also dashed so the two are never told apart by color alone, a
-  legend, a crosshair with one tooltip for both, and the same numbers in a table.
+  "Not accounted for" = OpenRouter's cost on AADML's own key minus what AADML recorded: calls made with the key outside
+  production (a developer machine, a script) or never recorded. It is shown as it is, never netted away.
 -->
 <template>
   <div class="oru">
-    <section class="orm-card admin-surface" aria-labelledby="oru-days-title" data-test="oru-days">
-      <div class="orm-card-head">
-        <div>
-          <h2 id="oru-days-title">Cost per day, last 30 days</h2>
-          <p class="orm-help">What OpenRouter charged the account, beside what AADML recorded for its own OpenRouter calls. A gap means calls AADML did not record, or calls made with keys AADML does not use.</p>
-        </div>
-        <button class="btn" type="button" :disabled="loading" @click="load"><RefreshCw :size="15" aria-hidden="true" />Reload</button>
+    <form class="orm-card admin-surface oru-range" aria-labelledby="oru-range-title" data-test="oru-range" @submit.prevent="load">
+      <h2 id="oru-range-title" class="oru-range-title">Days to show</h2>
+      <div class="oru-presets" role="group" aria-label="Quick choices">
+        <button v-for="p in PRESETS" :key="p.id" class="btn oru-preset" type="button" :aria-pressed="preset === p.id"
+                :data-test="`oru-preset-${p.id}`" @click="pickPreset(p.id)">{{ p.label }}</button>
       </div>
-      <div v-if="loading && !days.length" class="orm-skeleton" role="status" aria-label="Loading the usage"></div>
-      <p v-else-if="error" class="orm-state is-bad" role="alert"><TriangleAlert :size="15" aria-hidden="true" />{{ error }}</p>
-      <template v-else-if="days.length">
-        <dl class="orm-facts">
-          <div><dt>OpenRouter charged</dt><dd><strong>{{ money(totals.openrouter) }}</strong></dd></div>
-          <div><dt>AADML recorded</dt><dd><strong>{{ money(totals.aadml) }}</strong></dd></div>
-          <div><dt>Requests (OpenRouter)</dt><dd>{{ totals.requests.toLocaleString() }}</dd></div>
-        </dl>
-        <ul class="oru-legend" aria-label="Legend">
-          <li><span class="oru-swatch is-or" aria-hidden="true"></span>OpenRouter charged</li>
-          <li><span class="oru-swatch is-aadml" aria-hidden="true"></span>AADML recorded (dashed)</li>
-        </ul>
-        <div :ref="setPlot" class="oru-plot" @pointermove="hover" @pointerleave="hoverIndex = -1">
-          <svg :viewBox="`0 0 ${W} ${H}`" :width="W" :height="H" role="img" :aria-label="`Cost per day: OpenRouter charged ${money(totals.openrouter)} and AADML recorded ${money(totals.aadml)} over ${days.length} days. The table below has every day.`">
-            <line v-for="t in ticks" :key="t" class="oru-grid" :x1="PAD_L" :x2="W - PAD_R" :y1="y(t)" :y2="y(t)" />
-            <text v-for="t in ticks" :key="`l${t}`" class="oru-axis" :x="PAD_L - 6" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
-            <text v-for="i in xLabels" :key="`x${i}`" class="oru-axis" :x="x(i)" :y="H - 6" text-anchor="middle">{{ shortDay(days[i].date) }}</text>
-            <polyline class="oru-line is-or" :points="points('openrouter')" />
-            <polyline class="oru-line is-aadml" :points="points('aadml')" />
-            <template v-if="hoverIndex >= 0">
-              <line class="oru-cross" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="PAD_T" :y2="H - PAD_B" />
-              <circle class="oru-dot is-or" :cx="x(hoverIndex)" :cy="y(days[hoverIndex].openrouter)" r="4" />
-              <circle class="oru-dot is-aadml" :cx="x(hoverIndex)" :cy="y(days[hoverIndex].aadml)" r="4" />
-            </template>
-          </svg>
-          <div v-if="hoverIndex >= 0" class="oru-tip" :style="tipStyle" role="status">
-            <div class="oru-tip-day">{{ longDay(days[hoverIndex].date) }}</div>
-            <div><strong>{{ money(days[hoverIndex].openrouter) }}</strong> OpenRouter charged</div>
-            <div><strong>{{ money(days[hoverIndex].aadml) }}</strong> AADML recorded</div>
+      <div class="oru-row">
+        <div><label class="orm-label" for="oru-from-day">From</label>
+          <input id="oru-from-day" v-model="range.from" class="orm-input" type="date" :min="minDay" :max="range.to || todayUtc" required data-test="oru-from-day" @input="preset = ''"></div>
+        <div><label class="orm-label" for="oru-to-day">To (included)</label>
+          <input id="oru-to-day" v-model="range.to" class="orm-input" type="date" :min="range.from || minDay" :max="todayUtc" required data-test="oru-to-day" @input="preset = ''"></div>
+        <div class="oru-range-go"><button class="btn btn-primary" type="submit" :disabled="loading || !!rangeProblem" data-test="oru-show">
+          <RefreshCw :size="15" aria-hidden="true" />{{ loading ? 'Loading…' : 'Show' }}</button></div>
+      </div>
+      <p class="orm-help">UTC days, up to {{ MAX_DAYS }} at a time (OpenRouter's limit).</p>
+      <p v-if="rangeProblem" class="orm-state is-bad" role="alert" data-test="oru-range-problem">{{ rangeProblem }}</p>
+    </form>
+
+    <div v-if="loading && !report" class="orm-skeleton" role="status" aria-label="Loading the usage"></div>
+    <p v-else-if="error" class="orm-state is-bad orm-card admin-surface" role="alert"><TriangleAlert :size="15" aria-hidden="true" />{{ error }}</p>
+
+    <template v-else-if="report">
+      <section class="orm-card admin-surface" aria-labelledby="oru-cards-title" data-test="oru-cards">
+        <div class="orm-card-head">
+          <div>
+            <h2 id="oru-cards-title">OpenRouter usage, {{ longDay(report.first_day) }} to {{ longDay(report.last_day) }}</h2>
+            <p class="orm-help">{{ report.days }} UTC {{ report.days === 1 ? 'day' : 'days' }}, from OpenRouter's own records and AADML's charges.</p>
           </div>
         </div>
+        <p v-if="report.truncated" class="orm-note" role="note">OpenRouter cut part of its answer; choose fewer days to see everything.</p>
+        <div class="oru-cards">
+          <div class="oru-kpi" data-test="oru-kpi-openrouter">
+            <span>OpenRouter charged</span><strong>{{ money(t.openrouter_account_usd) }}</strong>
+            <small>AADML's key {{ money(t.openrouter_aadml_key_usd) }} · other keys {{ money(t.openrouter_other_keys_usd) }}</small>
+          </div>
+          <div class="oru-kpi" data-test="oru-kpi-recorded">
+            <span>AADML recorded</span><strong>{{ money(t.recorded_usd) }}</strong>
+            <small>OpenRouter calls AADML logged</small>
+          </div>
+          <div class="oru-kpi" data-test="oru-kpi-charged">
+            <span>Charged to people</span><strong>{{ money(t.charged_usd) }}</strong>
+            <small>{{ t.charges.toLocaleString() }} charges · {{ t.people_charged }} {{ t.people_charged === 1 ? 'person' : 'people' }} · OpenRouter cost {{ money(t.billed_cost_usd) }}</small>
+          </div>
+          <div class="oru-kpi is-good" data-test="oru-kpi-earned">
+            <span>Earned</span><strong>{{ money(t.earned_usd) }}</strong>
+            <small>Charged less OpenRouter's cost{{ t.margin_pct != null ? ` · ${t.margin_pct}% on cost` : '' }}</small>
+          </div>
+          <div class="oru-kpi" :class="{ 'is-warn': Number(t.unaccounted_usd) >= 0.5 }" data-test="oru-kpi-unaccounted">
+            <span><TriangleAlert v-if="Number(t.unaccounted_usd) >= 0.5" :size="14" aria-hidden="true" />Not accounted for</span>
+            <strong>{{ money(t.unaccounted_usd) }}</strong>
+            <small>OpenRouter charged the account, AADML has no record: developer keys, or AADML's key used outside production. See Where, below.</small>
+          </div>
+          <div class="oru-kpi" data-test="oru-kpi-not-billed">
+            <span>Recorded, not charged</span><strong>{{ money(t.recorded_not_billed_usd) }}</strong>
+            <small>Calls with no person to charge, or not charged (a failed render)</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="orm-card admin-surface" aria-labelledby="oru-days-title" data-test="oru-days">
+        <h2 id="oru-days-title">Per day</h2>
+        <p class="orm-help">What OpenRouter charged the whole account, what AADML recorded, and what people were charged. A gap between the first two is usage AADML did not see.</p>
+        <OpenRouterUsageChart :rows="report.daily" :series="DAY_SERIES"
+                              :label="`Per day over ${report.days} days: OpenRouter charged ${money(t.openrouter_account_usd)}, AADML recorded ${money(t.recorded_usd)}, people were charged ${money(t.charged_usd)}. The table below has every day.`" />
+        <h3 class="oru-sub">Earned per day</h3>
+        <OpenRouterUsageChart :rows="report.daily" :series="EARN_SERIES" kind="bars"
+                              :label="`Earned per day: ${money(t.earned_usd)} over ${report.days} days. The table below has every day.`" />
         <details class="oru-table-wrap">
           <summary>Every day as a table</summary>
           <div class="oru-scroll">
             <table class="oru-table">
-              <thead><tr><th scope="col">Day</th><th scope="col">OpenRouter charged</th><th scope="col">AADML recorded</th><th scope="col">Requests</th></tr></thead>
-              <tbody><tr v-for="d in days" :key="d.date"><th scope="row">{{ longDay(d.date) }}</th><td>{{ money(d.openrouter) }}</td><td>{{ money(d.aadml) }}</td><td>{{ d.requests.toLocaleString() }}</td></tr></tbody>
+              <thead><tr><th scope="col">Day</th><th scope="col">OpenRouter, AADML's key</th><th scope="col">OpenRouter, other keys</th><th scope="col">AADML recorded</th><th scope="col">Charged</th><th scope="col">OpenRouter cost of the charges</th><th scope="col">Earned</th><th scope="col">Not accounted for</th></tr></thead>
+              <tbody><tr v-for="d in [...report.daily].reverse()" :key="d.date"><th scope="row">{{ longDay(d.date) }}</th><td>{{ money(d.openrouter_aadml_key_usd, true) }}</td><td>{{ money(d.openrouter_other_keys_usd, true) }}</td><td>{{ money(d.recorded_usd, true) }}</td><td>{{ money(d.charged_usd, true) }}</td><td>{{ money(d.billed_cost_usd, true) }}</td><td>{{ money(d.earned_usd, true) }}</td><td :class="{ 'is-bad': Number(d.unaccounted_usd) >= 0.5 }">{{ money(d.unaccounted_usd, true) }}</td></tr></tbody>
             </table>
           </div>
         </details>
-      </template>
-      <p v-else class="orm-help">No usage in the last 30 days.</p>
-    </section>
+      </section>
 
-    <section v-if="models.length" class="orm-card admin-surface" aria-labelledby="oru-models-title" data-test="oru-models">
-      <h2 id="oru-models-title">Cost per model, last 30 days</h2>
-      <p class="orm-help">Every model the account used, most expensive first.</p>
-      <div class="oru-scroll">
-        <table class="oru-table">
-          <thead><tr><th scope="col">Model</th><th scope="col">Provider</th><th scope="col">Cost</th><th scope="col">Requests</th><th scope="col">Tokens in / out</th></tr></thead>
-          <tbody>
-            <tr v-for="m in models" :key="`${m.model}|${m.provider}`"><th scope="row" class="orm-mono">{{ m.model }}</th><td>{{ m.provider }}</td><td>{{ money(m.cost) }}</td><td>{{ m.requests.toLocaleString() }}</td><td>{{ m.prompt.toLocaleString() }} / {{ m.completion.toLocaleString() }}</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+      <section class="orm-card admin-surface" aria-labelledby="oru-where-title" data-test="oru-where">
+        <h2 id="oru-where-title">Where: each key and where its requests came from</h2>
+        <p class="orm-help">Every key on the account, from OpenRouter's records. AADML's production runs in the US; another country on AADML's key is a call made outside production.</p>
+        <div class="oru-scroll">
+          <table class="oru-table" data-test="oru-keys">
+            <thead><tr><th scope="col">Key</th><th scope="col">Cost</th><th scope="col">Requests</th><th scope="col">From</th></tr></thead>
+            <tbody>
+              <tr v-for="k in report.keys" :key="k.hash">
+                <th scope="row"><strong>{{ k.name }}</strong> <span class="orm-mono orm-muted">{{ k.label }}</span>
+                  <span v-if="k.in_use_by_aadml" class="orm-badge is-info">AADML's key</span><span v-if="k.disabled" class="orm-badge is-off">Disabled</span>
+                  <span v-if="k.deleted" class="orm-badge is-off">Deleted key</span><span v-if="k.shared_name" class="orm-badge is-off">Name used by more than one key</span></th>
+                <td>{{ money(k.cost_usd, true) }}</td><td>{{ k.requests.toLocaleString() }}</td>
+                <td class="oru-wrap">{{ k.countries.length ? k.countries.map((c) => `${c.country} ${money(c.cost_usd, true)} (${c.requests.toLocaleString()})`).join(' · ') : (Number(k.cost_usd) ? 'Not known' : 'Not used') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="orm-card admin-surface" aria-labelledby="oru-models-title" data-test="oru-models">
+        <h2 id="oru-models-title">By model</h2>
+        <p class="orm-help">Every model OpenRouter charged for (all keys) or AADML recorded, largest first. A negative "Not accounted for" means AADML recorded more for that model than OpenRouter charged.</p>
+        <div class="oru-scroll">
+          <table class="oru-table">
+            <thead><tr><th scope="col">Model</th><th scope="col">OpenRouter (all keys)</th><th scope="col">AADML recorded</th><th scope="col">Charged</th><th scope="col">Earned</th><th scope="col">Not accounted for</th></tr></thead>
+            <tbody>
+              <tr v-for="m in report.models" :key="m.model">
+                <th scope="row" class="orm-mono">{{ m.model }}</th><td>{{ money(m.openrouter_usd, true) }} <span class="orm-muted">({{ m.openrouter_requests.toLocaleString() }})</span></td>
+                <td>{{ money(m.recorded_usd, true) }}</td><td>{{ money(m.charged_usd, true) }} <span class="orm-muted">({{ m.charges.toLocaleString() }})</span></td>
+                <td>{{ money(m.earned_usd, true) }}</td><td :class="{ 'is-bad': Number(m.unaccounted_usd) >= 0.5 }">{{ money(m.unaccounted_usd, true) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="orm-card admin-surface" aria-labelledby="oru-people-title" data-test="oru-people">
+        <h2 id="oru-people-title">Who: what each person was charged</h2>
+        <p v-if="peopleError" class="orm-state is-bad" role="alert">{{ peopleError }}</p>
+        <p v-else-if="people && !people.groups.length" class="orm-help">Nobody was charged for OpenRouter in these days.</p>
+        <div v-else-if="people" class="oru-scroll">
+          <table class="oru-table">
+            <thead><tr><th scope="col">Person</th><th scope="col">Charges</th><th scope="col">OpenRouter cost</th><th scope="col">Charged</th><th scope="col">Earned</th></tr></thead>
+            <tbody>
+              <tr v-for="g in people.groups" :key="g.key.wallet__user_id ?? 'none'">
+                <th scope="row">{{ g.key.wallet__user__email || g.key.wallet__user__username || '(deleted account)' }}</th>
+                <td>{{ g.count.toLocaleString() }}</td><td>{{ money(g.cost_usd, true) }}</td><td>{{ money(g.charged_usd, true) }}</td><td>{{ money(g.margin_usd, true) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="orm-card admin-surface" aria-labelledby="oru-charges-title" data-test="oru-charges">
+        <div class="orm-card-head">
+          <div>
+            <h2 id="oru-charges-title">Every charge</h2>
+            <p class="orm-help">Each OpenRouter charge, newest first: who, when, what, OpenRouter's cost and what they paid.</p>
+          </div>
+          <button class="btn" type="button" :disabled="exporting" data-test="oru-csv" @click="exportCsv"><Download :size="15" aria-hidden="true" />{{ exporting ? 'Preparing…' : 'Download CSV' }}</button>
+        </div>
+        <p v-if="chargesError" class="orm-state is-bad" role="alert">{{ chargesError }}</p>
+        <div v-if="charges.length" class="oru-scroll">
+          <table class="oru-table" data-test="oru-charge-rows">
+            <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">What</th><th scope="col">Model</th><th scope="col">OpenRouter cost</th><th scope="col">Charged</th><th scope="col">Earned</th></tr></thead>
+            <tbody>
+              <tr v-for="c in charges" :key="c.id">
+                <td>{{ when(c.created_at) }}</td><td>{{ c.email || c.username }}</td><td class="oru-wrap">{{ c.description }}</td>
+                <td class="orm-mono">{{ c.model || '—' }}<div class="orm-muted">{{ c.provider || 'openrouter (by its cost row)' }}</div></td>
+                <td>{{ c.provider_cost_usd != null ? money(c.provider_cost_usd, true) : '—' }}</td><td>{{ money(-Number(c.amount_usd), true) }}</td>
+                <td>{{ c.provider_cost_usd != null ? money(-Number(c.amount_usd) - Number(c.provider_cost_usd), true) : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else-if="!chargesLoading && !chargesError" class="orm-help">No OpenRouter charges in these days.</p>
+        <div class="orm-actions">
+          <button v-if="chargesNext" class="btn" type="button" :disabled="chargesLoading" data-test="oru-more" @click="loadCharges(true)">{{ chargesLoading ? 'Loading…' : 'Load more' }}</button>
+          <span class="orm-muted oru-count">{{ charges.length.toLocaleString() }} of {{ t.charges.toLocaleString() }} shown</span>
+        </div>
+      </section>
+    </template>
 
     <section class="orm-card admin-surface" aria-labelledby="oru-query-title" data-test="oru-query">
       <h2 id="oru-query-title">Ask OpenRouter's analytics</h2>
@@ -112,26 +208,64 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { RefreshCw, TriangleAlert } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Download, RefreshCw, TriangleAlert } from 'lucide-vue-next'
 import api from '../../services/api'
+import { notify } from '../../composables/useNotify'
+import OpenRouterUsageChart from './OpenRouterUsageChart.vue'
 import { call, errorText } from './openRouterOps'
 
-// The chart is drawn at the width it is shown at (measured), so its text is never stretched.
-const W = ref(720)
-const H = 240
-const PAD_L = 56
-const PAD_R = 12
-const PAD_T = 12
-const PAD_B = 26
+const DAY_SERIES = [
+  { key: 'openrouter_usd', label: 'OpenRouter charged (whole account)', slot: 1 },
+  { key: 'recorded_usd', label: 'AADML recorded', slot: 2, dash: 'dash' },
+  { key: 'charged_usd', label: 'Charged to people', slot: 3, dash: 'dot' },
+]
+const EARN_SERIES = [{ key: 'earned_usd', label: 'Earned', slot: 3 }]
+const FAMILY = { provider_family: 'openrouter' }
+const MAX_DAYS = 366
+const DAY_MS = 86400000
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10)
+const todayUtc = utcDay(Date.now())
+const minDay = utcDay(Date.now() - (MAX_DAYS - 1) * DAY_MS)
+function presetRange(id) {
+  const now = new Date()
+  const y = now.getUTCFullYear()
+  const m = now.getUTCMonth()
+  const back = (n) => ({ from: utcDay(Date.now() - (n - 1) * DAY_MS), to: todayUtc })
+  if (id === 'month') return { from: utcDay(Date.UTC(y, m, 1)), to: todayUtc }
+  if (id === 'last-month') return { from: utcDay(Date.UTC(y, m - 1, 1)), to: utcDay(Date.UTC(y, m, 0)) }
+  return back(Number(id) || 30)
+}
+const PRESETS = [
+  { id: '7', label: 'Last 7 days' }, { id: '30', label: 'Last 30 days' }, { id: 'month', label: 'This month' },
+  { id: 'last-month', label: 'Last month' }, { id: '90', label: 'Last 90 days' }, { id: '365', label: 'Last 12 months' },
+]
+const preset = ref('30')
+const range = reactive(presetRange('30'))
+const rangeProblem = computed(() => {
+  if (!range.from || !range.to) return 'Choose both days.'
+  if (range.from > range.to) return 'The first day must be on or before the last day.'
+  if (range.to > todayUtc) return 'The last day cannot be after today (UTC).'
+  if ((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / DAY_MS + 1 > MAX_DAYS) return `At most ${MAX_DAYS} days at a time.`
+  return ''
+})
+function pickPreset(id) {
+  preset.value = id
+  Object.assign(range, presetRange(id))
+  load()
+}
 
 const loading = ref(false)
 const error = ref('')
-const days = ref([])
-const models = ref([])
-const plot = ref(null)
-const hoverIndex = ref(-1)
-const tipStyle = ref({})
+const report = ref(null)
+const t = computed(() => report.value?.totals || {})
+const people = ref(null)
+const peopleError = ref('')
+const charges = ref([])
+const chargesNext = ref(null)
+const chargesLoading = ref(false)
+const chargesError = ref('')
+const exporting = ref(false)
 
 const meta = ref(null)
 const metaLoading = ref(false)
@@ -142,73 +276,70 @@ const querying = ref(false)
 const queryError = ref('')
 const result = ref(null)
 
-function money(v) {
+function money(v, exact = false) {
   const n = Number(v || 0)
-  const abs = Math.abs(n)
-  return `${n < 0 ? '-' : ''}$${abs >= 100 ? abs.toFixed(0) : abs.toFixed(2)}`
+  const a = Math.abs(n)
+  return `${n < 0 ? '-' : ''}$${!exact && a >= 100 ? a.toFixed(0) : a.toFixed(2)}`
 }
-const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const longDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString()
+const when = (v) => new Date(v).toLocaleString()
 const cell = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : v ?? '')
+const span = () => ({ ...FAMILY, date_from: report.value.first_day, date_to: report.value.last_day })
 
-const totals = computed(() => days.value.reduce((t, d) => ({ openrouter: t.openrouter + d.openrouter, aadml: t.aadml + d.aadml,
-  requests: t.requests + d.requests }), { openrouter: 0, aadml: 0, requests: 0 }))
-const top = computed(() => {
-  const m = Math.max(0, ...days.value.map((d) => Math.max(d.openrouter, d.aadml)))
-  if (m <= 0) return 1
-  const step = 10 ** Math.floor(Math.log10(m))
-  return Math.ceil(m / step) * step
-})
-const ticks = computed(() => [0, top.value / 2, top.value])
-const xLabels = computed(() => {
-  const n = days.value.length
-  if (n <= 1) return n ? [0] : []
-  return [...new Set([0, Math.floor((n - 1) / 2), n - 1])]
-})
-const x = (i) => PAD_L + (days.value.length <= 1 ? 0 : (i / (days.value.length - 1)) * (W.value - PAD_L - PAD_R))
-const y = (v) => H - PAD_B - (Number(v) / top.value) * (H - PAD_T - PAD_B)
-const points = (key) => days.value.map((d, i) => `${x(i)},${y(d[key])}`).join(' ')
+async function loadCharges(more = false) {
+  chargesLoading.value = true
+  chargesError.value = ''
+  try {
+    const params = { ...span(), ...(more && chargesNext.value ? { before: chargesNext.value } : {}) }
+    const { data } = await api.billingAdminCharges(params)
+    charges.value = more ? [...charges.value, ...(data.charges || [])] : (data.charges || [])
+    chargesNext.value = data.next_before || null
+  } catch (e) {
+    chargesError.value = errorText(e, 'The charges could not be read. Try again.')
+  } finally {
+    chargesLoading.value = false
+  }
+}
 
-function hover(e) {
-  const box = plot.value?.getBoundingClientRect()
-  if (!box || !days.value.length) return
-  const px = e.clientX - box.left
-  const span = (W.value - PAD_L - PAD_R) / Math.max(1, days.value.length - 1)
-  hoverIndex.value = Math.min(days.value.length - 1, Math.max(0, Math.round((px - PAD_L) / span)))
-  const left = x(hoverIndex.value)
-  tipStyle.value = left > box.width / 2 ? { right: `${box.width - left + 10}px` } : { left: `${left + 10}px` }
+async function loadPeople() {
+  peopleError.value = ''
+  try {
+    people.value = (await api.billingAdminSpendSummary({ ...span(), group_by: 'user' })).data
+  } catch (e) {
+    peopleError.value = errorText(e, 'The people could not be read. Try again.')
+  }
 }
 
 async function load() {
+  if (rangeProblem.value) return
   loading.value = true
   error.value = ''
+  charges.value = []
+  chargesNext.value = null
   try {
-    const [activity, aadml] = await Promise.all([call('usage.activity'), api.openRouterManagementAadmlUsage()])
-    const byDay = new Map()
-    const byModel = new Map()
-    const dayOf = (k) => {
-      if (!byDay.has(k)) byDay.set(k, { date: k, openrouter: 0, aadml: 0, requests: 0 })
-      return byDay.get(k)
-    }
-    for (const r of activity?.data || []) {
-      const d = dayOf(String(r.date).slice(0, 10))
-      d.openrouter += Number(r.usage || 0)
-      d.requests += Number(r.requests || 0)
-      const mk = `${r.model}|${r.provider_name}`
-      const m = byModel.get(mk) || { model: r.model || r.model_permaslug, provider: r.provider_name || '', cost: 0, requests: 0, prompt: 0, completion: 0 }
-      m.cost += Number(r.usage || 0)
-      m.requests += Number(r.requests || 0)
-      m.prompt += Number(r.prompt_tokens || 0)
-      m.completion += Number(r.completion_tokens || 0)
-      byModel.set(mk, m)
-    }
-    for (const r of aadml.data?.days || []) dayOf(r.date).aadml += Number(r.cost_usd || 0)
-    days.value = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date))
-    models.value = [...byModel.values()].sort((a, b) => b.cost - a.cost)
+    report.value = (await api.openRouterManagementUsageReport({ from: range.from, to: range.to })).data
+    await Promise.all([loadPeople(), loadCharges(false)])
   } catch (e) {
     error.value = errorText(e, 'The usage could not be read. Try again.')
   } finally {
     loading.value = false
+  }
+}
+
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const { data } = await api.billingAdminChargesCsv(span())
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `openrouter-charges-${report.value.first_day}-to-${report.value.last_day}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    notify.error(errorText(e, 'The CSV could not be made. Try again.'))
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -244,48 +375,37 @@ async function runQuery() {
   }
 }
 
-let sizer = null
-function setPlot(el) {
-  plot.value = el
-  watchSize(el)
-}
-function watchSize(el) {
-  if (!el || sizer || typeof ResizeObserver === 'undefined') return
-  sizer = new ResizeObserver(([entry]) => { W.value = Math.max(280, Math.round(entry.contentRect.width)) })
-  sizer.observe(el)
-}
 onMounted(load)
-onBeforeUnmount(() => sizer?.disconnect())
 </script>
 
 <style scoped>
-.oru { --oru-or: #257de0; --oru-aadml: #f47230; }
-@media (prefers-color-scheme: dark) { .oru { --oru-or: #338ced; --oru-aadml: #e76624; } }
-.oru-legend { display: flex; gap: 18px; flex-wrap: wrap; list-style: none; margin: 14px 0 6px; padding: 0; font-size: 13px; color: #334155; }
-.oru-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.oru-swatch { width: 18px; height: 0; border-top: 2px solid; }
-.oru-swatch.is-or { border-color: var(--oru-or); }
-.oru-swatch.is-aadml { border-color: var(--oru-aadml); border-top-style: dashed; }
-.oru-plot { position: relative; width: 100%; height: 240px; touch-action: pan-y; }
-.oru-plot svg { display: block; overflow: visible; }
-.oru-grid { stroke: #e2e8f0; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.oru-axis { fill: #64748b; font-size: 11px; }
-.oru-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
-.oru-line.is-or { stroke: var(--oru-or); }
-.oru-line.is-aadml { stroke: var(--oru-aadml); stroke-dasharray: 6 4; }
-.oru-cross { stroke: #94a3b8; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.oru-dot { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.oru-dot.is-or { fill: var(--oru-or); }
-.oru-dot.is-aadml { fill: var(--oru-aadml); }
-.oru-tip { position: absolute; top: 8px; padding: 8px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 4px 12px rgba(15, 23, 42, .12); font-size: 12px; line-height: 1.6; color: #0f172a; pointer-events: none; white-space: nowrap; }
-.oru-tip-day { font-weight: 600; color: #475569; }
+.oru-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+.oru-kpi { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; min-width: 0; }
+.oru-kpi > span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #64748b; }
+.oru-kpi strong { font-size: 22px; color: #0f172a; }
+.oru-kpi small { font-size: 12px; line-height: 1.5; color: #64748b; overflow-wrap: anywhere; }
+.oru-kpi.is-good strong { color: #047857; }
+.oru-kpi.is-warn { border-color: #fde68a; background: #fffbeb; }
+.oru-kpi.is-warn > span, .oru-kpi.is-warn strong { color: #92400e; }
+.oru-sub { margin: 18px 0 0; font-size: 14px; }
+.oru-range { padding-bottom: 12px; }
+.oru-range-title { font-size: 15px; margin: 0 0 10px; }
+.oru-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.oru-preset { min-height: 44px; }
+.oru-preset[aria-pressed="true"] { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
+.oru-range-go { display: flex; align-items: flex-end; }
+.oru-range-go .btn { min-height: 44px; }
 .oru-table-wrap { margin-top: 12px; }
 .oru-table-wrap summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #1d4ed8; }
 .oru-scroll { overflow-x: auto; margin-top: 8px; }
 .oru-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.oru-table th, .oru-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; text-align: left; white-space: nowrap; }
+.oru-table th, .oru-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; text-align: left; white-space: nowrap; vertical-align: top; }
 .oru-table thead th { color: #64748b; font-weight: 600; }
 .oru-table tbody th { font-weight: 500; }
+.oru-table .oru-wrap { white-space: normal; min-width: 180px; }
+.oru-table .is-bad { color: #b91c1c; font-weight: 600; }
+.oru-table .orm-badge { margin-left: 6px; }
+.oru-count { align-self: center; font-size: 13px; }
 .oru-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; margin: 12px 0 0; max-height: 220px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 0 16px; }
 .oru-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: #334155; cursor: pointer; }
 .oru-check input { width: 18px; height: 18px; accent-color: #2563eb; }

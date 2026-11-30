@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
   openRouterManagementKeys: vi.fn(), openRouterManagementCreateKey: vi.fn(), openRouterManagementUpdateKey: vi.fn(),
   openRouterManagementDeleteKey: vi.fn(), openRouterManagementUseAsAadml: vi.fn(),
   openRouterManagementOps: vi.fn(), openRouterManagementOpSchema: vi.fn(), openRouterManagementOp: vi.fn(),
-  openRouterManagementAadmlUsage: vi.fn(),
+  openRouterManagementUsageReport: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 const notifyMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
