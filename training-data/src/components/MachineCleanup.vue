@@ -10,7 +10,7 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import {
   machinesApi, runDiagnostic, diagnosticWords, cleanupWhy, cleanupPlan, bytesWords, imageName, removalLine,
-  containerWhat, MAINTAIN_POLL_MS, MAINTAIN_TRIES,
+  containerWhat, MAINTAIN_POLL_MS, MAINTAIN_TRIES, machineLabel,
 } from '../api/machines.js';
 
 const props = defineProps({ machine: { type: Object, required: true } });
@@ -33,7 +33,7 @@ async function look() {
     const request = await runDiagnostic(machinesApi, props.machine.id, 'images', {}, { isGone: () => gone });
     if (gone) return;
     list.value = { busy: false, error: '', words: diagnosticWords(request), answer: request?.state === 'answered' ? request.answer : list.value.answer };
-    if (request?.state === 'answered') said.value = `${images.value.length} AADML image${images.value.length === 1 ? '' : 's'} on ${props.machine.name}, ${plan.value.images.length} unused.`;
+    if (request?.state === 'answered') said.value = `${images.value.length} AADML image${images.value.length === 1 ? '' : 's'} on ${machineLabel(props.machine)}, ${plan.value.images.length} unused.`;
   } catch (e) {
     if (!gone) list.value = { ...list.value, busy: false, error: e.message };
   }
@@ -77,13 +77,13 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
     <button type="button" class="clean-toggle" :aria-expanded="open" :aria-controls="regionId" @click="toggle">
       <ChevronDown :size="15" aria-hidden="true" :class="{ 'is-open': open }"/> Disk space
     </button>
-    <div v-if="open" :id="regionId" class="clean-body" role="region" :aria-label="`Disk space of ${machine.name}`">
+    <div v-if="open" :id="regionId" class="clean-body" role="region" :aria-label="`Disk space of ${machineLabel(machine)}`">
       <p class="visually-hidden" aria-live="polite">{{ said }}</p>
       <p v-if="why" class="clean-note">{{ why }}</p>
       <template v-else>
         <div class="clean-bar">
           <p class="clean-intro">AADML's own images on this machine. Removing the unused ones frees disk; nothing else on the machine is touched.</p>
-          <UiButton :aria-label="`List the AADML images of ${machine.name} again`" :disabled="list.busy" @click="look">
+          <UiButton :aria-label="`List the AADML images of ${machineLabel(machine)} again`" :disabled="list.busy" @click="look">
             <RefreshCw :size="14" aria-hidden="true" :class="{ spin: list.busy }"/> {{ list.busy ? 'Asking the machine…' : 'Refresh' }}
           </UiButton>
         </div>
@@ -97,7 +97,7 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
             <span>{{ images.length }} AADML image{{ images.length === 1 ? '' : 's' }}, {{ bytesWords(total) }}. <strong>{{ plan.images.length }} unused</strong>{{ plan.images.length ? ` (up to ${bytesWords(plan.bytes)})` : '' }}{{ plan.containers.length ? `, ${plan.containers.length} leftover container${plan.containers.length === 1 ? '' : 's'}` : '' }}.</span>
           </p>
           <p v-if="!images.length" class="clean-empty">No AADML image is on the machine.</p>
-          <ul v-if="images.length" class="clean-list" :aria-label="`AADML images on ${machine.name}`">
+          <ul v-if="images.length" class="clean-list" :aria-label="`AADML images on ${machineLabel(machine)}`">
             <li v-for="image in images" :key="image.id" class="clean-row">
               <span class="clean-row-main">
                 <strong>{{ imageName(image) }}</strong>
@@ -146,7 +146,7 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
       </template>
     </div>
 
-    <UiDialog :open="!!confirming" :title="confirming ? `Remove unused images from ${machine.name}?` : ''" @close="cancel">
+    <UiDialog :open="!!confirming" :title="confirming ? `Remove unused images from ${machineLabel(machine)}?` : ''" @close="cancel">
       <template v-if="confirming">
         <p class="dialog-description">
           These go from the machine, up to {{ bytesWords(confirming.bytes) }} freed. Anything in use when the machine runs this is kept,

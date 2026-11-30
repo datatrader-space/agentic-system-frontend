@@ -295,7 +295,7 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
           <label v-if="form.machines?.length" class="field-label">Where it runs
             <select v-model="choice.machine" class="text-input">
               <option value="">AADML's machines</option>
-              <option v-for="m in form.machines" :key="m.key" :value="m.key" :disabled="!m.fits">{{ m.name }}, {{ m.gpu_name || 'CPU' }}: {{ m.fits ? m.price_text : m.why_not }}</option>
+              <option v-for="m in form.machines" :key="m.key" :value="m.key" :disabled="!m.fits">{{ m.label || m.name }}, {{ m.gpu_name || 'CPU' }}: {{ m.fits ? m.price_text : m.why_not }}</option>
             </select></label>
           <p v-if="choice.machine" class="muted">Its test photos go to your machine; if the machine is offline it says so, and nothing moves to RunPod.</p>
         </template>

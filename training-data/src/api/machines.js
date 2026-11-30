@@ -10,7 +10,10 @@ const APP = '/training-data/app';
 export const machinesApi = {
   list: () => apiFetch(`${APP}/workspace/machines/`),
   // A join code and the one command that holds it. Shown once: the page keeps it only while the panel is open.
-  add: ({ projects = [] } = {}) => apiFetch(`${APP}/workspace/machines/`, { method: 'POST', body: { projects } }),
+  // The name the person gives the machine goes with the code; the machine gets it when it joins.
+  add: ({ machineName = '', projects = [] } = {}) => apiFetch(`${APP}/workspace/machines/`, { method: 'POST', body: { machine_name: machineName, projects } }),
+  // Rename a machine (an Admin of its workspace): the server checks the name and that the workspace has no other like it.
+  rename: (id, machineName) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/`, { method: 'PATCH', body: { machine_name: machineName } }),
   remove: id => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/remove/`, { method: 'POST', body: {} }),
   setProjects: (id, projects) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/projects/`, { method: 'POST', body: { projects } }),
   // Look for cameras on the machine's network (an Admin; agent 1.6.0): one search a machine at a time, then its answer.
@@ -27,6 +30,21 @@ export const machinesApi = {
   // with `diagnosis`.
   maintain: (id, action, args = {}) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/maintain/`, { method: 'POST', body: { action, arguments: args } }),
 };
+
+// ── a machine's name (owner, 2026-11-30) ─────────────────────────────────────────────────────────────────────────
+// How a machine is named everywhere: the server's label, "TITAN (3198bb)" (machines_models.Machine.label). Never formatted
+// here; only a row from before the label falls back to the id.
+export const machineLabel = machine => String(machine?.label || machine?.name || '');
+export const MACHINE_NAME_MAX = 40;
+// What is wrong with a name typed for a machine, in words ('' when it may be sent). The server checks again, and alone
+// knows whether the workspace already uses the name.
+export function machineNameProblem(value) {
+  const name = String(value ?? '').trim();
+  if (!name) return 'Give the machine a name, for example "TITAN" or "RTX 3070".';
+  if ([...name].some(ch => ch < ' ' || (ch >= '\x7f' && ch <= '\x9f'))) return 'A machine name is plain text: no tabs, line breaks or control characters.';
+  if (name.length > MACHINE_NAME_MAX) return `A machine name is at most ${MACHINE_NAME_MAX} characters.`;
+  return '';
+}
 
 // ── the agent's own log (backend: machines.agent_log; agent 1.9.3 sends it with each heartbeat) ──────────────────
 export const AGENT_LOG_AGENT = '1.9.3';
@@ -60,9 +78,9 @@ export function agentAtLeast(have, wanted) {
 // Why the machine cannot look for cameras now, in words ('' when it can). The server decides again on every search.
 export function discoverWhy(machine) {
   if (!machine) return '';
-  if (machine.state !== 'online') return `${machine.name} is offline: start it, then look for cameras.`;
+  if (machine.state !== 'online') return `${machineLabel(machine)} is offline: start it, then look for cameras.`;
   if (!agentAtLeast(machine.agent_version, DISCOVER_AGENT)) {
-    return `${machine.name} runs agent ${machine.agent_version || 'of an older release'}: looking for cameras needs ${DISCOVER_AGENT} or later. It updates itself when it is idle; meanwhile, type the camera's address.`;
+    return `${machineLabel(machine)} runs agent ${machine.agent_version || 'of an older release'}: looking for cameras needs ${DISCOVER_AGENT} or later. It updates itself when it is idle; meanwhile, type the camera's address.`;
   }
   return '';
 }
@@ -225,9 +243,9 @@ export function machinesLine(machines) {
   const list = (Array.isArray(machines) ? machines : []).filter(m => m && m.state !== 'removed');
   const online = list.filter(m => m.state === 'online');
   if (!list.length) return ['waiting', 'No machine yet.'];
-  if (online.length === list.length) return ['done', list.length === 1 ? `${online[0].name} is online.` : `${online.length} machines are online.`];
+  if (online.length === list.length) return ['done', list.length === 1 ? `${machineLabel(online[0])} is online.` : `${online.length} machines are online.`];
   if (online.length) return ['done', `${online.length} of ${list.length} machines are online.`];
-  return ['attention', list.length === 1 ? `${list[0].name} is offline.` : `${list.length} machines, all offline.`];
+  return ['attention', list.length === 1 ? `${machineLabel(list[0])} is offline.` : `${list.length} machines, all offline.`];
 }
 
 // ── machine diagnostics (backend: machine_diagnostics.py; agent 1.9.7: ml/machine_agent/diagnose.py) ─────────────
@@ -242,10 +260,10 @@ export const DIAGNOSE_TRIES = 30;
 // Why the machine cannot be asked now, in words ('' when it can).
 export function diagnoseWhy(machine) {
   if (!machine) return '';
-  if (machine.state !== 'online') return `${machine.name} is offline. Diagnostics work once it is back online.`;
+  if (machine.state !== 'online') return `${machineLabel(machine)} is offline. Diagnostics work once it is back online.`;
   if (!(machine.diagnostics ?? agentAtLeast(machine.agent_version, DIAGNOSE_AGENT))) {
     const needs = machine.diagnostics_agent || DIAGNOSE_AGENT;
-    return `Diagnostics need agent ${needs}. ${machine.name} runs ${machine.agent_version || 'an older agent'}; it updates itself when it is idle.`;
+    return `Diagnostics need agent ${needs}. ${machineLabel(machine)} runs ${machine.agent_version || 'an older agent'}; it updates itself when it is idle.`;
   }
   return '';
 }
@@ -327,10 +345,10 @@ export const MAINTAIN_TRIES = 600;
 // Why the machine's images cannot be listed or removed now, in words ('' when they can).
 export function cleanupWhy(machine) {
   if (!machine) return '';
-  if (machine.state !== 'online') return `${machine.name} is offline. Its images can be listed once it is back online.`;
+  if (machine.state !== 'online') return `${machineLabel(machine)} is offline. Its images can be listed once it is back online.`;
   if (!(machine.maintenance ?? agentAtLeast(machine.agent_version, MAINTAIN_AGENT))) {
     const needs = machine.maintenance_agent || MAINTAIN_AGENT;
-    return `Removing unused images needs agent ${needs}. ${machine.name} runs ${machine.agent_version || 'an older agent'}; it updates itself first, when it is idle.`;
+    return `Removing unused images needs agent ${needs}. ${machineLabel(machine)} runs ${machine.agent_version || 'an older agent'}; it updates itself first, when it is idle.`;
   }
   return '';
 }

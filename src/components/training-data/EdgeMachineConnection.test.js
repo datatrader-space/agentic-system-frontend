@@ -21,6 +21,8 @@ const command = () => ({
   expires_at: new Date(Date.now() + 600000).toISOString(), minutes: 10,
 });
 const button = (wrapper, label) => wrapper.findAll('button').find(item => item.text().trim() === label);
+// The machine's name is asked first (owner, 2026-11-30): the join code carries it.
+const nameIt = (wrapper, name = 'TITAN') => wrapper.find('#machine-name-input').setValue(name);
 async function render(component) {
   const wrapper = mount(component, { attachTo: document.body });
   wrappers.push(wrapper); await flushPromises(); return wrapper;
@@ -65,7 +67,7 @@ describe('machine connection stays in the Edge Devices workflow', () => {
     await wrapper.findAll('.edge-form select')[1].setValue('staging');
     await wrapper.find('.edge-form input[type=number]').setValue('8088');
     await button(wrapper, 'Connect a machine').trigger('click'); await flushPromises();
-    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
     expect(api.add).toHaveBeenCalledTimes(1);
     expect(wrapper.find('dialog[open]').text()).toContain('Waiting for your machine');
     info.machines = [{ ...machine, state: 'offline' }];
@@ -88,7 +90,7 @@ describe('machine connection stays in the Edge Devices workflow', () => {
     const wrapper = await render(EdgeTab);
     await wrapper.find('.edge-form select').setValue('quality#2');
     await button(wrapper, 'Connect a machine').trigger('click'); await flushPromises();
-    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
     info.machines = [{ ...machine, projects: [{ id: 99, name: 'Other project' }] }];
     await vi.advanceTimersByTimeAsync(5000); await flushPromises();
     await button(wrapper, 'Continue to deployment').trigger('click'); await flushPromises();
@@ -111,7 +113,7 @@ describe('machine enrollment safeguards', () => {
   it('rechecks access before creating a code and handles a revoked permission without a POST', async () => {
     const wrapper = await render(MachineConnection);
     info.may_manage = false;
-    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
     expect(api.add).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('A workspace Admin needs to connect the machine');
   });
@@ -119,7 +121,7 @@ describe('machine enrollment safeguards', () => {
   it('hides an expired command and allows renewal without persisting it', async () => {
     api.add.mockResolvedValueOnce({ ...command(), expires_at: new Date(Date.now() + 1000).toISOString() });
     const wrapper = await render(MachineConnection);
-    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
     expect(wrapper.text()).toContain('aadml_join_synthetic_example');
     await vi.advanceTimersByTimeAsync(2000); await flushPromises();
     expect(wrapper.text()).not.toContain('aadml_join_synthetic_example');
@@ -133,12 +135,56 @@ describe('machine enrollment safeguards', () => {
     let resolve;
     api.add.mockImplementation(() => new Promise(done => { resolve = done; }));
     const wrapper = await render(MachineConnection);
-    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
     wrapper.unmount(); wrappers = [];
     const reads = api.list.mock.calls.length;
     resolve(command()); await flushPromises();
     await vi.advanceTimersByTimeAsync(15000);
     expect(api.list).toHaveBeenCalledTimes(reads);
     expect(wrapper.emitted('connected')).toBeUndefined();
+  });
+});
+
+describe('the machine is named before its code is made', () => {
+  it('asks for a name first: none, or one with a control character, makes no code and says why beside the field', async () => {
+    const wrapper = await render(MachineConnection);
+    const input = wrapper.find('#machine-name-input');
+    expect(wrapper.find('label[for="machine-name-input"]').text()).toContain('Machine name');
+    expect(input.attributes('maxlength')).toBe('40');
+    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    expect(api.add).not.toHaveBeenCalled();
+    expect(wrapper.find('#machine-name-help').text()).toContain('Give the machine a name');
+    expect(input.attributes('aria-invalid')).toBe('true');
+    await input.setValue(`TI${String.fromCharCode(9)}TAN`);
+    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    expect(api.add).not.toHaveBeenCalled();
+    expect(wrapper.find('#machine-name-help').text()).toContain('plain text');
+  });
+
+  it('sends the trimmed name with the code request', async () => {
+    const wrapper = await render(MachineConnection);
+    await nameIt(wrapper, '  RTX 3070  ');
+    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    expect(api.add).toHaveBeenCalledWith({ machineName: 'RTX 3070' });
+    expect(wrapper.text()).toContain('Run this on your machine');
+  });
+
+  it('shows the server refusing a name the workspace uses beside the field, and stays on the first step', async () => {
+    api.add.mockRejectedValueOnce(Object.assign(new Error('TITAN (3198bb) already has this name in the workspace. Choose another name.'), { serverCode: 'name_taken' }));
+    const wrapper = await render(MachineConnection);
+    await nameIt(wrapper, 'titan');
+    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    expect(wrapper.find('#machine-name-help').text()).toBe('TITAN (3198bb) already has this name in the workspace. Choose another name.');
+    expect(wrapper.text()).toContain('Prepare your machine');
+    expect(wrapper.find('.connection-error').exists()).toBe(false);
+  });
+
+  it('names the machine that joined by its label', async () => {
+    const wrapper = await render(MachineConnection);
+    await nameIt(wrapper);
+    await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
+    info.machines = [{ ...machine, machine_name: 'TITAN', label: 'TITAN (3198bb)' }];
+    await vi.advanceTimersByTimeAsync(5000); await flushPromises();
+    expect(wrapper.find('.connection-machine strong').text()).toBe('TITAN (3198bb)');
   });
 });

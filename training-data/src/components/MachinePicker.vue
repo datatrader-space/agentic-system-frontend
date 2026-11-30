@@ -10,6 +10,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { HardDrive, MapPin, RefreshCw, ShieldCheck } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
+import { machineLabel } from '../api/machines.js';
 
 const props = defineProps({
   load: { type: Function, required: true },          // () => Promise<{ machines, note, gpu_only }>
@@ -109,7 +110,7 @@ const describe = m => `${m.gpu_name} (${m.kind === 'cpu' ? 'CPU' : 'GPU'}, ${m.m
 function money(value) { return `$${Number(value).toFixed(2)}`; }
 // One of the person's machines by what it has, then its short name (the server's machines.specs; owner, 2026-11-26).
 const optionText = m => (m.kind === 'own_machine'
-  ? `${m.specs || `${m.gpu_name || 'CPU'}${m.memory_gb ? `, ${m.memory_gb} GB` : ''}`} · ${m.name}${fits(m) ? '' : `: ${m.why_not}`}`
+  ? `${m.specs || `${m.gpu_name || 'CPU'}${m.memory_gb ? `, ${m.memory_gb} GB` : ''}`} · ${machineLabel(m)}${fits(m) ? '' : `: ${m.why_not}`}`
   : `${m.gpu_name}, ${m.memory_gb} GB, ${m.data_center}${m.soc2 ? ' (SOC 2)' : ' (not SOC 2)'}, ${money(m.usd_per_hour)} an hour`);
 const own = computed(() => chosen.value?.kind === 'own_machine');
 const byKind = k => (machines.value || []).filter(m => (m.kind || 'gpu') === k);

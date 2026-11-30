@@ -152,7 +152,8 @@ export function costText(cost, ownMachines = [], machine = null) {
   if (!cost) return '';
   const price = personCost(cost);
   const fee = String(cost.price_text || machine?.price_text || '').trim();
-  const own = [...(ownMachines || []), machine?.name].filter(Boolean).filter((name, i, all) => all.indexOf(name) === i);
+  // A run's machine row names it by ``machine_label`` (its ``label`` there is the run's stage in words).
+  const own = [...(ownMachines || []), machine?.machine_label || machine?.name].filter(Boolean).filter((name, i, all) => all.indexOf(name) === i);
   if (own.length || fee || machine) {
     const where = own.length ? `On your machine ${own.join(', ')}` : 'On your machine';
     const head = `${where}: ${fee ? `the platform fee, ${fee}` : 'the platform fee for your machine'}, charged by the second.`;

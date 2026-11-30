@@ -610,7 +610,8 @@ function who(by) {
   return typeof by === 'object' ? (by.name || by.username || by.email || '') : String(by)
 }
 // A machine by what it has, then its short name (the server's words, machines.specs; owner, 2026-11-26).
-function machineWords(mc) { return mc.specs ? `${mc.specs} · ${mc.name}` : [mc.name, mc.gpu].filter(Boolean).join(' · ') }
+// The machine's name is the server's label, "TITAN (3198bb)" (Machine.label); a row from before it shows the id.
+function machineWords(mc) { const name = mc.label || mc.name; return mc.specs ? `${mc.specs} · ${name}` : [name, mc.gpu].filter(Boolean).join(' · ') }
 // Why ``m`` cannot start on ``mc`` now ('' when it can): the machine's own judgement of each model, else SAM 3's.
 function fitWords(mc, m) {
   if (mc.fits && Object.prototype.hasOwnProperty.call(mc.fits, m.key)) return mc.fits[m.key] || ''

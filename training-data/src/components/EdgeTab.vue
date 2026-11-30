@@ -18,7 +18,7 @@ import {
   DEFAULT_PORT, cleanHost, edgeUrl, EDGE_LANGUAGES, edgeInstall, NOTHING_TO_INSTALL, edgeSnippet, pingCommand, privateRule,
   ANSWER_EXAMPLE, ANSWER_FIELDS, CALL_ERRORS, answering, startedLine, stepStates,
 } from '../api/edge.js';
-import { machinesApi, machineState, capabilityLine, jobState, isActive, lastSeen } from '../api/machines.js';
+import { machinesApi, machineState, capabilityLine, jobState, isActive, lastSeen, machineLabel } from '../api/machines.js';
 
 const emit = defineEmits(['navigate']);
 
@@ -69,7 +69,7 @@ async function machineConnected(machine) {
   connectingMachine.value = false;
   await goToStep(1);
   document.getElementById('edge-step-2')?.focus({ preventScroll: true });
-  announce(`${machine.name} is online. Continue choosing your model and deployment settings.`);
+  announce(`${machineLabel(machine)} is online. Continue choosing your model and deployment settings.`);
 }
 async function closeMachines() { connectingMachine.value = false; managingMachines.value = false; await load(); }
 
@@ -92,7 +92,7 @@ async function start() {
   busy.value = true; serveError.value = '';
   try {
     const job = await edgeApi.serve(machineId.value, { project: chosen.value.project.ref, model: chosen.value.number, environment: environment.value, port: port.value });
-    announce(`${modelLabel(chosen.value)} goes to ${job.machine.name}. It starts at the machine's next check, within a minute.`);
+    announce(`${modelLabel(chosen.value)} goes to ${machineLabel(job.machine)}. It starts at the machine's next check, within a minute.`);
     picked.value = '';
     callJobId.value = job.id;
     await load();
@@ -109,7 +109,7 @@ async function confirmStop() {
     const job = stopping.value;
     await edgeApi.stop(job.id);
     stopping.value = null;
-    announce(`${job.model.name} ${job.model.version} stops on ${job.machine.name} at its next check.`);
+    announce(`${job.model.name} ${job.model.version} stops on ${machineLabel(job.machine)} at its next check.`);
     await load();
   } catch (e) { stopError.value = e.message; }
   finally { stopBusy.value = false; }
@@ -214,7 +214,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(copiedTim
         <section id="edge-section-1" class="edge-card machine-card" aria-labelledby="edge-step-1">
           <div class="card-heading"><span class="card-icon"><Server :size="18" aria-hidden="true"/></span><div><h3 id="edge-step-1">Your machines</h3><p>Infrastructure in your workspace</p></div><UiBadge>{{ allMachines.length }}</UiBadge></div>
           <ul v-if="allMachines.length" class="edge-machines" aria-label="Machines of this workspace">
-            <li v-for="m in allMachines" :key="m.id"><div class="machine-row"><span class="machine-symbol"><Server :size="18" aria-hidden="true"/></span><strong>{{ m.name }}</strong><UiBadge :tone="machineState(m)[0]">{{ machineState(m)[1] }}</UiBadge></div><p>{{ capabilityLine(m.capabilities) }}</p></li>
+            <li v-for="m in allMachines" :key="m.id"><div class="machine-row"><span class="machine-symbol"><Server :size="18" aria-hidden="true"/></span><strong>{{ machineLabel(m) }}</strong><UiBadge :tone="machineState(m)[0]">{{ machineState(m)[1] }}</UiBadge></div><p>{{ capabilityLine(m.capabilities) }}</p></li>
           </ul>
           <div v-else class="machine-empty"><span class="empty-symbol"><Server :size="28" aria-hidden="true"/></span><h4>{{ data ? 'Connect your first machine' : 'Machines unavailable' }}</h4><p>{{ data ? 'Bring your own machine: Linux, Windows or an Intel Mac with Docker. Connect it once with a Docker command, then manage deployments here.' : 'Try refreshing to load your workspace machines.' }}</p><UiButton @click="connectingMachine = true"><Plus :size="15" aria-hidden="true"/> Connect a machine</UiButton></div>
           <p class="machine-state" :class="`is-${steps[0].state}`">{{ steps[0].line }}</p>
@@ -242,7 +242,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(copiedTim
               <label class="field-label">Machine
                 <select v-model="machineId" class="text-input" :disabled="!machines.length">
                   <option v-if="!machines.length" value="">{{ chosen ? 'No online machine may run this project' : 'Choose a model first' }}</option>
-                  <option v-for="m in machines" :key="m.id" :value="m.id">{{ m.specs ? `${m.specs} · ${m.name}` : m.name }}</option>
+                  <option v-for="m in machines" :key="m.id" :value="m.id">{{ m.specs ? `${m.specs} · ${machineLabel(m)}` : machineLabel(m) }}</option>
                 </select>
               </label>
               <label class="field-label">Inference port
@@ -283,13 +283,13 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(copiedTim
                     <UiBadge :tone="jobState(job)[0]">{{ jobState(job)[1] }}</UiBadge>
                   </div>
                   <p class="job-project">{{ job.project.name }}<template v-if="isActive(job) && startedLine(job, now)"> · {{ startedLine(job, now) }}</template></p>
-                  <dl class="job-details"><div><dt>Machine</dt><dd>{{ job.machine.name }}</dd></div><div><dt>Environment</dt><dd>{{ ENVIRONMENT_LABELS[job.environment] || job.environment }}</dd></div><div><dt>Port</dt><dd><code>{{ job.port }}</code></dd></div></dl>
+                  <dl class="job-details"><div><dt>Machine</dt><dd>{{ machineLabel(job.machine) }}</dd></div><div><dt>Environment</dt><dd>{{ ENVIRONMENT_LABELS[job.environment] || job.environment }}</dd></div><div><dt>Port</dt><dd><code>{{ job.port }}</code></dd></div></dl>
                   <p v-if="health(job)" class="edge-health">{{ health(job) }}</p>
                   <p v-if="job.failure" class="field-error">{{ job.failure }}</p>
                 </div>
                 <div v-if="isActive(job) && !job.stopping" class="edge-job-actions">
-                  <UiButton v-if="job.state === 'running'" :aria-label="`Show how to call ${job.model?.name} ${job.model?.version} on ${job.machine.name}`" @click="callIt(job)"><Laptop :size="14" aria-hidden="true"/> Call it</UiButton>
-                  <UiButton :aria-label="`Stop ${job.model?.name} ${job.model?.version} on ${job.machine.name}`" @click="stopping = job; stopError = ''"><Square :size="14" aria-hidden="true"/> Stop</UiButton>
+                  <UiButton v-if="job.state === 'running'" :aria-label="`Show how to call ${job.model?.name} ${job.model?.version} on ${machineLabel(job.machine)}`" @click="callIt(job)"><Laptop :size="14" aria-hidden="true"/> Call it</UiButton>
+                  <UiButton :aria-label="`Stop ${job.model?.name} ${job.model?.version} on ${machineLabel(job.machine)}`" @click="stopping = job; stopError = ''"><Square :size="14" aria-hidden="true"/> Stop</UiButton>
                 </div>
               </li>
             </ul>
@@ -303,17 +303,17 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(copiedTim
           <figure class="edge-path" aria-label="How a call travels">
             <div class="path-node"><Laptop :size="18" aria-hidden="true"/><span><strong>Your app</strong>on your network</span></div>
             <div class="path-link"><span>photo in, answer out</span></div>
-            <div class="path-node path-node--machine"><Server :size="18" aria-hidden="true"/><span><strong>{{ callJob?.machine?.name || 'Your machine' }}</strong>port {{ callPort }}</span></div>
+            <div class="path-node path-node--machine"><Server :size="18" aria-hidden="true"/><span><strong>{{ machineLabel(callJob?.machine) || 'Your machine' }}</strong>port {{ callPort }}</span></div>
             <figcaption class="path-side"><Cloud :size="16" aria-hidden="true"/><span>AADML only hears whether the model answers its health check.</span></figcaption>
           </figure>
 
           <div class="call-setup">
             <label v-if="callable.length > 1" class="field-label">Model
               <select v-model="callJobId" class="text-input">
-                <option v-for="j in callable" :key="j.id" :value="j.id">{{ j.model?.name }} {{ j.model?.version }} on {{ j.machine?.name }}, port {{ j.port }}</option>
+                <option v-for="j in callable" :key="j.id" :value="j.id">{{ j.model?.name }} {{ j.model?.version }} on {{ machineLabel(j.machine) }}, port {{ j.port }}</option>
               </select>
             </label>
-            <label class="field-label">{{ callJob ? `Address of ${callJob.machine?.name} on your network` : 'Address of the machine on your network' }}
+            <label class="field-label">{{ callJob ? `Address of ${machineLabel(callJob.machine)} on your network` : 'Address of the machine on your network' }}
               <input v-model="hostText" class="text-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="For example 192.168.1.20" :aria-invalid="!!hostError" aria-describedby="edge-host-help">
               <span id="edge-host-help" class="field-help">{{ hostError || 'AADML does not know it. On the machine, hostname -I shows it. Kept in this browser only.' }}</span>
             </label>
@@ -394,7 +394,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(copiedTim
       <div class="dialog-actions"><UiButton @click="closeMachines">Back to Edge Devices</UiButton></div>
     </UiDialog>
     <UiDialog :open="!!stopping" :title="stopping ? `Stop ${stopping.model?.name} ${stopping.model?.version}?` : ''" @close="stopping = null">
-      <p class="dialog-description">It stops answering on {{ stopping?.machine.name }} at the machine's next check, and its container and files are removed there. You can run it again from this tab.</p>
+      <p class="dialog-description">It stops answering on {{ machineLabel(stopping?.machine) }} at the machine's next check, and its container and files are removed there. You can run it again from this tab.</p>
       <p v-if="stopError" class="field-error" role="alert">{{ stopError }}</p>
       <div class="dialog-actions">
         <UiButton @click="stopping = null">Keep it running</UiButton>

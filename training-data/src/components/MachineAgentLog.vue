@@ -5,7 +5,7 @@
 import { computed, nextTick, onUnmounted, ref } from 'vue';
 import { ChevronDown, RefreshCw } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
-import { machinesApi, agentLogEmpty, agentLogUpdated, AGENT_LOG_REFRESH_MS } from '../api/machines.js';
+import { machinesApi, agentLogEmpty, agentLogUpdated, machineLabel, AGENT_LOG_REFRESH_MS } from '../api/machines.js';
 
 const props = defineProps({ machine: { type: Object, required: true }, now: { type: Number, default: () => Date.now() } });
 const open = ref(false); const loading = ref(false); const error = ref(''); const answer = ref(null);
@@ -45,10 +45,10 @@ onUnmounted(() => { gone = true; clearTimeout(timer); });
     <button type="button" class="agent-log-toggle" :aria-expanded="open" :aria-controls="regionId" @click="toggle">
       <ChevronDown :size="15" aria-hidden="true" :class="{ 'is-open': open }"/> Agent log
     </button>
-    <div v-if="open" :id="regionId" class="agent-log-body" role="region" :aria-label="`Agent log of ${machine.name}`" :aria-busy="loading">
+    <div v-if="open" :id="regionId" class="agent-log-body" role="region" :aria-label="`Agent log of ${machineLabel(machine)}`" :aria-busy="loading">
       <div class="agent-log-bar">
         <span class="agent-log-when">{{ updated || (loading && !answer ? 'Loading…' : '') }}</span>
-        <UiButton :aria-label="`Refresh the agent log of ${machine.name}`" :disabled="loading" @click="load">
+        <UiButton :aria-label="`Refresh the agent log of ${machineLabel(machine)}`" :disabled="loading" @click="load">
           <RefreshCw :size="14" aria-hidden="true" :class="{ spin: loading }"/> Refresh
         </UiButton>
       </div>

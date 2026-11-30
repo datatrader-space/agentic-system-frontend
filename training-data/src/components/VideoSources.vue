@@ -27,7 +27,7 @@ import UiBadge from './UiBadge.vue';
 import MachineConnection from './MachineConnection.vue';
 import UiDialog from './UiDialog.vue';
 import { modelName, timeAgo } from '../api/workspace.js';
-import { machinesApi, discoverWhy, foundAddress, foundLine, FOUND_NEXT, MACHINE_COMMANDS } from '../api/machines.js';
+import { machinesApi, discoverWhy, foundAddress, foundLine, FOUND_NEXT, MACHINE_COMMANDS, machineLabel } from '../api/machines.js';
 import { Search } from 'lucide-vue-next';
 import {
   videoSources, SOURCE_FILTERS, CONSENT_TEXT, SOURCE_NAME_LIMIT, CREDENTIAL_LIMIT, addressShown,
@@ -316,7 +316,7 @@ async function loadMachines() {
   catch (e) { machinesError.value = e.message; machineRows.value = []; }
 }
 watch(() => editorOpen.value && way.value === 'connector' && !editing.value, open => { if (open && machineRows.value === null) loadMachines(); });
-const machineLine = m => `${m.name} (${m.state === 'online' ? 'online' : 'offline'}${m.agent_version ? `, agent ${m.agent_version}` : ''})`;
+const machineLine = m => `${machineLabel(m)} (${m.state === 'online' ? 'online' : 'offline'}${m.agent_version ? `, agent ${m.agent_version}` : ''})`;
 
 // "Find cameras" (CLOUD_STREAMING_PLAN.md §11, discovery): the chosen machine looks for ONVIF cameras on its network
 // (machinesApi.discover, agent 1.6.0) and the page asks for its answer every few seconds. Picking one fills the address
@@ -356,7 +356,7 @@ async function pollFinding(machineId, jobId, run) {
   if (finding.value?.state !== 'looking') return;
   if (findPolls >= FIND_POLLS) {
     finding.value = { ...finding.value, state: 'waiting',
-      said: `${finding.value.machine?.name || 'The machine'} has not answered yet. Press Find cameras again in a minute to see its answer.` };
+      said: `${machineLabel(finding.value.machine) || 'The machine'} has not answered yet. Press Find cameras again in a minute to see its answer.` };
     return;
   }
   findTimer = setTimeout(() => pollFinding(machineId, jobId, run), FIND_POLL_MS);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   machinesApi, machineState, capabilityLine, lastSeen, secondsLeft, expiryLine, containsSecret, commandFor, projectsLine,
-  jobState, isActive,
+  jobState, isActive, machineLabel, machineNameProblem, machinesLine,
 } from '../src/api/machines.js';
 
 const IMAGE = 'public.ecr.aws/r2c3x3w0/aadml-machine@sha256:' + 'a'.repeat(64);
@@ -74,17 +74,21 @@ test('the calls: list, add, remove, projects, each to its own route with the CSR
   };
   try {
     await machinesApi.list();
-    await machinesApi.add();
+    await machinesApi.add({ machineName: 'TITAN' });
     await machinesApi.remove(7);
     await machinesApi.setProjects(7, [3]);
+    await machinesApi.rename(7, 'RTX 3070');
   } finally { globalThis.fetch = original; delete globalThis.document; }
   assert.deepEqual(seen.map(s => [s.init.method, s.url]), [
     ['GET', '/api/training-data/app/workspace/machines/'],
     ['POST', '/api/training-data/app/workspace/machines/'],
     ['POST', '/api/training-data/app/workspace/machines/7/remove/'],
     ['POST', '/api/training-data/app/workspace/machines/7/projects/'],
+    ['PATCH', '/api/training-data/app/workspace/machines/7/'],
   ]);
-  assert.deepEqual(JSON.parse(seen[1].init.body), { projects: [] });
+  assert.deepEqual(JSON.parse(seen[1].init.body), { machine_name: 'TITAN', projects: [] });
+  assert.deepEqual(JSON.parse(seen[4].init.body), { machine_name: 'RTX 3070' });
+  assert.equal(seen[4].init.headers['X-CSRFToken'], 'tok');
   assert.deepEqual(JSON.parse(seen[3].init.body), { projects: [3] });
   assert.equal(seen[2].init.headers['X-CSRFToken'], 'tok');
 });
@@ -124,4 +128,20 @@ test('the agent log (agent 1.9.3): its route, its empty words and when it last c
   const now = Date.parse('2026-11-27T10:05:00Z');
   assert.equal(agentLogUpdated('2026-11-27T10:03:00Z', now), 'Updated 2 minutes ago');
   assert.equal(agentLogUpdated(null, now), '');
+});
+
+test("a machine is named by the server's label, and only a row from before it by its id", () => {
+  assert.equal(machineLabel({ name: '3198bb631340', label: 'TITAN (3198bb)' }), 'TITAN (3198bb)');
+  assert.equal(machineLabel({ name: '3198bb631340' }), '3198bb631340');
+  assert.equal(machineLabel(null), '');
+  assert.equal(machinesLine([{ name: '3198bb631340', label: 'TITAN (3198bb)', state: 'offline' }])[1], 'TITAN (3198bb) is offline.');
+});
+
+test('a machine name is plain printable text of 1 to 40 characters', () => {
+  assert.equal(machineNameProblem(' TITAN '), '');
+  assert.equal(machineNameProblem('x'.repeat(40)), '');
+  assert.match(machineNameProblem(''), /Give the machine a name/);
+  assert.match(machineNameProblem('   '), /Give the machine a name/);
+  assert.match(machineNameProblem('x'.repeat(41)), /at most 40 characters/);
+  for (const bad of ['TI' + String.fromCharCode(10) + 'TAN', 'TI' + String.fromCharCode(9) + 'TAN', 'a' + String.fromCharCode(0) + 'b', 'a' + String.fromCharCode(0x85) + 'b']) assert.match(machineNameProblem(bad), /plain text/, JSON.stringify(bad));
 });

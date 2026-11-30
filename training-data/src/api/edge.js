@@ -3,6 +3,7 @@
 // workspace/machine-jobs/<id>/stop/). Nothing is downloaded and no command is run by hand: the machine takes the model
 // at its next poll. Every rule is the backend's: which model may leave AADML, for which environment, on which machine.
 import { apiFetch } from './client.js';
+import { machineLabel } from './machines.js';
 
 const APP = '/training-data/app';
 
@@ -214,9 +215,9 @@ export function stepStates({ available = false, machines = [], jobs = [] } = {})
   let second;
   if (healthy.length) {
     const job = healthy[0]; const more = healthy.length - 1;
-    second = { state: 'done', line: `${job.model?.name} ${job.model?.version} answers on ${job.machine?.name}, port ${job.port}.${more ? ` ${more} more model${more === 1 ? '' : 's'} too.` : ''}` };
+    second = { state: 'done', line: `${job.model?.name} ${job.model?.version} answers on ${machineLabel(job.machine)}, port ${job.port}.${more ? ` ${more} more model${more === 1 ? '' : 's'} too.` : ''}` };
   } else if (serving.length) {
-    second = { state: 'current', line: `${serving[0].model?.name} ${serving[0].model?.version} is starting on ${serving[0].machine?.name}.` };
+    second = { state: 'current', line: `${serving[0].model?.name} ${serving[0].model?.version} is starting on ${machineLabel(serving[0].machine)}.` };
   } else if (!available) second = { state: 'waiting', line: 'Opens once machines can be added.' };
   else if (!online.length) second = { state: 'waiting', line: 'Waits for an online machine.' };
   else second = { state: 'current', line: 'Choose an approved model and start it.' };

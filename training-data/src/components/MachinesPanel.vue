@@ -3,7 +3,7 @@
 // The person's whole part is the one command shown here; training and running models on a machine are chosen on the
 // Train tab and the Deployments page's Edge Devices tab. Backend: training_models_data/machines_api.py.
 import { computed, onUnmounted, ref } from 'vue';
-import { Check, Copy, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
+import { Check, Copy, Pencil, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -12,7 +12,7 @@ import MachineNeeds from './MachineNeeds.vue';
 import MachineAgentLog from './MachineAgentLog.vue';
 import MachineDiagnostics from './MachineDiagnostics.vue';
 import MachineCleanup from './MachineCleanup.vue';
-import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand } from '../api/machines.js';
+import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand, machineLabel, machineNameProblem, MACHINE_NAME_MAX } from '../api/machines.js';
 
 const props = defineProps({ embedded: Boolean });
 const emit = defineEmits(['changed']);
@@ -59,13 +59,31 @@ async function confirmRemove() {
   if (!removing.value || removeBusy.value) return;
   removeBusy.value = true; removeError.value = '';
   try {
-    const name = removing.value.name;
+    const name = machineLabel(removing.value);
     await machinesApi.remove(removing.value.id);
     removing.value = null;
     announce(`${name} was removed. Its key no longer works.`);
     await load();
   } catch (e) { removeError.value = e.message; }
   finally { removeBusy.value = false; }
+}
+
+// ── renaming one (an Admin; machines_api.machine_detail, audited) ──────────────────────────────────────────
+const renaming = ref(null); const newName = ref(''); const renameBusy = ref(false); const renameError = ref('');
+function startRename(m) { renaming.value = m; newName.value = m.machine_name || ''; renameError.value = ''; }
+async function confirmRename() {
+  if (!renaming.value || renameBusy.value) return;
+  renameError.value = machineNameProblem(newName.value);
+  if (renameError.value) return;
+  renameBusy.value = true;
+  try {
+    const before = machineLabel(renaming.value);
+    const row = await machinesApi.rename(renaming.value.id, newName.value.trim());
+    renaming.value = null;
+    announce(`${before} is now called ${machineLabel(row)}.`);
+    await load();
+  } catch (e) { renameError.value = e.message; }
+  finally { renameBusy.value = false; }
 }
 
 onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTimer); clearInterval(clock); });
@@ -99,7 +117,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
       <li v-for="m in machines" :key="m.id" class="panel machine-row">
         <div class="machine-main">
           <div class="machine-title">
-            <strong>{{ m.name }}</strong>
+            <strong>{{ machineLabel(m) }}</strong>
             <UiBadge :tone="machineState(m)[0]">{{ machineState(m)[1] }}</UiBadge>
             <UiBadge v-if="!m.up_to_date" tone="purple">Updating its agent</UiBadge>
           </div>
@@ -109,7 +127,10 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
           <MachineDiagnostics v-if="data.may_manage" :machine="m"/>
           <MachineCleanup v-if="data.may_manage" :machine="m"/>
         </div>
-        <UiButton v-if="data.may_manage" :aria-label="`Remove ${m.name}`" @click="removing = m; removeError = ''"><Trash2 :size="16" aria-hidden="true"/> Remove</UiButton>
+        <div v-if="data.may_manage" class="machine-actions">
+          <UiButton :aria-label="`Rename ${machineLabel(m)}`" @click="startRename(m)"><Pencil :size="16" aria-hidden="true"/> {{ m.machine_name ? 'Rename' : 'Name it' }}</UiButton>
+          <UiButton :aria-label="`Remove ${machineLabel(m)}`" @click="removing = m; removeError = ''"><Trash2 :size="16" aria-hidden="true"/> Remove</UiButton>
+        </div>
       </li>
     </ul>
 
@@ -157,7 +178,21 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
     </details>
     </template>
 
-    <UiDialog :open="!!removing" :title="removing ? `Remove ${removing.name}?` : ''" @close="removing = null">
+    <UiDialog :open="!!renaming" :title="renaming ? `Rename ${machineLabel(renaming)}` : ''" @close="renaming = null">
+      <form @submit.prevent="confirmRename">
+        <label class="field-label" for="machine-rename-input">Machine name
+          <input id="machine-rename-input" v-model="newName" class="text-input rename-input" type="text" :maxlength="MACHINE_NAME_MAX" autocomplete="off" spellcheck="false" placeholder="TITAN" required :aria-invalid="renameError ? 'true' : 'false'" aria-describedby="machine-rename-help" @input="renameError = ''"/>
+        </label>
+        <p v-if="renameError" id="machine-rename-help" class="field-error" role="alert">{{ renameError }}</p>
+        <p v-else id="machine-rename-help" class="field-help">Each machine of the workspace has its own name. Its id stays the same, so its work and its key are not touched.</p>
+        <div class="dialog-actions">
+          <UiButton type="button" @click="renaming = null">Cancel</UiButton>
+          <UiButton variant="primary" type="submit" :disabled="renameBusy">{{ renameBusy ? 'Saving…' : 'Save name' }}</UiButton>
+        </div>
+      </form>
+    </UiDialog>
+
+    <UiDialog :open="!!removing" :title="removing ? `Remove ${machineLabel(removing)}?` : ''" @close="removing = null">
       <p class="dialog-description">Its key stops working at once. Training it has not finished fails, and models it serves stop. To use the machine again, add it with a new command.</p>
       <p v-if="removeError" class="field-error" role="alert">{{ removeError }}</p>
       <div class="dialog-actions">
@@ -179,6 +214,8 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
 .machine-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .machine-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px}
 .machine-main{min-width:0;flex:1}
+.machine-actions{display:flex;gap:8px;flex-wrap:wrap}
+.rename-input{display:block;margin-top:8px;min-height:44px}
 .machine-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .machine-title strong{font-size:14px;overflow-wrap:anywhere}
 .machine-row p{margin:4px 0 0}
@@ -204,6 +241,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
 @media(max-width:640px){
   .machines-head,.machine-row{flex-direction:column;align-items:stretch}
   .machine-row .button,.machines-head .button{width:100%;min-height:44px}
+  .machine-actions{flex-direction:column}
   .check-row{flex-wrap:wrap}
   .machines-help{padding:18px}
 }

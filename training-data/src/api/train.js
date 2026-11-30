@@ -2,6 +2,7 @@
 // Runs train on the server's CPU through the app's own run path (runs.launch, the local provider).
 import { apiFetch } from './client.js';
 import { stepsLine } from './anyModel.js';
+import { machineLabel } from './machines.js';
 
 const enc = encodeURIComponent;
 const base = ref => `/training-data/app/projects/${enc(ref)}`;
@@ -105,5 +106,5 @@ export function runStateText(run, onGpu = false) {
 export function machineFeeLine(machine) {
   if (!machine) return '';
   const fee = String(machine.price_text || '').trim();
-  return `Your machine ${machine.name}: ${fee ? `the platform fee, ${fee}` : 'the platform fee for your machine'}, charged by the second it trains`;
+  return `Your machine ${machineLabel(machine)}: ${fee ? `the platform fee, ${fee}` : 'the platform fee for your machine'}, charged by the second it trains`;
 }

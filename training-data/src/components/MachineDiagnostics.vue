@@ -9,7 +9,7 @@ import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import {
   machinesApi, runDiagnostic, diagnoseWhy, diagnosticWords, containerState, containerWhat, endedLine, systemLines,
-  DIAGNOSE_LINES, DIAGNOSE_DEFAULT_LINES,
+  DIAGNOSE_LINES, DIAGNOSE_DEFAULT_LINES, machineLabel,
 } from '../api/machines.js';
 
 const props = defineProps({ machine: { type: Object, required: true } });
@@ -42,7 +42,7 @@ const systemRows = computed(() => systemLines(figures.value.answer));
 
 async function refresh() {
   await look(list, 'containers');
-  if (!gone) said.value = `${containers.value.length} AADML container${containers.value.length === 1 ? '' : 's'} on ${props.machine.name}.`;
+  if (!gone) said.value = `${containers.value.length} AADML container${containers.value.length === 1 ? '' : 's'} on ${machineLabel(props.machine)}.`;
 }
 function choose(container) {
   chosen.value = container.name;
@@ -65,7 +65,7 @@ function toggle() {
     <button type="button" class="diag-toggle" :aria-expanded="open" :aria-controls="regionId" @click="toggle">
       <ChevronDown :size="15" aria-hidden="true" :class="{ 'is-open': open }"/> Diagnostics
     </button>
-    <div v-if="open" :id="regionId" class="diag-body" role="region" :aria-label="`Diagnostics of ${machine.name}`">
+    <div v-if="open" :id="regionId" class="diag-body" role="region" :aria-label="`Diagnostics of ${machineLabel(machine)}`">
       <p class="visually-hidden" aria-live="polite">{{ said }}</p>
       <p v-if="why" class="diag-note">{{ why }}</p>
       <template v-else>
@@ -74,7 +74,7 @@ function toggle() {
         <section class="diag-part" :aria-busy="list.busy" :aria-labelledby="`${regionId}-containers`">
           <div class="diag-bar">
             <h4 :id="`${regionId}-containers`">Containers</h4>
-            <UiButton :aria-label="`Refresh the containers of ${machine.name}`" :disabled="list.busy" @click="refresh">
+            <UiButton :aria-label="`Refresh the containers of ${machineLabel(machine)}`" :disabled="list.busy" @click="refresh">
               <RefreshCw :size="14" aria-hidden="true" :class="{ spin: list.busy }"/> {{ list.busy ? 'Asking the machine…' : 'Refresh' }}
             </UiButton>
           </div>
@@ -116,7 +116,7 @@ function toggle() {
         <section class="diag-part" :aria-busy="figures.busy">
           <div class="diag-bar">
             <h4>The machine</h4>
-            <UiButton :aria-label="`Read the figures of ${machine.name} again`" :disabled="figures.busy" @click="look(figures, 'system')">
+            <UiButton :aria-label="`Read the figures of ${machineLabel(machine)} again`" :disabled="figures.busy" @click="look(figures, 'system')">
               <RefreshCw :size="14" aria-hidden="true" :class="{ spin: figures.busy }"/> Refresh
             </UiButton>
           </div>
