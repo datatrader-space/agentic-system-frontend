@@ -158,10 +158,13 @@ test('the run and evaluation views offer a log only when the attempt has one, an
 test('a try on the person\'s own machine says that machine, never AADML\'s shared GPU', async () => {
   const { readFile } = await import('node:fs/promises');
   const page = await readFile(new URL('../src/components/WorkspaceModels.vue', import.meta.url), 'utf8');
-  const machineReady = page.indexOf('<p v-if="ready&&state.machine" class="muted">');
-  assert.ok(machineReady > 0, 'the machine\'s ready line opens the chain');
-  assert.match(page.slice(machineReady, page.indexOf('</p>', machineReady)), /goes to \{\{ state\.machine\.name \}\} and is not kept/);
-  assert.doesNotMatch(page.slice(machineReady, page.indexOf('</p>', machineReady)), /photos_tried|AADML's GPU server/);
+  // The open model's line first (the same panel since 2026-11-30), then the ready-to-use model's: each names the machine.
+  for (const opening of ['<p v-if="isOpen&&ready&&state.machine" class="muted">', '<p v-else-if="ready&&state.machine" class="muted">']) {
+    const machineReady = page.indexOf(opening);
+    assert.ok(machineReady > 0, `the machine's ready line is there: ${opening}`);
+    assert.match(page.slice(machineReady, page.indexOf('</p>', machineReady)), /goes to \{\{ state\.machine\.name \}\} and is not kept/);
+    assert.doesNotMatch(page.slice(machineReady, page.indexOf('</p>', machineReady)), /photos_tried|AADML's GPU server/);
+  }
   // SAM 3 is hosted by AADML since 2026-11-19 (ADM-1182): no shared-GPU words are left on the Try panel.
   assert.doesNotMatch(page, /Its GPU is running/);
   const result = await readFile(new URL('../src/components/PredictionResult.vue', import.meta.url), 'utf8');

@@ -9,10 +9,12 @@ import { generateBody, mediaKindName, SIZE_PRESETS } from '../src/api/workspace.
 const vue = readFileSync(new URL('../src/components/WorkspaceModels.vue', import.meta.url), 'utf8');
 
 test('a ready chat or photo model is tried with the chat or the photo answer, not the outline finder', () => {
-  assert.match(vue, /const readyChat = computed\(\(\) => onPlatform\.value && state\.value\?\.call === 'chat'\)/);
+  // A workspace's open chat model is not a Try conversation: its messages go to its own server (openChat).
+  assert.match(vue, /const readyChat = computed\(\(\) => onPlatform\.value && state\.value\?\.call === 'chat' && !isOpen\.value\)/);
+  assert.match(vue, /const openChat = computed\(\(\) => isOpen\.value && tryCall\.value === 'chat'\)/);
   assert.match(vue, /const readyPipeline = computed\(\(\) => onPlatform\.value && state\.value\?\.call === 'pipeline'\)/);
   assert.match(vue, /<template v-else-if="state && readyPipeline">/);
-  assert.match(vue, /<div v-else-if="!readyChat"><PredictionResult/);
+  assert.match(vue, /<div v-else-if="!readyChat&&!openChat"><PredictionResult/);
 });
 
 // ADM-1365 step 4: a hosted chat or vision model is tried in the existing chat, run as every agent runs (the Try agent
@@ -24,7 +26,9 @@ test('a ready chat model is tried in the existing chat, started as its own Try c
 });
 
 test('every published model is tried in a side panel that closes on Escape and gives focus back', () => {
-  assert.match(vue, /id="try-published" class="panel try-panel try-side"[\s\S]*?role="dialog" aria-modal="true" aria-labelledby="try-title"/);
+  assert.match(vue, /<section v-if="trying" id="try-published" class="panel try-panel try-side"[\s\S]*?role="dialog" aria-modal="true" aria-labelledby="try-title"/);
+  // An open model's Try is the same panel (owner, 2026-11-30): nothing in it is kept for a row without a repo.
+  assert.doesNotMatch(vue, /trying\.repo\b|!row\.repo/);
   assert.match(vue, /function onPanelKey\(event\) \{\s+if \(event\.key !== 'Escape'/);
   // Heard on the document while the panel is open, so Escape works wherever focus fell (live check, 2026-11-26).
   assert.match(vue, /if \(open\) document\.addEventListener\('keydown', onPanelKey\); else document\.removeEventListener\('keydown', onPanelKey\)/);
@@ -66,7 +70,9 @@ test('a generation model is tried with the generate form, asked once and followe
   // The request answers at once (202 queued); the long wait is the following (followGeneration), never one request.
   assert.match(api, /const asked = await apiFetch\(`\$\{APP\}\/published\/\$\{enc\(key\)\}\/generate\/`, \{ method: 'POST', body, timeoutMs: 60000 \}\);\s*return followGeneration\(asked, \{ onState \}\);/);
   assert.match(api, /const GENERATE_MS = 15 \* 60 \* 1000;/);
-  assert.match(vue, /const readyMedia = computed\(\(\) => \(state\.value\?\.call \|\| trying\.value\?\.call\) === 'media'\)/);
+  assert.match(vue, /const readyMedia = computed\(\(\) => tryCall\.value === 'media'\)/);
+  // Before its state is read, an open model's call follows its kind as the backend serves it (OPEN_SERVED).
+  assert.match(vue, /const OPEN_CALLS = \{ chat: 'chat', photo: 'pipeline', image_gen: 'media', video_gen: 'media' \}/);
   assert.match(vue, /<form v-else-if="state && readyMedia" class="gen-form"[^>]*@submit\.prevent="generate">/);
   assert.match(vue, /<textarea id="gen-prompt" v-model="gen\.prompt"/);
   assert.match(vue, /<template v-if="needsPhoto\(mediaTask\)">/);

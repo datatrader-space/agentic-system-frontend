@@ -124,17 +124,18 @@ test('the page shows the Hub\'s words as text only and is mounted on the Models 
   const page = readFileSync(new URL('../src/components/WorkspaceModels.vue', import.meta.url), 'utf8');
   assert.match(page, /import OpenModels from '\.\/OpenModels\.vue';/);
   assert.match(page, /\{[^}]*name: 'Open models', icon: Globe[^}]*\}/);
-  assert.match(page, /<OpenModels\b[^>]*v-else-if="active==='Open models'"[^>]*:usable="openRows" @use="openUse" @try="tryOpen" @changed="load">/);
+  assert.match(page, /<OpenModels\b[^>]*v-else-if="active==='Open models'"[^>]*:usable="openRows" @use="openUse" @try="startTrying" @changed="load"\/>/);
 });
 
 test('a workspace\'s open models are listed once, on the Open models tab, with Use model and Try it there', () => {
   const page = readFileSync(new URL('../src/components/WorkspaceModels.vue', import.meta.url), 'utf8');
   const mine = page.slice(page.indexOf(`v-if="active==='My models'"`), page.indexOf(`v-else-if="active==='Ready-to-use models'"`));
   assert.equal(/openRows|Open models of this workspace|id="try-open"/.test(mine), false, 'My models shows trained models only');
-  const open = page.slice(page.indexOf('<OpenModels v-else-if'), page.indexOf('</OpenModels>'));
-  assert.match(open, /<template #trying>\s*<section v-if="trying&&trying\.repo" id="try-open"/, 'the Try panel is on the Open models tab');
+  // Try it opens the one Try side panel (owner, 2026-11-30): no inline section and no slot under the list.
+  assert.doesNotMatch(page, /id="try-open"|<template #trying>|function tryOpen/);
+  assert.match(page, /<section v-if="trying" id="try-published" class="panel try-panel try-side"/);
   const component = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
-  assert.match(component, /<slot name="trying"\/>/);
+  assert.doesNotMatch(component, /<slot name="trying"/);
   assert.match(component, /v-if="usableOf\(m\)\?\.use && usableOf\(m\)\.may\.use"[^>]*@click="emit\('use', usableOf\(m\)\)"/);
   assert.match(component, /v-if="usableOf\(m\)\?\.may\.use" :disabled="!usableOf\(m\)\.may\.try"[^>]*@click="emit\('try', usableOf\(m\)\)"/);
   assert.match(component, /new Map\(props\.usable\.map\(row => \[row\.id, row\]\)\)/, 'a row is matched by the added model\'s id only');

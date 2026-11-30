@@ -3,8 +3,7 @@
 // and add one to this workspace as a base model for training. The backend decides what is shown and what may be added
 // (training_models_data/open_models.py); this page shows its answers as text only, never as HTML.
 // Use model and Try it of an added model are the Models page's (WorkspaceModels.vue): it passes the workspace's ready
-// open models (``usable``, app_api.open_model_rows, with their ``may`` flags), and its Try panel goes in the ``trying``
-// slot under this list.
+// open models (``usable``, app_api.open_model_rows, with their ``may`` flags), and Try it opens its one Try side panel.
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { Code, Play, RefreshCw, Globe, ShieldCheck, Boxes, Search, Box, MessageSquareText, Image as ImageIcon, Lock, ExternalLink, Download, Heart, Plus, Trash2, Check, Scale, Wallet, Copy } from 'lucide-vue-next';
 import DeploymentHeader from './DeploymentHeader.vue';
@@ -207,7 +206,6 @@ function searchNow() { clearTimeout(pause); search(); }
         </li>
       </ul>
     </section>
-    <slot name="trying"/>
 
     <div class="models-list-head"><div><h3>Discover models</h3><p>Search the Hub by name, model family, and intended use.</p></div><span class="models-source-label"><Globe :size="13" aria-hidden="true"/> Hugging Face Hub</span></div>
     <form class="om-toolbar" role="search" @submit.prevent="searchNow">

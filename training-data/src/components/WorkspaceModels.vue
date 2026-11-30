@@ -90,6 +90,12 @@ watch(floor, f => { if (Number(least.value) < f) least.value = f; });
 // and stops it. Trying it is free up to its tries a day (``free_left`` of ``free_per_day``); use in a project is charged
 // per image (``price_per_image``). After today's free tries the server refuses in its own words (429 free_tries_used).
 const onPlatform = computed(() => (state.value?.served || trying.value?.served) === 'platform');
+// A workspace's own open model (its row has the Hub ``repo``; app_api.open_model_rows) is tried in the same side panel:
+// on a server started when it is needed, charged by the second, never free. What it is called with follows its kind as
+// the backend serves it (platform_servers.OPEN_SERVED) until its state says so.
+const OPEN_CALLS = { chat: 'chat', photo: 'pipeline', image_gen: 'media', video_gen: 'media' };
+const isOpen = computed(() => Boolean(trying.value?.repo));
+const tryCall = computed(() => state.value?.call || trying.value?.call || (isOpen.value ? OPEN_CALLS[trying.value?.kind] || '' : ''));
 const hosted = computed(() => hostedTry(state.value));
 const freeUsed = ref('');
 // What SAM 3 is asked to find, named by the person: nothing is filled in (owner, 2026-11-16 and 2026-11-19, ADM-1182).
@@ -99,7 +105,9 @@ const classes = ref([]);
 const classText = ref('');
 const findsByName = computed(() => onPlatform.value && state.value?.call === 'segment');
 // The admin's chat and photo models hosted for everyone (ADM-1365 phase 2b): Try is free up to its tries a day too.
-const readyChat = computed(() => onPlatform.value && state.value?.call === 'chat');
+const readyChat = computed(() => onPlatform.value && state.value?.call === 'chat' && !isOpen.value);
+// An open chat model: its messages go to its own server (published/<key>/chat/), not to a Try conversation.
+const openChat = computed(() => isOpen.value && tryCall.value === 'chat');
 // A video-understanding chat model (its hosted row's ``video``): its Try chat also takes one MP4 with a message.
 const chatTakesVideo = computed(() => readyChat.value && (state.value?.video ?? trying.value?.video) === true);
 // A chat model that reads photos (its hosted row's ``vision``): only then does its Try chat offer photos and say so.
@@ -107,8 +115,9 @@ const chatTakesPhotos = computed(() => readyChat.value && ((state.value?.vision 
 const readyPipeline = computed(() => onPlatform.value && state.value?.call === 'pipeline');
 // A hosted image or video generation model (ADM-1365 phase 2c): its Try is a form of words (and a photo for an
 // image-to-* task) and the image or video it makes. Its row says so before the state is read.
-const readyMedia = computed(() => (state.value?.call || trying.value?.call) === 'media');
-const mediaTask = computed(() => state.value?.media_task || trying.value?.media_task || '');
+const readyMedia = computed(() => tryCall.value === 'media');
+// An open model's task is its row's (``task``); its state on the person's machine says no ``media_task``.
+const mediaTask = computed(() => state.value?.media_task || trying.value?.media_task || (isOpen.value ? trying.value?.task || '' : ''));
 const isVideo = computed(() => makesVideo(mediaTask.value));
 // An image-to-image model offers "the photo's own" size first, and sends no size then (sizeChoices).
 const sizes = computed(() => sizeChoices(mediaTask.value));
@@ -259,24 +268,24 @@ onUnmounted(() => { alive = false; clearTimeout(timer); forget(); });
 function startTrying(row) {
   forget(); trying.value = row; state.value = null; said.value = ''; tryError.value = ''; freeUsed.value = ''; least.value = 0;
   classes.value = []; classText.value = ''; chatLines.value = []; chatText.value = ''; openAnswer.value = null; forgetGen(); loadState();
-  // A published model's Try opens in the side panel (ADM-1365): focus moves into it, Escape or the backdrop closes it.
-  if (!row.repo) { opener = document.activeElement; nextTick(() => document.getElementById('try-close')?.focus()); }
+  // Every Try opens in the side panel (ADM-1365; an open model's too, 2026-11-30): focus moves into it, Escape or the
+  // backdrop closes it.
+  opener = document.activeElement; nextTick(() => document.getElementById('try-close')?.focus());
 }
 let opener = null;
 function close() {
-  const panel = trying.value && !trying.value.repo;
   trying.value = null; state.value = null; clearTimeout(timer); forget(); forgetGen(); load();
-  if (panel) nextTick(() => opener?.focus?.());
+  nextTick(() => opener?.focus?.());
 }
 // Escape closes the panel wherever focus is (live check, 2026-11-26: after SAM 3's "Find these in the same photo" the
 // button re-rendered, focus fell to the page and a handler on the panel never heard Escape). A dialog opened over the
 // panel (Use model) closes first, on its own.
 function onPanelKey(event) {
-  if (event.key !== 'Escape' || event.defaultPrevented || !trying.value || trying.value.repo) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || !trying.value) return;
   if (document.querySelector('dialog[open]')) return;
   event.stopPropagation(); close();
 }
-watch(() => !!trying.value && !trying.value.repo, open => {
+watch(() => !!trying.value, open => {
   if (open) document.addEventListener('keydown', onPanelKey); else document.removeEventListener('keydown', onPanelKey);
 });
 onUnmounted(() => document.removeEventListener('keydown', onPanelKey));
@@ -312,6 +321,8 @@ async function ask(picked) {
   } finally { asking.value = false; }
 }
 const ready = computed(() => state.value?.phase === 'ready');
+// What one call of an open model is, in its words: a message, a photo, an image or a video.
+const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image') : 'photo'));
 function publishedBadge(row) {
   const now = row.published?.state;
   return now === 'ready' ? ['green', 'Ready to try'] : now === 'preparing' ? ['purple', 'Being made ready'] : now === 'failed' ? ['amber', 'Making it ready failed'] : null;
@@ -368,15 +379,12 @@ async function copyUse(text, what) {
 onUnmounted(() => clearTimeout(copiedTimer));
 
 // ── the workspace's own open models (the Open models tab's list): Use and Try it on a server started when needed
-// The rows are the workspace's only (app_api.open_model_rows); trying one asks published/<key>/ like a platform model.
+// The rows are the workspace's only (app_api.open_model_rows); trying one asks published/<key>/ like a platform model,
+// in the same side panel (startTrying).
 const openRows = computed(() => data.value?.open_models || []);
 const chatLines = ref([]); const chatText = ref(''); const chatting = ref(false); const openAnswer = ref(null);
 const openPhotoUrl = ref('');
 onUnmounted(() => { if (openPhotoUrl.value) URL.revokeObjectURL(openPhotoUrl.value); });
-function tryOpen(row) {
-  startTrying(row); chatLines.value = []; chatText.value = ''; openAnswer.value = null;
-  requestAnimationFrame(() => document.getElementById('try-open')?.scrollIntoView({ block: 'start' }));
-}
 async function sendChat() {
   const text = chatText.value.trim();
   if (!text || !trying.value) return;
@@ -480,165 +488,6 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
       <DeploymentHeader title="Ready-to-use Models" heading-id="catalog-heading" eyebrow="EXPLORE. TRY. INTEGRATE." :icon="WandSparkles" description="Explore AADML's published models. Try supported models or connect them to your apps."/>
       <DeploymentMetrics :items="catalogMetrics" :loaded="!!data && !error"/>
       <div class="models-info"><ShieldCheck :size="17" aria-hidden="true"/><p>Published models are used as provided. Models you train are managed in <button class="models-text-button" type="button" @click="active='My models'">My models</button>.</p></div>
-      <!-- Every published model's Try opens in a side panel (ADM-1365, the owner, 2026-11-26): a chat or vision model's is
-           the existing chat; every other model keeps its own Try (a photo, what to find, the answer drawn on it). -->
-      <div v-if="trying&&!trying.repo" class="try-backdrop" aria-hidden="true" @click="close"></div>
-      <section v-if="trying&&!trying.repo" id="try-published" class="panel try-panel try-side" :class="{ 'try-side--chat': readyChat }"
-               role="dialog" aria-modal="true" aria-labelledby="try-title">
-        <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia && tryingOn">{{ trying.name }} dresses the person in your photo in the garment you choose. It runs on AADML, which alone starts and stops it.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
-          <button id="try-close" class="icon-button" aria-label="Close trying this model" @click="close"><X :size="18"/></button></header>
-        <div v-if="said" class="notice" role="status"><Check :size="16"/><span>{{ said }}</span></div>
-        <p v-if="tryError" class="field-error" role="alert">{{ tryError }}</p>
-        <div class="try-layout">
-          <div>
-            <ol v-if="!onPlatform" class="try-steps">
-              <li v-for="(step, i) in steps" :key="step.key" :class="step.state">
-                <span class="step-mark" aria-hidden="true"><Check v-if="step.state==='done'" :size="14"/><template v-else>{{ i + 1 }}</template></span>
-                <div><strong>{{ step.label }}</strong><small>{{ step.state==='failed' ? 'Making it ready failed.' : step.hint }}</small></div>
-              </li>
-            </ol>
-            <p v-if="!state" class="muted">Looking at where it stands…</p>
-            <template v-else-if="hosted">
-              <p :class="['hosted-phase', { on: hosted.on }]" role="status"><span class="hosted-dot" aria-hidden="true"></span><strong>{{ hosted.phase }}</strong></p>
-              <p class="muted"><strong>{{ hosted.free }}.</strong> {{ hosted.price }}</p>
-              <p v-if="freeUsed" class="field-error" role="alert">{{ freeUsed }}</p>
-            </template>
-            <template v-else>
-              <p v-if="state.phase==='preparing'||state.phase==='starting'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.phase==='preparing' ? 'Being made ready' : state.machine ? state.machine.label : 'Its test server is starting' }}<template v-if="state.since"> since {{ timeAgo(state.since) }}</template>.</p>
-              <DownloadBar v-if="state.phase==='starting'" :download="state.machine?.download"/>
-              <p v-if="state.phase==='stopping'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.machine?.label || 'Stopping' }}.</p>
-              <p v-if="state.phase==='failed'&&state.published?.failure_reason" class="field-error">{{ state.published.failure_reason }}</p>
-              <details v-if="state.log" class="json"><summary>The end of its log</summary><pre>{{ state.log }}</pre></details>
-              <p v-if="state.refused" class="field-error">{{ state.refused }}</p>
-              <p v-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text || 'the platform fee for your machine' }}, charged by the second it runs. Each photo you try goes to {{ state.machine.name }} and is not kept. It is yours alone, and stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
-              <p v-else-if="ready" class="muted">Its test server is ready. {{ state.trial?.photos_tried || 0 }} photo{{ state.trial?.photos_tried===1?'':'s' }} tried. It stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
-              <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy"/>
-              <p v-else-if="state.running_on" class="muted running-on">Runs on {{ state.running_on.gpu_name }} ({{ state.running_on.memory_gb }} GB) in {{ state.running_on.data_center }}, ${{ state.running_on.usd_per_hour }} an hour.</p>
-              <div class="try-actions">
-                <UiButton v-if="state.may.start" variant="primary" :disabled="busy||!machine" @click="startOn"><Play :size="14"/> {{ state.published?.state==='ready' ? 'Start its test server' : 'Make it ready and start' }}</UiButton>
-                <UiButton v-if="state.may.stop" :disabled="busy" @click="act('stop')"><Square :size="14"/> Stop its test server</UiButton>
-              </div>
-            </template>
-            <!-- A hosted chat or vision model: the existing chat, run as every agent's conversation (ADM-1365 step 4). -->
-            <AssistantChat v-if="state && readyChat" class="try-chat" :key="trying.key" :start-conversation="openTryChat"
-                           :accepts-video="chatTakesVideo" :accepts-photos="chatTakesPhotos" :assistant-name="trying.name" :message-placeholder="`Message ${trying.name}…`" @settled="loadState"/>
-            <!-- A hosted image or video generation model (ADM-1365 phase 2c): words (and a photo) in, an image or a video out. -->
-            <form v-else-if="state && readyMedia" class="gen-form" novalidate :aria-busy="generating" data-test="gen-form" @submit.prevent="generate">
-              <!-- A virtual try-on (FASHN VTON): a photo of the person, one of the garment, and what the garment is. -->
-              <template v-if="tryingOn">
-                <div class="tryon-photos">
-                  <div v-for="(what, which) in TRY_ON_WHAT" :key="which" class="tryon-photo" :data-test="`tryon-${which}`">
-                    <span :id="`gen-${which}-label`" class="field-label">{{ what }}</span>
-                    <div v-if="tryOnUrls[which]" class="gen-photo">
-                      <img :src="tryOnUrls[which]" :alt="`${what}: ${tryOn[which]?.name || 'photo'}`">
-                      <UiButton :id="`gen-${which}`" :disabled="generating" :aria-label="`Remove the photo ${tryOn[which]?.name || ''}`" @click="removeTryOnPhoto(which)"><X :size="14" aria-hidden="true"/> Remove</UiButton>
-                    </div>
-                    <label v-else class="test-input" :class="{off:generating}"><Upload :size="26" aria-hidden="true"/><strong>{{ which === 'person' ? 'Choose a photo of a person' : 'Choose a photo of the garment' }}</strong><span>JPEG, PNG or WebP, up to 15 MB. The photo is not kept.</span>
-                      <input :id="`gen-${which}`" type="file" accept="image/jpeg,image/png,image/webp" :disabled="generating" :aria-labelledby="`gen-${which}-label`"
-                             :aria-invalid="genField===TRY_ON_PHOTOS[which]" :aria-describedby="genField===TRY_ON_PHOTOS[which] ? 'gen-error' : undefined" @change="chooseTryOnPhoto(which, $event)"></label>
-                  </div>
-                </div>
-                <label class="field-label" for="gen-category">What the garment is
-                  <select id="gen-category" v-model="tryOn.category" class="text-input" :disabled="generating" :aria-invalid="genField==='category'">
-                    <option v-for="item in TRY_ON_CATEGORIES" :key="item.id" :value="item.id">{{ item.label }}</option>
-                  </select></label>
-                <fieldset class="gen-sizes" :disabled="generating">
-                  <legend class="field-label">How the garment is photographed</legend>
-                  <label v-for="(item, i) in GARMENT_PHOTO_TYPES" :key="item.id" class="gen-size" :class="{ on: tryOn.garmentType===item.id }">
-                    <input :id="`gen-garment-type-${i}`" v-model="tryOn.garmentType" type="radio" name="gen-garment-type" :value="item.id">
-                    <span><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></span>
-                  </label>
-                </fieldset>
-              </template>
-              <template v-else>
-              <label class="field-label" for="gen-prompt">Describe {{ isVideo ? 'the video' : 'the image' }}</label>
-              <textarea id="gen-prompt" v-model="gen.prompt" class="text-input gen-prompt" rows="4" maxlength="2000" :disabled="generating"
-                        :placeholder="isVideo ? 'A paper boat drifting down a rainy street, slow camera pan' : 'A sunlit reading corner with a green armchair and plants'"
-                        :aria-invalid="genField==='prompt'" :aria-describedby="genField==='prompt' ? 'gen-error' : undefined"></textarea>
-              <label class="field-label" for="gen-negative">What to leave out <span class="muted">(optional)</span></label>
-              <input id="gen-negative" v-model="gen.negative" class="text-input" maxlength="1000" autocomplete="off" :disabled="generating"
-                     placeholder="blurry, text, watermark" :aria-invalid="genField==='negative_prompt'">
-              <template v-if="needsPhoto(mediaTask)">
-                <span id="gen-photo-label" class="field-label">The photo to start from</span>
-                <div v-if="genPhotoUrl" class="gen-photo">
-                  <img :src="genPhotoUrl" :alt="`The photo chosen: ${gen.photo?.name || 'photo'}`">
-                  <UiButton id="gen-photo" :disabled="generating" :aria-label="`Remove the photo ${gen.photo?.name || ''}`" @click="removeGenPhoto"><X :size="14" aria-hidden="true"/> Remove</UiButton>
-                </div>
-                <label v-else class="test-input" :class="{off:generating}"><Upload :size="26" aria-hidden="true"/><strong>Choose a photo</strong><span>JPEG, PNG or WebP, up to 15 MB. The photo is not kept.</span>
-                  <input id="gen-photo" type="file" accept="image/jpeg,image/png,image/webp" :disabled="generating" aria-labelledby="gen-photo-label"
-                         :aria-invalid="genField==='image'" @change="chooseGenPhoto"></label>
-              </template>
-              <fieldset class="gen-sizes" :disabled="generating">
-                <legend class="field-label">Size</legend>
-                <label v-for="(item, i) in sizes" :key="item.id" class="gen-size" :class="{ on: gen.size===item.id }">
-                  <input :id="`gen-size-${i}`" v-model="gen.size" type="radio" name="gen-size" :value="item.id">
-                  <span><strong>{{ item.label }}</strong><small>{{ item.width ? `${item.width} × ${item.height}` : 'size, kept' }}</small></span>
-                </label>
-              </fieldset>
-              </template>
-              <div class="gen-numbers">
-                <template v-if="isVideo">
-                  <label class="field-label" for="gen-seconds">Seconds<input id="gen-seconds" v-model.number="gen.seconds" class="text-input" type="number" inputmode="numeric"
-                         :min="VIDEO_SECONDS.min" :max="VIDEO_SECONDS.max" step="1" :disabled="generating" :aria-invalid="genField==='seconds'"></label>
-                  <label class="field-label" for="gen-fps">Frames a second<input id="gen-fps" v-model.number="gen.fps" class="text-input" type="number" inputmode="numeric"
-                         :min="VIDEO_FPS.min" :max="VIDEO_FPS.max" step="1" :disabled="generating" :aria-invalid="genField==='fps'"></label>
-                </template>
-                <label class="field-label" for="gen-seed">Seed <span class="muted">(optional)</span><input id="gen-seed" v-model="gen.seed" class="text-input" type="number" inputmode="numeric"
-                       min="0" step="1" placeholder="Any" :disabled="generating" aria-describedby="gen-seed-hint" :aria-invalid="genField==='seed'"></label>
-              </div>
-              <p id="gen-seed-hint" class="muted gen-hint">{{ tryingOn ? 'The same photos, choices and seed make the same image again.' : `The same words, size and seed make the same ${isVideo ? 'video' : 'image'} again.` }}</p>
-              <p v-if="genError" id="gen-error" class="field-error" role="alert" data-test="gen-error">{{ genError }}</p>
-              <UiButton type="submit" variant="primary" class="gen-go" :disabled="!ready||generating||!genReady" data-test="gen-go">
-                <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
-              <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
-            </form>
-            <template v-else-if="state && readyPipeline">
-              <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
-            </template>
-            <template v-else-if="state">
-              <div v-if="findsByName" class="find-classes">
-                <label class="field-label" for="find-class-input">What to find <span class="muted">({{ classes.length }} of {{ MAX_CLASSES }})</span></label>
-                <div class="class-chips" @click="$refs.classInput?.focus()">
-                  <span v-for="name in classes" :key="name" class="class-chip">{{ name }}<button type="button" :aria-label="`Remove ${name}`" @click.stop="removeClass(name)"><X :size="12"/></button></span>
-                  <input id="find-class-input" ref="classInput" v-model="classText" :disabled="classes.length>=MAX_CLASSES" :placeholder="classes.length>=MAX_CLASSES ? 'Up to 8 things' : 'Type a thing, then Enter'" maxlength="60" aria-describedby="find-class-hint" @keydown="classKey" @blur="addClass">
-                </div>
-                <p id="find-class-hint" class="muted">Name things in plain words, such as wall, sofa or plant. {{ trying.name }} looks for these: {{ classesSaid }}.</p>
-                <UiButton v-if="file&&ready" :disabled="asking||!classes.length" @click="ask(file)"><Search :size="14"/> Find these in the same photo</UiButton>
-              </div>
-              <label class="test-input" :class="{off:!ready}">
-                <Upload :size="26"/>
-                <strong>{{ asking ? 'Asking the model…' : file ? 'Choose another photo' : 'Choose a photo' }}</strong>
-                <span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB, one at a time. The photo is not kept.</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="choose">
-              </label>
-              <label class="field-label">Show what reaches {{ percent(Number(least)) }} confidence
-                <input v-model="least" type="range" :min="floor" max="1" step="0.05" aria-label="Confidence threshold"></label>
-              <p v-if="floor" class="muted">The model sends back only what reaches {{ percent(floor) }}, so the slider starts there.</p>
-            </template>
-          </div>
-          <div v-if="readyMedia">
-            <section v-if="genResult" id="gen-result" class="gen-result" tabindex="-1" aria-labelledby="gen-result-title" data-test="gen-result">
-              <h3 id="gen-result-title">{{ genResult.video ? 'The video' : genResult.images?.length > 1 ? 'The images' : 'The image' }}</h3>
-              <figure v-if="genResult.video" class="gen-media">
-                <video :src="genResult.video.url" controls playsinline preload="metadata" :width="genResult.video.width" :height="genResult.video.height"
-                       :aria-label="`The video ${genResult.model?.name || trying.name} made`"></video>
-                <figcaption>{{ genResult.video.seconds }} s at {{ genResult.video.fps }} frames a second, {{ genResult.video.width }} × {{ genResult.video.height }}
-                  <a class="button" :href="genResult.video.url" :download="resultName('mp4')" target="_blank" rel="noopener"><Download :size="15" aria-hidden="true"/> Download the video</a></figcaption>
-              </figure>
-              <figure v-for="(img, i) in genResult.images || []" :key="img.url" class="gen-media">
-                <img :src="img.url" :width="img.width" :height="img.height" :alt="`Image ${i + 1} made from: ${genPrompt}`">
-                <figcaption>{{ img.width }} × {{ img.height }}
-                  <a class="button" :href="img.url" :download="resultName('png', i)" target="_blank" rel="noopener"><Download :size="15" aria-hidden="true"/> {{ genResult.images.length > 1 ? `Download image ${i + 1}` : 'Download the image' }}</a></figcaption>
-              </figure>
-              <p class="muted" data-test="gen-charged">Seed {{ genResult.seed }}<template v-if="genResult.charged">. {{ genResult.charged }}</template></p>
-            </section>
-            <div v-else class="gen-empty" data-test="gen-empty"><component :is="isVideo ? Film : ImageIcon" :size="28" aria-hidden="true"/><p>{{ generating ? genWaiting : `Describe ${isVideo ? 'a video' : 'an image'}, then generate it: what ${trying.name} makes is shown here.` }}</p></div>
-          </div>
-          <div v-else-if="readyPipeline"><PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/></div>
-          <div v-else-if="!readyChat"><PredictionResult :answer="answer" :photo-url="photoUrl" :asking="asking" :least="Number(least)" :waiting-text="onPlatform ? `Choose a photo: what ${trying.name} finds is drawn on it.` : 'Once its test server is ready, choose a photo: what the model finds is drawn on it.'"/></div>
-        </div>
-      </section>
       <div class="studio-actions models-filterbar">
         <div class="search-field"><Search :size="16"/><input v-model="words" aria-label="Search models" placeholder="Search models…"></div>
         <select v-model="familyFilter" class="compact-select" aria-label="Kind of model"><option value="">Photo and chat</option><option value="vision">Photo models</option><option value="llm">Chat models</option></select>
@@ -683,38 +532,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
       <p v-if="data&&!data.may.try" class="muted">Your role in this workspace reads only, so it starts no model here.</p>
     </section>
 
-    <OpenModels v-else-if="active==='Open models'" id="models-panel-open" role="tabpanel" aria-labelledby="models-tab-open" :usable="openRows" @use="openUse" @try="tryOpen" @changed="load">
-      <template #trying>
-        <section v-if="trying&&trying.repo" id="try-open" class="panel try-panel" aria-live="polite">
-          <header class="try-head"><div><h2>Try {{ trying.name }}</h2><p>Your workspace's own model, on a server started when it is needed. Each {{ trying.kind==='chat' ? 'answer' : 'photo' }} is charged by the second it takes<template v-if="state?.price">, {{ state.price }}</template>.</p></div>
-            <button class="icon-button" aria-label="Close trying this model" @click="close"><X :size="18"/></button></header>
-          <div v-if="said" class="notice" role="status"><Check :size="16"/><span>{{ said }}</span></div>
-          <p v-if="tryError" class="field-error" role="alert">{{ tryError }}</p>
-          <p v-if="!state" class="muted">Looking at where it stands…</p>
-          <template v-else>
-            <p v-if="state.phase==='starting'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.machine ? `${state.machine.label}. The first time, ${state.machine.name} downloads the model and AADML's server for it` : 'Its server is starting; this takes a few minutes' }}.</p>
-            <DownloadBar v-if="state.phase==='starting'" :download="state.machine?.download"/>
-            <p v-if="state.phase==='stopping'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.machine?.label || 'Stopping' }}.</p>
-            <p v-if="state.refused" class="field-error">{{ state.refused }}</p>
-            <p v-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text }}, charged by the second of each call. Each {{ trying.kind==='chat' ? 'message' : 'photo' }} goes to {{ state.machine.name }} and is not kept. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
-            <p v-else-if="ready" class="muted">Its server is ready. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
-            <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy"/>
-            <p v-else-if="state.running_on" class="muted running-on">Runs on {{ state.running_on.gpu_name }} ({{ state.running_on.memory_gb }} GB) in {{ state.running_on.data_center }}, ${{ state.running_on.usd_per_hour }} an hour.</p>
-            <div class="try-actions"><UiButton v-if="state.may.start" variant="primary" :disabled="busy||!machine" @click="startOn"><Play :size="14"/> Start its server</UiButton>
-              <UiButton v-if="state.may.stop" :disabled="busy" @click="act('stop')"><Square :size="14"/> Stop its server</UiButton></div>
-            <template v-if="trying.kind==='chat'">
-              <ol class="open-chat" aria-label="Conversation"><li v-for="(line, i) in chatLines" :key="i" :class="line.role"><strong>{{ line.role==='user' ? 'You' : trying.name }}</strong><span>{{ line.content }}</span></li></ol>
-              <form class="open-chat-ask" @submit.prevent="sendChat"><input v-model="chatText" class="text-input" :disabled="!ready||chatting" placeholder="Write a message…" aria-label="Your message"><UiButton type="submit" variant="primary" :disabled="!ready||chatting||!chatText.trim()">{{ chatting ? 'Waiting for the answer…' : 'Send' }}</UiButton></form>
-            </template>
-            <template v-else>
-              <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
-              <PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/>
-            </template>
-          </template>
-        </section>
-      </template>
-    </OpenModels>
+    <OpenModels v-else-if="active==='Open models'" id="models-panel-open" role="tabpanel" aria-labelledby="models-tab-open" :usable="openRows" @use="openUse" @try="startTrying" @changed="load"/>
 
     <section v-else id="models-panel-usage" role="tabpanel" aria-labelledby="models-tab-usage" :aria-busy="usageLoading">
       <DeploymentHeader title="Model Usage" heading-id="usage-heading" eyebrow="UNDERSTAND YOUR INFERENCE ACTIVITY." :icon="ChartNoAxesCombined" description="Monitor calls and successful predictions across your projects over the last 7 days.">
@@ -748,6 +566,174 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
         </table>
         </div>
       </template>
+    </section>
+    <!-- Every Try opens in this one side panel (ADM-1365, the owner, 2026-11-26), a ready-to-use model's and a workspace's
+         open model's alike (2026-11-30): a hosted chat or vision model's is the existing chat; an open chat model's is
+         its own chat; a generation model's is its form; every other model keeps its own Try (a photo, the answer). -->
+    <div v-if="trying" class="try-backdrop" aria-hidden="true" @click="close"></div>
+    <section v-if="trying" id="try-published" class="panel try-panel try-side" :class="{ 'try-side--chat': readyChat || openChat }"
+               role="dialog" aria-modal="true" aria-labelledby="try-title">
+      <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="isOpen" data-test="try-open-words">{{ openChat ? `${trying.name} answers your messages.` : readyMedia && tryingOn ? `${trying.name} dresses the person in your photo in the garment you choose.` : readyMedia ? `${trying.name} makes ${isVideo ? 'a short video' : 'an image'} from your words${needsPhoto(mediaTask) ? ' and a photo you choose' : ''}.` : `${trying.name} answers your photo as its Hugging Face pipeline does.` }} Your workspace's own model, on a server started when it is needed. Each {{ openUnit }} is charged by the second it takes<template v-if="state?.price">, {{ state.price }}</template>.</p><p v-else-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia && tryingOn">{{ trying.name }} dresses the person in your photo in the garment you choose. It runs on AADML, which alone starts and stops it.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
+        <button id="try-close" class="icon-button" aria-label="Close trying this model" @click="close"><X :size="18"/></button></header>
+      <div v-if="said" class="notice" role="status"><Check :size="16"/><span>{{ said }}</span></div>
+      <p v-if="tryError" class="field-error" role="alert">{{ tryError }}</p>
+      <div class="try-layout">
+        <div>
+          <ol v-if="!onPlatform" class="try-steps">
+            <li v-for="(step, i) in steps" :key="step.key" :class="step.state">
+              <span class="step-mark" aria-hidden="true"><Check v-if="step.state==='done'" :size="14"/><template v-else>{{ i + 1 }}</template></span>
+              <div><strong>{{ step.label }}</strong><small>{{ step.state==='failed' ? 'Making it ready failed.' : step.hint }}</small></div>
+            </li>
+          </ol>
+          <p v-if="!state" class="muted">Looking at where it stands…</p>
+          <template v-else-if="hosted">
+            <p :class="['hosted-phase', { on: hosted.on }]" role="status"><span class="hosted-dot" aria-hidden="true"></span><strong>{{ hosted.phase }}</strong></p>
+            <p class="muted"><strong>{{ hosted.free }}.</strong> {{ hosted.price }}</p>
+            <p v-if="freeUsed" class="field-error" role="alert">{{ freeUsed }}</p>
+          </template>
+          <template v-else>
+            <p v-if="isOpen&&state.phase==='starting'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.machine ? `${state.machine.label}. The first time, ${state.machine.name} downloads the model and AADML's server for it` : 'Its server is starting; this takes a few minutes' }}.</p>
+            <p v-else-if="state.phase==='preparing'||state.phase==='starting'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.phase==='preparing' ? 'Being made ready' : state.machine ? state.machine.label : 'Its test server is starting' }}<template v-if="state.since"> since {{ timeAgo(state.since) }}</template>.</p>
+            <DownloadBar v-if="state.phase==='starting'" :download="state.machine?.download"/>
+            <p v-if="state.phase==='stopping'" class="waiting"><span class="spinner" aria-hidden="true"></span>{{ state.machine?.label || 'Stopping' }}.</p>
+            <p v-if="state.phase==='failed'&&state.published?.failure_reason" class="field-error">{{ state.published.failure_reason }}</p>
+            <details v-if="state.log" class="json"><summary>The end of its log</summary><pre>{{ state.log }}</pre></details>
+            <p v-if="state.refused" class="field-error">{{ state.refused }}</p>
+            <p v-if="isOpen&&ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text }}, charged by the second of each call. Each {{ openUnit }} goes to {{ state.machine.name }} and is not kept. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
+            <p v-else-if="isOpen&&ready" class="muted">Its server is ready. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
+            <p v-else-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text || 'the platform fee for your machine' }}, charged by the second it runs. Each photo you try goes to {{ state.machine.name }} and is not kept. It is yours alone, and stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
+            <p v-else-if="ready" class="muted">Its test server is ready. {{ state.trial?.photos_tried || 0 }} photo{{ state.trial?.photos_tried===1?'':'s' }} tried. It stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
+            <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy"/>
+            <p v-else-if="state.running_on" class="muted running-on">Runs on {{ state.running_on.gpu_name }} ({{ state.running_on.memory_gb }} GB) in {{ state.running_on.data_center }}, ${{ state.running_on.usd_per_hour }} an hour.</p>
+            <div class="try-actions">
+              <UiButton v-if="state.may.start" variant="primary" :disabled="busy||!machine" @click="startOn"><Play :size="14"/> {{ isOpen ? 'Start its server' : state.published?.state==='ready' ? 'Start its test server' : 'Make it ready and start' }}</UiButton>
+              <UiButton v-if="state.may.stop" :disabled="busy" @click="act('stop')"><Square :size="14"/> {{ isOpen ? 'Stop its server' : 'Stop its test server' }}</UiButton>
+            </div>
+          </template>
+          <!-- A hosted chat or vision model: the existing chat, run as every agent's conversation (ADM-1365 step 4). -->
+          <AssistantChat v-if="state && readyChat" class="try-chat" :key="trying.key" :start-conversation="openTryChat"
+                         :accepts-video="chatTakesVideo" :accepts-photos="chatTakesPhotos" :assistant-name="trying.name" :message-placeholder="`Message ${trying.name}…`" @settled="loadState"/>
+          <!-- A workspace's open chat model: its messages go to its own server (published/<key>/chat/). -->
+          <template v-else-if="state && openChat">
+            <ol class="open-chat" aria-label="Conversation" aria-live="polite"><li v-for="(line, i) in chatLines" :key="i" :class="line.role"><strong>{{ line.role==='user' ? 'You' : trying.name }}</strong><span>{{ line.content }}</span></li></ol>
+            <form class="open-chat-ask" @submit.prevent="sendChat"><input v-model="chatText" class="text-input" :disabled="!ready||chatting" placeholder="Write a message…" aria-label="Your message"><UiButton type="submit" variant="primary" :disabled="!ready||chatting||!chatText.trim()">{{ chatting ? 'Waiting for the answer…' : 'Send' }}</UiButton></form>
+          </template>
+          <!-- A hosted image or video generation model (ADM-1365 phase 2c): words (and a photo) in, an image or a video out. -->
+          <form v-else-if="state && readyMedia" class="gen-form" novalidate :aria-busy="generating" data-test="gen-form" @submit.prevent="generate">
+            <!-- A virtual try-on (FASHN VTON): a photo of the person, one of the garment, and what the garment is. -->
+            <template v-if="tryingOn">
+              <div class="tryon-photos">
+                <div v-for="(what, which) in TRY_ON_WHAT" :key="which" class="tryon-photo" :data-test="`tryon-${which}`">
+                  <span :id="`gen-${which}-label`" class="field-label">{{ what }}</span>
+                  <div v-if="tryOnUrls[which]" class="gen-photo">
+                    <img :src="tryOnUrls[which]" :alt="`${what}: ${tryOn[which]?.name || 'photo'}`">
+                    <UiButton :id="`gen-${which}`" :disabled="generating" :aria-label="`Remove the photo ${tryOn[which]?.name || ''}`" @click="removeTryOnPhoto(which)"><X :size="14" aria-hidden="true"/> Remove</UiButton>
+                  </div>
+                  <label v-else class="test-input" :class="{off:generating}"><Upload :size="26" aria-hidden="true"/><strong>{{ which === 'person' ? 'Choose a photo of a person' : 'Choose a photo of the garment' }}</strong><span>JPEG, PNG or WebP, up to 15 MB. The photo is not kept.</span>
+                    <input :id="`gen-${which}`" type="file" accept="image/jpeg,image/png,image/webp" :disabled="generating" :aria-labelledby="`gen-${which}-label`"
+                           :aria-invalid="genField===TRY_ON_PHOTOS[which]" :aria-describedby="genField===TRY_ON_PHOTOS[which] ? 'gen-error' : undefined" @change="chooseTryOnPhoto(which, $event)"></label>
+                </div>
+              </div>
+              <label class="field-label" for="gen-category">What the garment is
+                <select id="gen-category" v-model="tryOn.category" class="text-input" :disabled="generating" :aria-invalid="genField==='category'">
+                  <option v-for="item in TRY_ON_CATEGORIES" :key="item.id" :value="item.id">{{ item.label }}</option>
+                </select></label>
+              <fieldset class="gen-sizes" :disabled="generating">
+                <legend class="field-label">How the garment is photographed</legend>
+                <label v-for="(item, i) in GARMENT_PHOTO_TYPES" :key="item.id" class="gen-size" :class="{ on: tryOn.garmentType===item.id }">
+                  <input :id="`gen-garment-type-${i}`" v-model="tryOn.garmentType" type="radio" name="gen-garment-type" :value="item.id">
+                  <span><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></span>
+                </label>
+              </fieldset>
+            </template>
+            <template v-else>
+            <label class="field-label" for="gen-prompt">Describe {{ isVideo ? 'the video' : 'the image' }}</label>
+            <textarea id="gen-prompt" v-model="gen.prompt" class="text-input gen-prompt" rows="4" maxlength="2000" :disabled="generating"
+                      :placeholder="isVideo ? 'A paper boat drifting down a rainy street, slow camera pan' : 'A sunlit reading corner with a green armchair and plants'"
+                      :aria-invalid="genField==='prompt'" :aria-describedby="genField==='prompt' ? 'gen-error' : undefined"></textarea>
+            <label class="field-label" for="gen-negative">What to leave out <span class="muted">(optional)</span></label>
+            <input id="gen-negative" v-model="gen.negative" class="text-input" maxlength="1000" autocomplete="off" :disabled="generating"
+                   placeholder="blurry, text, watermark" :aria-invalid="genField==='negative_prompt'">
+            <template v-if="needsPhoto(mediaTask)">
+              <span id="gen-photo-label" class="field-label">The photo to start from</span>
+              <div v-if="genPhotoUrl" class="gen-photo">
+                <img :src="genPhotoUrl" :alt="`The photo chosen: ${gen.photo?.name || 'photo'}`">
+                <UiButton id="gen-photo" :disabled="generating" :aria-label="`Remove the photo ${gen.photo?.name || ''}`" @click="removeGenPhoto"><X :size="14" aria-hidden="true"/> Remove</UiButton>
+              </div>
+              <label v-else class="test-input" :class="{off:generating}"><Upload :size="26" aria-hidden="true"/><strong>Choose a photo</strong><span>JPEG, PNG or WebP, up to 15 MB. The photo is not kept.</span>
+                <input id="gen-photo" type="file" accept="image/jpeg,image/png,image/webp" :disabled="generating" aria-labelledby="gen-photo-label"
+                       :aria-invalid="genField==='image'" @change="chooseGenPhoto"></label>
+            </template>
+            <fieldset class="gen-sizes" :disabled="generating">
+              <legend class="field-label">Size</legend>
+              <label v-for="(item, i) in sizes" :key="item.id" class="gen-size" :class="{ on: gen.size===item.id }">
+                <input :id="`gen-size-${i}`" v-model="gen.size" type="radio" name="gen-size" :value="item.id">
+                <span><strong>{{ item.label }}</strong><small>{{ item.width ? `${item.width} × ${item.height}` : 'size, kept' }}</small></span>
+              </label>
+            </fieldset>
+            </template>
+            <div class="gen-numbers">
+              <template v-if="isVideo">
+                <label class="field-label" for="gen-seconds">Seconds<input id="gen-seconds" v-model.number="gen.seconds" class="text-input" type="number" inputmode="numeric"
+                       :min="VIDEO_SECONDS.min" :max="VIDEO_SECONDS.max" step="1" :disabled="generating" :aria-invalid="genField==='seconds'"></label>
+                <label class="field-label" for="gen-fps">Frames a second<input id="gen-fps" v-model.number="gen.fps" class="text-input" type="number" inputmode="numeric"
+                       :min="VIDEO_FPS.min" :max="VIDEO_FPS.max" step="1" :disabled="generating" :aria-invalid="genField==='fps'"></label>
+              </template>
+              <label class="field-label" for="gen-seed">Seed <span class="muted">(optional)</span><input id="gen-seed" v-model="gen.seed" class="text-input" type="number" inputmode="numeric"
+                     min="0" step="1" placeholder="Any" :disabled="generating" aria-describedby="gen-seed-hint" :aria-invalid="genField==='seed'"></label>
+            </div>
+            <p id="gen-seed-hint" class="muted gen-hint">{{ tryingOn ? 'The same photos, choices and seed make the same image again.' : `The same words, size and seed make the same ${isVideo ? 'video' : 'image'} again.` }}</p>
+            <p v-if="genError" id="gen-error" class="field-error" role="alert" data-test="gen-error">{{ genError }}</p>
+            <UiButton type="submit" variant="primary" class="gen-go" :disabled="!ready||generating||!genReady" data-test="gen-go">
+              <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
+            <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
+          </form>
+          <template v-else-if="state && readyPipeline">
+            <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
+          </template>
+          <template v-else-if="state">
+            <div v-if="findsByName" class="find-classes">
+              <label class="field-label" for="find-class-input">What to find <span class="muted">({{ classes.length }} of {{ MAX_CLASSES }})</span></label>
+              <div class="class-chips" @click="$refs.classInput?.focus()">
+                <span v-for="name in classes" :key="name" class="class-chip">{{ name }}<button type="button" :aria-label="`Remove ${name}`" @click.stop="removeClass(name)"><X :size="12"/></button></span>
+                <input id="find-class-input" ref="classInput" v-model="classText" :disabled="classes.length>=MAX_CLASSES" :placeholder="classes.length>=MAX_CLASSES ? 'Up to 8 things' : 'Type a thing, then Enter'" maxlength="60" aria-describedby="find-class-hint" @keydown="classKey" @blur="addClass">
+              </div>
+              <p id="find-class-hint" class="muted">Name things in plain words, such as wall, sofa or plant. {{ trying.name }} looks for these: {{ classesSaid }}.</p>
+              <UiButton v-if="file&&ready" :disabled="asking||!classes.length" @click="ask(file)"><Search :size="14"/> Find these in the same photo</UiButton>
+            </div>
+            <label class="test-input" :class="{off:!ready}">
+              <Upload :size="26"/>
+              <strong>{{ asking ? 'Asking the model…' : file ? 'Choose another photo' : 'Choose a photo' }}</strong>
+              <span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB, one at a time. The photo is not kept.</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!ready||asking" aria-label="Choose a photo to try" @change="choose">
+            </label>
+            <label class="field-label">Show what reaches {{ percent(Number(least)) }} confidence
+              <input v-model="least" type="range" :min="floor" max="1" step="0.05" aria-label="Confidence threshold"></label>
+            <p v-if="floor" class="muted">The model sends back only what reaches {{ percent(floor) }}, so the slider starts there.</p>
+          </template>
+        </div>
+        <div v-if="readyMedia">
+          <section v-if="genResult" id="gen-result" class="gen-result" tabindex="-1" aria-labelledby="gen-result-title" data-test="gen-result">
+            <h3 id="gen-result-title">{{ genResult.video ? 'The video' : genResult.images?.length > 1 ? 'The images' : 'The image' }}</h3>
+            <figure v-if="genResult.video" class="gen-media">
+              <video :src="genResult.video.url" controls playsinline preload="metadata" :width="genResult.video.width" :height="genResult.video.height"
+                     :aria-label="`The video ${genResult.model?.name || trying.name} made`"></video>
+              <figcaption>{{ genResult.video.seconds }} s at {{ genResult.video.fps }} frames a second, {{ genResult.video.width }} × {{ genResult.video.height }}
+                <a class="button" :href="genResult.video.url" :download="resultName('mp4')" target="_blank" rel="noopener"><Download :size="15" aria-hidden="true"/> Download the video</a></figcaption>
+            </figure>
+            <figure v-for="(img, i) in genResult.images || []" :key="img.url" class="gen-media">
+              <img :src="img.url" :width="img.width" :height="img.height" :alt="`Image ${i + 1} made from: ${genPrompt}`">
+              <figcaption>{{ img.width }} × {{ img.height }}
+                <a class="button" :href="img.url" :download="resultName('png', i)" target="_blank" rel="noopener"><Download :size="15" aria-hidden="true"/> {{ genResult.images.length > 1 ? `Download image ${i + 1}` : 'Download the image' }}</a></figcaption>
+            </figure>
+            <p class="muted" data-test="gen-charged">Seed {{ genResult.seed }}<template v-if="genResult.charged">. {{ genResult.charged }}</template></p>
+          </section>
+          <div v-else class="gen-empty" data-test="gen-empty"><component :is="isVideo ? Film : ImageIcon" :size="28" aria-hidden="true"/><p>{{ generating ? genWaiting : `Describe ${isVideo ? 'a video' : 'an image'}, then generate it: what ${trying.name} makes is shown here.` }}</p></div>
+        </div>
+        <div v-else-if="readyPipeline"><PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/></div>
+        <div v-else-if="!readyChat&&!openChat"><PredictionResult :answer="answer" :photo-url="photoUrl" :asking="asking" :least="Number(least)" :waiting-text="onPlatform ? `Choose a photo: what ${trying.name} finds is drawn on it.` : 'Once its test server is ready, choose a photo: what the model finds is drawn on it.'"/></div>
+      </div>
     </section>
     <UiDialog class="use-dialog" :open="!!using" :title="using ? `Use ${using.name}` : ''" @close="using=null">
       <template v-if="using">
@@ -942,7 +928,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
 .try-panel{margin-bottom:26px;border-color:var(--aadml-outline)}
 /* The Try side panel: over the page, from the right; a chat model's holds the chat, the rest their own Try. */
 .try-backdrop{position:fixed;inset:0;z-index:40;background:#0f172a40}
-.try-side{position:fixed;top:0;right:0;bottom:0;z-index:41;margin:0;width:min(760px,100vw);border-radius:14px 0 0 14px;overflow-y:auto;
+.try-side{position:fixed;top:0;right:0;bottom:0;z-index:41;margin:0;width:min(760px,100vw);border-radius:14px 0 0 14px;overflow-y:auto;overscroll-behavior:contain;
   box-shadow:-18px 0 48px #0f172a26;display:flex;flex-direction:column}
 .try-side--chat{width:min(560px,100vw)}
 .try-side .try-layout{grid-template-columns:1fr;gap:20px}

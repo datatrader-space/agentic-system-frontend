@@ -137,11 +137,11 @@ test('a hosted model\'s Try has no Start, Stop or machine picker; an open model 
   assert.doesNotMatch(hostedPart, /MachinePicker|act\('stop'\)|startOn/);
   assert.match(models, /<ol v-if="!onPlatform" class="try-steps">/);
   assert.doesNotMatch(models, /charged by the second it takes<template v-if="state\.price">|on AADML's GPU server\. Each photo/);
-  // The open models' Try (its own panel) keeps its Start/Stop and machine picker.
-  const open = models.slice(models.indexOf('<section v-if="trying&&trying.repo" id="try-open"'), models.indexOf('</OpenModels>'));
+  // An open model's Try (the same side panel, owner 2026-11-30) keeps its Start/Stop and machine picker.
+  const open = panel.slice(panel.indexOf('<template v-else>'));
   assert.match(open, /<MachinePicker v-if="state\.may\.start" ref="picker"/);
-  assert.match(open, /Start its server<\/UiButton>/);
-  assert.match(open, /Stop its server<\/UiButton>/);
+  assert.match(open, /\{\{ isOpen \? 'Start its server' : /);
+  assert.match(open, /\{\{ isOpen \? 'Stop its server' : 'Stop its test server' \}\}<\/UiButton>/);
 });
 
 // Live, 2026-11-19: the hosted SAM 3 Try said why it was not running three times (heading, a line, a sentence), each
