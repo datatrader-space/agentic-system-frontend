@@ -7,6 +7,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 const api = vi.hoisted(() => ({
   openRouterManagementStatus: vi.fn(), openRouterManagementSaveKey: vi.fn(),
   openRouterManagementTest: vi.fn(), openRouterManagementRemove: vi.fn(),
+  openRouterManagementKeys: vi.fn(), openRouterManagementCreateKey: vi.fn(), openRouterManagementUpdateKey: vi.fn(),
+  openRouterManagementDeleteKey: vi.fn(), openRouterManagementUseAsAadml: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 const notifyMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
@@ -24,8 +26,19 @@ const added = { connection, has_key: true, added_at: '2026-11-30T10:00:00Z', exp
 const balance = { total_credits: '25', total_usage: '20.5', balance_usd: '4.5' }
 const stubs = { 'router-link': { template: '<a><slot /></a>' } }
 
+const SECRET = 'sk-or-v1-new-secret-shown-once'
+const keyRow = (n, over = {}) => ({ hash: `h${n}`, name: `key ${n}`, label: `sk-or-v1-x${n}...${n}`, disabled: false,
+  limit: null, limit_remaining: null, limit_reset: null, include_byok_in_limit: false, usage: 1, usage_daily: 0,
+  usage_weekly: 0, usage_monthly: 0.5, byok_usage: 0, created_at: '2026-11-01T00:00:00Z', last_used_at: null,
+  expires_at: null, in_use_by_aadml: false, protected: false, ...over })
+const keysPayload = (over = {}) => ({ keys: [keyRow(1, { label: 'sk-or-v1-aad...1', in_use_by_aadml: true, protected: true }),
+  keyRow(2, { limit: 10, limit_remaining: 4, limit_reset: 'monthly' })], aadml_label: 'sk-or-v1-aad...1', aadml_key_known: true, ...over })
+
 let w
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.openRouterManagementKeys.mockResolvedValue({ data: keysPayload() })
+})
 afterEach(() => { w?.unmount() })
 
 describe('OpenRouter management', () => {
@@ -99,5 +112,106 @@ describe('OpenRouter management', () => {
     w = mount(AdminOpenRouterManagement, { global: { stubs } }); await flushPromises()
     expect(w.get('[data-test="orm-no-connection"]').text()).toContain('Platform APIs')
     expect(w.find('[data-test="orm-key-input"]').exists()).toBe(false)
+  })
+})
+
+describe('OpenRouter management: the account and its keys', () => {
+  const mountAdded = async (over = {}) => {
+    api.openRouterManagementStatus.mockResolvedValue({ data: { ...added, balance, ...over } })
+    w = mount(AdminOpenRouterManagement, { global: { stubs } }); await flushPromises()
+  }
+
+  it('shows the balance on load, and a negative one as -$0.04 with the top-up note', async () => {
+    await mountAdded({ balance: { total_credits: '1775', total_usage: '1775.0446', balance_usd: '-0.0446' } })
+    expect(w.get('[data-test="orm-balance"]').text()).toContain('-$0.04')
+    expect(w.get('[data-test="orm-balance"]').text()).toContain('$1775.00 bought')
+    expect(w.get('[data-test="orm-empty-note"]').text()).toContain('no credit left')
+  })
+
+  it('lists every key, marks AADML\'s own and keeps its Disable and Delete off', async () => {
+    await mountAdded()
+    expect(api.openRouterManagementKeys).toHaveBeenCalled()
+    expect(w.get('[data-test="orm-key-h1"] [data-test="orm-aadml-badge"]').text()).toBe("AADML's key")
+    expect(w.get('[data-test="orm-disable-h1"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="orm-delete-h1"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="orm-delete-h2"]').attributes('disabled')).toBeUndefined()
+    expect(w.get('[data-test="orm-key-h2"]').text()).toContain('$10.00 a month · $4.00 left')
+  })
+
+  it('changes a key only after the in-app confirmation, sending its fields', async () => {
+    await mountAdded()
+    api.openRouterManagementUpdateKey.mockResolvedValue({ data: { data: keyRow(2) } })
+    await w.get('[data-test="orm-edit-h2"]').trigger('click')
+    await w.get('[data-test="orm-edit-limit"]').setValue('25')
+    confirmMock.mockResolvedValueOnce(false)
+    await w.get('[data-test="orm-edit-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementUpdateKey).not.toHaveBeenCalled()
+    confirmMock.mockResolvedValueOnce(true)
+    await w.get('[data-test="orm-edit-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementUpdateKey).toHaveBeenCalledWith('h2', { name: 'key 2', limit: 25, limit_reset: 'monthly', include_byok_in_limit: false })
+  })
+
+  it('disables and deletes another key after confirming', async () => {
+    await mountAdded()
+    api.openRouterManagementUpdateKey.mockResolvedValue({ data: {} })
+    api.openRouterManagementDeleteKey.mockResolvedValue({ data: { deleted: true } })
+    confirmMock.mockResolvedValue(true)
+    await w.get('[data-test="orm-disable-h2"]').trigger('click'); await flushPromises()
+    expect(api.openRouterManagementUpdateKey).toHaveBeenCalledWith('h2', { disabled: true })
+    await w.get('[data-test="orm-delete-h2"]').trigger('click'); await flushPromises()
+    expect(api.openRouterManagementDeleteKey).toHaveBeenCalledWith('h2')
+    expect(confirmMock.mock.calls[1][0].danger).toBe(true)
+  })
+
+  it('creates a key, shows its secret once, and forgets it on Done', async () => {
+    await mountAdded()
+    confirmMock.mockResolvedValue(true)
+    api.openRouterManagementCreateKey.mockResolvedValue({ data: { key: SECRET, data: keyRow(9, { name: 'Chats 2' }) } })
+    await w.get('[data-test="orm-create-open"]').trigger('click')
+    await w.get('[data-test="orm-new-name"]').setValue('Chats 2')
+    await w.get('[data-test="orm-new-limit"]').setValue('50')
+    await w.get('[data-test="orm-create-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementCreateKey).toHaveBeenCalledWith({ name: 'Chats 2', limit: 50, limit_reset: null, include_byok_in_limit: false })
+    expect(w.get('[data-test="orm-secret-value"]').element.value).toBe(SECRET)
+    await w.get('[data-test="orm-secret-done"]').trigger('click')
+    expect(w.find('[data-test="orm-secret"]').exists()).toBe(false)
+    expect(w.html()).not.toContain(SECRET)
+  })
+
+  it('switches AADML to the new key only when the server says the Test passed, then offers to disable the old key', async () => {
+    await mountAdded()
+    confirmMock.mockResolvedValue(true)
+    api.openRouterManagementCreateKey.mockResolvedValue({ data: { key: SECRET, data: keyRow(9) } })
+    await w.get('[data-test="orm-create-open"]').trigger('click')
+    await w.get('[data-test="orm-new-name"]').setValue('Chats 2')
+    await w.get('[data-test="orm-create-form"]').trigger('submit'); await flushPromises()
+    api.openRouterManagementUseAsAadml.mockRejectedValueOnce({ response: { data: { error: 'test_failed', detail: 'The Test with the new key failed, so AADML still uses its old key: Insufficient credits' } } })
+    await w.get('[data-test="orm-use-as-aadml"]').trigger('click'); await flushPromises()
+    expect(w.get('[data-test="orm-switch-error"]').text()).toContain('still uses its old key')
+    expect(w.get('[data-test="orm-secret-value"]').element.value).toBe(SECRET)
+    api.openRouterManagementUseAsAadml.mockResolvedValueOnce({ data: { switched: true, previous_label: 'sk-or-v1-aad...1' } })
+    await w.get('[data-test="orm-use-as-aadml"]').trigger('click'); await flushPromises()
+    expect(api.openRouterManagementUseAsAadml).toHaveBeenLastCalledWith({ key: SECRET })
+    expect(w.find('[data-test="orm-secret"]').exists()).toBe(false)
+    expect(w.get('[data-test="orm-old-key-note"]').text()).toContain('sk-or-v1-aad...1')
+    expect(w.find('[data-test="orm-disable-old"]').exists()).toBe(true)
+  })
+
+  it('a read-only management key hides the change buttons once OpenRouter says so', async () => {
+    await mountAdded()
+    confirmMock.mockResolvedValue(true)
+    api.openRouterManagementUpdateKey.mockRejectedValue({ response: { data: { error: 'read_only', detail: 'This management key is read-only.' } } })
+    await w.get('[data-test="orm-disable-h2"]').trigger('click'); await flushPromises()
+    expect(w.get('[data-test="orm-read-only"]').text()).toContain('read-only')
+    expect(w.find('[data-test="orm-delete-h2"]').exists()).toBe(false)
+    expect(w.find('[data-test="orm-create-open"]').exists()).toBe(false)
+  })
+
+  it('says when AADML cannot tell which key it runs on', async () => {
+    api.openRouterManagementKeys.mockResolvedValue({ data: keysPayload({ aadml_key_known: false, aadml_label: null,
+      keys: [keyRow(2, { protected: true })] }) })
+    await mountAdded()
+    expect(w.find('[data-test="orm-aadml-unknown"]').exists()).toBe(true)
+    expect(w.get('[data-test="orm-delete-h2"]').attributes('disabled')).toBeDefined()
   })
 })

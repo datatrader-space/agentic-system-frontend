@@ -106,7 +106,7 @@ export const adminDescriptions = {
   "platform": "Users, traffic, and security analytics",
   "issues": "Review reported issues and resolutions",
   "platform-apis": "AI providers, models, and web search",
-  "openrouter-management": "The OpenRouter account's management key",
+  "openrouter-management": "The OpenRouter account: its balance and its API keys",
   "oauth-providers": "Sign-in apps that connectors use",
   "model-defaults": "Choose platform model defaults",
   "ready-models": "Start, stop and price the hosted models people use",

@@ -377,6 +377,12 @@ export default {
   openRouterManagementSaveKey: (body) => api.post('/admin/openrouter-management/key/', body),
   openRouterManagementTest: () => api.post('/admin/openrouter-management/test/'),
   openRouterManagementRemove: () => api.post('/admin/openrouter-management/remove/'),
+  // Phase 1 step 2: the account's API keys. A created key's secret comes back once and is never stored by the page.
+  openRouterManagementKeys: () => api.get('/admin/openrouter-management/keys/', { noCache: true }),
+  openRouterManagementCreateKey: (body) => api.post('/admin/openrouter-management/keys/', body),
+  openRouterManagementUpdateKey: (hash, body) => api.patch(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`, body),
+  openRouterManagementDeleteKey: (hash) => api.delete(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`),
+  openRouterManagementUseAsAadml: (body) => api.post('/admin/openrouter-management/keys/use-as-aadml/', body),
   createPartnerKey: (userId, name) => api.post('/admin/partner-keys/', { user_id: userId, name }),
   revokePartnerKey: (id) => api.post(`/admin/partner-keys/${id}/revoke/`),
   togglePartnerKey: (id, revoked) => api.post(`/admin/partner-keys/${id}/toggle/`, { revoked }),
