@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   diagnoseWhy, runDiagnostic, diagnosticWords, containerState, containerWhat, endedLine, systemLines, DIAGNOSE_AGENT,
-  DIAGNOSE_LINES, DIAGNOSE_DEFAULT_LINES,
+  DIAGNOSE_LINES, DIAGNOSE_DEFAULT_LINES, cleanupWhy, cleanupPlan, bytesWords, imageName, removalLine, MAINTAIN_AGENT,
 } from '../src/api/machines.js';
 
 const online = { id: 9, name: 'machine 9', state: 'online', agent_version: '1.9.7', diagnostics: true, diagnostics_agent: '1.9.7' };
@@ -97,4 +97,39 @@ test('the two calls go to the machine\'s own routes, the request with the CSRF t
   ]);
   assert.deepEqual(JSON.parse(seen[0].init.body), { action: 'logs', arguments: { container: 'aadml-try-292', lines: 200 } });
   assert.equal(seen[0].init.headers['X-CSRFToken'], 'tok');
+});
+
+// ── machine maintenance (agent 1.9.12; backend machine_diagnostics.CHANGES) ──────────────────────────────────────
+test('removing unused images is offered only online and from agent 1.9.12, and the change goes through maintain', async () => {
+  const ready = { ...online, agent_version: '1.9.12', maintenance: true, maintenance_agent: '1.9.12' };
+  assert.equal(cleanupWhy(ready), '');
+  assert.match(cleanupWhy({ ...ready, state: 'offline' }), /^machine 9 is offline/);
+  assert.equal(cleanupWhy({ ...ready, agent_version: '1.9.11', maintenance: false }),
+    'Removing unused images needs agent 1.9.12. machine 9 runs 1.9.11; it updates itself first, when it is idle.');
+  assert.equal(MAINTAIN_AGENT, '1.9.12');
+  const calls = [];
+  const api = {
+    diagnose: async () => { throw new Error('a change never goes through diagnose'); },
+    maintain: async (id, action, args) => { calls.push([id, action, args]); return { request_id: 'r9', request: { state: 'pending' } }; },
+    diagnosis: async () => ({ request: { state: 'answered', change: true, answer: { removed: { images: [] } } } }),
+  };
+  const request = await runDiagnostic(api, 9, 'remove_unused', { images: ['sha256:x'], containers: [] }, { change: true, sleep: async () => {} });
+  assert.equal(request.state, 'answered');
+  assert.deepEqual(calls, [[9, 'remove_unused', { images: ['sha256:x'], containers: [] }]]);
+});
+
+test('the list, the plan and the result are said in words', () => {
+  assert.equal(bytesWords(0), '0 bytes');
+  assert.equal(bytesWords(9.3 * 1024 ** 3), '9.3 GB');
+  assert.equal(bytesWords(512 * 1024 ** 2), '512 MB');
+  assert.equal(bytesWords(223 * 1024 ** 3), '223 GB');
+  assert.equal(imageName({ names: ['ghcr.io/o/aadml-hf-photo@sha256:' + 'b'.repeat(64)] }), 'aadml-hf-photo @ bbbbbbbbbbbb');
+  assert.equal(imageName({ names: ['ghcr.io/o/aadml-sam3-serve:v1'] }), 'aadml-sam3-serve:v1');
+  const plan = cleanupPlan({ images: [{ id: 'a', size: 5, in_use: false }, { id: 'b', size: 7, in_use: true }], leftovers: [{ id: 'c' }] });
+  assert.deepEqual([plan.images.map(i => i.id), plan.containers.map(c => c.id), plan.bytes, plan.empty], [['a'], ['c'], 5, false]);
+  assert.equal(cleanupPlan({ images: [{ id: 'b', in_use: true }], leftovers: [] }).empty, true);
+  assert.equal(removalLine({ removed: { images: [{}, {}], containers: [{}] }, bytes_freed: 2 * 1024 ** 3, bytes_measured: true, failed: [] }),
+    'Removed 2 images and 1 leftover container, 2 GB freed.');
+  assert.equal(removalLine({ removed: { images: [{}], containers: [] }, bytes_freed: 1024 ** 3, bytes_measured: false, failed: [{ id: 'x' }] }),
+    'Removed 1 image, about 1 GB freed. 1 could not be removed; the reason is shown for each.');
 });

@@ -22,6 +22,10 @@ export const machinesApi = {
   // POST -> 202 {request_id, request}; GET -> {request: {id, action, arguments, state, said, answer, ...}}.
   diagnose: (id, action, args = {}) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/diagnose/`, { method: 'POST', body: { action, arguments: args } }),
   diagnosis: (id, requestId) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/diagnose/${encodeURIComponent(requestId)}/`),
+  // Machine maintenance (an Admin; agent 1.9.12): a CHANGE, never a diagnostic. Removes the AADML images and leftover
+  // containers the person confirmed from the `images` diagnostic's list. POST -> 202 {request_id, request}; read back
+  // with `diagnosis`.
+  maintain: (id, action, args = {}) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/maintain/`, { method: 'POST', body: { action, arguments: args } }),
 };
 
 // ── the agent's own log (backend: machines.agent_log; agent 1.9.3 sends it with each heartbeat) ──────────────────
@@ -247,11 +251,12 @@ export function diagnoseWhy(machine) {
 }
 // Ask the machine and wait for its answer: the request as the backend last said it (answered, refused, expired, or
 // still pending once the tries are used up). `sleep` is passed in so a test needs no clock.
-export async function runDiagnostic(api, machineId, action, args = {}, { sleep = ms => new Promise(r => setTimeout(r, ms)), tries = DIAGNOSE_TRIES, isGone = () => false } = {}) {
-  const made = await api.diagnose(machineId, action, args);
+// `change` (machine maintenance, agent 1.9.12) asks through `maintain` instead: the same request, read back the same way.
+export async function runDiagnostic(api, machineId, action, args = {}, { sleep = ms => new Promise(r => setTimeout(r, ms)), tries = DIAGNOSE_TRIES, isGone = () => false, change = false, pollMs = DIAGNOSE_POLL_MS } = {}) {
+  const made = await (change ? api.maintain : api.diagnose)(machineId, action, args);
   let request = made?.request || { id: made?.request_id, state: 'pending' };
   for (let i = 0; i < tries && request?.state === 'pending' && !isGone(); i += 1) {
-    await sleep(DIAGNOSE_POLL_MS);
+    await sleep(pollMs);
     if (isGone()) break;
     request = (await api.diagnosis(machineId, made.request_id))?.request || request;
   }
@@ -309,4 +314,62 @@ export function systemLines(answer) {
   const docker = answer.docker || {};
   lines.push(['Docker', docker.answers ? `Answers, version ${docker.version?.Version || docker.info?.ServerVersion || 'unknown'}${docker.info?.OperatingSystem ? ` on ${docker.info.OperatingSystem}` : ''}` : `Does not answer${docker.error ? `: ${docker.error}` : ''}`]);
   return lines;
+}
+
+// ── machine maintenance (backend: machine_diagnostics.CHANGES; agent 1.9.12: ml/machine_agent/maintain.py) ─────────
+// The `images` diagnostic lists AADML's own images on the machine with what uses each; the CHANGE `remove_unused`
+// removes the ones the person confirmed that are still unused when the machine runs it. The backend and the agent
+// check every request again; these helpers only pick what to show and put it in words.
+export const MAINTAIN_AGENT = '1.9.12';
+// A removal of many gigabytes takes minutes: the page reads it every 2 seconds for up to 20 minutes.
+export const MAINTAIN_POLL_MS = 2000;
+export const MAINTAIN_TRIES = 600;
+// Why the machine's images cannot be listed or removed now, in words ('' when they can).
+export function cleanupWhy(machine) {
+  if (!machine) return '';
+  if (machine.state !== 'online') return `${machine.name} is offline. Its images can be listed once it is back online.`;
+  if (!(machine.maintenance ?? agentAtLeast(machine.agent_version, MAINTAIN_AGENT))) {
+    const needs = machine.maintenance_agent || MAINTAIN_AGENT;
+    return `Removing unused images needs agent ${needs}. ${machine.name} runs ${machine.agent_version || 'an older agent'}; it updates itself first, when it is idle.`;
+  }
+  return '';
+}
+// Bytes in words: "9.3 GB", "512 MB", "0 bytes".
+export function bytesWords(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return '0 bytes';
+  const units = [['TB', 1024 ** 4], ['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]];
+  for (const [unit, size] of units) {
+    if (n >= size) {
+      const shown = n / size;
+      return `${shown >= 100 ? Math.round(shown) : Number(shown.toFixed(1))} ${unit}`;
+    }
+  }
+  return `${Math.round(n)} bytes`;
+}
+// An image's name to show: its repository's last part and tag or short digest ("aadml-hf-photo @ 1a2b3c4d5e6f").
+export function imageName(image) {
+  const name = String((image?.names || [])[0] || image?.id || '');
+  const [repository, digest] = name.split('@');
+  const last = repository.split('/').pop() || repository;
+  if (digest) return `${last} @ ${digest.replace(/^sha256:/, '').slice(0, 12)}`;
+  return last;
+}
+// What the list says would go: the unused images and the leftover containers, and the space at most freed.
+export function cleanupPlan(answer) {
+  const images = (answer?.images || []).filter(image => image && !image.in_use);
+  const containers = Array.isArray(answer?.leftovers) ? answer.leftovers : [];
+  const bytes = images.reduce((sum, image) => sum + (Number(image.size) || 0), 0);
+  return { images, containers, bytes, empty: !images.length && !containers.length };
+}
+// What the machine did, in one line.
+export function removalLine(answer) {
+  const images = answer?.removed?.images?.length || 0;
+  const containers = answer?.removed?.containers?.length || 0;
+  const freed = bytesWords(answer?.bytes_freed);
+  const parts = [`${images} image${images === 1 ? '' : 's'}`];
+  if (containers) parts.push(`${containers} leftover container${containers === 1 ? '' : 's'}`);
+  const failed = answer?.failed?.length || 0;
+  const said = `Removed ${parts.join(' and ')}, ${answer?.bytes_measured === false ? 'about ' : ''}${freed} freed.`;
+  return failed ? `${said} ${failed} could not be removed; the reason is shown for each.` : said;
 }
