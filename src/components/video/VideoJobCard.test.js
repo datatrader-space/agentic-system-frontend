@@ -182,6 +182,26 @@ describe('VideoJobCard', () => {
     expect(heard).toEqual(['a shoe'])
   })
 
+  // ADM-1399 live test (run 223105): on a workflow's card the old re-estimate declined the job and failed the run.
+  it("a workflow step's expired estimate is quoted again by the server, never declined", async () => {
+    const job = { ...base, state: 'awaiting_authorization', allowed_actions: ['start', 'decline', 'reestimate'],
+                  quote: { estimate_usd: '0.12', max_usd: '0.12', pricing_status: 'exact', adjustments: [],
+                           expires_at: '2020-01-01T00:00:00Z' } }
+    api.post.mockClear()
+    api.post.mockResolvedValue({ data: { ...job, state: 'cancelled' } })
+    const heard = []
+    const onCompose = (e) => heard.push(e.detail.text)
+    window.addEventListener('video-compose', onCompose)
+    const w = mount(VideoJobCard, { props: { job } })
+    await w.find('[data-test="video-reestimate"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    window.removeEventListener('video-compose', onCompose)
+    expect(api.post).toHaveBeenCalledWith('/video/jobs/j1/reestimate/', {})
+    expect(api.post.mock.calls.some(([url]) => String(url).includes('/decline/'))).toBe(false)
+    expect(heard).toEqual([])
+    expect(w.text()).not.toContain('Reestimate')        // never a second, generic button for it
+  })
+
   it('a fresh estimate keeps its Generate button', () => {
     const job = { ...base, state: 'awaiting_authorization', allowed_actions: ['start', 'decline'],
                   quote: { estimate_usd: '0.12', max_usd: '0.12', pricing_status: 'exact', adjustments: [],

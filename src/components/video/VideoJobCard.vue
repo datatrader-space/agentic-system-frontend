@@ -134,7 +134,7 @@ const terminal = computed(() => ['ready', 'failed', 'cancelled'].includes(props.
 // What the person may do is the server's call (job.allowed_actions): no list, no buttons.
 const allowed = computed(() => (Array.isArray(props.job.allowed_actions) ? props.job.allowed_actions : []))
 const allows = (action) => allowed.value.includes(action)
-const KNOWN = ['start', 'decline', 'stop']
+const KNOWN = ['start', 'decline', 'stop', 'reestimate']
 const otherActions = computed(() => allowed.value.filter((a) => !KNOWN.includes(a) && /^[a-z][a-z_]{0,31}$/.test(a)))
 const actionLabel = (a) => { const t = a.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
 const extras = computed(() => (props.job.state === 'ready' && Array.isArray(props.job.extra_outputs)
@@ -216,6 +216,9 @@ const expired = computed(() => {
 // End the stale estimate and hand its description back to the composer, where Get estimate asks again
 // with the settings the person already chose.
 async function reestimate() {
+  // A workflow step's job (ADM-1399): the server quotes the step again on a new card and the run keeps waiting.
+  // Declining it, as below, failed the run ("The image job was cancelled.") on a page with no composer to refill.
+  if (allows('reestimate')) { await act('reestimate'); return }
   const prompt = (props.job.effective_config && props.job.effective_config.prompt) || ''
   if (allows('decline')) await act('decline')
   if (prompt) window.dispatchEvent(new CustomEvent('video-compose', { detail: { text: prompt } }))
