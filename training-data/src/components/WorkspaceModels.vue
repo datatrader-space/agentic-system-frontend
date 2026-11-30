@@ -19,7 +19,8 @@ import OpenModels from './OpenModels.vue';
 import { callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../api/models.js';
 import { PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
 import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed,
-  mediaKindName, makesVideo, needsPhoto, SIZE_PRESETS, VIDEO_SECONDS, VIDEO_FPS, generateBody } from '../api/workspace.js';
+  mediaKindName, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS, generateBody,
+  isTryOn, tryOnBody, TRY_ON_CATEGORIES, GARMENT_PHOTO_TYPES } from '../api/workspace.js';
 
 const emit = defineEmits(['create', 'navigate']);
 // "Ready-to-use models" are AADML's own: used as they are, never trained here (a base model a run trains from is in
@@ -109,17 +110,47 @@ const readyPipeline = computed(() => onPlatform.value && state.value?.call === '
 const readyMedia = computed(() => (state.value?.call || trying.value?.call) === 'media');
 const mediaTask = computed(() => state.value?.media_task || trying.value?.media_task || '');
 const isVideo = computed(() => makesVideo(mediaTask.value));
-const sizes = computed(() => SIZE_PRESETS[isVideo.value ? 'video' : 'image']);
+// An image-to-image model offers "the photo's own" size first, and sends no size then (sizeChoices).
+const sizes = computed(() => sizeChoices(mediaTask.value));
+// A virtual try-on (FASHN VTON v1.5): a photo of the person and one of the garment, and what the garment is.
+const tryingOn = computed(() => isTryOn(mediaTask.value));
+const TRY_ON_PHOTOS = { person: 'person_image', garment: 'garment_image' };
+const TRY_ON_WHAT = { person: 'The person to dress', garment: 'The garment' };
+const tryOn = ref(emptyTryOn());
+const tryOnUrls = ref({ person: '', garment: '' });
 const gen = ref(emptyGen());
 const genPhotoUrl = ref(''); const generating = ref(false); const genResult = ref(null); const genError = ref(''); const genField = ref('');
 const genSeconds = ref(0); let genTimer = null; const genPrompt = ref('');
-function emptyGen() { return { prompt: '', negative: '', size: makesVideo(mediaTask.value) ? 'landscape' : 'square', seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', photo: null }; }
+function emptyGen() { return { prompt: '', negative: '', size: defaultSize(mediaTask.value), seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', photo: null }; }
+function emptyTryOn() { return { person: null, garment: null, category: 'tops', garmentType: 'model' }; }
+function forgetTryOn() {
+  for (const url of Object.values(tryOnUrls.value)) if (url) URL.revokeObjectURL(url);
+  tryOnUrls.value = { person: '', garment: '' }; tryOn.value = emptyTryOn();
+}
 function forgetGen() {
   if (genPhotoUrl.value) URL.revokeObjectURL(genPhotoUrl.value);
   genPhotoUrl.value = ''; genResult.value = null; genError.value = ''; genField.value = ''; gen.value = emptyGen();
+  forgetTryOn();
   clearInterval(genTimer); generating.value = false;
 }
-watch(isVideo, video => { gen.value.size = video ? 'landscape' : 'square'; }, { immediate: true });
+watch(mediaTask, task => { gen.value.size = defaultSize(task); }, { immediate: true });
+// One photo of a try-on (``which``: person or garment), checked as the other photo inputs are.
+function chooseTryOnPhoto(which, event) {
+  const picked = event.target.files?.[0]; event.target.value = '';
+  genError.value = ''; genField.value = '';
+  if (!picked) return;
+  const field = TRY_ON_PHOTOS[which];
+  if (!PHOTO_TYPES.includes(picked.type)) { showGenError('Choose a JPEG, PNG or WebP photo.', field); return; }
+  if (picked.size > 15 * 1024 * 1024) { showGenError('The photo is larger than 15 MB.', field); return; }
+  if (tryOnUrls.value[which]) URL.revokeObjectURL(tryOnUrls.value[which]);
+  tryOn.value = { ...tryOn.value, [which]: picked };
+  tryOnUrls.value = { ...tryOnUrls.value, [which]: URL.createObjectURL(picked) };
+}
+function removeTryOnPhoto(which) {
+  if (tryOnUrls.value[which]) URL.revokeObjectURL(tryOnUrls.value[which]);
+  tryOnUrls.value = { ...tryOnUrls.value, [which]: '' }; tryOn.value = { ...tryOn.value, [which]: null };
+  nextTick(() => document.getElementById(`gen-${which}`)?.focus());
+}
 function chooseGenPhoto(event) {
   const picked = event.target.files?.[0]; event.target.value = '';
   genError.value = ''; genField.value = '';
@@ -140,7 +171,8 @@ const photoBase64 = picked => new Promise((resolve, reject) => {
   reader.onerror = () => reject(new Error('The photo could not be read. Choose it again.'));
   reader.readAsDataURL(picked);
 });
-const GEN_FIELDS = { prompt: 'gen-prompt', negative_prompt: 'gen-negative', image: 'gen-photo', seconds: 'gen-seconds', fps: 'gen-fps', seed: 'gen-seed', width: 'gen-size-0', height: 'gen-size-0' };
+const GEN_FIELDS = { prompt: 'gen-prompt', negative_prompt: 'gen-negative', image: 'gen-photo', seconds: 'gen-seconds', fps: 'gen-fps', seed: 'gen-seed', width: 'gen-size-0', height: 'gen-size-0',
+  person_image: 'gen-person', garment_image: 'gen-garment', category: 'gen-category', garment_photo_type: 'gen-garment-type-0' };
 function showGenError(words, field) {
   genError.value = words; genField.value = field || '';
   if (GEN_FIELDS[field]) nextTick(() => document.getElementById(GEN_FIELDS[field])?.focus());
@@ -148,11 +180,21 @@ function showGenError(words, field) {
 async function generate() {
   if (generating.value || !trying.value) return;
   genError.value = ''; genField.value = ''; freeUsed.value = '';
-  let image = '';
-  try { if (needsPhoto(mediaTask.value) && gen.value.photo) image = await photoBase64(gen.value.photo); }
-  catch (e) { showGenError(e.message, 'image'); return; }
-  const size = sizes.value.find(item => item.id === gen.value.size) || null;
-  const made = generateBody({ ...gen.value, image, size }, mediaTask.value);
+  let made;
+  if (tryingOn.value) {
+    const photos = {};
+    for (const which of Object.keys(TRY_ON_PHOTOS)) {
+      try { photos[which] = tryOn.value[which] ? await photoBase64(tryOn.value[which]) : ''; }
+      catch (e) { showGenError(e.message, TRY_ON_PHOTOS[which]); return; }
+    }
+    made = tryOnBody({ ...photos, category: tryOn.value.category, garmentType: tryOn.value.garmentType, seed: gen.value.seed });
+  } else {
+    let image = '';
+    try { if (needsPhoto(mediaTask.value) && gen.value.photo) image = await photoBase64(gen.value.photo); }
+    catch (e) { showGenError(e.message, 'image'); return; }
+    const size = sizes.value.find(item => item.id === gen.value.size) || null;
+    made = generateBody({ ...gen.value, image, size }, mediaTask.value);
+  }
   if (made.error) { showGenError(made.error, made.field); return; }
   const key = trying.value.key;
   generating.value = true; genSeconds.value = 0; clearInterval(genTimer);
@@ -160,7 +202,7 @@ async function generate() {
   try {
     const body = await publishedApi.generate(key, made.body);
     if (trying.value?.key !== key) return;
-    genResult.value = body; genPrompt.value = made.body.prompt;
+    genResult.value = body; genPrompt.value = made.body.prompt || 'the person and the garment you chose';
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
     nextTick(() => document.getElementById('gen-result')?.focus());
   } catch (e) {
@@ -173,9 +215,12 @@ async function generate() {
 }
 const genWaiting = computed(() => (isVideo.value
   ? `Generating the video… this can take a few minutes (${genSeconds.value} s so far).`
-  : `Generating the image… (${genSeconds.value} s so far)`));
+  : tryingOn.value ? `Dressing the person in the garment… (${genSeconds.value} s so far)`
+    : `Generating the image… (${genSeconds.value} s so far)`));
+// The Try button: words to make something from, or both photos of a try-on.
+const genReady = computed(() => (tryingOn.value ? Boolean(tryOn.value.person && tryOn.value.garment) : Boolean(gen.value.prompt.trim())));
 const resultName = (kind, i = 0) => `${(trying.value?.key || 'generated').replace(/[^a-z0-9-]+/gi, '-')}-${genResult.value?.seed ?? 'result'}${i ? `-${i + 1}` : ''}.${kind}`;
-onUnmounted(() => { clearInterval(genTimer); if (genPhotoUrl.value) URL.revokeObjectURL(genPhotoUrl.value); });
+onUnmounted(() => { clearInterval(genTimer); if (genPhotoUrl.value) URL.revokeObjectURL(genPhotoUrl.value); forgetTryOn(); });
 function addClass() {
   const name = classText.value.replace(/,/g, ' ').trim().toLowerCase().slice(0, 60);
   classText.value = '';
@@ -440,7 +485,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
       <div v-if="trying&&!trying.repo" class="try-backdrop" aria-hidden="true" @click="close"></div>
       <section v-if="trying&&!trying.repo" id="try-published" class="panel try-panel try-side" :class="{ 'try-side--chat': readyChat }"
                role="dialog" aria-modal="true" aria-labelledby="try-title">
-        <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
+        <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia && tryingOn">{{ trying.name }} dresses the person in your photo in the garment you choose. It runs on AADML, which alone starts and stops it.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
           <button id="try-close" class="icon-button" aria-label="Close trying this model" @click="close"><X :size="18"/></button></header>
         <div v-if="said" class="notice" role="status"><Check :size="16"/><span>{{ said }}</span></div>
         <p v-if="tryError" class="field-error" role="alert">{{ tryError }}</p>
@@ -479,6 +524,33 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
                            :accepts-video="chatTakesVideo" :accepts-photos="chatTakesPhotos" :assistant-name="trying.name" :message-placeholder="`Message ${trying.name}…`" @settled="loadState"/>
             <!-- A hosted image or video generation model (ADM-1365 phase 2c): words (and a photo) in, an image or a video out. -->
             <form v-else-if="state && readyMedia" class="gen-form" novalidate :aria-busy="generating" data-test="gen-form" @submit.prevent="generate">
+              <!-- A virtual try-on (FASHN VTON): a photo of the person, one of the garment, and what the garment is. -->
+              <template v-if="tryingOn">
+                <div class="tryon-photos">
+                  <div v-for="(what, which) in TRY_ON_WHAT" :key="which" class="tryon-photo" :data-test="`tryon-${which}`">
+                    <span :id="`gen-${which}-label`" class="field-label">{{ what }}</span>
+                    <div v-if="tryOnUrls[which]" class="gen-photo">
+                      <img :src="tryOnUrls[which]" :alt="`${what}: ${tryOn[which]?.name || 'photo'}`">
+                      <UiButton :id="`gen-${which}`" :disabled="generating" :aria-label="`Remove the photo ${tryOn[which]?.name || ''}`" @click="removeTryOnPhoto(which)"><X :size="14" aria-hidden="true"/> Remove</UiButton>
+                    </div>
+                    <label v-else class="test-input" :class="{off:generating}"><Upload :size="26" aria-hidden="true"/><strong>{{ which === 'person' ? 'Choose a photo of a person' : 'Choose a photo of the garment' }}</strong><span>JPEG, PNG or WebP, up to 15 MB. The photo is not kept.</span>
+                      <input :id="`gen-${which}`" type="file" accept="image/jpeg,image/png,image/webp" :disabled="generating" :aria-labelledby="`gen-${which}-label`"
+                             :aria-invalid="genField===TRY_ON_PHOTOS[which]" :aria-describedby="genField===TRY_ON_PHOTOS[which] ? 'gen-error' : undefined" @change="chooseTryOnPhoto(which, $event)"></label>
+                  </div>
+                </div>
+                <label class="field-label" for="gen-category">What the garment is
+                  <select id="gen-category" v-model="tryOn.category" class="text-input" :disabled="generating" :aria-invalid="genField==='category'">
+                    <option v-for="item in TRY_ON_CATEGORIES" :key="item.id" :value="item.id">{{ item.label }}</option>
+                  </select></label>
+                <fieldset class="gen-sizes" :disabled="generating">
+                  <legend class="field-label">How the garment is photographed</legend>
+                  <label v-for="(item, i) in GARMENT_PHOTO_TYPES" :key="item.id" class="gen-size" :class="{ on: tryOn.garmentType===item.id }">
+                    <input :id="`gen-garment-type-${i}`" v-model="tryOn.garmentType" type="radio" name="gen-garment-type" :value="item.id">
+                    <span><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></span>
+                  </label>
+                </fieldset>
+              </template>
+              <template v-else>
               <label class="field-label" for="gen-prompt">Describe {{ isVideo ? 'the video' : 'the image' }}</label>
               <textarea id="gen-prompt" v-model="gen.prompt" class="text-input gen-prompt" rows="4" maxlength="2000" :disabled="generating"
                         :placeholder="isVideo ? 'A paper boat drifting down a rainy street, slow camera pan' : 'A sunlit reading corner with a green armchair and plants'"
@@ -500,9 +572,10 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
                 <legend class="field-label">Size</legend>
                 <label v-for="(item, i) in sizes" :key="item.id" class="gen-size" :class="{ on: gen.size===item.id }">
                   <input :id="`gen-size-${i}`" v-model="gen.size" type="radio" name="gen-size" :value="item.id">
-                  <span><strong>{{ item.label }}</strong><small>{{ item.width }} × {{ item.height }}</small></span>
+                  <span><strong>{{ item.label }}</strong><small>{{ item.width ? `${item.width} × ${item.height}` : 'size, kept' }}</small></span>
                 </label>
               </fieldset>
+              </template>
               <div class="gen-numbers">
                 <template v-if="isVideo">
                   <label class="field-label" for="gen-seconds">Seconds<input id="gen-seconds" v-model.number="gen.seconds" class="text-input" type="number" inputmode="numeric"
@@ -513,10 +586,10 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
                 <label class="field-label" for="gen-seed">Seed <span class="muted">(optional)</span><input id="gen-seed" v-model="gen.seed" class="text-input" type="number" inputmode="numeric"
                        min="0" step="1" placeholder="Any" :disabled="generating" aria-describedby="gen-seed-hint" :aria-invalid="genField==='seed'"></label>
               </div>
-              <p id="gen-seed-hint" class="muted gen-hint">The same words, size and seed make the same {{ isVideo ? 'video' : 'image' }} again.</p>
+              <p id="gen-seed-hint" class="muted gen-hint">{{ tryingOn ? 'The same photos, choices and seed make the same image again.' : `The same words, size and seed make the same ${isVideo ? 'video' : 'image'} again.` }}</p>
               <p v-if="genError" id="gen-error" class="field-error" role="alert" data-test="gen-error">{{ genError }}</p>
-              <UiButton type="submit" variant="primary" class="gen-go" :disabled="!ready||generating||!gen.prompt.trim()" data-test="gen-go">
-                <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : 'Generate the image' }}</UiButton>
+              <UiButton type="submit" variant="primary" class="gen-go" :disabled="!ready||generating||!genReady" data-test="gen-go">
+                <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
               <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
             </form>
             <template v-else-if="state && readyPipeline">
@@ -920,6 +993,8 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
 .gen-prompt{resize:vertical;min-height:96px;line-height:1.5}
 .gen-form textarea:focus-visible{outline:3px solid var(--aadml-outline);outline-offset:3px}
 .gen-photo{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.tryon-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tryon-photo{display:flex;flex-direction:column;gap:6px;min-width:0}
 .gen-photo img{max-width:min(100%,240px);max-height:180px;border-radius:8px;border:1px solid #e0e2ea;object-fit:contain;background:#f8f9fb}
 .gen-sizes{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .gen-sizes legend{padding:0;width:100%}

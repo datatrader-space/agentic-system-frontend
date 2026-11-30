@@ -11,7 +11,7 @@ import DownloadBar from './DownloadBar.vue';
 import PredictionResult from './PredictionResult.vue';
 import PipelineResult from './PipelineResult.vue';
 import { isLoraModel, loraBody, loraMedia, LORA_SCALE, tryGenerateApi } from '../api/anyModel.js';
-import { generateBody, makesVideo, needsPhoto, SIZE_PRESETS, VIDEO_SECONDS, VIDEO_FPS } from '../api/workspace.js';
+import { generateBody, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS } from '../api/workspace.js';
 import { trialApi, PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
 import { unanswered } from '../api/models.js';
 
@@ -87,9 +87,10 @@ async function choose(event) {
 const lora = computed(() => isLoraModel(model.value) || isLoraModel(state.value));
 const loraTask = computed(() => model.value?.task || state.value?.task || 'text-to-image');
 const isVideo = computed(() => makesVideo(loraTask.value));
-const gen = ref({ prompt: '', negative: '', size: 'square', seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', scale: LORA_SCALE.start, photo: null });
-const sizes = computed(() => SIZE_PRESETS[isVideo.value ? 'video' : 'image']);
-watch(isVideo, () => { gen.value.size = sizes.value[0].id; });
+const gen = ref({ prompt: '', negative: '', size: defaultSize(loraTask.value), seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', scale: LORA_SCALE.start, photo: null });
+// An image-to-image LoRA keeps the photo's own size unless another is chosen (sizeChoices).
+const sizes = computed(() => sizeChoices(loraTask.value));
+watch(loraTask, task => { gen.value.size = defaultSize(task); });
 const genError = ref(''); const generating = ref(false); const made = ref(null); const genPrompt = ref(''); const genSeconds = ref(0); let genTimer = null;
 onUnmounted(() => clearInterval(genTimer));
 watch(chosen, () => { made.value = null; genError.value = ''; });
@@ -175,7 +176,7 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
           <label class="field-label" for="lora-prompt">Prompt<textarea id="lora-prompt" v-model="gen.prompt" class="text-input" rows="3" maxlength="2000" :disabled="!ready" placeholder="Use the trigger words it learnt, e.g. sks mug on a beach at sunset"/></label>
           <label class="field-label" for="lora-negative_prompt">Leave out (optional)<input id="lora-negative_prompt" v-model="gen.negative" class="text-input" maxlength="2000" :disabled="!ready"></label>
           <label v-if="needsPhoto(loraTask)" class="field-label" for="lora-image">Photo to start from<input id="lora-image" type="file" class="text-input" accept="image/jpeg,image/png,image/webp" :disabled="!ready" @change="gen.photo=$event.target.files?.[0]||null"></label>
-          <label class="field-label" for="lora-size">Shape<select id="lora-size" v-model="gen.size" class="text-input" :disabled="!ready"><option v-for="z in sizes" :key="z.id" :value="z.id">{{ z.label }}, {{ z.width }} × {{ z.height }}</option></select></label>
+          <label class="field-label" for="lora-size">Shape<select id="lora-size" v-model="gen.size" class="text-input" :disabled="!ready"><option v-for="z in sizes" :key="z.id" :value="z.id">{{ z.width ? `${z.label}, ${z.width} × ${z.height}` : `${z.label} size` }}</option></select></label>
           <div v-if="isVideo" class="lora-pair">
             <label class="field-label" for="lora-seconds">Seconds<input id="lora-seconds" v-model.number="gen.seconds" class="text-input" type="number" :min="VIDEO_SECONDS.min" :max="VIDEO_SECONDS.max" :disabled="!ready"></label>
             <label class="field-label" for="lora-fps">Frames a second<input id="lora-fps" v-model.number="gen.fps" class="text-input" type="number" :min="VIDEO_FPS.min" :max="VIDEO_FPS.max" :disabled="!ready"></label>

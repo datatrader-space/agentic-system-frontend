@@ -390,15 +390,24 @@ export async function followGeneration(asked, { onState, wait = ms => new Promis
 }
 
 // ── a generation model's Try (ADM-1365 phase 2c): the backend's media_task names what it makes ──
-const MEDIA_KINDS = { 'text-to-image': 'Image generation', 'image-to-image': 'Image generation', 'text-to-video': 'Video generation', 'image-to-video': 'Video generation' };
+const MEDIA_KINDS = { 'text-to-image': 'Image generation', 'image-to-image': 'Image generation', 'text-to-video': 'Video generation', 'image-to-video': 'Video generation', 'virtual-try-on': 'Virtual try-on' };
 export const mediaKindName = task => MEDIA_KINDS[task] || '';
 export const makesVideo = task => /-to-video$/.test(task || '');
 export const needsPhoto = task => /^image-to-/.test(task || '');
+// A virtual try-on (FASHN VTON v1.5, UNIVERSAL_SERVE_IMAGE_PLAN.md): a person's photo, a garment's, and its category.
+export const isTryOn = task => task === 'virtual-try-on';
+export const TRY_ON_CATEGORIES = [{ id: 'tops', label: 'Top' }, { id: 'bottoms', label: 'Bottoms' }, { id: 'one-pieces', label: 'One-piece (dress, jumpsuit)' }];
+export const GARMENT_PHOTO_TYPES = [{ id: 'model', label: 'Worn by a person', hint: 'A photo of someone wearing it' }, { id: 'flat-lay', label: 'Product photo', hint: 'Laid flat or on a plain background' }];
 // Sizes offered (the server takes 256 to 2048, a multiple of 8, and reads them again).
 export const SIZE_PRESETS = {
   image: [{ id: 'square', label: 'Square', width: 1024, height: 1024 }, { id: 'portrait', label: 'Portrait', width: 768, height: 1024 }, { id: 'landscape', label: 'Landscape', width: 1024, height: 768 }],
   video: [{ id: 'landscape', label: 'Landscape', width: 768, height: 512 }, { id: 'portrait', label: 'Portrait', width: 512, height: 768 }, { id: 'square', label: 'Square', width: 512, height: 512 }],
 };
+// An image-to-image model keeps the photo's own size unless another is chosen: no width or height is sent (live
+// 2026-11-30, a 512 photo was stretched to 1024 x 1024 because a size was always sent).
+export const PHOTO_SIZE = { id: 'photo', label: "The photo's own", width: null, height: null };
+export const sizeChoices = task => (makesVideo(task) ? SIZE_PRESETS.video : task === 'image-to-image' ? [PHOTO_SIZE, ...SIZE_PRESETS.image] : SIZE_PRESETS.image);
+export const defaultSize = task => sizeChoices(task)[0].id;
 export const VIDEO_SECONDS = { min: 1, max: 10, start: 4 };
 export const VIDEO_FPS = { min: 8, max: 30, start: 16 };
 const whole = value => (value === '' || value === null || value === undefined ? null : Number(value));
@@ -411,7 +420,7 @@ export function generateBody({ prompt = '', negative = '', image = '', size = nu
   const body = { prompt: words };
   if (String(negative).trim()) body.negative_prompt = String(negative).trim();
   if (needsPhoto(task)) body.image = image;
-  if (size) { body.width = size.width; body.height = size.height; }
+  if (size && size.width && size.height) { body.width = size.width; body.height = size.height; }
   if (makesVideo(task)) {
     const s = whole(seconds) ?? VIDEO_SECONDS.start; const f = whole(fps) ?? VIDEO_FPS.start;
     if (!Number.isInteger(s) || s < VIDEO_SECONDS.min || s > VIDEO_SECONDS.max) return { error: 'A video is 1 to 10 seconds long.', field: 'seconds' };
@@ -421,6 +430,22 @@ export function generateBody({ prompt = '', negative = '', image = '', size = nu
   const n = whole(seed);
   if (n !== null) {
     if (!Number.isInteger(n) || n < 0 || n > 4294967295) return { error: 'A seed is a whole number from 0 to 4294967295.', field: 'seed' };
+    body.seed = n;
+  }
+  return { body };
+}
+
+// The body of one try-on, or the field to fix and why: { body } | { error, field }. ``person`` and ``garment`` are the
+// photos' base64 (no data: prefix). The server checks every value again; this only saves a call that would be refused.
+export function tryOnBody({ person = '', garment = '', category = '', garmentType = 'model', seed = '' }) {
+  if (!person) return { error: 'Choose a photo of the person to dress.', field: 'person_image' };
+  if (!garment) return { error: 'Choose a photo of the garment.', field: 'garment_image' };
+  if (!TRY_ON_CATEGORIES.some(item => item.id === category)) return { error: 'Choose what the garment is.', field: 'category' };
+  if (!GARMENT_PHOTO_TYPES.some(item => item.id === garmentType)) return { error: 'Choose how the garment is photographed.', field: 'garment_photo_type' };
+  const body = { person_image: person, garment_image: garment, category, garment_photo_type: garmentType };
+  const n = whole(seed);
+  if (n !== null) {
+    if (!Number.isInteger(n) || n < 0 || n > 2147483647) return { error: 'A seed is a whole number from 0 to 2147483647.', field: 'seed' };
     body.seed = n;
   }
   return { body };
