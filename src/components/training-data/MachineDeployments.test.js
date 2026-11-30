@@ -21,7 +21,7 @@ const AADML = { title: 'AADML', small: "AADML's chat serving", text: "The versio
 const deployAct = vi.fn();
 const page = () => ({
   models: [{ version: 1, name: 'chat-v1', method: 'sft', base_model: 'qwen', approvals: [], deploy_machines: [SMALL, MINE],
-    machines: [], merged: null, download_refused: '' }],
+    machines: [], merged: null }],
   environments: [{ key: 'staging', label: 'Staging', live: null, starting: null, failed: null, history: [], earlier: [],
     deployable: [{ version: 1, name: 'chat-v1', refused: '' }], link: null }],
   serving_refused: '', chat_url: 'https://x/{environment}/', responses_url: 'https://x/{environment}/r',

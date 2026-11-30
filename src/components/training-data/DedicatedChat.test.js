@@ -107,7 +107,7 @@ describe('The chat project\'s Deploy page', () => {
     vi.doMock('../../../training-data/src/api/llm.js', async original => ({
       ...(await original()),
       llmApi: { deploy: vi.fn(async () => ({ models: [{ version: 2, name: 'chat-v2', method: 'sft', base_model: 'qwen', approvals: [],
-        deploy_machines: [], machines: [], merged: null, download_refused: '' }], environments: [], serving_refused: '',
+        deploy_machines: [], machines: [], merged: null }], environments: [], serving_refused: '',
       chat_url: 'https://x/{environment}/', responses_url: 'https://x/{environment}/r', may: { train: true, manage: false }, apps: null })) },
     }));
     const { default: LlmDeploy } = await import('../../../training-data/src/components/LlmDeploy.vue');

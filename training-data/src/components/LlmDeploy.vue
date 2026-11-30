@@ -298,14 +298,13 @@ const revoked = m => m.approvals.filter(a => !a.active);
         <p class="deploy-intro">The adapter is the small file training made; it runs on top of its base model. The merged weights are the base model with the adapter folded in, made once by a job on this server. Each download is recorded with who took it, when, and the licence it carries: the base model's licence applies to what you download.</p>
         <div v-for="m in data.models" :key="m.version" class="download-row">
           <div><strong>{{ m.name }}</strong><span class="deploy-meta"> · {{ m.licence || 'licence unknown' }}</span>
-            <p v-if="m.download_refused" class="deploy-meta">{{ m.download_refused }}</p>
-            <p v-else-if="m.merged" class="deploy-meta"><UiBadge :tone="mergedTone(m.merged.state)">Merged weights: {{ m.merged.state_label }}</UiBadge>
+            <p v-if="m.merged" class="deploy-meta"><UiBadge :tone="mergedTone(m.merged.state)">Merged weights: {{ m.merged.state_label }}</UiBadge>
               <template v-if="m.merged.state === 'ready'">{{ ' ' + bytesText(m.merged.size) }}</template>
               <template v-else-if="m.merged.state === 'preparing' && m.merged.packing"> The job has finished; its files are being checked and packed. For a large model this takes a few minutes; the page asks again on its own.</template>
               <template v-else-if="m.merged.state === 'preparing'"> The merge job is running. This takes a few minutes; the page asks again on its own.</template>
               <template v-else-if="m.merged.failure"> {{ m.merged.failure }}</template></p>
           </div>
-          <div v-if="!m.download_refused" class="env-actions">
+          <div class="env-actions">
             <a class="button" :href="downloadUrl(ref_, m.version, 'adapter')" download><Download :size="14" /> Adapter</a>
             <a v-if="m.merged?.state === 'ready'" class="button" :href="downloadUrl(ref_, m.version, 'merged')" download><Download :size="14" /> Merged weights</a>
             <template v-else-if="m.merged?.state !== 'preparing'">
