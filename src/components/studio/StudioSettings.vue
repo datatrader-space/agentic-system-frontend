@@ -5,6 +5,7 @@
     <div class="ss" role="group" aria-label="Model and settings"><VideoModelPicker two-line :kind="kind" :in-sheet="sheet" />
       <template v-for="field in fields" :key="field.key">
         <VideoChoice v-if="field.kind === 'choice'" :model-value="target[field.key]" :options="optionsOf(field)" :label="labelOf(field)" :in-sheet="sheet" :test-id="testIdOf(field)" @update:model-value="value => target[field.key] = value" />
+        <button v-else-if="field.fixed !== undefined" type="button" class="st-button" disabled :aria-pressed="field.fixed" :data-test="testIdOf(field)" :title="`This model always has ${labelOf(field).toLowerCase()} ${field.fixed ? 'on' : 'off'}`">{{ `${labelOf(field)} ${field.fixed ? 'on' : 'off'}` }}</button>
         <button v-else type="button" class="st-button" :aria-pressed="!!target[field.key]" :data-test="testIdOf(field)" @click="target[field.key] = !target[field.key]">{{ target[field.key] ? `${labelOf(field)} on` : `${labelOf(field)} off` }}</button>
       </template>
       <button v-if="kind === 'video' && model && !fields.some(f => f.key === 'sound')" type="button" class="st-button" disabled>Silent video</button>
@@ -43,7 +44,9 @@ watch(() => props.kind, load, { immediate: true })
 onBeforeUnmount(() => { disposed = true })
 const pickedId = computed(() => props.kind === 'image' ? (video.imageModel?.model_id ?? '') : (video.routeId || video.defaultRouteId || ''))
 const model = computed(() => routeFor(routes.value, props.kind === 'image' ? { modelId: pickedId.value } : { routeId: pickedId.value }))
-const fields = computed(() => schemaFields(model.value))
+// Size only when it is the model's one frame control: resolution and shape already set the frame (a Size beside them
+// showed the model's first size, 480x480, for a 16:9 720p clip and was never sent; 2026-11-30).
+const fields = computed(() => { const all = schemaFields(model.value); const framed = all.some(f => f.key === 'resolution' || f.key === 'aspect_ratio'); return framed ? all.filter(f => f.key !== 'size') : all })
 const target = computed(() => props.kind === 'image' ? video.image : video.settings)
 const labelOf = field => LABELS[field.key] || field.title
 const testIdOf = field => TEST_IDS[props.kind]?.[field.key] || `${props.kind}-${field.key}`

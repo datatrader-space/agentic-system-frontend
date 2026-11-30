@@ -77,6 +77,7 @@ const ServiceDrafts = () => import('./views/ServiceDrafts.vue')
 const OrgSettings = () => import('./views/OrgSettings.vue')
 const WorkspaceDashboard = () => import('./views/WorkspaceDashboard.vue')
 const InviteAccept = () => import('./views/InviteAccept.vue')
+const NotFound = () => import('./views/NotFound.vue')
 const IntegrationGuide = () => import('./views/IntegrationGuide.vue')
 const PublicChat = () => import('./views/PublicChat.vue')
 const SharedConversation = () => import('./views/SharedConversation.vue')
@@ -320,6 +321,8 @@ const router = createRouter({
         { path: 'billing', name: 'dashboard-billing', component: Billing },
         { path: 'settings', redirect: '/dashboard/settings/general' },
         { path: 'settings/:tab', name: 'dashboard-settings', component: SettingsLayout },
+        // Any /dashboard address no page matches: said, inside the app, never a blank screen (2026-11-30).
+        { path: ':pathMatch(.*)*', name: 'dashboard-not-found', component: NotFound },
       ]
     },
     // ── Separate ADMIN dashboard (own shell + sidebar, staff-gated). Admin pages live here, not in
@@ -437,7 +440,9 @@ const router = createRouter({
       name: 'invite-accept',
       component: InviteAccept,
       meta: { requiresAuth: false, public: true }
-    }
+    },
+    // Any other address no route matches (it rendered a blank page, 2026-11-30). Matched last by the router.
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound, meta: { requiresAuth: false, public: true } }
   ]
 })
 

@@ -53,6 +53,20 @@ describe('StudioSettings', () => {
     w.findAllComponents({ name: 'VideoChoice' }).find(c => c.props('testId') === 'video-resolution').vm.$emit('update:modelValue', '1080p')
     expect(state.video.settings.resolution).toBe('1080p'); w.unmount()
   })
+  it('shows sound fixed on for a model that always makes it, and no Size beside resolution and shape', async () => {
+    // ADM-1395: Gemini Omni's schema fixes sound on; a Size beside resolution and shape was never sent (showed 480x480).
+    const OMNI = { ...KLING, route_id: 50, name: 'Gemini Omni', connections: [{ route_id: 50 }], schema: { properties: { resolution: { type: 'string', title: 'Resolution', enum: ['720p'] }, aspect_ratio: { type: 'string', title: 'Shape', enum: ['16:9'] }, size: { type: 'string', title: 'Size', enum: ['480x480', '1280x720'] }, sound: { type: 'boolean', title: 'Sound', const: true, default: true, readOnly: true } } }, ui: { order: ['resolution', 'aspect_ratio', 'size', 'sound'], fields: {} } }
+    vi.mocked(api.getStudioRoutes).mockImplementation(() => Promise.resolve({ data: { routes: [OMNI] } }))
+    state.video.routeId = '50'
+    const w = mount(StudioSettings, { props: { kind: 'video' }, global: { stubs } })
+    await flushPromises()
+    const sound = w.find('[data-test="video-sound"]')
+    expect(sound.text()).toBe('Sound on')
+    expect(sound.attributes('disabled')).toBeDefined()
+    await sound.trigger('click')
+    expect(state.video.settings.sound).toBe(false)                    // a fixed setting is not toggled
+    expect(w.text()).not.toContain('Size'); w.unmount()
+  })
   it('says when the settings could not be read, and reads them again', async () => {
     vi.mocked(api.getStudioRoutes).mockRejectedValueOnce(new Error('offline'))
     const w = mount(StudioSettings, { props: { kind: 'image' }, global: { stubs } })

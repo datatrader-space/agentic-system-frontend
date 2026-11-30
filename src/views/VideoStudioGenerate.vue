@@ -145,7 +145,7 @@ const quote = useLivePrice(() => {
   // An image is priced by its job's own quote, with the request the job sends (video.imageJob), prompt included.
   if (props.kind === 'image') return { kind: 'media', ...video.imageJob(composePreset(selected.value, values.value, details.value, variant.value), video.refs), ...conversation }
   return { kind: 'video', route_id: video.routeId || undefined, prompt: composePreset(selected.value, values.value, details.value, variant.value),
-    params: { duration: Number(video.settings.duration) || undefined, aspect_ratio: video.settings.aspect_ratio || undefined, resolution: video.settings.resolution || undefined, sound: video.options.audio ? !!video.settings.sound : undefined },
+    params: { duration: Number(video.settings.duration) || undefined, aspect_ratio: video.settings.aspect_ratio || undefined, resolution: video.settings.resolution || undefined, size: video.settings.size || undefined, sound: video.soundParam },
     references: references.filter(ref => ref.role !== 'edit_source'), ...conversation }
 })
 const livePrice = computed(() => ({ price: quote.price.value, loading: quote.loading.value, problem: quote.problem.value, code: quote.code.value }))

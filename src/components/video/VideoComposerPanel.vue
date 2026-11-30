@@ -122,12 +122,12 @@
                              :icon="ICON.clock" layout="grid" :in-sheet="sheet || variant === 'chat'" test-id="video-length" />
                 <VideoChoice v-if="resolutionOptions.length" v-model="video.settings.resolution" :options="resolutionOptions" label="Resolution"
                              :icon="ICON.screen" :in-sheet="sheet || variant === 'chat'" test-id="video-resolution" />
-                <button type="button" class="vcp-pill vcp-pill-toggle" data-test="video-sound" :disabled="!o.audio"
-                        :aria-pressed="o.audio && video.settings.sound ? 'true' : 'false'"
-                        :title="o.audio ? 'Generate sound with the video' : 'This model makes silent video'"
+                <button type="button" class="vcp-pill vcp-pill-toggle" data-test="video-sound" :disabled="!o.audio || o.audioAlways"
+                        :aria-pressed="video.soundParam ? 'true' : 'false'"
+                        :title="o.audioAlways ? 'This model always makes sound with the video' : o.audio ? 'Generate sound with the video' : 'This model makes silent video'"
                         @click="video.settings.sound = !video.settings.sound">
-                  <span class="vcp-pill-ic" aria-hidden="true" v-html="o.audio && video.settings.sound ? ICON.sound : ICON.mute"></span>
-                  <span>{{ !o.audio ? 'Silent' : video.settings.sound ? 'Sound on' : 'Sound off' }}</span>
+                  <span class="vcp-pill-ic" aria-hidden="true" v-html="video.soundParam ? ICON.sound : ICON.mute"></span>
+                  <span>{{ !o.audio ? 'Silent' : video.soundParam ? 'Sound on' : 'Sound off' }}</span>
                 </button>
               </template>
               <!-- Image or Video, beside the other settings (owner, 2026-10-20): switching keeps the same chat, so an

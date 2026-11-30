@@ -40,6 +40,8 @@ export function optionsFor(route) {
     resolutions: out.resolutions || [],
     aspectRatios: out.aspect_ratios || [],
     audio: !!out.audio,
+    // The model never renders silently (every price it publishes is with sound, ADM-1395): sound is shown on, fixed.
+    audioAlways: !!out.audio && !!out.audio_always,
   }
 }
 // Which features a route really offers (its `offered` tasks: declared by the provider's catalog or proven
@@ -192,6 +194,9 @@ export const useVideoStore = defineStore('video', {
   getters: {
     route(state) { return findRoute(state.routes, state.routeId || state.defaultRouteId) },
     options() { return optionsFor(this.route) },
+    // The sound a request sends: on for a model that always makes sound, the person's choice for one that may, nothing
+    // for a silent model. Every video request reads this one value (ADM-1395: "no sound" was sent to Gemini Omni).
+    soundParam() { const o = optionsFor(this.route); return o.audio ? (o.audioAlways || !!this.settings.sound) : undefined },
     // The panel shows ONLY what the chosen model offers, so a person is never offered a reference slot, an
     // edit or a continuation the model cannot do.
     can() { return canFor(this.route) },
@@ -594,7 +599,8 @@ export const useVideoStore = defineStore('video', {
           duration: Number(this.settings.duration) || undefined,
           aspect_ratio: this.settings.aspect_ratio || undefined,
           resolution: this.settings.resolution || undefined,
-          sound: this.options.audio ? !!this.settings.sound : undefined,
+          size: this.settings.size || undefined,
+          sound: this.soundParam,
           references: references.filter((r) => r.role !== 'edit_source'),
           base_attachment_id: base,
           scene_id: sceneId || undefined,
@@ -672,7 +678,7 @@ export const useVideoStore = defineStore('video', {
         const body = {
           operation: base ? 'change' : 'generate', route_id: this.routeId || undefined, prompt: text,
           params: { duration: Number(this.settings.duration) || undefined, aspect_ratio: this.settings.aspect_ratio || undefined,
-                    resolution: this.settings.resolution || undefined, sound: this.options.audio ? !!this.settings.sound : undefined },
+                    resolution: this.settings.resolution || undefined, size: this.settings.size || undefined, sound: this.soundParam },
           references: references.filter((r) => r.role !== 'edit_source').map((r) => ({ attachment_id: r.attachment_id, role: r.role })),
           base_attachment_id: base ? base.attachment_id : undefined,
           conversation_id: cid, ...(studioContext ? { studio_context: studioContext } : {}),

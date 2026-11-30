@@ -56,6 +56,21 @@ describe('useVideoStore', () => {
     expect(video.settings.sound).toBe(false)
   })
 
+  it('sends sound on for a model that always makes it, whatever the switch says', async () => {
+    // ADM-1395: "no sound" was sent to Gemini Omni, whose provider refuses it.
+    const OMNI = { ...VEO, route_id: 9, model_id: 'google/gemini-omni-1.1-flash', connections: [{ route_id: 9 }],
+                   outputs: { ...VEO.outputs, audio: true, audio_always: true } }
+    api.get.mockResolvedValue({ data: { routes: [VEO, OMNI], default_route_id: 8 } })
+    await video.loadCapabilities(5)
+    video.settings.sound = false
+    expect(video.soundParam).toBe(false)                           // Veo: the person's choice
+    video.pickRoute('9')
+    if (video.pendingSwitch) video.applySwitch()
+    video.settings.sound = false
+    expect(video.options.audioAlways).toBe(true)
+    expect(video.soundParam).toBe(true)
+  })
+
   it('a request goes to the agent as the person\'s message, with the panel\'s choices beside it', async () => {
     // Like Create-Image: the agent writes the video prompt; the request and its result stay in the thread.
     api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: 7 } })

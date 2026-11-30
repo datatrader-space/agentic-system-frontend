@@ -27,7 +27,8 @@ export function schemaFields(route) {
   const order = route?.ui?.order || Object.keys(props)
   return order.filter(key => props[key] && !OWN_INPUTS.has(key) && !hints[key]?.advanced).map(key => {
     const p = props[key]
-    if (p.type === 'boolean') return { key, kind: 'toggle', title: p.title || key }
+    // A setting the model fixes (``readOnly`` + ``const``: Gemini Omni always makes sound, ADM-1395) is shown, not chosen.
+    if (p.type === 'boolean') return { key, kind: 'toggle', title: p.title || key, ...(p.readOnly && typeof p.const === 'boolean' ? { fixed: p.const } : {}) }
     let values = Array.isArray(p.enum) ? p.enum : null
     if (!values && p.type === 'integer' && Number.isInteger(p.minimum) && Number.isInteger(p.maximum) && p.maximum - p.minimum < 20) {
       values = Array.from({ length: p.maximum - p.minimum + 1 }, (_, i) => p.minimum + i)
