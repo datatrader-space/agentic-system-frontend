@@ -110,8 +110,7 @@
 
       <div v-if="state.has_key && workspaces.length > 1 && WORKSPACED_TABS.includes(tab)" class="orm-ws-pick">
         <label class="orm-label" for="orm-ws">Workspace</label>
-        <select id="orm-ws" v-model="pickedWorkspace" class="orm-input" data-test="orm-ws-pick">
-          <option value="">The default workspace</option>
+        <select id="orm-ws" class="orm-input" :value="wsParams.workspace_id" data-test="orm-ws-pick" @change="pickedWorkspace = $event.target.value">
           <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
       </div>
@@ -223,7 +222,8 @@
 
       <template v-if="state.has_key">
         <!-- A panel is built the first time its tab is opened, then kept (its state survives switching tabs). -->
-        <div v-if="seen.rules" v-show="tab === 'rules'" id="orm-panel-rules" role="tabpanel" aria-labelledby="orm-tab-rules" tabindex="0">
+        <div v-if="seen.rules && !wsReady" v-show="tab === 'rules'" class="orm-skeleton orm-skeleton-sm" role="status" aria-label="Loading the workspace"></div>
+        <div v-if="seen.rules && wsReady" v-show="tab === 'rules'" id="orm-panel-rules" role="tabpanel" aria-labelledby="orm-tab-rules" tabindex="0">
           <OpenRouterArea title="Guardrails" id-prefix="guardrails" :params="wsParams" create-label="Create guardrail"
                           intro="Rules on API keys: a spending limit, the providers and models they may use, data regions, zero data retention and content filters."
                           :ops="{ list: 'guardrails.list', create: 'guardrails.create', update: 'guardrails.update', remove: 'guardrails.delete' }"
@@ -252,7 +252,8 @@
           </OpenRouterArea>
         </div>
 
-        <div v-if="seen.byok" v-show="tab === 'byok'" id="orm-panel-byok" role="tabpanel" aria-labelledby="orm-tab-byok" tabindex="0">
+        <div v-if="seen.byok && !wsReady" v-show="tab === 'byok'" class="orm-skeleton orm-skeleton-sm" role="status" aria-label="Loading the workspace"></div>
+        <div v-if="seen.byok && wsReady" v-show="tab === 'byok'" id="orm-panel-byok" role="tabpanel" aria-labelledby="orm-tab-byok" tabindex="0">
           <OpenRouterArea title="Provider keys (BYOK)" id-prefix="byok" :params="wsParams" create-label="Add provider key"
                           intro="Your own provider keys (for example OpenAI or Anthropic) used through OpenRouter. A key is write-only: OpenRouter never returns it. To rotate one, change it and paste the new key."
                           :ops="{ list: 'byok.list', create: 'byok.create', update: 'byok.update', remove: 'byok.delete' }" :omit="['workspace_id']"
@@ -260,7 +261,8 @@
                           :facts="byokFacts" empty-text="No provider keys are added." />
         </div>
 
-        <div v-if="seen.logging" v-show="tab === 'logging'" id="orm-panel-logging" role="tabpanel" aria-labelledby="orm-tab-logging" tabindex="0">
+        <div v-if="seen.logging && !wsReady" v-show="tab === 'logging'" class="orm-skeleton orm-skeleton-sm" role="status" aria-label="Loading the workspace"></div>
+        <div v-if="seen.logging && wsReady" v-show="tab === 'logging'" id="orm-panel-logging" role="tabpanel" aria-labelledby="orm-tab-logging" tabindex="0">
           <OpenRouterArea title="Logging destinations" id-prefix="logging" :params="wsParams" create-label="Add destination"
                           intro="Where OpenRouter sends a copy of each request's record (Langfuse, Datadog, a webhook and others). OpenRouter allows up to 5 enabled destinations per workspace. Secret settings are never shown back; leave them out of a change to keep them."
                           :ops="{ list: 'logging.list', create: 'logging.create', update: 'logging.update', remove: 'logging.delete' }" :omit="['workspace_id']"
@@ -387,12 +389,20 @@ function tabKey(e) {
 const workspaces = ref([])
 const pickedWorkspace = ref('')
 const WORKSPACED_TABS = ['rules', 'byok', 'logging']
-const wsParams = computed(() => (pickedWorkspace.value ? { workspace_id: pickedWorkspace.value } : {}))
+// OpenRouter's policy lists refuse a call without a workspace (400 "Invalid guardrail policy request", read live
+// 2026-11-30), so every workspaced area names one: the picked one, else the account's first. The areas wait for it.
+const wsReady = ref(false)
+const wsParams = computed(() => {
+  const id = pickedWorkspace.value || workspaces.value[0]?.id
+  return id ? { workspace_id: id } : {}
+})
 async function loadWorkspaces() {
   try {
     workspaces.value = (await call('workspaces.list'))?.data || []
   } catch {
-    workspaces.value = []      // the picker only appears with several workspaces; the Workspaces tab says why it failed
+    workspaces.value = []      // the areas then say what OpenRouter answered; the Workspaces tab says why it failed
+  } finally {
+    wsReady.value = true
   }
 }
 

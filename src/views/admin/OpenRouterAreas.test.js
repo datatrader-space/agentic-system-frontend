@@ -19,12 +19,15 @@ import OpenRouterArea from './OpenRouterArea.vue'
 import OpenRouterSchemaForm from './OpenRouterSchemaForm.vue'
 import OpenRouterUsage from './OpenRouterUsage.vue'
 import AdminOpenRouterManagement from './AdminOpenRouterManagement.vue'
-import { HIDDEN, changedFields, cleanBody, controlOf, draftFrom, unwrap } from './openRouterSchema'
+import { HIDDEN, changedFields, cleanBody, controlOf, draftFrom, titleOf, unwrap } from './openRouterSchema'
 import { readOnly, resetOps } from './openRouterOps'
 
+const idParam = [{ name: 'id' }]
 const OPS = {
-  'guardrails.list': { method: 'GET' }, 'guardrails.create': { method: 'POST' }, 'guardrails.update': { method: 'PATCH' },
-  'guardrails.delete': { method: 'DELETE' }, 'guardrails.assign_keys': { method: 'POST' },
+  'guardrails.list': { method: 'GET', query_params: [{ name: 'workspace_id' }] },
+  'guardrails.create': { method: 'POST', has_body: true }, 'guardrails.update': { method: 'PATCH', path_params: idParam, has_body: true },
+  'guardrails.delete': { method: 'DELETE', path_params: idParam }, 'guardrails.assign_keys': { method: 'POST', path_params: idParam, has_body: true },
+  'policies.budget.list': { method: 'GET', query_params: [{ name: 'workspace_id' }] },
   'organization.members': { method: 'GET' }, 'usage.activity': { method: 'GET' }, 'workspaces.list': { method: 'GET' },
 }
 const GUARDRAIL = {
@@ -65,6 +68,8 @@ describe('reading OpenRouter schemas', () => {
     expect(controlOf('content_filters', p.content_filters)).toBe('json')
     expect(controlOf('key', { type: 'string' })).toBe('secret')
     expect(controlOf('config', { type: 'object' })).toBe('json')
+    expect(titleOf('limit_usd')).toBe('Limit USD')
+    expect(titleOf('enforce_zdr_openai')).toBe('Enforce ZDR openai')
   })
 
   it('never sends an empty setting or the <hidden> mark', () => {
@@ -140,6 +145,17 @@ describe('an area of the account', () => {
     expect(confirmMock).toHaveBeenCalled()
     expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.create', 'POST', { params: {}, body: { name: 'Night' } })
     expect(notifyMock.success).toHaveBeenCalled()
+  })
+
+  it('each call gets only the values it declares; the workspace goes into a create body that holds it', async () => {
+    api.openRouterManagementOpSchema.mockResolvedValue({ data: { body: { ...GUARDRAIL, properties: { ...GUARDRAIL.properties, workspace_id: { type: 'string' } } } } })
+    api.openRouterManagementOp.mockImplementation(async (op) => (op === 'guardrails.list' ? { data: { data: [] } } : { data: { data: { id: 'g2' } } }))
+    w = area({ params: { workspace_id: 'w1' } }); await flushPromises()
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.list', 'GET', { params: { workspace_id: 'w1' }, body: undefined })
+    await w.find('[data-test="ora-g-create"]').trigger('click'); await flushPromises()
+    await w.find('#g-f-name').setValue('Night')
+    await w.find('[data-test="ora-g-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.create', 'POST', { params: {}, body: { name: 'Night', workspace_id: 'w1' } })
   })
 
   it('nothing is sent when the admin says no', async () => {
@@ -219,7 +235,7 @@ describe('the page', () => {
   it('puts every area in a tab of the same page; arrow keys move between tabs and a tab is built when first opened', async () => {
     api.openRouterManagementStatus.mockResolvedValue({ data: added })
     api.openRouterManagementKeys.mockResolvedValue({ data: { keys: [], aadml_key_known: true } })
-    api.openRouterManagementOp.mockResolvedValue({ data: { data: [] } })
+    api.openRouterManagementOp.mockImplementation(async (op) => ({ data: { data: op === 'workspaces.list' ? [{ id: 'w1', name: 'Default' }] : [] } }))
     w = mount(AdminOpenRouterManagement, { attachTo: document.body, global: { stubs: { 'router-link': { template: '<a><slot /></a>' } } } }); await flushPromises()
     const tabs = w.findAll('[role="tab"]')
     expect(tabs.map((t) => t.text())).toEqual(['API keys', 'Rules', 'Usage', 'Workspaces', 'Provider keys', 'Logging', 'Presets', 'Organization'])
@@ -230,6 +246,7 @@ describe('the page', () => {
     expect(w.find('[data-test="orm-tab-rules"]').attributes('tabindex')).toBe('0')
     expect(w.find('#orm-panel-rules').exists()).toBe(true)
     expect(window.location.hash).toBe('#tab-rules')
-    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.list', 'GET', { params: {}, body: undefined })
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.list', 'GET', { params: { workspace_id: 'w1' }, body: undefined })
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('policies.budget.list', 'GET', { params: { workspace_id: 'w1' }, body: undefined })
   })
 })

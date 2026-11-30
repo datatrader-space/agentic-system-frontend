@@ -29,8 +29,8 @@
           <li><span class="oru-swatch is-or" aria-hidden="true"></span>OpenRouter charged</li>
           <li><span class="oru-swatch is-aadml" aria-hidden="true"></span>AADML recorded (dashed)</li>
         </ul>
-        <div ref="plot" class="oru-plot" @pointermove="hover" @pointerleave="hoverIndex = -1">
-          <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" role="img" :aria-label="`Cost per day: OpenRouter charged ${money(totals.openrouter)} and AADML recorded ${money(totals.aadml)} over ${days.length} days. The table below has every day.`">
+        <div :ref="setPlot" class="oru-plot" @pointermove="hover" @pointerleave="hoverIndex = -1">
+          <svg :viewBox="`0 0 ${W} ${H}`" :width="W" :height="H" role="img" :aria-label="`Cost per day: OpenRouter charged ${money(totals.openrouter)} and AADML recorded ${money(totals.aadml)} over ${days.length} days. The table below has every day.`">
             <line v-for="t in ticks" :key="t" class="oru-grid" :x1="PAD_L" :x2="W - PAD_R" :y1="y(t)" :y2="y(t)" />
             <text v-for="t in ticks" :key="`l${t}`" class="oru-axis" :x="PAD_L - 6" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
             <text v-for="i in xLabels" :key="`x${i}`" class="oru-axis" :x="x(i)" :y="H - 6" text-anchor="middle">{{ shortDay(days[i].date) }}</text>
@@ -112,12 +112,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RefreshCw, TriangleAlert } from 'lucide-vue-next'
 import api from '../../services/api'
 import { call, errorText } from './openRouterOps'
 
-const W = 720
+// The chart is drawn at the width it is shown at (measured), so its text is never stretched.
+const W = ref(720)
 const H = 240
 const PAD_L = 56
 const PAD_R = 12
@@ -164,17 +165,17 @@ const xLabels = computed(() => {
   if (n <= 1) return n ? [0] : []
   return [...new Set([0, Math.floor((n - 1) / 2), n - 1])]
 })
-const x = (i) => PAD_L + (days.value.length <= 1 ? 0 : (i / (days.value.length - 1)) * (W - PAD_L - PAD_R))
+const x = (i) => PAD_L + (days.value.length <= 1 ? 0 : (i / (days.value.length - 1)) * (W.value - PAD_L - PAD_R))
 const y = (v) => H - PAD_B - (Number(v) / top.value) * (H - PAD_T - PAD_B)
 const points = (key) => days.value.map((d, i) => `${x(i)},${y(d[key])}`).join(' ')
 
 function hover(e) {
   const box = plot.value?.getBoundingClientRect()
   if (!box || !days.value.length) return
-  const px = ((e.clientX - box.left) / box.width) * W
-  const span = (W - PAD_L - PAD_R) / Math.max(1, days.value.length - 1)
+  const px = e.clientX - box.left
+  const span = (W.value - PAD_L - PAD_R) / Math.max(1, days.value.length - 1)
   hoverIndex.value = Math.min(days.value.length - 1, Math.max(0, Math.round((px - PAD_L) / span)))
-  const left = (x(hoverIndex.value) / W) * box.width
+  const left = x(hoverIndex.value)
   tipStyle.value = left > box.width / 2 ? { right: `${box.width - left + 10}px` } : { left: `${left + 10}px` }
 }
 
@@ -243,7 +244,18 @@ async function runQuery() {
   }
 }
 
+let sizer = null
+function setPlot(el) {
+  plot.value = el
+  watchSize(el)
+}
+function watchSize(el) {
+  if (!el || sizer || typeof ResizeObserver === 'undefined') return
+  sizer = new ResizeObserver(([entry]) => { W.value = Math.max(280, Math.round(entry.contentRect.width)) })
+  sizer.observe(el)
+}
 onMounted(load)
+onBeforeUnmount(() => sizer?.disconnect())
 </script>
 
 <style scoped>
@@ -255,7 +267,7 @@ onMounted(load)
 .oru-swatch.is-or { border-color: var(--oru-or); }
 .oru-swatch.is-aadml { border-color: var(--oru-aadml); border-top-style: dashed; }
 .oru-plot { position: relative; width: 100%; height: 240px; touch-action: pan-y; }
-.oru-plot svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.oru-plot svg { display: block; overflow: visible; }
 .oru-grid { stroke: #e2e8f0; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .oru-axis { fill: #64748b; font-size: 11px; }
 .oru-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }

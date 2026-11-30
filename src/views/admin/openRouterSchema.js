@@ -167,5 +167,6 @@ export function titleOf(name, raw) {
   const t = unwrap(raw || {}).schema.title
   if (t) return t
   const words = String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+    .replace(/\b(usd|zdr|byok|api|url|id|ids|eu|pii|ttl)\b/g, (w) => w.toUpperCase())
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

@@ -33,8 +33,8 @@
 .orm-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .orm-actions-tight { margin-top: 10px; }
 .orm-actions .btn { min-height: 44px; }
-.orm-remove { color: #b91c1c; border-color: #fecaca; }
-.orm-remove:hover:not(:disabled) { background: #fef2f2; }
+.btn.orm-remove { color: #b91c1c; border-color: #fecaca; }
+.btn.orm-remove:hover:not(:disabled) { background: #fef2f2; }
 .orm-state { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 13px; line-height: 1.5; }
 .orm-state svg { flex: none; margin-top: 2px; }
 .orm-state.is-bad { color: #b91c1c; }
@@ -63,7 +63,7 @@
 }
 
 /* Tabs: one per area of the account (WAI-ARIA tabs: arrow keys move, only the open tab is in the Tab order). */
-.orm-tabs { display: flex; gap: 4px; margin-top: 20px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; scrollbar-width: thin; }
+.orm-tabs { display: flex; gap: 4px; margin-top: 20px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .orm-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: #475569; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color .15s, border-color .15s; }
 .orm-tab:hover { color: #0f172a; }
 .orm-tab[aria-selected="true"] { color: #1d4ed8; border-bottom-color: #2563eb; }

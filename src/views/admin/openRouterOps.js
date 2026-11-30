@@ -40,10 +40,20 @@ export const errorText = (e, fallback) => e?.response?.data?.detail || fallback
 
 // One call. A change that puts a rule on AADML's own key is refused by the server until the admin confirms it here.
 // Returns the answer's data, or throws the request's error (null when the admin chose not to confirm).
-export async function call(opId, { params = {}, body } = {}) {
+export async function call(opId, { params: given = {}, body: givenBody } = {}) {
   const { ops } = await loadCatalog()
   const op = ops[opId]
   if (!op) throw new Error(`Unknown action ${opId}`)
+  // Each operation gets only the values it declares. The page's workspace goes in the query where the operation reads
+  // it there, in the body where its settings hold it (creating a guardrail or a policy), and nowhere otherwise.
+  const declared = new Set([...(op.path_params || []), ...(op.query_params || [])].map((p) => p.name))
+  const params = Object.fromEntries(Object.entries(given).filter(([k]) => declared.has(k)))
+  let body = givenBody
+  if (given.workspace_id && !declared.has('workspace_id') && op.has_body) {
+    const s = await schemaOf(opId)
+    const props = s.properties || Object.assign({}, ...((s.oneOf || s.anyOf || []).map((b) => b.properties || {})))
+    if (props.workspace_id && !(body && body.workspace_id)) body = { ...(body || {}), workspace_id: given.workspace_id }
+  }
   try {
     return (await api.openRouterManagementOp(opId, op.method, { params, body })).data
   } catch (e) {
