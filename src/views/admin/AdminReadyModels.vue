@@ -128,6 +128,10 @@
                         :aria-label="`Files of ${m.name || m.key}: ${percentOf(m)}%`" data-test="rm-files-bar"></progress>
               <progress v-else :aria-label="`Files of ${m.name || m.key} are being fetched`"></progress>
             </div>
+            <p v-if="m.state === 'idle'" class="rm-idle" data-test="rm-idle">
+              <Moon :size="15" aria-hidden="true" />Nobody called it for {{ m.idle_minutes || 60 }} minutes, so its server
+              was stopped and uses nothing of the machine. The next call starts it again there, in a minute or two.
+            </p>
             <p v-if="m.state === 'failed' && m.failure_reason" class="rm-failure" role="alert" data-test="rm-failure">
               <TriangleAlert :size="15" aria-hidden="true" />{{ m.failure_reason }}
             </p>
@@ -432,14 +436,15 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ArrowLeft, Boxes, Check, ChevronRight, CircleCheck, CircleOff, Cpu, LoaderCircle, Lock, Play, Plus, RefreshCw, Save,
+import { ArrowLeft, Boxes, Check, ChevronRight, CircleCheck, CircleOff, Cpu, LoaderCircle, Lock, Moon, Play, Plus, RefreshCw, Save,
   Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-vue-next'
 import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
 
 // The admin API (backend FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md section 10.5). The model list always comes from it.
-const STATE_WORD = { on: 'On', starting: 'Starting', off: 'Off', failed: 'Failed' }
-const STATE_ICON = { on: CircleCheck, starting: LoaderCircle, off: CircleOff, failed: TriangleAlert }
+// idle (owner, 2026-11-30): on a machine, no call for an hour stopped its server; the next call starts it again there.
+const STATE_WORD = { on: 'On', idle: 'Idle', starting: 'Starting', off: 'Off', failed: 'Failed' }
+const STATE_ICON = { on: CircleCheck, idle: Moon, starting: LoaderCircle, off: CircleOff, failed: TriangleAlert }
 const POLL_MS = 5000
 
 const loading = ref(true)
@@ -626,7 +631,7 @@ function startedWords(m) {
   const by = who(m.started_by)
   return [by ? `by ${by}` : '', when(m.started_at)].filter(Boolean).join(', ')
 }
-function running(m) { return m.state === 'on' || m.state === 'starting' }
+function running(m) { return m.state === 'on' || m.state === 'starting' || m.state === 'idle' }
 function isBusy(key) { return !!busy[key] }
 function priceChanged(m) { return (pricePick[m.key] || '') !== (m.usd_per_image == null ? '' : String(m.usd_per_image)) }
 // Why Start cannot be pressed, or what Run on means now: a disabled control always says why.
@@ -682,10 +687,10 @@ function take(data) {
 const stateFilter = ref('all')
 const kindFilter = ref('')
 const nameFilter = ref('')
-const STATE_RANK = { on: 0, starting: 1, failed: 2, off: 3 }
+const STATE_RANK = { on: 0, idle: 1, starting: 2, failed: 3, off: 4 }
 const stateOf = m => (STATE_WORD[m.state] ? m.state : 'off')
 const stateFilters = computed(() => [{ key: 'all', label: 'All', count: models.value.length },
-  ...['on', 'starting', 'failed', 'off'].map(s => ({ key: s, label: STATE_WORD[s], count: models.value.filter(m => stateOf(m) === s).length }))])
+  ...['on', 'idle', 'starting', 'failed', 'off'].map(s => ({ key: s, label: STATE_WORD[s], count: models.value.filter(m => stateOf(m) === s).length }))])
 const modelKinds = computed(() => {
   const seen = new Map()
   for (const m of models.value) if (m.kind && !seen.has(m.kind)) seen.set(m.kind, { kind: m.kind, label: m.kind_label || m.kind })
@@ -965,6 +970,9 @@ onBeforeUnmount(() => { disposed = true; stopPolling(); clearTimeout(searchTimer
   color: var(--admin-muted); }
 .rm-state.is-on { color: var(--admin-success); border-color: currentColor; background: color-mix(in srgb, var(--admin-success) 10%, var(--admin-surface)); }
 .rm-state.is-starting { color: var(--admin-accent); border-color: currentColor; background: var(--admin-accent-soft); }
+.rm-state.is-idle { color: var(--admin-muted); border-color: currentColor; background: var(--admin-soft); }
+.rm-idle { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 8px;
+  color: var(--admin-ink); background: var(--admin-soft); font-size: 13px; line-height: 1.5; }
 .rm-state.is-failed { color: var(--admin-danger); border-color: currentColor; background: color-mix(in srgb, var(--admin-danger) 9%, var(--admin-surface)); }
 .rm-state.is-big { padding: 5px 12px; font-size: 12.5px; }
 
