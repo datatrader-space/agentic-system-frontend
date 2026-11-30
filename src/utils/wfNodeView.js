@@ -13,15 +13,18 @@ const CONFIGURED = {
   'trigger.schedule': (d) => scheduleConfigured(d),
   'trigger.webhook': () => true,
   'trigger.channel': (d) => !!d.platform,
-  // A connector binding is only useful once it knows WHICH provider and WHICH account;
-  // filters are genuinely optional (no filters = every event of this type).
-  'trigger.connector': (d) => !!(d.provider && d.connection),
+  // A connector binding needs its provider (its signed URL verifies deliveries against it). The connected account,
+  // the event type and the filters are optional: the binding's own URL receives deliveries, no event type means every
+  // event, no filters mean every resource. Same rule as the server's Validate (compile.py, ADM-1399).
+  'trigger.connector': (d) => !!String(d.provider ?? '').trim(),
   // A camera event knows which camera; a rule is optional (no rule = any rule of the camera).
   'trigger.training.stream_event': (d) => Number(d.source) > 0,
   'agent.run': (d) => !!(d.agent_id && (d.prompt || '').trim()),
   'action.tool': (d) => !!d.tool,
   'action.mcp_tool': (d) => !!(d.agent_id && d.server_id && d.tool_name),
-  'action.script': (d) => !!d.script_id,
+  // Code typed in the step or a saved script (the engine runs either, executor `_run_script`). Only script_id was
+  // read, so a step with its own code showed "Needs setup" while it ran (ADM-1399 live test).
+  'action.script': (d) => !!(d.script_id || String(d.code ?? '').trim()),
   'action.channel': (d) => !!(d.message || '').trim(),
   'action.http': (d) => !!(d.url || '').trim(),
   // The engine reads rules (`conditions`) first, else one `expression` (executor.py `_run_condition`). F3: the
@@ -122,7 +125,7 @@ export function nodeConfigPreview(type, data) {
     }
     if (type === 'action.tool') return d.tool || ''
     if (type === 'action.mcp_tool') return d.tool_name ? `${d.server_name || '?'}.${d.tool_name}` : ''
-    if (type === 'action.script') return d.script_id ? `script #${d.script_id}` : ''
+    if (type === 'action.script') return d.script_id ? `script #${d.script_id}` : (String(d.code ?? '').trim() ? 'Python code' : '')
     if (type === 'action.channel') return [d.kind, d.slack_channel || d.url].filter(Boolean).join(' · ')
     if (type === 'logic.condition') {
       const rules = conditionRules(d)

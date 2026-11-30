@@ -82,6 +82,23 @@ describe('the condition step (F3)', () => {
   })
 })
 
+describe('the Run script step (ADM-1399 live test)', () => {
+  it('code typed in the step is set up, as a saved script is', () => {
+    expect(nodeIsConfigured('action.script', { code: "print('hi')" })).toBe(true)
+    expect(nodeIsConfigured('action.script', { script_id: 12 })).toBe(true)
+    expect(nodeIsConfigured('action.script', { code: '   ' })).toBe(false)
+    expect(nodeConfigPreview('action.script', { code: "print('hi')" })).toBe('Python code')
+    expect(nodeConfigPreview('action.script', { script_id: 12 })).toBe('script #12')
+  })
+})
+
+describe('the Connector event trigger (ADM-1399 live test)', () => {
+  it('is set up with its provider; the account and event type are optional, as the server says', () => {
+    expect(nodeIsConfigured('trigger.connector', { provider: 'github' })).toBe(true)
+    expect(nodeIsConfigured('trigger.connector', { provider: ' ', connection: '12' })).toBe(false)
+  })
+})
+
 describe('the vision steps (ADM-1351)', () => {
   it('are their own category, with Lucide icons, from the server\'s registry', () => {
     for (const type of ['vision.model', 'vision.filter', 'vision.crop', 'vision.draw']) {
