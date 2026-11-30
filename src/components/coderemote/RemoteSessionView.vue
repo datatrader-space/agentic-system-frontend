@@ -76,7 +76,7 @@
                 :session-usd="chat && chat.usage ? chat.usage.sessionUsd : null" :balance-usd="chat && chat.usage ? chat.usage.balanceUsd : null"
                 :context-used="chat && chat.context ? chat.context.used : null" :context-limit="chat && chat.context ? chat.context.limit : null"
                 :models="pickerModels" :model="currentModel" :models-error="modelsError" :can-set-effort="false"
-                @update:text="draft = $event" @send="onSend" @stop="stop" @set-mode="setMode" @set-model="setModel" @cancel-queued="cancelQueued" />
+                @update:text="draft = $event" @send="onSend" @stop="stop" @set-mode="setMode" @set-model="setModel" @cancel-queued="cancelQueued" @edit-queued="editQueued" />
     </div>
   </section>
 </template>
@@ -85,6 +85,7 @@
 import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { ArrowLeft, CircleAlert, Folder, LoaderCircle, Monitor, RefreshCw, Square, WifiOff } from 'lucide-vue-next'
 import { CHAT_UI_OPTIONS, Composer, Transcript, openableUrl } from '@aadml/chat-ui'
+import { joinDraft } from '@aadml/chat-core'
 import '@aadml/chat-ui/style.css'
 import '../letscode/lcChatTokens.css'
 import { REMOTE_MODES, STATE_LABELS, sessionKey } from '@/composables/useCodeRemote'
@@ -175,6 +176,15 @@ function stop() { if (canAct.value) props.remote.stop(props.deviceId, props.sess
 function setMode(m) { if (canAct.value) props.remote.setMode(props.deviceId, props.sessionId, m) }
 function setModel(id) { if (canAct.value) props.remote.setModel(props.deviceId, props.sessionId, id) }
 function cancelQueued(id) { if (canAct.value) props.remote.cancelQueued(props.deviceId, props.sessionId, id) }
+function editQueued(id) { if (canAct.value) props.remote.editQueued(props.deviceId, props.sessionId, id) }
+
+// Text handed back to the input (ADM-1401, as Claude Code): Esc returns the waiting messages, Edit/Up one of them.
+// It goes after whatever is already typed, and the input gets the focus.
+watch(() => s.value && s.value.restoreText, (t) => {
+  if (!t) return
+  draft.value = joinDraft(draft.value, props.remote.takeDraft(props.deviceId, props.sessionId))
+  composerEl.value?.focus()
+})
 function onPermission(a) { if (canAct.value) props.remote.respondPermission(props.deviceId, props.sessionId, a) }
 function onQuestion(r) { if (canAct.value) props.remote.respondQuestion(props.deviceId, props.sessionId, r) }
 function onPlan(r) { if (canAct.value) props.remote.respondPlan(props.deviceId, props.sessionId, r) }

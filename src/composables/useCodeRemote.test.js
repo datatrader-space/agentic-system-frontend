@@ -166,6 +166,48 @@ describe('createCodeRemote', () => {
     expect(MSG).toBeTruthy()
   })
 
+  // ADM-1401, steering as Claude Code: Esc hands the waiting messages back to the input; Edit/Up takes one back.
+  it('puts the waiting messages back in the input after Esc, in the order they were sent', async () => {
+    await start()
+    sock.receive(devicesFrame())
+    remote.open(DEVICE, SESSION)
+    sock.receive(stateFrame(sentOf('subscribe')[0].requestId))
+    const s = remote.sessions[sessionKey(DEVICE, SESSION)]
+    const q1 = '11111111-1111-4111-8111-111111111111'
+    const q2 = '22222222-2222-4222-8222-222222222222'
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(6, { type: 'message.queued', message_id: q1, text: 'first' }) })
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(7, { type: 'message.queued', message_id: q2, text: 'second' }) })
+    expect(s.chat.queued.map((q) => q.text)).toEqual(['first', 'second'])
+    remote.stop(DEVICE, SESSION)
+    expect(sentOf('command').at(-1).command).toMatchObject({ command: 'turn/interrupt' })
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(8, { type: 'message.dequeued', message_id: q1, reason: 'interrupted', text: 'first' }) })
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(9, { type: 'message.dequeued', message_id: q2, reason: 'interrupted', text: 'second' }) })
+    expect(s.chat.queued).toEqual([])
+    expect(remote.takeDraft(DEVICE, SESSION)).toBe('first\n\nsecond')
+    expect(remote.takeDraft(DEVICE, SESSION)).toBe('')
+  })
+
+  it('Edit takes a waiting message back only when the PC cancelled it, never doubled', async () => {
+    await start()
+    sock.receive(devicesFrame())
+    remote.open(DEVICE, SESSION)
+    sock.receive(stateFrame(sentOf('subscribe')[0].requestId))
+    const s = remote.sessions[sessionKey(DEVICE, SESSION)]
+    const q1 = '33333333-3333-4333-8333-333333333333'
+    const q2 = '44444444-4444-4444-8444-444444444444'
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(6, { type: 'message.queued', message_id: q1, text: 'edit me' }) })
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(7, { type: 'message.queued', message_id: q2, text: 'too late' }) })
+    remote.editQueued(DEVICE, SESSION, q1)
+    expect(sentOf('command').at(-1).command).toMatchObject({ command: 'turn/cancelQueued', params: { messageId: q1 } })
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(8, { type: 'message.dequeued', message_id: q1, reason: 'cancelled' }) })
+    expect(remote.takeDraft(DEVICE, SESSION)).toBe('edit me')
+    // The agent took the second one in before the cancel arrived: nothing comes back.
+    remote.editQueued(DEVICE, SESSION, q2)
+    sock.receive({ type: 'event', deviceId: DEVICE, payload: ev(9, { type: 'message.dequeued', message_id: q2, reason: 'sent' }) })
+    expect(remote.takeDraft(DEVICE, SESSION)).toBe('')
+    expect(s.chat.queued).toEqual([])
+  })
+
   it('1013: says "try again in a moment" and reconnects; 4401 stops', async () => {
     vi.useFakeTimers()
     try {

@@ -14,7 +14,7 @@
 // only keep the page from offering what would be refused. Paths arrive already rewritten by the PC (RC-D1): the
 // working folder by its name, others relative or `<outside the project>/<file name>`.
 import { markRaw, reactive, ref } from 'vue'
-import { applyEvent, createChatState, prependHistory, restoreSession } from '@aadml/chat-core'
+import { applyEvent, createChatState, joinDraft, prependHistory, restoreSession, takeRestoreDraft } from '@aadml/chat-core'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
 
 /** Modes a remote person may pick (protocol REMOTE_PERMISSION_MODES): never Autonomous or Bypass. */
@@ -182,6 +182,14 @@ export function createCodeRemote({ url = defaultUrl, socket = reconnectingSocket
         sending: false,
         /** The models the PC's account may use (its `state` answer), as the picker takes them. */
         models: [],
+        /**
+         * Text to put back in this chat's input, as Claude Code does (ADM-1401): what Esc handed back, and a waiting
+         * message taken back with Edit or Up once the PC confirms it left the queue. The view takes it with
+         * `takeDraft` and clears it.
+         */
+        restoreText: '',
+        /** Waiting messages asked back for editing (`editQueued`), until the PC says they left the queue. */
+        editing: new Set(),
       }
     }
     return sessions[key]
@@ -253,9 +261,19 @@ export function createCodeRemote({ url = defaultUrl, socket = reconnectingSocket
     const key = sessionKey(frame.deviceId, p.sessionId)
     const s = sessions[key]
     if (!s || s.status !== 'ready') return
-    const next = applyEvent(s.chat, p)
+    const ev = p.event
+    // A waiting message taken back to edit: its text goes back only when the PC cancelled it (if the agent had
+    // already taken it in, the dequeue says 'sent' and nothing is put back, so it is never doubled).
+    if (ev && ev.type === 'message.dequeued' && s.editing.has(ev.message_id)) {
+      s.editing.delete(ev.message_id)
+      const q = s.chat.queued.find((m) => m.messageId === ev.message_id)
+      if (ev.reason === 'cancelled' && q) s.restoreText = joinDraft(s.restoreText, q.text)
+    }
+    const taken = takeRestoreDraft(applyEvent(s.chat, p))
+    const next = taken.state
+    if (taken.text) s.restoreText = joinDraft(s.restoreText, taken.text)
     if (next === s.chat) return
-    if (p.event && p.event.type === 'message.user') s.sending = false
+    if (ev && ev.type === 'message.user') s.sending = false
     if (next.gap) {
       // Events were missed: build the chat again from the PC (a state applied over a gap would hide them).
       s.chat = markRaw({ ...next, gap: false })
@@ -385,6 +403,21 @@ export function createCodeRemote({ url = defaultUrl, socket = reconnectingSocket
     },
     stop(deviceId, sessionId) { return command(deviceId, sessionId, 'turn/interrupt', {}) },
     cancelQueued(deviceId, sessionId, messageId) { return command(deviceId, sessionId, 'turn/cancelQueued', { messageId }) },
+    /** Edit or Up on a waiting message: take it out of the queue; its text comes back through `takeDraft`. */
+    editQueued(deviceId, sessionId, messageId) {
+      const s = sessions[sessionKey(deviceId, sessionId)]
+      const id = command(deviceId, sessionId, 'turn/cancelQueued', { messageId })
+      if (id && s) s.editing.add(messageId)
+      return id
+    },
+    /** The text to put back in this chat's input (see `restoreText`), once. */
+    takeDraft(deviceId, sessionId) {
+      const s = sessions[sessionKey(deviceId, sessionId)]
+      if (!s || !s.restoreText) return ''
+      const t = s.restoreText
+      s.restoreText = ''
+      return t
+    },
     respondPermission(deviceId, sessionId, answer) {
       const params = { requestId: answer.requestId, decision: answer.decision }
       // From the web "Always allow" is saved for this session only, and the rule is the card's own (RC-D3).
