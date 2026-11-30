@@ -37,8 +37,9 @@
       <ScheduleSettings v-else-if="type === 'trigger.schedule'" />
 
       <template v-else-if="type === 'trigger.webhook'">
-        <p class="ns-note">Starts the workflow when an HTTP POST request arrives at this address.</p>
+        <p class="ns-note">Starts the workflow when a signed HTTP POST request arrives at this address.</p>
         <InboundUrl :path="triggerPath('webhook', 'webhook_path')" label="Endpoint address" method="POST" v-bind="addressNote" />
+        <TriggerSecretField :path="triggerPath('webhook', 'webhook_path')" />
       </template>
 
       <template v-else-if="type === 'trigger.channel'">
@@ -51,10 +52,10 @@
       <template v-else-if="type === 'trigger.connector'">
         <SchemaForm :fields="fields" />
         <InboundUrl :path="triggerPath('connector', 'connector_path')" label="Inbound address" method="POST" v-bind="addressNote" />
+        <TriggerSecretField :path="triggerPath('connector', 'connector_path')" />
         <p class="ns-help">
-          Register this address with the provider. Sign the body with the binding's secret as
-          <code translate="no">X-Signature: sha256=&lt;hmac&gt;</code>; the event type is read from
-          <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
+          Register this address with the provider and give it the signing secret (GitHub: the webhook's Secret). The
+          event type is read from <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
         </p>
       </template>
 
@@ -111,6 +112,7 @@ import ChannelSecretField from './ChannelSecretField.vue'
 import ApprovalDecision from './ApprovalDecision.vue'
 import ApproversField from './ApproversField.vue'
 import InboundUrl from './InboundUrl.vue'
+import TriggerSecretField from './TriggerSecretField.vue'
 import { useNodeEditor } from './nodeEditor'
 import { hasReliability } from '../wfNodeData'
 

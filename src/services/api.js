@@ -1412,6 +1412,10 @@ export default {
     api.post(`/workflow-graph-runs/${runId}/approve/`, { node_id: nodeId, decision }),
   // C: metrics, version history, export/import, starter templates
   getWorkflowGraphMetrics: (id) => api.get(`/workflow-graphs/${id}/metrics/`),
+  // A Webhook / Connector trigger's signing secret, owner only (ADM-1399): reveal it, or rotate it (the old one stops
+  // working at once). Each call is audited; the page keeps the value only while it is shown.
+  getWorkflowTriggerSecret: (id, nodeId) => api.get(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
+  rotateWorkflowTriggerSecret: (id, nodeId) => api.post(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
   exportWorkflowGraph: (id) => api.get(`/workflow-graphs/${id}/export/`),
   importWorkflowGraph: (payload) => api.post('/workflow-graphs/import/', payload),
   getWorkflowGraphVersions: (id, params) => api.get(`/workflow-graphs/${id}/versions/`, { params }),
