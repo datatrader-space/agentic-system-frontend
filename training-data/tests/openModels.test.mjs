@@ -281,3 +281,19 @@ test('a card says its kind and its size in words, never "0", and an admin with a
   assert.match(page, /kindLabel\(row\.kind\)/);
   assert.doesNotMatch(page, /\{\{ row\.size \}\}/);
 });
+
+// 2026-11-30: a pinned library's parts carry their own licences (FASHN's human parser, NVIDIA non-commercial): the card
+// says each as information next to the model's own, as text only.
+test('the card shows each licence note of a model as text', () => {
+  const component = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
+  assert.match(component, /v-for="note in row\.licence_notes \|\| \[\]"/);
+  assert.match(component, /data-test="om-licence-note">\{\{ note \}\}</);
+});
+
+// Owner, 2026-11-30: an added model's row says how far its fetch is, with a progress bar when there is a share.
+test('an added model being fetched shows its fetch words and an accessible progress bar', () => {
+  const component = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
+  assert.match(component, /v-if="m\.state==='fetching' && m\.fetch_words"/);
+  assert.match(component, /role="progressbar" :aria-valuenow="m\.fetch_percent"/);
+  assert.match(component, /aria-live="polite">\{\{ m\.fetch_words \}\}/);
+});

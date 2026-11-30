@@ -175,6 +175,14 @@ function searchNow() { clearTimeout(pause); search(); }
             <div class="om-row-tags"><span class="om-added-licence"><Scale :size="14" aria-hidden="true"/>{{ m.licence_name }}</span><UiBadge :tone="modelBadge(m)[0]">{{ modelBadge(m)[1] }}</UiBadge></div>
           </div>
           <div class="om-row-notes">
+            <!-- How far its fetch is (owner, 2026-11-30: the row said only "added"), read again while it fetches. -->
+            <div v-if="m.state==='fetching' && m.fetch_words" class="om-fetch" data-test="om-fetch">
+              <p class="om-note" aria-live="polite">{{ m.fetch_words }}</p>
+              <div v-if="m.fetch_percent != null" class="om-fetch-bar" role="progressbar" :aria-valuenow="m.fetch_percent"
+                   aria-valuemin="0" aria-valuemax="100" :aria-label="`${m.name}: fetch ${m.fetch_percent}%`">
+                <span :style="{ width: `${m.fetch_percent}%` }"></span>
+              </div>
+            </div>
             <p v-if="m.failure" class="om-failure">{{ m.failure }}</p>
             <p v-if="storageLine(m)" :class="['om-note', 'om-storage', { unpaid: m.unpaid }]"><Wallet :size="13" aria-hidden="true"/>{{ storageLine(m) }}</p>
             <p v-if="addedFor(m)" class="om-note">{{ addedFor(m) }}</p>
@@ -242,6 +250,8 @@ function searchNow() { clearTimeout(pause); search(); }
           <div class="om-licence">
             <p><Scale :size="14" aria-hidden="true"/><strong>{{ row.licence_name }}</strong></p>
             <p class="om-licence-use">{{ row.licence_terms || row.licence_use }}</p>
+            <!-- A pinned library's parts' own licences (FASHN's human parser): information, never a limit. -->
+            <p v-for="note in row.licence_notes || []" :key="note" class="om-licence-use om-licence-note" data-test="om-licence-note">{{ note }}</p>
           </div>
           <p v-if="row.gated" class="om-gated"><Lock :size="14" aria-hidden="true"/>{{ row.gated_note || 'Its publisher asks for its terms to be accepted before a download.' }}</p>
           <p class="om-uses">{{ usesText(row.uses) }}</p>
@@ -364,6 +374,10 @@ function searchNow() { clearTimeout(pause); search(); }
 .om-licence{padding:10px 12px;border-radius:9px;background:var(--aadml-soft);border:1px solid #dbe7fd}
 .om-licence p{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;color:#1d2a42}
 .om-licence svg{color:var(--aadml-primary)}
+.om-fetch{display:grid;gap:6px}
+.om-fetch-bar{height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden}
+.om-fetch-bar span{display:block;height:100%;background:#2563eb;transition:width .3s ease}
+@media (prefers-reduced-motion:reduce){.om-fetch-bar span{transition:none}}
 .om-licence .om-licence-use{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:#33415a}
 .om-gated{display:flex;gap:8px;align-items:flex-start;margin:4px 0 0;padding:8px 10px;border-radius:8px;background:#fff7e6;border:1px solid #f5dfb0;color:#6f4500;font-size:12px;line-height:1.5}
 .om-gated svg{margin-top:2px}
