@@ -371,6 +371,12 @@ export default {
   // The platform's web search engines (Platform APIs page, platform administrators only).
   getPlatformSearchEngines: () => api.get('/admin/platform-search-engines/', { noCache: true }),
   updatePlatformSearchEngine: (engine, data) => api.put(`/admin/platform-search-engines/${engine}/`, data),
+  // Admin -> OpenRouter management (backend ADM-1396): the management key on the OpenRouter connection. The key is
+  // sent once on add or replace and is never returned.
+  openRouterManagementStatus: () => api.get('/admin/openrouter-management/', { noCache: true }),
+  openRouterManagementSaveKey: (body) => api.post('/admin/openrouter-management/key/', body),
+  openRouterManagementTest: () => api.post('/admin/openrouter-management/test/'),
+  openRouterManagementRemove: () => api.post('/admin/openrouter-management/remove/'),
   createPartnerKey: (userId, name) => api.post('/admin/partner-keys/', { user_id: userId, name }),
   revokePartnerKey: (id) => api.post(`/admin/partner-keys/${id}/revoke/`),
   togglePartnerKey: (id, revoked) => api.post(`/admin/partner-keys/${id}/toggle/`, { revoked }),

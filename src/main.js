@@ -354,6 +354,9 @@ const router = createRouter({
         // The platform's AI APIs (backend PAYMENTS_TOPUP_PLAN.md §7): the only place AI keys are set. Super admin only;
         // people never add keys of their own.
         { path: 'platform-apis', name: 'admin-platform-apis', component: () => import('./views/LLMSettings.vue') },
+        // The OpenRouter account's management key (backend ADM-1396, OPENROUTER_ACCOUNT_ADMIN_PLAN.md): added here, checked
+        // with OpenRouter before it is kept, never shown again.
+        { path: 'openrouter-management', name: 'admin-openrouter-management', component: () => import('./views/admin/AdminOpenRouterManagement.vue') },
         // The platform's OAuth providers: the sign-in apps connectors use (ADM-1151).
         { path: 'oauth-providers', name: 'admin-oauth-providers', component: () => import('./views/admin/AdminOAuthProviders.vue') },
         { path: 'oauth-providers/new', name: 'admin-oauth-provider-new', component: OAuthProviderRegistration },

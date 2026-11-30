@@ -7,6 +7,7 @@ export const adminItems = [
   { to: '/admin-dashboard/sandbox-network', label: 'Sandbox Network', icon: ['M12 2a10 10 0 100 20 10 10 0 000-20z', 'M2 12h20', 'M12 2a15 15 0 010 20a15 15 0 010-20z'] },
   { to: '/admin-dashboard/knowledge', label: 'Knowledge & Crawl', icon: ['M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0', 'M2 12h20', 'M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20'] },
   { to: '/admin-dashboard/platform-apis', label: 'Platform APIs', icon: ['M12 2 2 7l10 5 10-5z', 'M2 17l10 5 10-5', 'M2 12l10 5 10-5'] },
+  { to: '/admin-dashboard/openrouter-management', label: 'OpenRouter management', icon: ['M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4'] },
   { to: '/admin-dashboard/oauth-providers', label: 'OAuth Providers', icon: ['M15 7a4 4 0 1 1-4 4', 'M11 11 3 19v2h3l1-1v-2h2v-2h2l1.5-1.5'] },
   { to: '/admin-dashboard/model-defaults', label: 'Default Models', icon: ['M4 6h16', 'M4 12h16', 'M4 18h10', 'M18 16l2 2 3-3'] },
   { to: '/admin-dashboard/platform-work', label: 'Platform work', icon: ['M2 4h20v8H2z', 'M2 16h20v4H2z', 'M6 8h.01', 'M6 18h.01'] },
@@ -49,6 +50,7 @@ export const adminGroups = [
     "label": "AI & agents",
     "paths": [
       "platform-apis",
+      "openrouter-management",
       "oauth-providers",
       "model-defaults",
       "ready-models",
@@ -104,6 +106,7 @@ export const adminDescriptions = {
   "platform": "Users, traffic, and security analytics",
   "issues": "Review reported issues and resolutions",
   "platform-apis": "AI providers, models, and web search",
+  "openrouter-management": "The OpenRouter account's management key",
   "oauth-providers": "Sign-in apps that connectors use",
   "model-defaults": "Choose platform model defaults",
   "ready-models": "Start, stop and price the hosted models people use",
