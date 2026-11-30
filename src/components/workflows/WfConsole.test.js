@@ -20,6 +20,7 @@ const doc = {
   nodes: ref([
     { id: 'ok', type: 'logic.approval', position: { x: 0, y: 0 }, data: { label: 'Manager OK', message: 'm' } },
     { id: 'child', type: 'action.subworkflow', position: { x: 0, y: 0 }, data: { graph_id: 12 } },
+    { id: 'img', type: 'media.generate', position: { x: 0, y: 0 }, data: { label: 'Poster', operation: 'image' } },
   ]),
   meta: reactive({ lastRun: null, owner: null }),
 }
@@ -37,6 +38,16 @@ describe('WfConsole strip', () => {
     expect(w.text()).toContain('Waiting for sub-workflow run #77')
     expect(JSON.parse(w.find('a').attributes('data-to'))).toEqual({ name: 'dashboard-workflow-runs', query: { run: 77 } })
     expect(w.find('a').text()).toBe('Open run #77')
+    expect(w.text()).not.toContain('Approve')
+  })
+
+  // ADM-1399 live test: a media step waiting on its price card left only "Run #N: waiting" in the strip.
+  it('a Generate media step waiting on its card says so and opens the Timeline with the card', async () => {
+    const run = makeRun({ states: { img: { status: 'waiting', output: { awaiting_media_job: true, job_id: 'j1' } } } })
+    const w = mountConsole(run)
+    expect(w.text()).toContain('Poster is waiting for your Generate')
+    await w.findAll('button').find((b) => b.text().includes('Review the price')).trigger('click')
+    expect(w.emitted('update:open')).toEqual([[true]])
     expect(w.text()).not.toContain('Approve')
   })
 

@@ -46,6 +46,11 @@
         <span class="wfb-console__approve-text">Waiting for sub-workflow run {{ waitingSub.ids.map((id) => `#${id}`).join(', ') }}</span>
         <RouterLink v-for="id in waitingSub.ids" :key="id" class="wfb-link-btn" :to="{ name: 'dashboard-workflow-runs', query: { run: id } }">Open run #{{ id }}</RouterLink>
       </span>
+      <span v-if="waitingMedia" class="wfb-console__approve" role="status">
+        <Icon icon="lucide:hand" class="is-waiting" aria-hidden="true" />
+        <span class="wfb-console__approve-text">{{ titleOf(waitingMedia) }} is waiting for your Generate</span>
+        <button type="button" class="wfb-btn is-small is-success" @click="openMediaCard"><Icon icon="lucide:receipt" aria-hidden="true" />Review the price</button>
+      </span>
       <span v-if="waitingApprovals.length && decider.canDecide" class="wfb-console__approve">
         <span class="wfb-console__approve-text">{{ titleOf(waitingApprovals[0]) }} needs your approval</span>
         <button type="button" class="wfb-btn is-small is-success" :disabled="run.deciding.value" @click="run.decide(waitingApprovals[0], 'approve')"><Icon icon="lucide:check" aria-hidden="true" />Approve</button>
@@ -163,6 +168,18 @@ const decider = computed(() => {
   const id = waitingApprovals.value[0]
   return approvalDecider(id ? props.run.nodeStates.value?.[id]?.output : null, props.doc.meta?.owner)
 })
+// A Generate media step waits on its price card (ADM-1399 live test): the card is in the Timeline tab, so the bar says
+// so and opens it, as it does for an approval. It used to say only "Run #N: waiting", with nothing to press.
+const waitingMedia = computed(() => {
+  if (!props.run.live.value || props.run.viewingPast.value) return null
+  const states = props.run.nodeStates.value || {}
+  const n = props.doc.nodes.value.find((x) => states[x.id]?.status === 'waiting' && states[x.id]?.output?.awaiting_media_job)
+  return n ? n.id : null
+})
+function openMediaCard() {
+  tab.value = 'timeline'
+  emit('update:open', true)
+}
 const waitingSub = computed(() => {
   const w = props.run.waitingOn.value
   if (props.run.viewingPast.value || !w?.subworkflow) return null

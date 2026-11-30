@@ -82,8 +82,24 @@ const VIEWS = [{ id: 'schema', label: 'Schema' }, { id: 'json', label: 'JSON' }]
 const editor = useNodeEditor()
 const run = editor.run
 const uid = `ip-${useId()}`
-const view = ref('schema')
 const sources = computed(() => editor.sources.value)
+
+// Which view opens (ADM-1399 live test): the VALUES when an earlier step really ran, so the person maps what they can
+// see (as make.com's mapping panel does); the Schema when there are only declared shapes. A view the person picks is
+// kept for the next windows.
+const VIEW_KEY = 'aadml.workflow.inputView'
+function savedView() {
+  try { const v = localStorage.getItem(VIEW_KEY); return v === 'schema' || v === 'json' ? v : '' } catch { return '' }
+}
+const chosen = ref(savedView())
+const hasValues = computed(() => sources.value.some((s) => s.real && s.id !== 'vars'))
+const view = computed({
+  get: () => chosen.value || (hasValues.value ? 'json' : 'schema'),
+  set: (v) => {
+    chosen.value = v
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode: the choice lasts this window */ }
+  },
+})
 
 const closed = ref(new Set())
 const isOpen = (id) => !closed.value.has(id)

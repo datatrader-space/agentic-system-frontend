@@ -42,6 +42,34 @@ export function fitView(flow, options = {}) {
   return flow.fitView({ padding: 0.2, maxZoom: 1, ...options })
 }
 
+/** The zoom under which a step card's title and badge can no longer be read (ADM-1399 live test). */
+export const READABLE_ZOOM = 0.55
+
+/**
+ * The first view of a workflow with no saved place: the whole graph when it fits at a readable zoom; else, as n8n
+ * does, a readable zoom with the graph's first steps at the left edge and its middle row in the middle, so the
+ * person starts reading where it starts (the minimap and the zoom controls reach the rest). A 13-step chain used to
+ * open at about 25 %, every card unreadable.
+ */
+export async function openView(flow) {
+  await fitView(flow)
+  const nodes = allNodes(flow)
+  const zoom = flow.viewport.value?.zoom ?? 1
+  if (zoom >= READABLE_ZOOM || !nodes.length) return
+  const box = flow.vueFlowRef?.value?.getBoundingClientRect?.()
+  if (!box?.width || !box?.height) return
+  const sizeOf = (n) => nodeSize(n) || { width: 200, height: 64 }
+  const left = Math.min(...nodes.map((n) => n.position.x))
+  const top = Math.min(...nodes.map((n) => n.position.y))
+  const bottom = Math.max(...nodes.map((n) => n.position.y + sizeOf(n).height))
+  const margin = 48
+  return setViewport(flow, {
+    x: margin - left * READABLE_ZOOM,
+    y: box.height / 2 - ((top + bottom) / 2) * READABLE_ZOOM,
+    zoom: READABLE_ZOOM,
+  })
+}
+
 // Immutable updates (D1 rule 1): a node is never changed in place.
 export function updateNodeData(flow, id, patch) { flow.updateNodeData(id, patch) }
 export function replaceNodeData(flow, id, data) { flow.updateNodeData(id, data, { replace: true }) }

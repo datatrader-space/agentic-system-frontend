@@ -135,6 +135,24 @@ describe('WfNodeModal', () => {
     expect(document.body.textContent).toContain('Values from run #3')
   })
 
+  // ADM-1399 live test: the pane opened on types ("string") even with real values from a run.
+  it('opens the Input pane on the values when an earlier step ran, on the schema when there are only shapes, and keeps a pick', async () => {
+    localStorage.removeItem('aadml.workflow.inputView')
+    const pressed = () => [...document.querySelectorAll('.ip-view-btn')].find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent
+    mountModal()
+    await tick()
+    expect(pressed()).toBe('Schema')
+    wrapper.unmount(); document.body.innerHTML = ''
+    mountModal({ lastRun: { runId: 3, status: 'success', draftChangedSince: false, nodes: { fetch: { status: 'succeeded', output: { text: 'ok' } } } } })
+    await tick()
+    expect(pressed()).toBe('JSON')
+    button('Schema').click()
+    await tick()
+    expect(pressed()).toBe('Schema')
+    expect(localStorage.getItem('aadml.workflow.inputView')).toBe('schema')
+    localStorage.removeItem('aadml.workflow.inputView')
+  })
+
   // Live check 2026-11-20: viewing run #218506 the pane said "Values from run #218507", the newest finished run.
   it('names the run on screen when a past run is viewed, not the newest finished one', async () => {
     const nodes = { fetch: { status: 'succeeded', output: { text: 'ok' } } }

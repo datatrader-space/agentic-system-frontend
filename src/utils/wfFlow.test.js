@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
 import {
-  toFlowPosition, visibleCenter, nodeSize, findNode, fitView, updateNodeData, replaceNodeData, updateNode,
+  toFlowPosition, visibleCenter, nodeSize, findNode, fitView, openView, READABLE_ZOOM, updateNodeData, replaceNodeData, updateNode,
   setNodes, setEdges, selectedIds, deletionSet, deleteSelection,
 } from './wfFlow'
 
@@ -104,5 +104,29 @@ describe('deleting', () => {
 
   it('refuses to delete without a way to record it', async () => {
     await expect(deleteSelection(fakeFlow(), {})).rejects.toThrow(/apply/)
+  })
+})
+
+
+// ADM-1399 live test: a 13-step chain opened at about 25 %, every card unreadable.
+describe('openView', () => {
+  function flowAt(zoom, nodes) {
+    const flow = { nodes: ref(nodes), viewport: ref({ x: 0, y: 0, zoom }), fitView: vi.fn(async () => true), setViewport: vi.fn(),
+      vueFlowRef: ref({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 1400, height: 800 }) }) }
+    return flow
+  }
+  const chain = Array.from({ length: 13 }, (_, i) => ({ id: `n${i}`, position: { x: i * 304, y: 120 }, dimensions: { width: 200, height: 64 } }))
+
+  it('keeps the whole-graph fit when it is readable', async () => {
+    const flow = flowAt(0.8, chain.slice(0, 3))
+    await openView(flow)
+    expect(flow.fitView).toHaveBeenCalled()
+    expect(flow.setViewport).not.toHaveBeenCalled()
+  })
+
+  it('opens a long graph at a readable zoom with its first step at the left, its row in the middle', async () => {
+    const flow = flowAt(0.25, chain)
+    await openView(flow)
+    expect(flow.setViewport).toHaveBeenCalledWith({ x: 48, y: 400 - 152 * READABLE_ZOOM, zoom: READABLE_ZOOM })
   })
 })

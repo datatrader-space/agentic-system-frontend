@@ -317,7 +317,7 @@ function onNodesInitialized() {
   initialViewPending = false
   const saved = props.doc.viewport.value
   if (saved && window.innerWidth >= 1000) wf.setViewport(flow, saved)
-  else wf.fitView(flow)
+  else wf.openView(flow)
 }
 
 // ── focus, selection, announcements ──
