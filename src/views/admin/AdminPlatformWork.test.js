@@ -61,6 +61,19 @@ describe('Platform work', () => {
     expect(notifyMock.success).toHaveBeenCalledWith('Models are prepared and downloaded on RunPod from now on.')
   })
 
+  // Agent 1.9.11 (2026-11-30): every step says how far it is, and a new private package says how to make it public.
+  it('shows the progress of a step in words and the private-package note', async () => {
+    const scan = { id: 42, kind: 'image_scan', job_kind: 'image_scan', family: 'universal-serve', state: 'running',
+      state_label: 'Running', machine: { id: 9, name: '3198bb631340' }, stage: 'running', build_step: '', log_tail: [],
+      failure: '', log_end: '', reported_at: null, progress_words: '12 min, try 1 of 2, Trivy: INFO Detected OS',
+      note: 'aadml-universal-serve is private: machines cannot pull it until it is made public: https://github.com/users/o/packages/container/aadml-universal-serve/settings' }
+    api.platformWorkAdmin.mockResolvedValue({ data: payload({ jobs: [{ ...scan, state: 'done', state_label: 'Done' }] }) })
+    w = mount(AdminPlatformWork); await flushPromises()
+    const job = w.get('[data-test="pw-job-42"]')
+    expect(job.get('[data-test="pw-job-progress"]').text()).toBe('12 min, try 1 of 2, Trivy: INFO Detected OS')
+    expect(job.get('[data-test="pw-job-note"]').text()).toContain('aadml-universal-serve is private')
+  })
+
   it('shows each platform job with its live stage, build step and last lines, and reads them again while one runs', async () => {
     vi.useFakeTimers()
     try {

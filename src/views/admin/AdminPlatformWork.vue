@@ -101,7 +101,9 @@
             <p class="pw-job-meta">
               {{ j.machine?.name }}<template v-if="j.stage"> · stage {{ j.stage }}</template><template v-if="j.build_step"> · step {{ j.build_step }}</template><template v-if="j.reported_at"> · last report {{ new Date(j.reported_at).toLocaleTimeString() }}</template>
             </p>
+            <p v-if="j.progress_words" class="pw-job-progress" data-test="pw-job-progress" aria-live="polite">{{ j.progress_words }}</p>
             <p v-if="j.failure" class="pw-job-failure">{{ j.failure }}</p>
+            <p v-if="j.note" class="pw-job-note" data-test="pw-job-note" role="note">{{ j.note }}</p>
             <template v-if="tailOf(j).length">
               <button type="button" class="pw-fold" :aria-expanded="isOpen(j)" :aria-controls="`pw-job-log-${j.id}`" @click="toggle(j)">
                 <ChevronDown :size="15" aria-hidden="true" :class="{ 'is-open': isOpen(j) }" />
@@ -238,6 +240,8 @@ onUnmounted(() => { gone = true; clearTimeout(jobsTimer) })
 .pw-job-state.is-done { background: #ecfdf5; color: #047857; }
 .pw-job-state.is-failed { background: #fef2f2; color: #b91c1c; }
 .pw-job-meta { color: #64748b; font-size: 12px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.pw-job-progress { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary, #475569); }
+.pw-job-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }
 .pw-job-failure { color: #b91c1c; font-size: 13px; margin: 6px 0 0; overflow-wrap: anywhere; }
 .pw-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #334155; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .pw-fold:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
