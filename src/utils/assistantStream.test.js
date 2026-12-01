@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyAssistantWsEvent } from './assistantStream'
+import { applyAssistantWsEvent, turnsFromMessages } from './assistantStream'
 
 const blank = () => ({ answer: '', sources: [] })
 
@@ -52,5 +52,21 @@ describe('applyAssistantWsEvent — the chat engine protocol', () => {
 
   it('surfaces errors', () => {
     expect(applyAssistantWsEvent(blank(), { type: 'error', error: 'boom' }).error).toBe('boom')
+  })
+})
+
+describe('turnsFromMessages', () => {
+  it('rebuilds the panel from a saved conversation, each answer with its own sources', () => {
+    expect(turnsFromMessages([
+      { role: 'user', content: 'Q?' },
+      { role: 'assistant', content: 'A [3].', model_info: { citations: [{ n: 3, title: 'T', section: 'S', url: '/u' }] } },
+      { role: 'assistant', content: 'No sources.', model_info: {} },
+      { role: 'assistant', content: '   ' },
+      { role: 'tool', content: 'internal' },
+    ])).toEqual([
+      { role: 'user', content: 'Q?' },
+      { role: 'assistant', payload: { answer: 'A [3].', sources: [{ n: 3, content_title: 'T', section_heading: 'S', url: '/u' }] } },
+      { role: 'assistant', payload: { answer: 'No sources.', sources: [] } },
+    ])
   })
 })

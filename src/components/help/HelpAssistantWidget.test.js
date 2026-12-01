@@ -12,6 +12,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 const api = vi.hoisted(() => ({
   getAssistantConfig: vi.fn(),
+  getConversationMessages: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -30,6 +31,7 @@ class FakeSocket {
 import HelpAssistantWidget from './HelpAssistantWidget.vue'
 
 const transport = { mode: 'websocket', ws_url: '/ws/chat/agent/', engine: 'agent', token: 't', expires_in: 300 }
+const SAVED_KEY = 'aadml.helpWidget.conversation'
 const stubs = { Icon: true, transition: false }
 
 beforeEach(() => {
@@ -37,7 +39,8 @@ beforeEach(() => {
   FakeSocket.instances = []
   globalThis.WebSocket = FakeSocket
   Object.values(api).forEach((f) => f.mockReset())
-  api.getAssistantConfig.mockResolvedValue({ data: { available: true, transport } })
+  api.getAssistantConfig.mockResolvedValue({ data: { available: true, agent_id: 3619, transport } })
+  localStorage.clear()
 })
 afterEach(() => vi.useRealTimers())
 
@@ -188,6 +191,63 @@ describe('HelpAssistantWidget', () => {
     await flushPromises()
     expect(w.findAll('.cite .c-num').map(e => e.text())).toEqual(['1', '5'])
     expect(w.findAll('.cite .c-text').map(e => e.text())).toEqual(['Create your first agent', 'Add a knowledge base'])
+    w.unmount()
+  })
+
+  it('keeps the conversation it started, with the slot agent, for after a reload', async () => {
+    const w = await openAndAsk()
+    const sock = FakeSocket.instances[0]
+    sock.open()
+    await flushPromises()
+    sock.emit({ type: 'conversation_created', conversation_id: 3640 })
+    sock.emit({ type: 'assistant_message_complete', full_message: 'Done' })
+    await flushPromises()
+    expect(JSON.parse(localStorage.getItem(SAVED_KEY))).toEqual({ agentId: 3619, convId: 3640 })
+    w.unmount()
+  })
+
+  it('a reloaded page reads the conversation back, with the sources of each answer, and continues it', async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ agentId: 3619, convId: 3640 }))
+    api.getConversationMessages.mockResolvedValue({ data: { results: [
+      { role: 'user', content: 'How do I connect GitHub?' },
+      { role: 'assistant', content: 'Open Connectors [2].', model_info: { citations: [
+        { n: 2, title: 'Connect GitHub', section: 'Authorize', url: '/dashboard/help-center/article/connect-github#authorize' }] } },
+    ] } })
+    const w = mount(HelpAssistantWidget, { props: { open: false }, global: { stubs } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(api.getConversationMessages).toHaveBeenCalledWith(3640, { limit: 50 })
+    expect(w.findAll('.msg.user').map(e => e.text())).toEqual(['How do I connect GitHub?'])
+    expect(w.findAll('.cite .c-num').map(e => e.text())).toEqual(['2'])
+    expect(w.find('.cite .c-text').text()).toBe('Connect GitHub › Authorize')
+    expect(w.find('.hw-hint').exists()).toBe(false)
+    w.vm.ask('And how do I disconnect it?')
+    await flushPromises()
+    FakeSocket.instances[0].open()
+    await flushPromises()
+    expect(JSON.parse(FakeSocket.instances[0].sent[0])).toEqual(
+      { type: 'chat_message', message: 'And how do I disconnect it?', conversation_id: 3640 })
+    w.unmount()
+  })
+
+  it('a conversation kept for another agent is not read back', async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ agentId: 3052, convId: 3614 }))
+    const w = mount(HelpAssistantWidget, { props: { open: false }, global: { stubs } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(api.getConversationMessages).not.toHaveBeenCalled()
+    expect(w.find('.hw-hint').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a conversation the server no longer has is forgotten', async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ agentId: 3619, convId: 9999 }))
+    api.getConversationMessages.mockRejectedValue({ response: { status: 404 } })
+    const w = mount(HelpAssistantWidget, { props: { open: false }, global: { stubs } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(localStorage.getItem(SAVED_KEY)).toBeNull()
+    expect(w.find('.hw-hint').exists()).toBe(true)
     w.unmount()
   })
 

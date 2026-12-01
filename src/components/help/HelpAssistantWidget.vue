@@ -63,7 +63,7 @@ import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { renderUntrustedMarkdown } from '../../utils/safeMarkdown'
 import api from '../../services/api'
-import { applyAssistantWsEvent } from '../../utils/assistantStream'
+import { applyAssistantWsEvent, turnsFromMessages } from '../../utils/assistantStream'
 import { reconnectingSocket } from '../../utils/reconnectingSocket'
 import { chatAuthProtocols } from '../../utils/wsAuth'
 
@@ -94,6 +94,32 @@ const inputEl = ref(null)
 
 let streamCtx = null             // { turn, resolve, reject } for the in-flight answer
 let engineConvId = null          // the conversation the slot agent keeps between questions
+let slotAgentId = null           // the agent in the AI Assistant slot (from /api/assistant/config)
+
+// The conversation survives a page reload (ADM-1408): its id is kept in this browser with the agent it belongs to,
+// and an empty panel reads its messages back. Another agent in the slot, or a conversation the server no longer
+// has for this person, starts afresh.
+const SAVED_KEY = 'aadml.helpWidget.conversation'
+function readSaved() { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') } catch (e) { return null } }
+function remember(convId) {
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify({ agentId: slotAgentId, convId })) } catch (e) { /* storage off */ }
+}
+function forget() { try { localStorage.removeItem(SAVED_KEY) } catch (e) { /* storage off */ } }
+let restoring = false
+async function restoreConversation() {
+  const saved = readSaved()
+  if (restoring || turns.value.length || !saved || !saved.convId || saved.agentId !== slotAgentId) return
+  restoring = true
+  try {
+    const { data } = await api.getConversationMessages(saved.convId, { limit: 50 })
+    if (turns.value.length || unmounted) return
+    turns.value = turnsFromMessages(data && data.results)
+    engineConvId = saved.convId
+    scrollDown()
+  } catch (e) {
+    if (e && e.response && e.response.status === 404) forget()
+  } finally { restoring = false }
+}
 let unmounted = false
 // Watchdog: an answer that goes silent (no event at all) for this long is ended, so the typing dots and the
 // disabled Send can never last forever on a socket that stays open but stops talking.
@@ -129,6 +155,7 @@ function closeSocket() {
 async function fetchTransport() {
   const { data } = await api.getAssistantConfig()
   available.value = !!data?.available
+  slotAgentId = data?.available ? (data.agent_id ?? null) : null
   const t = data?.transport
   return (data?.available && t?.mode === 'websocket' && t.token) ? t : null
 }
@@ -156,7 +183,7 @@ function handleWsEvent(raw) {
   const ctx = streamCtx
   if (!ctx) return
   const res = applyAssistantWsEvent(ctx.turn.payload, ev)
-  if (res.convId) engineConvId = res.convId
+  if (res.convId) { engineConvId = res.convId; remember(res.convId) }
   if (streamCtx === ctx) armIdle()             // any event proves the answer is still alive
   if (res.done) { clearIdle(); const r = ctx.resolve; streamCtx = null; r(true) }
   else if (res.error) { clearIdle(); const r = ctx.reject; streamCtx = null; r(new Error(res.error)) }
@@ -205,7 +232,8 @@ async function send(preset) {
 function openSource(s) { close(); if (s.url) router.push(s.url) }
 
 async function detectMode() {
-  try { await fetchTransport() } catch (e) { available.value = null }
+  try { await fetchTransport() } catch (e) { available.value = null; return }
+  if (available.value) await restoreConversation()
 }
 
 const lastAsked = ref('')
