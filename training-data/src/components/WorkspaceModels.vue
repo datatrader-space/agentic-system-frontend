@@ -372,6 +372,8 @@ const ready = computed(() => state.value?.phase === 'ready');
 const asleep = computed(() => (isOpen.value && state.value?.phase === 'idle' && state.value?.asleep_on) || null);
 const usable = computed(() => ready.value || Boolean(asleep.value));
 const waking = ref('');
+// Where it runs shows the machine it is idle on, so the picker and the note never name two machines (live, 2026-12-01).
+watch(asleep, now => { if (now) machine.value = `machine:${now.id}`; }, { immediate: true });
 const WAKE_POLL_MS = 3000; const WAKE_MOST_MS = 20 * 60 * 1000;
 async function wakeFirst() {
   if (ready.value) return true;

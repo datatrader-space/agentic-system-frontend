@@ -77,6 +77,7 @@ test('an open model idle on a machine keeps its try open, and a try starts it ag
   // Each kind of try waits for it first: the image or try-on, a chat message, a photo, a recording or words.
   assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 4);
   assert.match(vue, /data-test="asleep">Idle on \{\{ asleep\.label \}\}/);
+  assert.match(vue, /watch\(asleep, now => \{ if \(now\) machine\.value = `machine:\$\{now\.id\}`; \}, \{ immediate: true \}\);/);
   assert.match(vue, /:disabled="!usable\|\|asking\|\|!!waking" aria-label="Choose a photo to try" @change="chooseOpen"/);
 });
 
