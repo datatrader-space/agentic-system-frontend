@@ -129,6 +129,29 @@ describe('ModelPicker: Free is only the free models of OpenRouter; an alias "~ma
   })
 })
 
+describe('ModelPicker while the page is still reading the models', () => {
+  const SELECTED = { id: 40, name: 'GPT-X', model_id: 'openai/gpt-x', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }
+  const ALL = [SELECTED,
+    { id: 41, name: 'GPT-Y', model_id: 'openai/gpt-y', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: 42, name: 'Claude', model_id: 'anthropic/claude', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }]
+
+  it('says "Loading every model" instead of showing the part it has, then opens on the pick when the list arrives', async () => {
+    const w = await open({ models: [SELECTED], modelValue: 40, forSlot: 'default_model', loading: true })
+    expect(w.find('[data-test="model-picker-loading"]').text()).toContain('Loading every model')
+    expect(w.find('[role="listbox"]').attributes('aria-busy')).toBe('true')
+    expect(w.findAll('[data-test^="model-group-"]')).toHaveLength(0)
+    expect(w.findAll('[data-test^="model-option-"]')).toHaveLength(0)
+    await w.find('input').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('update:modelValue')).toBeFalsy()          // Enter picks nothing while loading
+    await w.setProps({ models: ALL, loading: false })
+    await nextTick()
+    expect(w.find('[data-test="model-picker-loading"]').exists()).toBe(false)
+    expect(w.find('[data-test="model-picker-group-head"]').text()).toContain('OpenAI')
+    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual(['model-option-40', 'model-option-41'])
+    w.unmount()
+  })
+})
+
 describe('ModelPicker with a slot: only the models that fit can be picked; the others say why', () => {
   const ROWS = [
     { id: 20, name: 'Chat Pro', model_id: 'openai/chat-pro', kind: 'chat', supports_tools: true, slots: ['default_model', 'summarize_model_id'], metadata: {} },

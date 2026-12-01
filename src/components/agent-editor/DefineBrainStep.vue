@@ -30,6 +30,7 @@
                 <ModelPicker
                   :model-value="agent.default_model"
                   :models="models"
+                  :loading="catalogLoading"
                   for-slot="default_model"
                   aria-label="Main model"
                   :placeholder="defaultLabel('default_model', 'Search and select a model...')"
@@ -52,6 +53,7 @@
                     <ModelPicker
                       :model-value="agent[c.field]"
                       :models="models"
+                      :loading="catalogLoading"
                       :for-slot="c.field"
                       :aria-label="c.label"
                       :placeholder="defaultLabel(c.field, 'Auto (use main model)')"

@@ -249,7 +249,7 @@
                 <button v-if="opModels[op.key]" type="button" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
                         :data-test="`op-default-${op.key}`" @click="opModels[op.key] = null">Use agent default</button>
               </div>
-              <ModelPicker :model-value="opModels[op.key]" :models="allModels" :for-slot="op.key" :aria-label="op.label"
+              <ModelPicker :model-value="opModels[op.key]" :models="allModels" :loading="allModelsLoading" :for-slot="op.key" :aria-label="op.label"
                            placeholder="Agent default" @update:model-value="opModels[op.key] = $event" />
               <p v-if="allModelsLoading" class="text-[11px] text-slate-400 mt-1" role="status">Loading models…</p>
               <p v-else-if="allModelsError" class="text-[11px] text-red-600 mt-1" role="alert">{{ allModelsError }}</p>
@@ -274,7 +274,7 @@
             <button v-if="opModels.embedding_model_id" type="button" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
                     data-test="op-default-embedding_model_id" @click="opModels.embedding_model_id = null">Use the default</button>
           </div>
-          <ModelPicker :model-value="opModels.embedding_model_id" :models="allModels" for-slot="embedding_model_id"
+          <ModelPicker :model-value="opModels.embedding_model_id" :models="allModels" :loading="allModelsLoading" for-slot="embedding_model_id"
                        aria-label="Embedding model" placeholder="Default — text-embedding-3-small"
                        @update:model-value="opModels.embedding_model_id = $event" />
           <p v-if="!allModelsLoading && !allModelsError && !embeddingCount" class="text-[11px] text-amber-600 mt-1" data-test="no-embedding-models">

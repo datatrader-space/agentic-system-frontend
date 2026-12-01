@@ -51,8 +51,8 @@
             aria-expanded="true"
             :aria-controls="listId"
             :aria-activedescendant="activeOptionId"
-            :aria-label="`Search ${totalCount} models`"
-            :placeholder="`Search ${totalCount} models…`"
+            :aria-label="loading ? 'Search models' : `Search ${totalCount} models`"
+            :placeholder="loading ? 'Search models…' : `Search ${totalCount} models…`"
             autocomplete="off"
             data-test="model-picker-search"
             class="mp-search-in"
@@ -67,7 +67,7 @@
         </div>
 
         <!-- Capability filter chips: on a list of models (a provider or a search), not on the provider list -->
-        <div v-if="mode !== 'providers'" class="mp-chips" role="group" aria-label="Filter models by capability">
+        <div v-if="mode !== 'providers' && !loading" class="mp-chips" role="group" aria-label="Filter models by capability">
           <button
             v-for="f in filterChips"
             :key="f.key"
@@ -84,7 +84,7 @@
       </div>
 
       <!-- A provider's header, with the way back -->
-      <div v-if="mode === 'group' && currentGroup" class="mp-head" data-test="model-picker-group-head">
+      <div v-if="mode === 'group' && currentGroup && !loading" class="mp-head" data-test="model-picker-group-head">
         <button type="button" class="mp-back" data-test="model-picker-back" @click="back">
           <ChevronLeft class="mp-back-ic" aria-hidden="true" />Providers
         </button>
@@ -92,9 +92,15 @@
         <span v-if="currentGroup.connection" class="mp-tag" :class="`mp-tag--${currentGroup.connection}`">{{ CONNECTION_LABELS[currentGroup.connection] }}</span>
       </div>
 
-      <div :id="listId" class="mp-list" role="listbox" :aria-label="listLabel">
+      <div :id="listId" class="mp-list" role="listbox" :aria-label="listLabel" :aria-busy="loading ? 'true' : 'false'">
+        <!-- 0. The page is still reading the list: say so, never show a part of it as if it were all (owner's live
+             check, 2026-12-01: "1 of 2 fit" before the catalog arrived) -->
+        <div v-if="loading" class="mp-loading" role="status" data-test="model-picker-loading">
+          <span v-for="i in 5" :key="i" class="mp-skel" aria-hidden="true"></span>
+          <span class="mp-loading-text">Loading every model…</span>
+        </div>
         <!-- 1. Providers -->
-        <template v-if="mode === 'providers'">
+        <template v-else-if="mode === 'providers'">
           <button
             v-for="g in groups"
             :id="itemId(g.key)"
@@ -169,6 +175,8 @@ const props = defineProps({
   // The setting this picker fills (an agent slot such as "default_model", or an internal job such as
   // "summarize_model_id"): only the models the server says fit it can be picked.
   forSlot: { type: String, default: '' },
+  // The page is still reading the models: the panel says "Loading every model…" instead of the part it has.
+  loading: { type: Boolean, default: false },
 });
 const emit = defineEmits(['update:modelValue']);
 
@@ -345,6 +353,7 @@ const ordered = computed(() => {
 });
 const activeOptionId = computed(() => (ordered.value.includes(activeKey.value) ? itemId(activeKey.value) : undefined));
 const move = (step) => {
+  if (props.loading) return;                 // nothing to move to or pick until the list is there
   const list = ordered.value;
   if (!list.length) return;
   const i = list.indexOf(activeKey.value);
@@ -353,6 +362,7 @@ const move = (step) => {
   nextTick(() => document.getElementById(itemId(next))?.scrollIntoView?.({ block: 'nearest' }));
 };
 const pickActive = () => {
+  if (props.loading) return;
   if (mode.value === 'providers') {
     const key = ordered.value.includes(activeKey.value) ? activeKey.value : null;
     if (key) openGroup(key);
@@ -365,6 +375,7 @@ const pickActive = () => {
 // The right arrow opens the provider the arrow keys are on; the left arrow (or Backspace with nothing typed) goes
 // back to the providers. In the search box the arrows still move the caret while there is text.
 const onRight = (e) => {
+  if (props.loading) return;
   if (mode.value === 'providers' && ordered.value.includes(activeKey.value)) { e.preventDefault(); openGroup(activeKey.value); }
 };
 const onLeft = (e) => {
@@ -377,7 +388,11 @@ const onBackspace = (e) => {
 const toggleOpen = () => (open.value ? close(true) : openMenu());
 const openMenu = () => {
   open.value = true;
-  // Opened on the provider of the current pick, so the person sees it among its neighbours.
+  placeOnSelection();
+};
+// Opened on the provider of the current pick, so the person sees it among its neighbours; again when the full list
+// arrives while the panel is open.
+const placeOnSelection = () => {
   const sel = selectedModel.value;
   const g = sel ? groups.value.find((x) => x.key !== 'free' && x.models.some((m) => m.id === sel.id)) : null;
   groupKey.value = g ? g.key : null;
@@ -403,6 +418,7 @@ const onDocClick = (e) => {
 onMounted(() => document.addEventListener('mousedown', onDocClick));
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
 watch(open, (v) => { if (!v) search.value = ''; });
+watch(() => props.loading, (now, was) => { if (was && !now && open.value) placeOnSelection(); });
 watch(search, () => { activeKey.value = null; limit.value = STEP; otherLimit.value = STEP; });
 </script>
 
@@ -514,6 +530,11 @@ watch(search, () => { activeKey.value = null; limit.value = STEP; otherLimit.val
 .mp-other-ic.is-open { transform: rotate(90deg); }
 .mp-other-why { font-weight: 400; color: var(--vm-ink-faint); }
 .mp-empty { padding: 32px 12px; text-align: center; font-size: 13px; color: var(--vm-ink-faint); }
+.mp-loading { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.mp-skel { height: 32px; border-radius: 8px; background: var(--vm-surface-soft); animation: mp-pulse 1.2s ease-in-out infinite; }
+.mp-loading-text { font-size: 12px; color: var(--vm-ink-soft); text-align: center; }
+@keyframes mp-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .mp-skel { animation: none; } }
 /* Below 640px the panel is exactly as wide as its field: a wider minimum ran past the field's card and made the
    page scroll sideways while the panel was open (owner's phone check, 2026-12-01). */
 @media (max-width: 640px) { .mp-pop { min-width: 100%; } }
