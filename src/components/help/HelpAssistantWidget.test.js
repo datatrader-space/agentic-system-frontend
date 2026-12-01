@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-// Help Assistant streaming safety (page-speed plan Phase 5 item 16):
+// The help widget runs ONLY the AI Assistant slot agent over the chat engine (ADM-1403): no built-in Help
+// Assistant, no HTTP fallback; an empty slot says so.
+// Streaming safety (page-speed plan Phase 5 item 16):
 //  - an answer that goes silent on an open socket ends (watchdog), so the typing dots and the disabled Send
 //    cannot last forever;
 //  - a socket is never opened after the widget is gone.
@@ -10,13 +12,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 const api = vi.hoisted(() => ({
   getAssistantConfig: vi.fn(),
-  getBuiltinHelpAssistant: vi.fn(),
-  chatHelpAssistant: vi.fn(),
-  askHelpAssistant: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('../../composables/useGuidedTour', () => ({ useGuidedTour: () => ({ launch: vi.fn() }) }))
 
 class FakeSocket {
   static instances = []
@@ -40,7 +38,6 @@ beforeEach(() => {
   globalThis.WebSocket = FakeSocket
   Object.values(api).forEach((f) => f.mockReset())
   api.getAssistantConfig.mockResolvedValue({ data: { available: true, transport } })
-  api.chatHelpAssistant.mockResolvedValue({ data: { answer: 'From HTTP', sources: [], suggested_actions: [] } })
 })
 afterEach(() => vi.useRealTimers())
 
@@ -54,7 +51,7 @@ async function openAndAsk() {
 }
 
 describe('HelpAssistantWidget', () => {
-  it('a silent socket cannot keep the typing dots forever: the watchdog ends the turn and HTTP answers', async () => {
+  it('a silent socket cannot keep the typing dots forever: the watchdog ends the turn and says it failed', async () => {
     const w = await openAndAsk()
     expect(FakeSocket.instances).toHaveLength(1)
     FakeSocket.instances[0].open()
@@ -64,18 +61,61 @@ describe('HelpAssistantWidget', () => {
     await vi.advanceTimersByTimeAsync(90000)
     await flushPromises()
     expect(w.find('.typing').exists()).toBe(false)
-    expect(api.chatHelpAssistant).toHaveBeenCalledTimes(1)
-    expect(w.text()).toContain('From HTTP')
+    expect(w.find('.err').text()).toContain('Something went wrong')
     w.unmount()
   })
 
-  it('a socket that never opens gives up and falls back to HTTP', async () => {
+  it('a silent socket after part of the answer keeps what arrived', async () => {
+    const w = await openAndAsk()
+    FakeSocket.instances[0].open()
+    await flushPromises()
+    FakeSocket.instances[0].emit({ type: 'assistant_message_chunk', chunk: 'Open Connectors' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(90000)
+    await flushPromises()
+    expect(w.text()).toContain('Open Connectors')
+    expect(w.find('.err').exists()).toBe(false)
+    expect(w.find('.typing').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a socket that never opens gives up and says it failed', async () => {
     const w = await openAndAsk()
     expect(FakeSocket.instances).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(15000)
     await flushPromises()
     expect(w.find('.typing').exists()).toBe(false)
-    expect(api.chatHelpAssistant).toHaveBeenCalledTimes(1)
+    expect(w.find('.err').text()).toContain('Something went wrong')
+    w.unmount()
+  })
+
+  it('an empty slot says the assistant is not set up and opens no socket', async () => {
+    api.getAssistantConfig.mockResolvedValue({ data: { available: false, agent_id: null } })
+    const w = mount(HelpAssistantWidget, { props: { open: false }, global: { stubs } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(w.text()).toContain("isn't set up yet")
+    expect(w.find('textarea').attributes('disabled')).toBeDefined()
+    w.vm.ask('Anything?')
+    await flushPromises()
+    expect(FakeSocket.instances).toHaveLength(0)
+    expect(w.findAll('.msg.user')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('sends a chat_message to the slot agent and keeps its conversation between questions', async () => {
+    const w = await openAndAsk()
+    const sock = FakeSocket.instances[0]
+    sock.open()
+    await flushPromises()
+    expect(JSON.parse(sock.sent[0])).toEqual({ type: 'chat_message', message: 'How do I connect GitHub?' })
+    sock.emit({ type: 'conversation_created', conversation_id: 'c-1' })
+    sock.emit({ type: 'assistant_message_complete', full_message: 'First', citations: [{ title: 'Connect GitHub', url: '/x' }] })
+    await flushPromises()
+    expect(w.find('.cite').text()).toContain('Connect GitHub')
+    w.vm.ask('And billing?')
+    await flushPromises()
+    expect(JSON.parse(sock.sent[1])).toEqual({ type: 'chat_message', message: 'And billing?', conversation_id: 'c-1' })
     w.unmount()
   })
 
@@ -127,13 +167,12 @@ describe('HelpAssistantWidget', () => {
     expect(api.getAssistantConfig.mock.calls.length).toBe(fetchesBefore + 1)
     expect(FakeSocket.instances[1].protocols[1]).toBe('aadml.auth.' + btoa('fresh').replace(/=+$/, ''))
 
-    // The next question goes over the reconnected socket, not HTTP.
+    // The next question goes over the reconnected socket.
     FakeSocket.instances[1].open()
     w.vm.ask('And billing?')
     await flushPromises()
     expect(FakeSocket.instances).toHaveLength(2)
     expect(JSON.parse(FakeSocket.instances[1].sent[0]).message).toBe('And billing?')
-    expect(api.chatHelpAssistant).not.toHaveBeenCalled()
     w.unmount()
   })
 

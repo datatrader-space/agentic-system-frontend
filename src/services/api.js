@@ -217,7 +217,7 @@ function _clone(d) {
 
 // A mutation invalidates the GET cache (simple + always-correct for reference data). EXCEPTIONS:
 // high-frequency writes that never change any CACHED endpoint (see _CACHE_TTL): chat/conversation
-// messages, notification reads, help-assistant logs, guided-tour progress, draft autosave and the
+// messages, notification reads, help search logs, guided-tour progress, draft autosave and the
 // onboarding flag. Clearing after each of those forced refetches of all reference data.
 const _NO_CACHE_INVALIDATE = /\/(chat|messages?|conversations|turn|long-answer|stream)\b|^\/(notifications|help|guided-tours)\/|\/save-draft\/?$|\/onboarding\/?$/i
 // Only a change of WHO is signed in (or of their credentials) wipes everything, auth state included.
@@ -931,10 +931,7 @@ export default {
   getHelpLearningPath: (slug) => api.get(`/help/learning-paths/${slug}`),
   logHelpSearch: (data) => api.post('/help/search-log', data),
   sendHelpFeedback: (data) => api.post('/help/feedback', data),
-  askHelpAssistant: (data) => api.post('/help/assistant', data, { timeout: 60000 }),
-  chatHelpAssistant: (data) => api.post('/help/assistant/chat', data, { timeout: 60000 }),
-  getBuiltinHelpAssistant: () => api.get('/agents/builtin/help-assistant/', { noCache: true }),
-  // AI Assistant slot — the agent that powers the widget (falls back to the built-in help-assistant).
+  // AI Assistant slot: the only agent the help widget runs (no fallback; ADM-1403).
   getAssistantConfig: () => api.get('/assistant/config', { noCache: true }),
   // Shared KB sources (e.g. Help Center) an agent can attach to.
   listKnowledgeSources: () => api.get('/knowledge-sources/', { noCache: true }),

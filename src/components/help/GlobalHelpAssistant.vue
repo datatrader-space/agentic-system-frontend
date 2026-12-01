@@ -2,7 +2,7 @@
   <!-- Product-wide AI assistant: one FAB + one chat widget, mounted once in AppShell. -->
   <!-- Loaded the first time the assistant is opened, not on every page load (its code is not in the
        entry bundle). It then stays mounted so its conversation survives closing and reopening. -->
-  <HelpAssistantWidget v-if="everOpened" ref="widget" v-model:open="state.open" :current-page="currentPage" />
+  <HelpAssistantWidget v-if="everOpened" ref="widget" v-model:open="state.open" />
   <button v-if="!onLetsCode" class="gha-fab" :class="{ open: state.open, 'on-chat': onChatSurface }"
           :aria-label="state.open ? 'Close AI Assistant' : 'Ask the AI Assistant'"
           @click="toggle">
@@ -23,9 +23,6 @@ const widget = ref(null)
 const HelpAssistantWidget = lazyComponent(() => import('./HelpAssistantWidget.vue'), { showLoading: false })
 const everOpened = ref(!!state.open)
 watch(() => state.open, (open) => { if (open) everOpened.value = true })
-
-// A stable surface label for assistant logging/retrieval context.
-const currentPage = computed(() => route.name?.toString() || route.path || 'app')
 
 // On a phone the FAB sits exactly where the chat composer is, covering the send button and the mode
 // pills — and a floating "ask the assistant" bubble on top of a page whose whole purpose is asking an

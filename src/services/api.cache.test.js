@@ -258,7 +258,7 @@ describe('api GET cache — what a write clears (F-H3)', () => {
     expect(h.calls.get).toBe(1)
   })
 
-  it('an admin help-center write still invalidates (it is not the help-assistant log)', async () => {
+  it('an admin help-center write still invalidates (it is not a help search log)', async () => {
     await api.get('/llm/providers/')
     await api.post('/admin/helpcenter/content/', {})
     await api.get('/llm/providers/')

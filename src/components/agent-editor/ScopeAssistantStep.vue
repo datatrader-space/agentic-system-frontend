@@ -44,7 +44,7 @@
             <span class="mb-1 block text-[12.5px] font-semibold text-[#334155]">Key <em class="text-red-500">*</em></span>
             <input v-model="form.builtin_key" placeholder="my-assistant" class="field"
                    @input="form.builtin_key = (form.builtin_key||'').toLowerCase()" />
-            <span class="mt-1 block text-[11px] text-[#98A2B3]">Lowercase, hyphenated, unique (e.g. "help-assistant").</span>
+            <span class="mt-1 block text-[11px] text-[#98A2B3]">Lowercase, hyphenated, unique (e.g. "support-guide").</span>
           </label>
           <label class="flex items-center gap-2">
             <input type="checkbox" v-model="form.builtin_enabled" /> <span class="text-[13px] text-[#334155]">Enabled (exposed within its scope; needs instructions)</span>

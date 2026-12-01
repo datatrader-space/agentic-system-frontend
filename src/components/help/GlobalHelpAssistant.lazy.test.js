@@ -11,7 +11,7 @@ vi.mock('./HelpAssistantWidget.vue', () => {
   return {
     __esModule: true,
     default: defineComponent({
-      props: { open: Boolean, currentPage: String },
+      props: { open: Boolean },
       setup(_p, { expose }) {
         widget.ask = vi.fn()
         expose({ ask: (q) => widget.ask(q) })

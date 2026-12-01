@@ -3,7 +3,7 @@
     <header class="ha-head admin-page-header">
       <div>
         <h1 class="admin-page-title">Help Center Analytics</h1>
-        <p>Search, assistant, feedback, and guided-tour performance — and where to improve.</p>
+        <p>Search, feedback, and guided-tour performance — and where to improve.</p>
       </div>
       <div class="ha-filters admin-toolbar">
         <select aria-label="Reporting period" v-model="range" @change="reloadAll"><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="all">All time</option></select>
@@ -58,36 +58,6 @@
           <tbody><tr v-for="(r, i) in data.low_click_through" :key="i"><td class="q">{{ r.query }}</td><td>{{ r.count }}</td><td><span class="sugg">{{ r.action }}</span></td></tr></tbody>
         </table></div>
         <p v-else class="empty">Nothing flagged.</p>
-      </template>
-
-      <!-- ASSISTANT -->
-      <template v-else-if="tab === 'assistant'">
-        <h3 class="admin-section-title">No-answer questions</h3>
-        <div class="admin-table-scroll" v-if="data.no_answer_questions?.length"><table  class="tbl admin-table">
-          <thead><tr><th>Question</th><th>Count</th><th>Surface</th><th>Suggested area</th><th>Action</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="(r, i) in data.no_answer_questions" :key="i">
-              <td class="q">{{ r.question }}</td><td>{{ r.count }}</td><td>{{ r.surface || '—' }}</td>
-              <td>{{ r.suggested_area || '—' }}</td><td><span class="sugg">{{ r.action }}</span></td>
-              <td><button aria-label="Copy to clipboard" class="iconbtn" @click="copy(r.question)"><Icon icon="lucide:copy" /></button></td>
-            </tr>
-          </tbody>
-        </table></div>
-        <p v-else class="empty">No unanswered questions. 🎉</p>
-
-        <h3 class="mt admin-section-title">Top questions</h3>
-        <div class="admin-table-scroll" v-if="data.top_questions?.length"><table  class="tbl admin-table">
-          <thead><tr><th>Question</th><th>Count</th></tr></thead>
-          <tbody><tr v-for="(r, i) in data.top_questions" :key="i"><td class="q">{{ r.question }}</td><td>{{ r.count }}</td></tr></tbody>
-        </table></div>
-        <p v-else class="empty">No assistant questions yet.</p>
-
-        <h3 class="mt admin-section-title">Most-used sources</h3>
-        <div class="admin-table-scroll" v-if="data.top_sources?.length"><table  class="tbl admin-table">
-          <thead><tr><th>Source</th><th>Times cited</th></tr></thead>
-          <tbody><tr v-for="(r, i) in data.top_sources" :key="i"><td class="q">{{ r.source }}</td><td>{{ r.count }}</td></tr></tbody>
-        </table></div>
-        <p v-else class="empty">No sources yet.</p>
       </template>
 
       <!-- FEEDBACK -->
@@ -169,11 +139,11 @@ const notify = inject('notify', (m) => console.log(m))
 
 const AREAS = ['Getting Started', 'Agents', 'Knowledge Base', 'Workflows', 'Integrations', 'Billing', 'API & Developers', 'Troubleshooting', 'Security', 'Account Settings']
 const TABS = [
-  { key: 'search', label: 'Search' }, { key: 'assistant', label: 'AI Assistant' },
+  { key: 'search', label: 'Search' },
   { key: 'feedback', label: 'Feedback' }, { key: 'tours', label: 'Guided Tours' },
   { key: 'gaps', label: 'Content Gaps' },
 ]
-const TAB_SECTION = { search: 'searches', assistant: 'assistant', feedback: 'feedback', tours: 'tours', gaps: 'content-gaps' }
+const TAB_SECTION = { search: 'searches', feedback: 'feedback', tours: 'tours', gaps: 'content-gaps' }
 
 const range = ref('30d')
 const area = ref('')
@@ -186,7 +156,7 @@ const errorTab = ref(false)
 
 function params() { return { range: range.value, product_area: area.value, type: ctype.value } }
 function pct(r) { return `${Math.round((r || 0) * 100)}%` }
-function gapLabel(t) { return { zero_result: 'Zero result', assistant_no_answer: 'No answer', low_click_through: 'Low CTR', low_helpful: 'Low helpful', tour_skip: 'Tour skip' }[t] || t }
+function gapLabel(t) { return { zero_result: 'Zero result', low_click_through: 'Low CTR', low_helpful: 'Low helpful', tour_skip: 'Tour skip' }[t] || t }
 function copy(text) { try { navigator.clipboard.writeText(text); notify('Copied', 'success') } catch { /* ignore */ } }
 function open(url) { if (url) router.push(url) }
 
@@ -195,7 +165,6 @@ const metricCards = computed(() => {
   return [
     { label: 'Total searches', value: o.total_searches ?? 0 },
     { label: 'Zero-result rate', value: pct(o.zero_result_rate), sub: `${o.zero_result_searches ?? 0} searches`, tone: 'warn' },
-    { label: 'Assistant no-answer rate', value: pct(o.assistant_no_answer_rate), sub: `${o.assistant_no_answer ?? 0} of ${o.assistant_questions ?? 0}`, tone: 'warn' },
     { label: 'Helpful rate', value: pct(o.helpful_rate), sub: `${o.helpful_votes ?? 0}👍 ${o.not_helpful_votes ?? 0}👎`, tone: 'good' },
     { label: 'Tour completion rate', value: pct(o.tour_completion_rate), sub: `${o.tours_completed ?? 0}/${o.tours_started ?? 0} completed`, tone: 'good' },
   ]
@@ -223,7 +192,7 @@ onMounted(() => { loadOverview(); loadTab() })
 .ha-head p { margin: 6px 0 0; color: var(--admin-muted, #64748b); font-size: 13px; }
 .ha-filters { display: flex; gap: 10px; flex-shrink: 0; }
 .ha-filters select { height: 38px; border: 1px solid var(--admin-line, #d8e2f0); border-radius: 9px; padding: 0 10px; font-size: 13px; background: var(--admin-surface, #fff); }
-.metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
 .metric { border: 1px solid #e5ebf3; border-radius: 13px; background: var(--admin-surface, #fff); padding: 16px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
 .m-label { display: block; color: var(--admin-muted, #64748b); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .m-value { display: block; margin-top: 8px; font-size: 26px; font-weight: 850; }
@@ -244,7 +213,7 @@ onMounted(() => { loadOverview(); loadTab() })
 .sug-cell { color: var(--admin-muted, #475569); max-width: 280px; }
 .sugg { display: inline-block; border-radius: 6px; background: #eef2ff; color: #4f46e5; padding: 3px 8px; font-size: 11px; font-weight: 800; }
 .gap { border-radius: 6px; padding: 3px 8px; font-size: 10.5px; font-weight: 850; }
-.gap.zero_result { background: #fff7e6; color: #d97706; } .gap.assistant_no_answer { background: #fff1f3; color: #e11d48; }
+.gap.zero_result { background: #fff7e6; color: #d97706; }
 .gap.low_click_through { background: #eef4ff; color: #2563eb; } .gap.low_helpful { background: #fef2f2; color: #dc2626; } .gap.tour_skip { background: #f5f3ff; color: #7c3aed; }
 .iconbtn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; background: transparent; border-radius: 8px; color: var(--admin-muted, #64748b); cursor: pointer; }
 .iconbtn:hover { background: #eef2f7; color: var(--admin-ink, #0f172a); } .iconbtn svg { width: 15px; height: 15px; }

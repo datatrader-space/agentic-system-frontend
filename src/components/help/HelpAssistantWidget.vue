@@ -4,17 +4,20 @@
       <header class="hw-head">
         <div class="hw-title">
           <span class="hw-spark"><Icon icon="lucide:sparkles" /></span>
-          <div><strong>Help Assistant</strong><small>Answers from the Help Center, with sources</small></div>
+          <div><strong>Help Assistant</strong><small>Ask anything about the platform</small></div>
         </div>
         <button class="hw-x" @click="close" aria-label="Close"><Icon icon="lucide:x" /></button>
       </header>
 
       <div ref="threadEl" class="hw-thread">
         <div v-if="!turns.length" class="hw-hint">
-          <p>Ask anything about agents, knowledge bases, integrations, workflows, or billing.</p>
-          <div class="hw-examples">
-            <button v-for="ex in examples" :key="ex" @click="send(ex)">{{ ex }}</button>
-          </div>
+          <p v-if="available === false">The assistant isn't set up yet. An administrator chooses the agent that answers here.</p>
+          <template v-else>
+            <p>Ask anything about agents, knowledge bases, integrations, workflows, or billing.</p>
+            <div class="hw-examples">
+              <button v-for="ex in examples" :key="ex" @click="send(ex)">{{ ex }}</button>
+            </div>
+          </template>
         </div>
 
         <template v-for="(t, i) in turns" :key="i">
@@ -22,36 +25,28 @@
           <div v-if="t.role === 'user'" class="msg user"><p>{{ t.content }}</p></div>
           <!-- assistant -->
           <div v-else class="msg bot">
-            <div v-if="!t.payload?.no_answer" class="bot-answer">
+            <div class="bot-answer">
               <div class="answer md" v-html="renderMd(t.payload?.answer)"></div>
               <div v-if="t.payload?.sources?.length" class="cites">
                 <button v-for="(s, j) in t.payload.sources" :key="j" class="cite" @click="openSource(s)">
                   <span class="c-num">{{ j + 1 }}</span>
-                  <span class="c-text">{{ s.content_title }} › {{ s.section_heading }}</span>
+                  <span class="c-text">{{ s.content_title }}<template v-if="s.section_heading"> › {{ s.section_heading }}</template></span>
                   <Icon icon="lucide:arrow-up-right" />
                 </button>
-              </div>
-              <div v-if="t.payload?.suggested_actions?.length" class="acts">
-                <button v-for="(a, k) in t.payload.suggested_actions" :key="k" class="act" @click="doAction(a)">{{ a.label }}</button>
-              </div>
-            </div>
-            <div v-else class="bot-noanswer">
-              <div class="md" v-html="renderMd(t.payload.fallback_message)"></div>
-              <div class="acts">
-                <button v-for="(a, k) in t.payload.suggested_actions" :key="k" class="act" @click="doAction(a)">{{ a.label }}</button>
               </div>
             </div>
           </div>
         </template>
 
         <div v-if="loading" class="msg bot"><div class="typing"><span /><span /><span /></div></div>
-        <div v-if="error" class="msg bot err"><p>Something went wrong. Try again.</p></div>
+        <div v-if="error" class="msg bot err"><p>{{ error }}</p></div>
       </div>
 
       <form class="hw-input" @submit.prevent="send()">
         <textarea ref="inputEl" v-model="input" rows="1" placeholder="Ask a question…"
+                  :disabled="available === false"
                   @keydown.enter.exact.prevent="send()"></textarea>
-        <button type="submit" class="hw-send" :disabled="loading || !input.trim()">
+        <button type="submit" class="hw-send" :disabled="loading || !input.trim() || available === false">
           <Icon :icon="loading ? 'lucide:loader-2' : 'lucide:arrow-up'" :class="{ spin: loading }" />
         </button>
       </form>
@@ -60,18 +55,19 @@
 </template>
 
 <script setup>
+// The help widget runs the agent an administrator put in the AI Assistant slot, on the shared chat engine
+// (/ws/chat/agent/). There is no built-in Help Assistant and no other path (ADM-1403): an empty slot says so,
+// and a failed answer says so instead of trying another way.
 import { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { renderUntrustedMarkdown } from '../../utils/safeMarkdown'
 import api from '../../services/api'
-import { useGuidedTour } from '../../composables/useGuidedTour'
 import { applyAssistantWsEvent } from '../../utils/assistantStream'
 import { reconnectingSocket } from '../../utils/reconnectingSocket'
 import { chatAuthProtocols } from '../../utils/wsAuth'
 
-// Render the (possibly still-streaming) markdown answer to HTML. Same engine + markdown
-// as New Chat; the widget just parses it instead of showing raw text.
+// Render the (possibly still-streaming) markdown answer to HTML. Same engine + markdown as New Chat.
 function renderMd(text) {
   if (!text) return ''
   try { return renderUntrustedMarkdown(String(text)) } catch (e) { return String(text) }
@@ -80,30 +76,24 @@ function renderMd(text) {
 const props = defineProps({
   open: { type: Boolean, default: false },
   initialQuestion: { type: String, default: '' },
-  currentPage: { type: String, default: '' },
-  productArea: { type: String, default: '' },
 })
 const emit = defineEmits(['update:open'])
 
 const router = useRouter()
-const { launch: launchTour } = useGuidedTour()
+
+const FAILED = 'Something went wrong. Try again.'
+const UNAVAILABLE = "The assistant isn't set up yet."
 
 const turns = ref([])            // {role:'user'|'assistant', content?, payload?}
 const input = ref('')
 const loading = ref(false)
-const error = ref(false)
-const conversational = ref(true) // true → multi-turn /chat; false → one-shot fallback
+const error = ref('')
+const available = ref(null)      // null = not checked yet; true / false from /api/assistant/config
 const threadEl = ref(null)
 const inputEl = ref(null)
 
-// Phase F — WebSocket streaming transport (grounded). When the built-in detail endpoint
-// returns transport:{mode:'websocket', token}, we stream; if WS errors/closes before a
-// done event, we permanently fall back to the request/response /chat path for the session.
-const transport = ref(null)      // {mode, ws_url, token, expires_in} | null
-const wsBroken = ref(false)      // sticky: a WS failure → use HTTP for the rest of the session
-let streamCtx = null             // { turn, resolve, reject } for the in-flight WS answer
-let lastTurn = null              // last assistant turn (so a late suggested_actions event can attach)
-let engineConvId = null          // generic-engine path: conversation id for multi-turn
+let streamCtx = null             // { turn, resolve, reject } for the in-flight answer
+let engineConvId = null          // the conversation the slot agent keeps between questions
 let unmounted = false
 // Watchdog: an answer that goes silent (no event at all) for this long is ended, so the typing dots and the
 // disabled Send can never last forever on a socket that stays open but stops talking.
@@ -118,23 +108,14 @@ function armIdle() {
   }, WS_IDLE_MS)
 }
 
-// Which protocol the current transport speaks. 'agent' = the shared chat engine
-// (/ws/chat/agent/, assistant_message_chunk/_complete); else the dedicated Help Assistant.
-function isEnginePath() { return transport.value?.engine === 'agent' }
-
 const examples = ['How do I connect GitHub?', 'How do I add a knowledge base?', 'How does billing work?']
 
 function close() { emit('update:open', false) }
 function scrollDown() { nextTick(() => { if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight }) }
 
-function canStream() {
-  return conversational.value && !wsBroken.value &&
-    transport.value && transport.value.mode === 'websocket' && transport.value.token
-}
-
-// The grounded WS. Once open it reconnects by itself after a drop between answers (with a fresh token each
-// time), so the next question does not wait for a new socket. Closed with the panel and on unmount.
-// A close mid-answer, dropped or ours, rejects the in-flight turn so send() can fall back.
+// Once open the socket reconnects by itself after a drop between answers (with a fresh token each time), so
+// the next question does not wait for a new socket. Closed with the panel and on unmount. A close mid-answer
+// rejects the in-flight turn.
 function endStreamOnClose() { if (streamCtx) { const r = streamCtx.reject; streamCtx = null; r(new Error('ws-closed')) } }
 const socket = reconnectingSocket({ onMessage: (e) => handleWsEvent(e.data), onClose: endStreamOnClose })
 
@@ -144,21 +125,24 @@ function closeSocket() {
   endStreamOnClose()
 }
 
-// Every (re)connect re-fetches a fresh short-lived token (the previous one may have expired). The token goes
-// in a subprotocol, never the URL (security S5): a URL is kept in access logs and the browser history.
-async function socketTarget() {
-  let fresh = null
-  try { const { data } = await api.getAssistantConfig(); if (data?.available) fresh = data.transport } catch (e) { /* try built-in */ }
-  if (!fresh) { const { data } = await api.getBuiltinHelpAssistant(); fresh = data?.transport }
-  if (!(fresh?.mode === 'websocket' && fresh.token)) return null
-  transport.value = fresh
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const path = fresh.ws_url || '/ws/chat/agent/'
-  return { url: `${scheme}://${window.location.host}${path}`, protocols: chatAuthProtocols(fresh.token) }
+// The slot agent's transport with a fresh short-lived token, or null when no agent is in the slot.
+async function fetchTransport() {
+  const { data } = await api.getAssistantConfig()
+  available.value = !!data?.available
+  const t = data?.transport
+  return (data?.available && t?.mode === 'websocket' && t.token) ? t : null
 }
 
-// Open (or reuse) the grounded WS. Resolves once OPEN; a socket that fails or does not open within 15 s must
-// not hold the turn: it rejects and send() falls back to HTTP.
+// Every (re)connect fetches a fresh token (the previous one may have expired). The token goes in a
+// subprotocol, never the URL (security S5): a URL is kept in access logs and the browser history.
+async function socketTarget() {
+  const t = await fetchTransport()
+  if (!t) return null
+  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  return { url: `${scheme}://${window.location.host}${t.ws_url || '/ws/chat/agent/'}`, protocols: chatAuthProtocols(t.token) }
+}
+
+// Open (or reuse) the socket. Resolves once OPEN; one that fails or does not open within 15 s rejects.
 async function ensureSocket() {
   if (socket.isOpen) return socket.socket
   if (!socket.active) socket.connect(socketTarget)
@@ -170,112 +154,58 @@ function handleWsEvent(raw) {
   try { ev = JSON.parse(raw) } catch (e) { return }
   if (!ev || ev.type === 'ping') return
   const ctx = streamCtx
-  // Late events (e.g. suggested_actions after completion) attach to the last bubble.
-  const turn = ctx?.turn || lastTurn
-  if (!turn) return
-  const res = applyAssistantWsEvent(turn.payload, ev)
+  if (!ctx) return
+  const res = applyAssistantWsEvent(ctx.turn.payload, ev)
   if (res.convId) engineConvId = res.convId
-  if (ctx && streamCtx === ctx) armIdle()      // any event proves the answer is still alive
-  if (res.done && ctx) { clearIdle(); const r = ctx.resolve; streamCtx = null; r(true) }
-  else if (res.error && ctx) { clearIdle(); const r = ctx.reject; streamCtx = null; r(new Error(res.error)) }
+  if (streamCtx === ctx) armIdle()             // any event proves the answer is still alive
+  if (res.done) { clearIdle(); const r = ctx.resolve; streamCtx = null; r(true) }
+  else if (res.error) { clearIdle(); const r = ctx.reject; streamCtx = null; r(new Error(res.error)) }
   scrollDown()
 }
 
-// Stream one user message over WS into a fresh assistant bubble. Rejects on any WS
-// failure so the caller can fall back to HTTP without leaving a half-rendered bubble.
 async function sendViaWs(text, assistantTurn) {
   const sock = await ensureSocket()
   return await new Promise((resolve, reject) => {
     streamCtx = { turn: assistantTurn, resolve, reject }
-    lastTurn = assistantTurn
     armIdle()
     try {
-      const payload = isEnginePath()
-        ? { type: 'chat_message', message: text, ...(engineConvId ? { conversation_id: engineConvId } : {}) }
-        : { type: 'user_message', message: text, current_page: props.currentPage, product_area: props.productArea }
-      sock.send(JSON.stringify(payload))
+      sock.send(JSON.stringify({ type: 'chat_message', message: text, ...(engineConvId ? { conversation_id: engineConvId } : {}) }))
     } catch (e) { clearIdle(); streamCtx = null; reject(e) }
   })
 }
 
 async function send(preset) {
   const text = (preset || input.value).trim()
-  if (!text || loading.value) return
+  if (!text || loading.value || available.value === false) return
   input.value = ''
   turns.value.push({ role: 'user', content: text })
-  loading.value = true; error.value = false
+  loading.value = true; error.value = ''
   scrollDown()
 
-  // 1) Grounded WS streaming (preferred when available).
-  if (canStream()) {
-    // reactive() so per-chunk mutations of payload.answer actually re-render (Vue 3 won't
-    // react to mutating a raw object we hold a reference to — that made it look non-streaming).
-    const assistantTurn = reactive({ role: 'assistant', payload: { answer: '', sources: [], suggested_actions: [], no_answer: false, fallback_message: '', confidence: 0 } })
-    turns.value.push(assistantTurn)
-    try {
-      await sendViaWs(text, assistantTurn)
-      loading.value = false; scrollDown()
-      return
-    } catch (e) {
-      if (unmounted) return
-      // Went silent after part of the answer arrived: keep what arrived and end the turn, rather than
-      // asking again over HTTP and showing the answer twice.
-      if (e?.message === 'ws-timeout' && (assistantTurn.payload.answer || assistantTurn.payload.no_answer)) {
-        closeSocket(); loading.value = false; scrollDown()
-        return
-      }
-      // WS failed → drop the half-streamed bubble and fall back to HTTP for this session.
-      wsBroken.value = true; closeSocket()
-      const idx = turns.value.indexOf(assistantTurn)
-      if (idx !== -1 && !assistantTurn.payload.answer && !assistantTurn.payload.no_answer) turns.value.splice(idx, 1)
-    }
-  }
-
-  // 2) Request/response fallback — conversational /chat, else one-shot /assistant.
+  // reactive() so per-chunk mutations of payload.answer re-render.
+  const assistantTurn = reactive({ role: 'assistant', payload: { answer: '', sources: [] } })
+  turns.value.push(assistantTurn)
   try {
-    let payload
-    if (conversational.value) {
-      const messages = turns.value
-        .filter(t => t.role === 'user' || t.role === 'assistant')
-        .map(t => ({ role: t.role, content: t.role === 'user' ? t.content : (t.payload?.answer || '') }))
-      const { data } = await api.chatHelpAssistant({ messages, current_page: props.currentPage, product_area: props.productArea })
-      payload = data
-    } else {
-      const { data } = await api.askHelpAssistant({ question: text, current_page: props.currentPage, product_area: props.productArea })
-      payload = data
+    await sendViaWs(text, assistantTurn)
+  } catch (e) {
+    if (unmounted) return
+    // Part of the answer arrived before it went silent or dropped: keep what arrived and end the turn.
+    const partial = !!assistantTurn.payload.answer
+    if (!partial) {
+      const idx = turns.value.indexOf(assistantTurn)
+      if (idx !== -1) turns.value.splice(idx, 1)
+      error.value = available.value === false ? UNAVAILABLE : FAILED
     }
-    turns.value.push({ role: 'assistant', payload })
-  } catch (e) { error.value = true } finally { loading.value = false; scrollDown() }
+    if (e?.message === 'ws-timeout') closeSocket()
+  } finally {
+    if (!unmounted) { loading.value = false; scrollDown() }
+  }
 }
 
 function openSource(s) { close(); if (s.url) router.push(s.url) }
-function doAction(a) {
-  close()
-  if (a.type === 'start_tour' && a.tour_slug) { launchTour(a.tour_slug); return }
-  if (a.url) router.push(a.url)
-}
 
-// Detect availability + transport. Built-in available → conversational; transport present
-// → enable WS streaming. Flag OFF / not scoped (404) → one-shot fallback, no transport.
 async function detectMode() {
-  // Prefer the AI-Assistant slot (/assistant/config): the widget runs whichever agent an
-  // admin assigned, and the transport auto-points at the shared chat engine once the
-  // ASSISTANT_AGENT_ENGINE_ENABLED flag is on. Falls back to the built-in help-assistant.
-  try {
-    const { data } = await api.getAssistantConfig()
-    if (data?.available) {
-      conversational.value = true
-      transport.value = (data?.transport?.mode === 'websocket' && data.transport.token) ? data.transport : null
-      return
-    }
-  } catch (e) { /* fall through to the built-in lookup */ }
-  try {
-    const { data } = await api.getBuiltinHelpAssistant()
-    conversational.value = true
-    transport.value = (data?.transport?.mode === 'websocket' && data.transport.token) ? data.transport : null
-  } catch (e) {
-    conversational.value = false; transport.value = null
-  }
+  try { await fetchTransport() } catch (e) { available.value = null }
 }
 
 const lastAsked = ref('')
@@ -355,10 +285,6 @@ defineExpose({ ask })
 .c-num { display: grid; width: 18px; height: 18px; flex-shrink: 0; place-items: center; border-radius: 5px; background: var(--vm-surface-soft); color: var(--vm-link); font-size: 10px; font-weight: 850; }
 .c-text { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cite svg { width: 13px; height: 13px; color: var(--vm-ink-faint); }
-.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.act { border: 1px solid var(--vm-line-2); border-radius: 8px; background: var(--vm-surface); padding: 6px 11px; font-size: 11.5px; font-weight: 700; color: var(--vm-link); cursor: pointer; }
-.act:hover { background: var(--vm-surface-soft); }
-.bot-noanswer p { margin: 0; font-size: 13px; color: var(--vm-ink-soft); }
 .typing { display: flex; gap: 4px; padding: 2px 0; }
 .typing span { width: 7px; height: 7px; border-radius: 50%; background: #c7d2fe; animation: b 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
