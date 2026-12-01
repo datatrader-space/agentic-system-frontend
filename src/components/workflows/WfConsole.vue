@@ -260,13 +260,16 @@ const timelineRows = computed(() => {
   const r = shown.value
   if (!r) return []
   const attempts = Array.isArray(r.timeline) && r.timeline.length ? r.timeline : (r.node_runs || [])
+  // A Generate media step's first try only waited for the person's Generate (ADM-1399 live test): the next try made
+  // the media. Reading "Succeeded, 3 min" on the wait looked like a second render.
+  const waitedForGenerate = (a) => !!(a.superseded && a.status === 'succeeded' && a.output?.awaiting_media_job)
   return attempts.map((a, i) => ({
     key: `${a.node_id}#${a.attempt || 1}#${i}`,
     nodeId: a.node_id,
     title: titleOf(a.node_id),
     status: a.status,
-    icon: NODE_STATUS_ICONS[a.status] || 'lucide:circle',
-    label: NODE_STATUS_LABELS[a.status] || a.status,
+    icon: waitedForGenerate(a) ? NODE_STATUS_ICONS.waiting : (NODE_STATUS_ICONS[a.status] || 'lucide:circle'),
+    label: waitedForGenerate(a) ? 'Waited for your Generate' : (NODE_STATUS_LABELS[a.status] || a.status),
     attempt: a.attempt || 1,
     time: fmtTime(a.started_at),
     duration: fmtDuration(a.duration_ms),

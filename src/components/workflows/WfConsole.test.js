@@ -114,6 +114,23 @@ describe('WfConsole runs', () => {
     }
   })
 
+  // ADM-1399 live test: the try that only waited for Generate read "Succeeded, 3 min 53 s" next to the try that made it.
+  it('a Generate media try that only waited for the card says so; the try that made the media says Succeeded', async () => {
+    const run = makeRun({ status: 'success' })
+    run.running.value = false
+    run.shownRun.value = { id: 41, status: 'success', node_runs: [], timeline: [
+      { node_id: 'img', attempt: 1, status: 'succeeded', superseded: true, duration_ms: 233000, output: { awaiting_media_job: true, job_id: 'j1', decision: 'approve' } },
+      { node_id: 'img', attempt: 2, status: 'succeeded', superseded: false, duration_ms: 134, output: { url: 'https://x/y.png' } },
+    ] }
+    const w = mountConsole(run)
+    await w.setProps({ open: true })
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Timeline').trigger('click')
+    const rows = w.findAll('.wfb-tl-row').map((r) => r.text())
+    expect(rows[0]).toContain('Waited for your Generate')
+    expect(rows[0]).not.toContain('Succeeded')
+    expect(rows[1]).toContain('Succeeded, try 2')
+  })
+
   it('a refused run list shows the server sentence', async () => {
     const api = {
       getWorkflowGraphRuns: vi.fn().mockRejectedValueOnce({ response: { status: 403, data: { error: 'Your role cannot see these runs.', code: 'forbidden_role' } } }),
