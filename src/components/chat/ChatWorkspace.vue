@@ -120,7 +120,7 @@
            list, so it would hide the mode picker for cross-workspace/unloaded agents. -->
       <!-- `isBusy`: the turn is working, so Stop stays up. -->
       <!-- Video jobs of this chat: estimates waiting for Generate, renders in flight (Video mode). -->
-      <VideoJobsTray :conversation-id="chat.conversationId" />
+      <VideoJobsTray class="chat-jobs" :conversation-id="chat.conversationId" />
       <!-- The agent's task list for this chat (TODO_WRITE): hidden until the agent writes one. -->
       <div v-if="chat.todos && chat.todos.length" class="chat-tasks"><ChatTaskList :todos="chat.todos" :running="chat.isStreaming" /></div>
       <ChatComposer ref="composerRef" :streaming="chat.isBusy" :attachments="chat.pendingAttachments"
@@ -759,6 +759,10 @@ watch(
    the outer split intentionally clips overflow, while the message list owns scrolling in a thread. */
 .chat-body.welcome-scroll { overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 .chat-tasks { padding: 0 16px; }
+/* The render cards sit in the composer's column, as the task list does (ADM-1412: they were left-aligned over the
+   chat, outside the column), and fill it. */
+.chat-jobs { max-width: 728px; margin: 0 auto; padding-left: 16px; padding-right: 16px; box-sizing: content-box; }
+.chat-jobs :deep(.vjt-group), .chat-jobs :deep(.vjc) { max-width: none; }
 .chat-footer { flex-shrink: 0; background: linear-gradient(to top, var(--vm-bg) 55%, transparent); }
 .session-meter {
   text-align: right; padding: 2px 20px 6px; font-size: 11px; color: var(--vm-text-3, var(--vm-ink-faint));
