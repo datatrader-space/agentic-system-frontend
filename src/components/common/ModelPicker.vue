@@ -514,6 +514,9 @@ watch(search, () => { activeKey.value = null; limit.value = STEP; otherLimit.val
 .mp-other-ic.is-open { transform: rotate(90deg); }
 .mp-other-why { font-weight: 400; color: var(--vm-ink-faint); }
 .mp-empty { padding: 32px 12px; text-align: center; font-size: 13px; color: var(--vm-ink-faint); }
+/* Below 640px the panel is exactly as wide as its field: a wider minimum ran past the field's card and made the
+   page scroll sideways while the panel was open (owner's phone check, 2026-12-01). */
+@media (max-width: 640px) { .mp-pop { min-width: 100%; } }
 @media (pointer: coarse) { .mp-chip, .mp-back { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .mp-trigger, .mp-chevron, .mp-chip, .mp-opt, .mp-prov, .mp-other-ic { transition: none; } }
 </style>
