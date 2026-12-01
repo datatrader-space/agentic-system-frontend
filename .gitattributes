@@ -4,3 +4,6 @@
 # Vendored third-party files are shipped byte for byte (jassubAssets.test.js compares them with the package):
 # never convert their line endings on a Windows checkout.
 public/vendor/** -text
+# The install scripts on aadml.com (ADM-1407): install.sh must keep LF (sh breaks on CR), install.ps1 CRLF.
+public/install.sh text eol=lf
+public/install.ps1 text eol=crlf
