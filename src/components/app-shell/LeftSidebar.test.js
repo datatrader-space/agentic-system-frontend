@@ -130,3 +130,14 @@ describe('LeftSidebar: refreshed navigation modes', () => {
     w.unmount()
   })
 })
+
+describe('LeftSidebar: no Code entry', () => {
+  // Owner, 2026-12-01: Remote chats (/dashboard/code) are reached from Let's Code's "Remote chats" link instead.
+  it('has no link to /dashboard/code, and keeps Let\'s Code', async () => {
+    const w = await mountAt('/dashboard')
+    const links = w.findAll('nav[aria-label="Primary"] a')
+    expect(links.some((a) => a.attributes('href') === '/dashboard/code')).toBe(false)
+    expect(links.some((a) => a.attributes('href') === '/dashboard/lets-code')).toBe(true)
+    w.unmount()
+  })
+})
