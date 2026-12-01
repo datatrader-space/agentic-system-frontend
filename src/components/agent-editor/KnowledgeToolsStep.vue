@@ -82,12 +82,27 @@
         <div class="mb-3 flex items-start justify-between gap-3">
           <div>
             <p class="text-[14px] font-semibold text-[#0F172A]">Connectors</p>
-            <p class="text-[11.5px] text-[#64748B]">Assign a connector to add its tools to this agent.</p>
+            <p class="text-[11.5px] text-[#64748B]">{{ sharedAgent ? 'Connectors on a shared agent come from each person.' : 'Assign a connector to add its tools to this agent.' }}</p>
           </div>
           <button class="btn-outline shrink-0" @click="openConnectorsHub"><Link2 :size="15" :stroke-width="2" /> Manage</button>
         </div>
 
-        <p v-if="connectorsLoading" class="py-8 text-center text-[12px] text-[#98A2B3]">Loading connectors…</p>
+        <!-- A SHARED agent (the Super Agent, the built-ins) is everyone's row: one person's connector is never written
+             on it, so nothing is offered to assign (the server refuses it too). The Super Agent and the Coding Agent
+             bring each person's own connectors instead. -->
+        <div v-if="sharedAgent" class="flex-1 rounded-xl border border-dashed border-[#E5E7EB] bg-[#F8FAFC] px-4 py-5" data-test="shared-agent-connectors">
+          <p class="text-[13px] font-medium text-[#475569]">
+            {{ agent.includes_person_connectors
+              ? 'Each person’s own connectors come with this agent.'
+              : 'This agent is shared by everyone, so connectors are not assigned to it.' }}
+          </p>
+          <p class="mt-1 text-[12px] text-[#64748B]">
+            {{ agent.includes_person_connectors
+              ? 'Whoever chats with it uses the services and MCP servers they connected themselves. Nothing is assigned here.'
+              : 'One person’s connector is never added to a shared agent, because it acts as the person chatting with it.' }}
+          </p>
+        </div>
+        <p v-else-if="connectorsLoading" class="py-8 text-center text-[12px] text-[#98A2B3]">Loading connectors…</p>
         <div v-else-if="connectorsError" class="rounded-xl border border-dashed border-red-200 bg-red-50/60 px-4 py-4 text-center">
           <p class="text-[12.5px] font-medium text-red-600">Couldn't load connectors: {{ connectorsError }}</p>
           <button class="mt-2 rounded-lg bg-white px-3 py-1.5 text-[12px] font-semibold text-[#344054] border border-[#E5E7EB]" @click="loadConnectors">Retry</button>
@@ -476,6 +491,8 @@ import ToolIcon from '../knowledge/ToolIcon.js'
 
 // The agent draft this step edits, the parent's own object (v-model:agent): the step changes its fields.
 const agent = defineModel('agent', { type: Object, required: true })
+// A shared agent (the Platform Super Agent, a built-in) takes no one person's connectors (see the Connectors card).
+const sharedAgent = computed(() => !!(agent.value?.is_platform_super_agent || agent.value?.is_builtin_agent))
 // `saved` carries exactly what this step's own PATCH changed (the knowledge attach), so the editor
 // records it as confirmed server state instead of seeing a pending edit on its next save.
 const emit = defineEmits(['saved'])

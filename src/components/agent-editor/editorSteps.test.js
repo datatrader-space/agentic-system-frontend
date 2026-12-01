@@ -332,6 +332,42 @@ describe('KnowledgeToolsStep — attaching knowledge', () => {
   })
 })
 
+describe('KnowledgeToolsStep — connectors on a shared agent (2026-12-01)', () => {
+  // The Platform Super Agent's row held three of one person's Kurumera tools: its editor offered that person's
+  // connectors to Assign onto the row everyone shares.
+  const kbStubs = { ...stubs, WebIntelligenceCard: true, ToolIcon: true, AddWebsiteSourceModal: true, WebSourcePagesModal: true, IntegrationHubModal: true }
+  const connected = [{ kind: 'service', id: 3, name: 'GitHub', connected: true, tools: [{ id: 40, name: 'GITHUB_LIST' }] }]
+  beforeEach(() => {
+    api.listWebSources = vi.fn().mockResolvedValue({ data: [] })
+    api.getLlmUsage = vi.fn().mockResolvedValue({ data: {} })
+    api.getAgentKnowledgeAttachments = vi.fn().mockResolvedValue({ data: { attached: [] } })
+    api.listKnowledgeSources = vi.fn().mockResolvedValue({ data: { sources: [] } })
+    api.listKnowledge = vi.fn().mockResolvedValue({ data: { resources: [] } })
+    api.getConnectors = vi.fn().mockResolvedValue({ data: { connectors: connected } })
+    vi.stubGlobal('WebSocket', class { static OPEN = 1; close() {} })
+  })
+  const assignButtons = (w) => w.findAll('button').filter((b) => b.text() === 'Assign')
+
+  it('the Super Agent says each person brings their own, and offers nothing to assign', async () => {
+    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 3052, is_platform_super_agent: true, is_builtin_agent: true, includes_person_connectors: true }) }, global: { stubs: kbStubs } })
+    await flushPromises()
+    expect(w.find('[data-test="shared-agent-connectors"]').text()).toContain('own connectors come with this agent')
+    expect(assignButtons(w)).toHaveLength(0)
+  })
+
+  it('another shared agent says connectors are not assigned to it; a person’s own agent still assigns', async () => {
+    let w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 7, is_builtin_agent: true }) }, global: { stubs: kbStubs } })
+    await flushPromises()
+    expect(w.find('[data-test="shared-agent-connectors"]').text()).toContain('shared by everyone')
+    expect(assignButtons(w)).toHaveLength(0)
+    w.unmount()
+    w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 8, tool_ids: [] }) }, global: { stubs: kbStubs } })
+    await flushPromises()
+    expect(w.find('[data-test="shared-agent-connectors"]').exists()).toBe(false)
+    expect(assignButtons(w).length).toBeGreaterThan(0)
+  })
+})
+
 describe('SubAgentsStep', () => {
   it('tells the editor what it saved', async () => {
     api.getAgents = vi.fn().mockResolvedValue({ data: [{ id: 1, name: 'me' }, { id: 9, name: 'Helper', is_paused: false }] })
