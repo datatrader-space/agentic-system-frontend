@@ -31,7 +31,8 @@
             <span class="ort-dollar" aria-hidden="true">$</span>
             <input :id="`ort-${f.name}`" v-model.trim="draft[f.name]" class="orm-input" type="number" inputmode="decimal"
                    :min="f.name === 'amount_usd' ? s.min_purchase_usd : 0" step="0.01" required
-                   :aria-invalid="errors[f.name] ? 'true' : 'false'" :aria-describedby="`ort-${f.name}-help`" :data-test="`ort-${f.name}`">
+                   :aria-invalid="errors[f.name] ? 'true' : 'false'" :aria-describedby="`ort-${f.name}-help`" :data-test="`ort-${f.name}`"
+                   @input="clearError(f.name)">
           </div>
           <p :id="`ort-${f.name}-help`" class="orm-help" :class="{ 'is-bad': errors[f.name] }">{{ errors[f.name] || f.help(s) }}</p>
         </div>
@@ -70,6 +71,14 @@ const errors = ref({})
 const asDraft = (data) => Object.fromEntries(FIELDS.map((f) => [f.name, data[f.name]]))
 const same = (a, b) => Number(a) === Number(b) && String(a).trim() !== ''
 const changed = computed(() => !!s.value && FIELDS.some((f) => !same(draft.value[f.name], s.value[f.name])))
+
+// A field's error goes as soon as the admin edits it: the old reason no longer applies to the new value.
+function clearError(name) {
+  if (errors.value[name] || errors.value._) {
+    const { [name]: _gone, _: _general, ...rest } = errors.value
+    errors.value = rest
+  }
+}
 
 function errorsOf(e) {
   const d = e?.response?.data || {}
@@ -128,7 +137,7 @@ defineExpose({ load })
 </script>
 
 <style scoped>
-.ort-why { display: flex; align-items: flex-start; gap: 6px; }
+.ort-why { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .ort-why svg { flex-shrink: 0; margin-top: 2px; }
 .ort-form { max-width: none; }
 .ort-form > .ort-field { max-width: 360px; }

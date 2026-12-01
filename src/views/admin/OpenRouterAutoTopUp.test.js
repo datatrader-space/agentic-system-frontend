@@ -56,6 +56,9 @@ describe('auto top-up', () => {
     await w.find('[data-test="ort-form"]').trigger('submit'); await flushPromises()
     expect(w.find('#ort-amount_usd-help').text()).toContain('at least $10.00')
     expect(w.find('[data-test="ort-amount_usd"]').attributes('aria-invalid')).toBe('true')
+    await w.find('[data-test="ort-amount_usd"]').setValue('50')          // edited: the old reason goes
+    expect(w.find('#ort-amount_usd-help').text()).not.toContain('at least $10.00')
+    expect(w.find('[data-test="ort-amount_usd"]').attributes('aria-invalid')).toBe('false')
   })
 
   it('nothing is sent when the admin says no', async () => {
