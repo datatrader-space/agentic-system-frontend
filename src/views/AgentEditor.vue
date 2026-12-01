@@ -15,27 +15,29 @@
 
     <template v-else>
       <!-- Editor header -->
-      <header class="border-b border-[#E5E7EB] bg-white px-6 pt-3 pb-4 admin-page-header">
-        <div class="mb-2 flex items-center gap-1.5 text-[12.5px] text-[#667085]">
+      <header class="border-b border-[#E5E7EB] bg-white px-4 pt-3 pb-4 sm:px-6 admin-page-header">
+        <div class="mb-2 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#667085]">
           <button class="font-medium text-[#475569] hover:text-[#2563EB]"
                   @click="go(shellBase === '/admin-dashboard' ? '/admin-dashboard/builtin-agents' : '/dashboard/agents')">Agents</button>
           <ChevronRight :size="13" :stroke-width="2" class="text-[#98A2B3]" />
-          <span class="font-semibold text-[#344054]">{{ agent.name || 'New Agent' }}</span>
+          <span class="truncate font-semibold text-[#344054]">{{ agent.name || 'New Agent' }}</span>
           <Pencil :size="13" :stroke-width="2" class="cursor-pointer text-[#98A2B3] hover:text-[#2563EB]" />
         </div>
 
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <h1 class="truncate text-[24px] font-bold tracking-tight text-[#0F172A] admin-page-title">{{ agent.name || 'New Agent' }}</h1>
+          <!-- Below 640px the title takes the whole row and the buttons wrap under it: nothing makes the page scroll
+               sideways (owner's phone check, 2026-12-01). -->
+          <div class="flex min-w-0 max-w-full items-center gap-2.5">
+            <h1 class="min-w-0 truncate text-[24px] font-bold tracking-tight text-[#0F172A] admin-page-title">{{ agent.name || 'New Agent' }}</h1>
             <span v-if="agent.publish_status === 'published'" class="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7EE] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#027A48]">
               <span class="h-1.5 w-1.5 rounded-full bg-[#12B76A]" /> Published
             </span>
             <span v-else class="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E2] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B54708]">Draft</span>
           </div>
 
-          <div class="flex flex-col items-end gap-1">
-            <div class="flex items-center gap-2">
-              <button class="btn-icon"><MoreHorizontal :size="16" :stroke-width="2" /></button>
+          <div class="flex w-full flex-col items-start gap-1 sm:w-auto sm:items-end">
+            <div class="flex flex-wrap items-center gap-2">
+              <button class="btn-icon" type="button" aria-label="More actions"><MoreHorizontal :size="16" :stroke-width="2" /></button>
               <button v-if="agent.id" class="btn-secondary" :disabled="saving || openingChat" :aria-busy="openingChat" @click="openChat">
                 <MessageCircle :size="15" :stroke-width="2" /> {{ openingChat ? 'Opening…' : 'Chat' }}
               </button>

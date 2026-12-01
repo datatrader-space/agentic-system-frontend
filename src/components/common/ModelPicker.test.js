@@ -93,6 +93,42 @@ describe('ModelPicker providers: Free first, a connection tag for an administrat
   })
 })
 
+describe('ModelPicker: Free is only the free models of OpenRouter; an alias "~maker" joins its maker', () => {
+  const ROWS = [
+    { id: 30, name: 'Gemma free', model_id: 'google/gemma:free', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'],
+      metadata: { pricing_input: '0', pricing_output: '0', capabilities: ['free'] } },
+    // OpenRouter lists a video model with token prices "0" (it is billed per second): paid, never Free
+    { id: 31, name: 'Veo', model_id: 'google/veo-3.1', provider_type: 'openrouter', kind: 'video', slots: ['video_model'],
+      metadata: { pricing_input: '0', pricing_output: '0', capabilities: ['free'] } },
+    { id: 32, name: 'Claude latest', model_id: '~anthropic/claude-sonnet-latest', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: 33, name: 'Claude', model_id: 'anthropic/claude-sonnet', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+  ]
+
+  it('puts only the :free model in Free and never tags a 0-priced video model Free', async () => {
+    const w = await open({ models: ROWS, forSlot: 'default_model' })
+    const rows = w.findAll('[data-test^="model-group-"]').map((b) => b.find('.mp-prov-name').text())
+    expect(rows).toEqual(['Free', 'Anthropic', 'Google'])
+    await w.find('[data-test="model-group-free"]').trigger('click')
+    await nextTick()
+    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual(['model-option-30'])
+    w.unmount()
+    const v = await open({ models: ROWS, forSlot: 'video_model' })
+    await v.find('[data-test="model-picker-search"]').setValue('veo')
+    await nextTick()
+    const veo = v.find('[data-test="model-option-31"]')
+    expect(veo.text()).not.toMatch(/Free/)
+    v.unmount()
+  })
+
+  it('groups "~anthropic/..." with Anthropic', async () => {
+    const w = await open({ models: ROWS, forSlot: 'default_model' })
+    const anthropic = w.findAll('[data-test^="model-group-"]').find((b) => b.find('.mp-prov-name').text() === 'Anthropic')
+    expect(anthropic.find('.mp-prov-count').text()).toMatch(/2 of 2 fit/)
+    expect(w.text()).not.toMatch(/~anthropic/)
+    w.unmount()
+  })
+})
+
 describe('ModelPicker with a slot: only the models that fit can be picked; the others say why', () => {
   const ROWS = [
     { id: 20, name: 'Chat Pro', model_id: 'openai/chat-pro', kind: 'chat', supports_tools: true, slots: ['default_model', 'summarize_model_id'], metadata: {} },

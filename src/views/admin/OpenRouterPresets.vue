@@ -13,7 +13,7 @@
       <form v-else class="orm-form orp-form" autocomplete="off" @submit.prevent="save">
         <div class="orp-row">
           <div><label class="orm-label" for="orp-slug">Slug</label>
-            <input id="orp-slug" v-model.trim="slug" class="orm-input orm-mono" type="text" required pattern="[a-z0-9][a-z0-9-]*" maxlength="100" placeholder="my-preset" aria-describedby="orp-slug-help">
+            <input id="orp-slug" v-model.trim="slug" class="orm-input orm-mono" type="text" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="100" placeholder="my-preset" aria-describedby="orp-slug-help">
             <p id="orp-slug-help" class="orm-help">Lower-case letters, digits and hyphens.</p></div>
           <div><label class="orm-label" for="orp-kind">Settings in the form of</label>
             <select id="orp-kind" v-model="kind" class="orm-input" @change="loadSchema">
@@ -24,6 +24,16 @@
         <OpenRouterSchemaForm v-else-if="schema" v-model="draft" :schema="schema" id-prefix="orp-f" :omit="['stream', 'workspace_id']" />
         <p v-if="formError" class="orm-state is-bad" role="alert"><TriangleAlert :size="15" aria-hidden="true" />{{ formError }}</p>
         <div class="orm-actions"><button class="btn btn-primary" type="submit" :disabled="busy || !slug || !schema" data-test="orp-save-btn"><Save :size="15" aria-hidden="true" />{{ busy ? 'Saving…' : 'Save preset' }}</button></div>
+      </form>
+    </section>
+
+    <section v-if="!readOnly" class="orm-card admin-surface" aria-labelledby="orp-restore-title" data-test="orp-restore">
+      <h2 id="orp-restore-title">Restore an archived preset</h2>
+      <p class="orm-help">OpenRouter's list leaves archived presets out. Enter the slug of one to bring it back.</p>
+      <form class="orm-form orp-restore-form" autocomplete="off" @submit.prevent="restoreSlug">
+        <div><label class="orm-label" for="orp-restore-slug">Slug</label>
+          <input id="orp-restore-slug" v-model.trim="restoreName" class="orm-input orm-mono" type="text" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="100" placeholder="my-preset"></div>
+        <button class="btn" type="submit" :disabled="restoring || !restoreName" data-test="orp-restore-btn"><RotateCcw :size="15" aria-hidden="true" />{{ restoring ? 'Restoring…' : 'Restore' }}</button>
       </form>
     </section>
 
@@ -121,14 +131,27 @@ async function showVersions(s) {
 
 async function restore(item, reload) {
   const ok = await confirm({ title: `Restore “${item.slug}”?`, message: 'Requests naming it work again.', confirmText: 'Restore' })
-  if (!ok) return
+  if (!ok) return false
   try {
     const done = await call('presets.restore', { params: { slug: item.slug } })
-    if (done === null) return
+    if (done === null) return false
     notify.success('Preset restored.')
     await reload()
+    return true
   } catch (e) {
     notify.error(errorText(e, 'OpenRouter did not restore it. Try again.'))
+    return false
+  }
+}
+
+const restoreName = ref('')
+const restoring = ref(false)
+async function restoreSlug() {
+  restoring.value = true
+  try {
+    if (await restore({ slug: restoreName.value }, () => list.value?.load?.())) restoreName.value = ''
+  } finally {
+    restoring.value = false
   }
 }
 
@@ -137,6 +160,8 @@ onMounted(loadSchema)
 
 <style scoped>
 .orp-form { max-width: none; }
+.orp-restore-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.orp-restore-form > div { flex: 1 1 220px; }
 .orp-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .orp-versions { margin-top: 10px; }
 .orp-version-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; }

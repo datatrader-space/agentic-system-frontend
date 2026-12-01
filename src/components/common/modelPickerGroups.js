@@ -54,7 +54,8 @@ export const kindLabel = (m) => KIND_LABELS[kindOf(m)] || 'Other'
 export function vendorKey(m) {
   if (m?.metadata?.ready_model) return 'aadml'           // AADML's own hosted models (aadml_provider.py)
   const id = m?.model_id || ''
-  const raw = (id.includes('/') ? id.split('/')[0] : (m?.metadata?.vendor || '')).toLowerCase()
+  // "~anthropic/claude-sonnet-latest" is OpenRouter's alias of a maker's latest model: the same maker as "anthropic".
+  const raw = (id.includes('/') ? id.split('/')[0] : (m?.metadata?.vendor || '')).toLowerCase().replace(/^~+/, '')
   if (raw && !ROUTE_PREFIXES.has(raw)) return raw
   // The id names a route or nothing: an administrator sees the connection's own provider type (fal, elevenlabs),
   // a person "other".
@@ -72,11 +73,12 @@ export function connectionOf(m) {
 export const CONNECTION_LABELS = { openrouter: 'OpenRouter', standalone: 'Standalone' }
 
 export const isBatch = (m) => /:batch$/.test(m?.model_id || '')
+// Free = OpenRouter's own free models only: a ":free" id, or the "openrouter/free" router. A token price of 0 is NOT
+// free: OpenRouter lists its video models (Veo, Seedance, ...) with prompt and completion "0" because they are billed
+// per second, a price /models does not give.
 export function isFree(m) {
-  if (/:free$/.test(m?.model_id || '') || m?.model_id === 'openrouter/free') return true
-  const inp = parseFloat(m?.metadata?.pricing_input ?? '')
-  const out = parseFloat(m?.metadata?.pricing_output ?? '')
-  return !Number.isNaN(inp) && !Number.isNaN(out) && inp === 0 && out === 0
+  const id = m?.model_id || ''
+  return /:free$/.test(id) || id === 'openrouter/free'
 }
 
 export function fitsSlot(m, slot) {

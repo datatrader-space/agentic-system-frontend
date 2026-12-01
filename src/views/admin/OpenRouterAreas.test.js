@@ -192,6 +192,23 @@ describe('an area of the account', () => {
     expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.create', 'POST', { params: { confirm_aadml_key: '1' }, body: { name: 'On AADML' } })
   })
 
+  it('a new policy gets its type; a change (PUT) never sends it, as the update schema of OpenRouter refuses it', async () => {
+    const POLICY = { type: 'object', additionalProperties: false, required: ['name'],
+      properties: { name: { type: 'string' }, limit_usd: { type: ['number', 'null'] } } }
+    api.openRouterManagementOpSchema.mockResolvedValue({ data: { body: POLICY } })
+    api.openRouterManagementOp.mockImplementation(async (op) => (op === 'guardrails.list'
+      ? { data: { data: [{ id: 'p1', name: 'Cap', limit_usd: 5, policy_type: 'budget' }] } } : { data: { data: { id: 'p1' } } }))
+    w = area({ defaults: { policy_type: 'budget' }, updateMode: 'put' }); await flushPromises()
+    await w.find('[data-test="ora-g-item"] .btn').trigger('click'); await flushPromises()
+    await w.find('#g-f-name').setValue('Cap 2')
+    await w.find('[data-test="ora-g-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.update', 'PATCH', { params: { id: 'p1' }, body: { name: 'Cap 2', limit_usd: 5 } })
+    await w.find('[data-test="ora-g-create"]').trigger('click'); await flushPromises()
+    await w.find('#g-f-name').setValue('New')
+    await w.find('[data-test="ora-g-form"]').trigger('submit'); await flushPromises()
+    expect(api.openRouterManagementOp).toHaveBeenCalledWith('guardrails.create', 'POST', { params: {}, body: { name: 'New', policy_type: 'budget' } })
+  })
+
   it('an organization-only area on a personal account says so instead of failing', async () => {
     api.openRouterManagementOp.mockRejectedValue({ response: { status: 404, data: { error: 'needs_organization', detail: 'This needs an OpenRouter organization account.' } } })
     w = mount(OpenRouterArea, { props: { title: 'Members', idPrefix: 'm', ops: { list: 'organization.members' } } }); await flushPromises()

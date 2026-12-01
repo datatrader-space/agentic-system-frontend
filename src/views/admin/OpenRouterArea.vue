@@ -7,7 +7,8 @@
                     update: 'guardrails.update', remove: 'guardrails.delete' }" :facts="row => [...]" />
 
   - `update-mode="put"` sends the whole item (OpenRouter's PUT routes); the default sends only what changed (PATCH).
-  - `defaults` are settings a new item always gets (a policy's type); `omit` are settings this page does not offer.
+  - `defaults` are settings a NEW item always gets (a policy's type), never sent on a change; `omit` are settings this
+    page does not offer.
   - A personal OpenRouter account answers an organization-only area with "needs an organization": that is shown as
     a note, not as an error.
   - The `item` slot adds an item's own extra controls ({ item, reload }).
@@ -156,13 +157,16 @@ function startCreate() {
 function startEdit(item) {
   mode.value = 'edit'
   editing.value = item
-  openForm(props.ops.update, (s) => ({ ...draftFrom(item, s), ...props.defaults }))
+  // `defaults` are for a new item only: OpenRouter's update schemas do not take them (a policy's type is fixed once
+  // made; sending it is refused with "'policy_type' was unexpected").
+  openForm(props.ops.update, (s) => draftFrom(item, s))
 }
 
 async function save() {
   const creating = mode.value === 'create'
   let body
-  if (creating || props.updateMode === 'put') body = cleanBody({ ...draft.value, ...props.defaults })
+  if (creating) body = cleanBody({ ...draft.value, ...props.defaults })
+  else if (props.updateMode === 'put') body = cleanBody(draft.value)
   else {
     body = changedFields(editing.value, draft.value, schema.value)
     if (!Object.keys(body).length) {
