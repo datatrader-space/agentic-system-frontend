@@ -12,6 +12,8 @@ export const KIND_ICONS = {
   monitor: 'lucide:scan-eye',
   wakeup: 'lucide:alarm-clock',
   schedule: 'lucide:calendar-clock',
+  // A paid picture or video render the agent asked for: it waits for your Generate, then renders (ADM-1412).
+  media: 'lucide:clapperboard',
 }
 // The card's kind word, as Claude Code shows it.
 export const KIND_WORDS = {
@@ -22,17 +24,18 @@ export const KIND_WORDS = {
   monitor: 'Monitor',
   wakeup: 'Wake-up',
   schedule: 'Schedule',
+  media: 'Render',
 }
 // The kind in a sentence ("Stop this background command?").
 const KIND_NOUNS = {
   command: 'command', server: 'server', subagent: 'agent', workflow: 'workflow', monitor: 'monitor',
-  wakeup: 'wake-up', schedule: 'schedule',
+  wakeup: 'wake-up', schedule: 'schedule', media: 'render',
 }
 export const kindIcon = (kind) => KIND_ICONS[kind] || 'lucide:layers'
 export const kindWord = (kind) => KIND_WORDS[kind] || 'Task'
 export const kindNoun = (kind) => KIND_NOUNS[kind] || 'task'
-// A card that shows its last output line (a command's or a watcher's).
-export const showsOutput = (task) => !!task && ['command', 'server', 'monitor'].includes(task.kind)
+// A card that shows its last output line (a command's or a watcher's, or what a render made).
+export const showsOutput = (task) => !!task && ['command', 'server', 'monitor', 'media'].includes(task.kind)
 // A card that can carry agents, tokens and phases.
 export const hasPhases = (task) => !!task && Array.isArray(task.progress?.phases) && task.progress.phases.length > 0
 
@@ -188,5 +191,6 @@ export function openLabel(task) {
   if (type === 'conversation') return `Open the agent's transcript${name}`
   if (type === 'workflow_run') return `Open the workflow run${name} (opens in a new tab)`
   if (type === 'schedule') return `Open the schedule${name}`
+  if (task && task.kind === 'media') return `Open what the render made${name}`
   return `Open the output${name}`
 }

@@ -12,6 +12,7 @@ function stopMessage(task) {
     case 'wakeup': return `${name} is cancelled: this chat is not continued at that time.`
     case 'schedule': return `${name} is cancelled: it does not run again.`
     case 'monitor': return `${name} stops watching. What it reported so far stays here.`
+    case 'media': return `${name}: a card still waiting for you is declined, at no cost. A render already started is no longer waited for; its result is still kept.`
     default: return `${name} stops now. Its output so far stays here.`
   }
 }
