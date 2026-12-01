@@ -20,7 +20,8 @@ export function applyAssistantWsEvent(payload, ev) {
       if (ev.full_message) p.answer = ev.full_message
       if (Array.isArray(ev.citations)) {
         p.sources = ev.citations
-          .map(c => ({ content_title: c.title || c.name, section_heading: c.section, url: c.url }))
+          // `n` is the source's own number, the one the answer's [n] markers use (ADM-1408).
+          .map(c => ({ n: c.n, content_title: c.title || c.name, section_heading: c.section, url: c.url }))
           .filter(s => s.url || s.content_title)
       }
       out.done = true

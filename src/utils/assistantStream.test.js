@@ -22,7 +22,7 @@ describe('applyAssistantWsEvent — the chat engine protocol', () => {
       { n: 1, title: 'Connect GitHub', section: 'Connect GitHub', url: '/dashboard/help-center/article/connect-github#connect-github' },
     ] })
     expect(p.sources).toEqual([{
-      content_title: 'Connect GitHub', section_heading: 'Connect GitHub',
+      n: 1, content_title: 'Connect GitHub', section_heading: 'Connect GitHub',
       url: '/dashboard/help-center/article/connect-github#connect-github',
     }])
   })

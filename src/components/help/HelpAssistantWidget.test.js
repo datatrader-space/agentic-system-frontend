@@ -176,6 +176,21 @@ describe('HelpAssistantWidget', () => {
     w.unmount()
   })
 
+  it('numbers each source as the answer does: [5] in the text is the source shown as 5', async () => {
+    const w = await openAndAsk()
+    const sock = FakeSocket.instances[0]
+    sock.open()
+    await flushPromises()
+    sock.emit({ type: 'assistant_message_complete', full_message: 'Open the Knowledge tab [1][5].', citations: [
+      { n: 1, title: 'Create your first agent', url: '/a#k' },
+      { n: 5, title: 'Add a knowledge base', url: '/b#upload' },
+    ] })
+    await flushPromises()
+    expect(w.findAll('.cite .c-num').map(e => e.text())).toEqual(['1', '5'])
+    expect(w.findAll('.cite .c-text').map(e => e.text())).toEqual(['Create your first agent', 'Add a knowledge base'])
+    w.unmount()
+  })
+
   it('closing the panel stops the reconnects', async () => {
     const w = await openAndAsk()
     const first = FakeSocket.instances[0]

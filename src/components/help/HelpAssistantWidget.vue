@@ -29,7 +29,7 @@
               <div class="answer md" v-html="renderMd(t.payload?.answer)"></div>
               <div v-if="t.payload?.sources?.length" class="cites">
                 <button v-for="(s, j) in t.payload.sources" :key="j" class="cite" @click="openSource(s)">
-                  <span class="c-num">{{ j + 1 }}</span>
+                  <span class="c-num">{{ s.n || j + 1 }}</span>
                   <span class="c-text">{{ s.content_title }}<template v-if="s.section_heading"> › {{ s.section_heading }}</template></span>
                   <Icon icon="lucide:arrow-up-right" />
                 </button>
