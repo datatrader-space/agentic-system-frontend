@@ -16,7 +16,7 @@ import PipelineResult from './PipelineResult.vue';
 import AssistantChat from './AssistantChat.vue';
 import PredictionResult from './PredictionResult.vue';
 import OpenModels from './OpenModels.vue';
-import { callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../api/models.js';
+import { anySnippet, callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../api/models.js';
 import { PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
 import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed,
   mediaKindName, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS, generateBody,
@@ -409,7 +409,9 @@ function publishedBadge(row) {
 // Every call the model answers is charged per call to the app's maker (platform_api.py): the dialog says what a call costs.
 const using = ref(null); const language = ref(USE_LANGUAGES[0]); const copied = ref(''); const useError = ref('');
 const useUrl = computed(() => (using.value?.use ? `${location.origin}${using.value.use.path}` : ''));
-const useCode = computed(() => (useUrl.value ? useSnippet(language.value, useUrl.value, using.value.use.model, using.value.use.payload, using.value.use.call) : ''));
+// One call for every model (owner, 2026-12-01): the server's ``how`` and ``example`` (platform_api.with_how) make it.
+const useCode = computed(() => (!useUrl.value ? '' : using.value.use.how ? anySnippet(language.value, location.origin, using.value.use)
+  : useSnippet(language.value, useUrl.value, using.value.use.model, using.value.use.payload, using.value.use.call)));
 const COPIED_WORDS = { install: 'the install command', code: 'the code', model: 'the model key', key: 'the API key' };
 let copiedTimer = null;
 function openUse(row) { using.value = row; copied.value = ''; useError.value = ''; startKeys(row); }

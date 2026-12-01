@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callCostText, catalogue, measureText, meets, msText, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../src/api/models.js';
+import { anySnippet, callCostText, catalogue, measureText, meets, msText, pythonLiteral, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../src/api/models.js';
 
 test('a share reads as a percentage and a corner error as a share of the diagonal', () => {
   assert.equal(measureText('wall_recall', 0.9234), '92.3%');
@@ -197,4 +197,28 @@ test('the Train page describes the chosen model size and offers a comparison of 
   assert.ok(studio.includes('<option>XLarge</option><option>2XLarge</option>'), 'the preview lists every size');
   // Live, 2026-11-19: below the form the panel sat under "GPU it trains on" and read as the GPU's; it follows the size row.
   assert.ok(studio.includes(`max="500"></label><section v-if="live&&page==='train'&&!openChoice&&sizeDetails.length" class="size-about"`), 'the panel sits under the Model size row');
+});
+
+test("one call for every model: the SDK run(model, inputs) with the model's own inputs, and the address as it takes them", () => {
+  // Owner, 2026-12-01: "give only how to call any model endpoint using sdk the model with argument whatever the model accepts".
+  const tryon = { model: 'open-fe7c8eff14ae2c54', example: { person_image: 'person.jpg', garment_image: 'garment.jpg', category: 'tops' },
+    how: { address: '/api/training-data/v1/models/open-fe7c8eff14ae2c54/generate', send: 'json', file: null,
+      files: ['person_image', 'garment_image'], answer: 'later', poll: '/api/training-data/v1/generations/{id}' } };
+  const python = anySnippet('Python SDK', 'https://aadml.com', tryon);
+  assert.ok(python.includes('client.run("open-fe7c8eff14ae2c54", {'));
+  assert.ok(python.includes('"person_image": "person.jpg",') && python.includes('"category": "tops",'));
+  assert.ok(!python.includes('room.jpg') && !python.includes('/predict'));
+  const js = anySnippet('JavaScript', 'https://aadml.com', tryon);
+  assert.ok(js.includes("fetch('https://aadml.com/api/training-data/v1/models/open-fe7c8eff14ae2c54/generate'"));
+  assert.ok(js.includes('await base64(person_image)') && js.includes("result.status !== 'done'"));
+  assert.ok(js.includes('bytes.subarray(at, at + 32768)'));                // a large photo never overflows the stack
+  const curl = anySnippet('cURL', 'https://aadml.com', tryon);
+  assert.ok(curl.includes('"person_image":"<person.jpg as base64>"') && curl.includes('/generations/<generation_id>'));
+  const audio = { model: 'open-17af', example: { audio: 'recording.wav' },
+    how: { address: '/api/training-data/v1/models/open-17af/call', send: 'bytes', file: 'audio', files: [], answer: 'now' } };
+  assert.ok(anySnippet('cURL', 'https://aadml.com', audio).includes('--data-binary "@recording.wav"'));
+  const photo = { model: 'sam3', example: { image: 'photo.jpg', classes: ['wall'] },
+    how: { address: '/api/training-data/v1/models/sam3/predict', send: 'form', file: 'image', files: [], answer: 'now' } };
+  assert.ok(anySnippet('cURL', 'https://aadml.com', photo).includes(`-F 'payload={"classes":["wall"]}'`));
+  assert.equal(pythonLiteral({ a: true, b: null, c: [1, false] }), '{\n    "a": True,\n    "b": None,\n    "c": [1, False],\n}');
 });

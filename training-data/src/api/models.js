@@ -103,6 +103,109 @@ console.log(await answer.json());`;
   -F "file=@room.jpg"${asked ? ` \\\n  -F 'payload=${asked}'` : ''}`;
 }
 
+// ── one call for every model (owner, 2026-12-01: "give only how to call any model endpoint using the sdk, with whatever
+// the model accepts"). The server says how a model is called (``use.how``: platform_api.how_called) and the inputs its
+// example names (``use.example``); the SDK's ``client.run(model, inputs)`` reads the same and sends them right.
+const SDK_FIRST = 'aadml-training 0.4 or later';
+
+// A JSON value as a Python literal: true/false/null as True/False/None, the rest as JSON writes it.
+export function pythonLiteral(value, indent = 0) {
+  const pad = ' '.repeat(indent);
+  if (value === null || value === undefined) return 'None';
+  if (value === true) return 'True';
+  if (value === false) return 'False';
+  if (Array.isArray(value)) return `[${value.map(item => pythonLiteral(item, indent)).join(', ')}]`;
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (!entries.length) return '{}';
+    return `{\n${entries.map(([key, item]) => `${pad}    ${JSON.stringify(key)}: ${pythonLiteral(item, indent + 4)},`).join('\n')}\n${pad}}`;
+  }
+  return JSON.stringify(value);
+}
+
+// The address of a generation to read, as an example shows it: the server's poll address with its id.
+const pollOf = (origin, how) => `${origin}${String(how.poll || '').replace('{id}', '<generation_id>')}`;
+
+export function anySnippet(language, origin, use) {
+  const how = use.how || {};
+  const example = use.example || {};
+  const url = `${origin}${how.address}`;
+  const later = how.answer === 'later';
+  const files = how.files || [];
+  if (language === 'Python SDK') {
+    return `from aadml_training import Client          # ${SDK_FIRST}
+
+client = Client(api_key="<your app key>")      # or set AADML_API_KEY
+
+result = client.run("${use.model}", ${pythonLiteral(example)})
+print(result)${later ? '                                  # it waits until the result is ready' : ''}`;
+  }
+  const rest = Object.fromEntries(Object.entries(example).filter(([name]) => name !== how.file && !files.includes(name)));
+  if (language === 'JavaScript') {
+    if (how.send === 'form') {
+      return `const form = new FormData();
+form.append('file', photo);                     // a File or Blob: the ${how.file}
+${Object.keys(rest).length ? `form.append('payload', JSON.stringify(${JSON.stringify(rest)}));
+` : ''}
+const answer = await fetch('${url}', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer <your app key>' },
+  body: form,
+});
+if (!answer.ok) throw new Error((await answer.json()).error);
+console.log(await answer.json());`;
+    }
+    if (how.send === 'bytes') {
+      return `const answer = await fetch('${url}', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer <your app key>', 'Content-Type': recording.type },
+  body: recording,                              // a File or Blob: the ${how.file}
+});
+if (!answer.ok) throw new Error((await answer.json()).error);
+console.log(await answer.json());`;
+    }
+    const filled = Object.fromEntries(Object.entries(example).map(([name, value]) => [name, files.includes(name) ? `<${name}>` : value]));
+    const body = JSON.stringify(filled, null, 2).replace(/"<([a-z_]+)>"/g, 'await base64($1)');
+    return `${files.length ? `// Each file input as base64 (a File or Blob).
+const base64 = async file => {                  // person_image, garment_image...: your File or Blob objects
+  const bytes = new Uint8Array(await file.arrayBuffer()); let text = '';
+  for (let at = 0; at < bytes.length; at += 32768) text += String.fromCharCode(...bytes.subarray(at, at + 32768));
+  return btoa(text);
+};
+
+` : ''}const headers = { Authorization: 'Bearer <your app key>', 'Content-Type': 'application/json' };
+let answer = await fetch('${url}', { method: 'POST', headers, body: JSON.stringify(${body.replace(/\n/g, '\n  ')}) });
+if (!answer.ok) throw new Error(JSON.stringify((await answer.json()).error));
+let result = await answer.json();
+${later ? `// It answers later: read its poll address until "status" is "done" (or "refused").
+while (result.status !== 'done') {
+  if (result.status === 'refused') throw new Error(JSON.stringify(result.error));
+  await new Promise(wait => setTimeout(wait, 5000));
+  result = await (await fetch(\`${origin}\${result.poll}\`, { headers })).json();
+}
+` : ''}console.log(result);`;
+  }
+  if (how.send === 'form') {
+    return `curl -X POST "${url}" \\
+  -H "Authorization: Bearer <your app key>" \\
+  -F "file=@${example[how.file] || 'photo.jpg'}"${Object.keys(rest).length ? ` \\\n  -F 'payload=${JSON.stringify(rest)}'` : ''}`;
+  }
+  if (how.send === 'bytes') {
+    return `curl -X POST "${url}" \\
+  -H "Authorization: Bearer <your app key>" \\
+  -H "Content-Type: audio/wav" \\
+  --data-binary "@${example[how.file] || 'recording.wav'}"`;
+  }
+  const filled = Object.fromEntries(Object.entries(example).map(([name, value]) => [name, files.includes(name) ? `<${value} as base64>` : value]));
+  return `curl -X POST "${url}" \\
+  -H "Authorization: Bearer <your app key>" \\
+  -H "Content-Type: application/json" \\
+  -d '${JSON.stringify(filled)}'${later ? `
+
+# It answers 202 with "poll": read it until "status" is "done" (or "refused").
+curl "${pollOf(origin, how)}" -H "Authorization: Bearer <your app key>"` : ''}`;
+}
+
 function chatSnippet(language, url) {
   const base = url.replace(/\/chat\/completions$/, '');
   if (language === 'Python SDK') {
