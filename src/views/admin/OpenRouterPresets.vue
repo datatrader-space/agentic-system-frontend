@@ -66,7 +66,7 @@ import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import OpenRouterArea from './OpenRouterArea.vue'
 import OpenRouterSchemaForm from './OpenRouterSchemaForm.vue'
-import { cleanBody } from './openRouterSchema'
+import { cleanBody, withRequiredOff } from './openRouterSchema'
 import { call, errorText, readOnly, schemaOf } from './openRouterOps'
 
 const slug = ref('')
@@ -104,7 +104,7 @@ async function save() {
   busy.value = true
   formError.value = ''
   try {
-    const done = await call(`presets.${kind.value}`, { params: { slug: slug.value }, body: cleanBody(draft.value) })
+    const done = await call(`presets.${kind.value}`, { params: { slug: slug.value }, body: withRequiredOff(cleanBody(draft.value), schema.value) })
     if (done === null) return
     notify.success('Preset saved on OpenRouter.')
     await list.value?.load()

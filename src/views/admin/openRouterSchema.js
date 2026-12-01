@@ -97,6 +97,25 @@ export function controlOf(name, raw, depth = 0) {
 
 export const isEmpty = (v) => v === undefined || v === '' || (Array.isArray(v) && !v.length)
 
+// A required on/off setting the admin left unticked is sent as false: the form shows it as "off", and OpenRouter
+// refuses a body without it ("'include_byok_in_budgets' is a required property", owner's live check 2026-12-01).
+// Only inside an object the body holds, so an optional object the admin never filled is never invented.
+export function withRequiredOff(body, schema) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body
+  let s = unwrap(schema || {}).schema
+  const branch = branchField(s)
+  if (branch) s = branch.branches[branch.values.indexOf(body[branch.name])] || s
+  const props = s.properties || {}
+  const required = new Set(s.required || [])
+  const out = { ...body }
+  for (const [name, raw] of Object.entries(props)) {
+    const u = unwrap(raw)
+    if (out[name] === undefined && required.has(name) && !u.nullable && u.schema.type === 'boolean') out[name] = false
+    else if (out[name] && typeof out[name] === 'object' && !Array.isArray(out[name])) out[name] = withRequiredOff(out[name], raw)
+  }
+  return out
+}
+
 // The body to send: no empty settings, and never the page's own <hidden> mark.
 export function cleanBody(value) {
   if (Array.isArray(value)) return value.map(cleanBody)

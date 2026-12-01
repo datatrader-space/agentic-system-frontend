@@ -76,7 +76,7 @@ import { Pencil, Plus, RefreshCw, Save, Trash2, TriangleAlert } from 'lucide-vue
 import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import OpenRouterSchemaForm from './OpenRouterSchemaForm.vue'
-import { changedFields, cleanBody, draftFrom } from './openRouterSchema'
+import { changedFields, cleanBody, draftFrom, withRequiredOff } from './openRouterSchema'
 import { call, errorKind, errorText, readOnly, schemaOf } from './openRouterOps'
 
 const props = defineProps({
@@ -165,8 +165,8 @@ function startEdit(item) {
 async function save() {
   const creating = mode.value === 'create'
   let body
-  if (creating) body = cleanBody({ ...draft.value, ...props.defaults })
-  else if (props.updateMode === 'put') body = cleanBody(draft.value)
+  if (creating) body = withRequiredOff(cleanBody({ ...draft.value, ...props.defaults }), schema.value)
+  else if (props.updateMode === 'put') body = withRequiredOff(cleanBody(draft.value), schema.value)
   else {
     body = changedFields(editing.value, draft.value, schema.value)
     if (!Object.keys(body).length) {

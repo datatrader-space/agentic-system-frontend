@@ -20,7 +20,7 @@ import OpenRouterArea from './OpenRouterArea.vue'
 import OpenRouterSchemaForm from './OpenRouterSchemaForm.vue'
 import OpenRouterUsage from './OpenRouterUsage.vue'
 import AdminOpenRouterManagement from './AdminOpenRouterManagement.vue'
-import { HIDDEN, changedFields, cleanBody, controlOf, draftFrom, titleOf, unwrap } from './openRouterSchema'
+import { HIDDEN, changedFields, cleanBody, controlOf, draftFrom, titleOf, unwrap, withRequiredOff } from './openRouterSchema'
 import { readOnly, resetOps } from './openRouterOps'
 
 const idParam = [{ name: 'id' }]
@@ -86,6 +86,19 @@ describe('reading OpenRouter schemas', () => {
     delete draft.include_byok_in_budgets
     draft.limit_usd = 9
     expect(changedFields(before, draft, GUARDRAIL)).toEqual({ description: null, limit_usd: 9 })
+  })
+
+  it('a required on/off setting left unticked is sent as false, only inside an object the body holds', () => {
+    const POLICY = { type: 'object', required: ['name', 'config'], properties: {
+      name: { type: 'string' },
+      config: { type: 'object', required: ['limit_usd', 'include_byok_in_budgets'],
+        properties: { limit_usd: { type: 'number' }, include_byok_in_budgets: { type: 'boolean' } } },
+      extra: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } },
+      maybe: { type: ['boolean', 'null'] },
+    } }
+    expect(withRequiredOff({ name: 'Cap', config: { limit_usd: 1 } }, POLICY))
+      .toEqual({ name: 'Cap', config: { limit_usd: 1, include_byok_in_budgets: false } })
+    expect(withRequiredOff({ name: 'Cap', config: { limit_usd: 1, include_byok_in_budgets: true } }, POLICY).config.include_byok_in_budgets).toBe(true)
   })
 
   it('a hidden secret is never put in a form', () => {
