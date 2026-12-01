@@ -46,3 +46,64 @@ describe('VideoJobsTray', () => {
     expect(ids(w)).toEqual(['video-job-failed'])
   })
 })
+
+// Owner, 2026-12-01: the cards were big; several renders are ONE collapsible card, and a long prompt is collapsible.
+describe('VideoJobsTray grouping and compact cards', () => {
+  let video
+  beforeEach(() => { setActivePinia(createPinia()); video = useVideoStore() })
+  const waiting = (id, most, prompt = 'A short prompt') => job(id, 'awaiting_authorization', `2026-12-01T13:5${id}:00Z`, {
+    allowed_actions: ['start', 'decline'], effective_config: { prompt, duration: 10, aspect_ratio: '9:16' },
+    quote: { pricing_status: 'exact', estimate_usd: '1.20', max_usd: most, adjustments: [],
+             expires_at: '2999-01-01T00:00:00Z' } })
+
+  it('puts two renders in one card with their total, and opens and closes it', async () => {
+    video._put(waiting('1', '1.41'))
+    video._put(waiting('2', '1.40'))
+    const w = mount(VideoJobsTray, { props: { conversationId: 'c1' } })
+    const group = w.find('[data-test="video-jobs-group"]')
+    expect(group.exists()).toBe(true)
+    expect(group.text()).toContain('2 renders waiting for you')
+    expect(w.find('[data-test="video-jobs-group-total"]').text()).toBe('Up to $2.81 in all')
+    const toggle = w.find('[data-test="video-jobs-group-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(w.findAll('[data-test="video-generate"]')).toHaveLength(2)       // every Generate in view
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(w.find('.vjt-glist').isVisible()).toBe(false)
+  })
+
+  it('keeps one render as its own card, with no group', () => {
+    video._put(waiting('1', '1.41'))
+    const w = mount(VideoJobsTray, { props: { conversationId: 'c1' } })
+    expect(w.find('[data-test="video-jobs-group"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="video-generate"]')).toHaveLength(1)
+  })
+
+  it('says what is waiting and what is being made in a mixed group', () => {
+    video._put(waiting('1', '1.41'))
+    video._put(job('2', 'running', '2026-12-01T13:58:00Z', { phase: 'Rendering' }))
+    const w = mount(VideoJobsTray, { props: { conversationId: 'c1' } })
+    expect(w.find('[data-test="video-jobs-group"]').text()).toContain('2 renders: 1 waiting for you, 1 being made')
+    expect(w.find('[data-test="video-jobs-group-total"]').text()).toBe('Up to $1.41 in all')
+  })
+
+  it('shows a long prompt in two lines with Show prompt', async () => {
+    video._put(waiting('1', '1.41', 'Clip one of a premium vertical lifestyle advertisement. '.repeat(6)))
+    const w = mount(VideoJobsTray, { props: { conversationId: 'c1' } })
+    const p = w.find('[data-test="job-prompt"]')
+    const t = w.find('[data-test="job-prompt-toggle"]')
+    expect(p.classes()).not.toContain('is-open')
+    expect(t.text()).toBe('Show prompt')
+    await t.trigger('click')
+    expect(p.classes()).toContain('is-open')
+    expect(t.text()).toBe('Hide prompt')
+    expect(t.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('shows a short prompt whole, with no toggle', () => {
+    video._put(waiting('1', '1.41'))
+    const w = mount(VideoJobsTray, { props: { conversationId: 'c1' } })
+    expect(w.find('[data-test="job-prompt"]').classes()).toContain('is-open')
+    expect(w.find('[data-test="job-prompt-toggle"]').exists()).toBe(false)
+  })
+})

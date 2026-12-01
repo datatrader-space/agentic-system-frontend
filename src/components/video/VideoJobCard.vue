@@ -8,7 +8,14 @@
       <span class="vjc-state" :class="stateClass">{{ stateLabel }}</span>
     </header>
 
-    <p v-if="job.effective_config && job.effective_config.prompt" class="vjc-prompt">“{{ job.effective_config.prompt }}”</p>
+    <!-- The prompt: two lines, the rest behind "Show prompt" (owner, 2026-12-01: a long prompt made the card take the
+         whole chat). -->
+    <div v-if="prompt" class="vjc-prompt-wrap">
+      <p :id="promptId" class="vjc-prompt" :class="{ 'is-open': promptOpen || !longPrompt }" data-test="job-prompt">{{ prompt }}</p>
+      <button v-if="longPrompt" type="button" class="vjc-link" data-test="job-prompt-toggle"
+              :aria-expanded="String(promptOpen)" :aria-controls="promptId" @click="promptOpen = !promptOpen">
+        {{ promptOpen ? 'Hide prompt' : 'Show prompt' }}</button>
+    </div>
     <p class="vjc-config">{{ configLine }}</p>
     <!-- Where a job with no chat came from (a Studio page, an MCP client, the API, ...; ADM-1247). -->
     <p v-if="!job.conversation_id && job.origin && job.origin.label" class="vjc-origin" data-test="video-job-origin">{{ job.origin.label }}</p>
@@ -27,7 +34,7 @@
       <p class="vjc-price" v-if="job.quote">
         <!-- The person pays what it costs, never more than the most shown, nothing for a failure (owner, 2026-11-11). -->
         <template v-if="job.quote.pricing_status === 'unknown'">The provider publishes no price for this request. {{ priceRule(job.quote.max_usd) }}</template>
-        <template v-else>{{ priceAmount({ status: job.quote.pricing_status, estimate: job.quote.estimate_usd, most: job.quote.max_usd }) }}. {{ priceRule(job.quote.max_usd) }}</template>
+        <template v-else><strong>{{ priceAmount({ status: job.quote.pricing_status, estimate: job.quote.estimate_usd, most: job.quote.max_usd }) }}</strong>. {{ priceRule(job.quote.max_usd) }}</template>
       </p>
       <!-- An estimate holds for a short time so the price stays current; the server refuses an expired one,
            so the card says so instead of offering a Generate that can only fail. -->
@@ -102,7 +109,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import MediaThumb from '../common/MediaThumb.vue'
 import { jobOutputKind, thumbnailFor } from '../../utils/mediaThumb'
 import { priceAmount, priceRule } from '../../utils/studioPrice'
@@ -115,6 +122,11 @@ const emit = defineEmits(['open'])
 const video = useVideoStore()
 const router = useRouter()
 const pending = ref(false)
+// The prompt shows two lines; a longer one opens with "Show prompt".
+const promptId = useId()
+const promptOpen = ref(false)
+const prompt = computed(() => String((props.job.effective_config && props.job.effective_config.prompt) || '').trim())
+const longPrompt = computed(() => prompt.value.length > 160 || prompt.value.split(/\r?\n/).length > 2)
 
 const OPS = { generate: 'New clip', change: 'Video change', extend: 'Continue clip', trim: 'Trim', split: 'Split',
               join: 'Join', retime: 'Speed', crop: 'Reframe', overlay: 'Overlay', caption: 'Captions',
@@ -231,10 +243,10 @@ const elapsed = computed(() => {
 </script>
 
 <style scoped>
-.vjc { border: 1px solid var(--vm-line-2, #e5e7eb); border-radius: 8px; padding: 12px 14px; background: var(--vm-surface, #fff); color: var(--vm-ink, #0f172a);
+.vjc { border: 1px solid var(--vm-line-2, #e5e7eb); border-radius: 8px; padding: 10px 12px; background: var(--vm-surface, #fff); color: var(--vm-ink, #0f172a);
   /* One column that can shrink below its content: a player's own default width (an <audio> is 300 px) never widens the
      card past the tray at phone width (live 2026-11-17: the Jobs tray scrolled sideways at 375 px). */
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 560px; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 560px; min-width: 0;
   /* A provider's message can carry a long URL with no spaces; it wraps inside the card instead of widening the agent
      column (owner, 2026-10-20). */
   overflow-wrap: anywhere; }
@@ -246,10 +258,18 @@ const elapsed = computed(() => {
 .vjc-state.ok { background: var(--vs-ok-bg, #dcfce7); color: var(--vs-ok-ink, #166534); }
 .vjc-state.bad { background: var(--vs-bad-bg, #fee2e2); color: var(--vs-bad-ink, #991b1b); }
 .vjc-state.wait { background: var(--vm-violet-soft, #eef2ff); color: var(--vs-accent-ink, var(--vm-violet-d, #4f46e5)); }
-.vjc-prompt { margin: 0; font-size: 13px; color: var(--vm-ink, #0f172a); }
+.vjc-prompt-wrap { display: grid; gap: 2px; justify-items: start; }
+.vjc-prompt { margin: 0; font-size: 13px; line-height: 1.45; color: var(--vm-ink, #0f172a); white-space: pre-line;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.vjc-prompt.is-open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+.vjc-link { padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--vm-violet-d, #4f46e5); cursor: pointer; }
+.vjc-link:hover { text-decoration: underline; }
+.vjc-link:focus-visible { outline: 2px solid var(--vm-violet-d, #4f46e5); outline-offset: 2px; border-radius: 2px; }
 .vjc-config, .vjc-phase, .vjc-cost, .vjc-origin { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft, #64748b); }
 .vjc-origin { overflow-wrap: anywhere; }
-.vjc-price { margin: 0; font-size: 13px; font-weight: 600; }
+.vjc-price { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft, #64748b); }
+.vjc-price strong { font-size: 13.5px; color: var(--vm-ink, #0f172a); }
 .vjc-adj { background: var(--vs-warn-bg, #fffbeb); border: 1px solid var(--vs-warn-line, #fde68a); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; }
 .vjc-adj-title { margin: 0 0 4px; font-weight: 600; }
 .vjc-adj ul { margin: 0; padding-left: 18px; }
@@ -257,11 +277,12 @@ const elapsed = computed(() => {
 .vjc-warn { margin: 0; font-size: 12.5px; color: var(--vs-warn-ink, #92400e); }
 .vjc-err { margin: 0; font-size: 13px; color: var(--vs-bad-ink, #991b1b); }
 .vjc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.vjc-btn { min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--vm-line, #e5e7eb); background: transparent;
+.vjc-btn { min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--vm-line, #e5e7eb); background: transparent;
   color: var(--vm-ink, #0f172a); font: inherit; font-weight: 500; font-size: 13px; cursor: pointer; }
 .vjc-btn.primary { font-weight: 600; }
 .vjc-btn.primary { background: var(--vm-violet-d, #4f46e5); color: #fff; border-color: transparent; }
 .vjc-btn:disabled { opacity: .55; cursor: not-allowed; }
+@media (pointer: coarse) { .vjc-btn { min-height: 44px; } .vjc-link { min-height: 44px; } }
 .vjc-btn:focus-visible { outline: 2px solid var(--vm-violet-d, #4f46e5); outline-offset: 2px; }
 .vjc-video { width: 100%; max-height: 320px; border-radius: 4px; background: #000; }
 .vjc-audio { width: 100%; min-width: 0; }

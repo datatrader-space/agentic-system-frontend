@@ -225,11 +225,12 @@ const planReview = usePlanReviewStore()
 // Video mode state follows the conversation: its jobs and the project it has open come from the server,
 // so a reload or a later visit shows the same estimates, renders and storyboard.
 //
-// Only for a chat that can HAVE video work (page-speed plan Phase 5 item 3): video tools belong to the
-// built-in Video Studio agent alone (backend agent/tools/studio_only.py), so a chat with any other agent
-// has no jobs or project to fetch, and opening it no longer costs those calls. The video panel being opened
-// also loads them. Live jobs still arrive as `video_job` frames for every chat.
-const chatCanHaveVideo = computed(() => !!chat.currentAgent?.video_model || video.panelOpen)
+// Only for a chat that can HAVE video work (page-speed plan Phase 5 item 3): an agent with a video model of its own
+// or its Video Studio switch on (ADM-1358; the Super Agent and the store agents render on the platform's default
+// model, so `video_model` alone hid their cards after a reload, ADM-1412). The video panel being opened also loads
+// them. Live jobs still arrive as `video_job` frames for every chat.
+const chatCanHaveVideo = computed(() => !!(chat.currentAgent?.video_model || chat.currentAgent?.video_studio_enabled)
+  || video.panelOpen)
 let videoLoadedFor = null
 async function loadVideoWork() {
   const cid = chat.conversationId
