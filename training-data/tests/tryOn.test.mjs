@@ -89,6 +89,7 @@ test('an open audio model is tried with a recording (speech recognition) or word
   assert.match(vue, /await askAudio\(\{ inputs: text \}\)/);
   assert.match(vue, /async function askAudio\(input\) \{\s*if \(!\(await wakeFirst\(\)\)\) return;/);
   assert.match(vue, /data-test="made-audio"/);
+  assert.match(vue, /hfForm\.value === 'audio' \? 'recording' : hfForm\.value === 'speech' \? 'text' : 'photo'/);   // "Each recording goes to..."
   assert.match(vue, /data-test="heard"/);
   const api = readFileSync(new URL('../src/api/workspace.js', import.meta.url), 'utf8');
   assert.match(api, /call: \(key, input\) => \{[\s\S]*?form\.append\('file', input\);[\s\S]*?\/published\/\$\{enc\(key\)\}\/call\/`/);

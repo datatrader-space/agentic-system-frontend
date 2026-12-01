@@ -398,7 +398,8 @@ async function wakeFirst() {
   } finally { waking.value = ''; }
 }
 // What one call of an open model is, in its words: a message, a photo, an image or a video.
-const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image') : 'photo'));
+const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image')
+  : hfForm.value === 'audio' ? 'recording' : hfForm.value === 'speech' ? 'text' : 'photo'));
 function publishedBadge(row) {
   const now = row.published?.state;
   return now === 'ready' ? ['green', 'Ready to try'] : now === 'preparing' ? ['purple', 'Being made ready'] : now === 'failed' ? ['amber', 'Making it ready failed'] : null;
