@@ -74,8 +74,21 @@ test('an open model idle on a machine keeps its try open, and a try starts it ag
   assert.match(vue, /const asleep = computed\(\(\) => \(isOpen\.value && state\.value\?\.phase === 'idle' && state\.value\?\.asleep_on\) \|\| null\)/);
   assert.match(vue, /const usable = computed\(\(\) => ready\.value \|\| Boolean\(asleep\.value\)\)/);
   assert.match(vue, /publishedApi\.act\(key, 'start', `machine:\$\{where\.id\}`\)/);
-  // Each kind of try waits for it first: the image or try-on, a chat message, a photo.
-  assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 3);
+  // Each kind of try waits for it first: the image or try-on, a chat message, a photo, a recording or words.
+  assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 4);
   assert.match(vue, /data-test="asleep">Idle on \{\{ asleep\.label \}\}/);
   assert.match(vue, /:disabled="!usable\|\|asking\|\|!!waking" aria-label="Choose a photo to try" @change="chooseOpen"/);
+});
+
+test('an open audio model is tried with a recording (speech recognition) or words (text to speech or audio)', () => {
+  // Owner, 2026-12-01: test an audio transcription and an audio generation open model. The server says the form
+  // (hf_form: audio, speech); a recording goes as a file, words as {inputs}, both to published/<key>/call/.
+  assert.match(vue, /const audioTry = computed\(\(\) => isOpen\.value && \(hfForm\.value === 'audio' \|\| hfForm\.value === 'speech'\)\)/);
+  assert.match(vue, /<template v-else-if="state && audioTry">[\s\S]*?<template v-else-if="state && readyPipeline">/);
+  assert.match(vue, /await askAudio\(\{ inputs: text \}\)/);
+  assert.match(vue, /async function askAudio\(input\) \{\s*if \(!\(await wakeFirst\(\)\)\) return;/);
+  assert.match(vue, /data-test="made-audio"/);
+  assert.match(vue, /data-test="heard"/);
+  const api = readFileSync(new URL('../src/api/workspace.js', import.meta.url), 'utf8');
+  assert.match(api, /call: \(key, input\) => \{[\s\S]*?form\.append\('file', input\);[\s\S]*?\/published\/\$\{enc\(key\)\}\/call\/`/);
 });

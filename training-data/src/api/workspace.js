@@ -346,6 +346,16 @@ export const publishedApi = {
     if (classes.length) form.append('classes', classes.join(','));
     return apiFetch(`${APP}/published/${enc(key)}/predict/`, { method: 'POST', body: form, timeoutMs: 180000 });
   },
+  // A transformers model of any task (app_api.published_try_call): a recording (a File) as ``file``, or a JSON body
+  // (text to speak: ``{inputs}``) -> ``{output, usage, billed_seconds, charged}``. Nothing sent is kept.
+  call: (key, input) => {
+    if (typeof Blob !== 'undefined' && input instanceof Blob) {
+      const form = new FormData();
+      form.append('file', input);
+      return apiFetch(`${APP}/published/${enc(key)}/call/`, { method: 'POST', body: form, timeoutMs: 180000 });
+    }
+    return apiFetch(`${APP}/published/${enc(key)}/call/`, { method: 'POST', body: input, timeoutMs: 180000 });
+  },
   // A workspace's open chat model: the conversation so far, its answer back (app_api.published_try_chat).
   chat: (key, body) => apiFetch(`${APP}/published/${enc(key)}/chat/`, { method: 'POST', body, timeoutMs: 180000 }),
   // A hosted chat or vision model tried in the existing chat (ADM-1365): the person's own conversation with the Try
