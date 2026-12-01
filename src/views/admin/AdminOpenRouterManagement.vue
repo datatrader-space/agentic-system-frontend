@@ -99,6 +99,9 @@
         </form>
       </section>
 
+      <!-- Auto top-up: off by default, the admin's numbers kept for when a payment method is connected -->
+      <OpenRouterAutoTopUp />
+
       <!-- Everything else the management key controls, one tab per area (all on this one page). -->
       <div v-if="state.has_key" class="orm-tabs" role="tablist" aria-label="OpenRouter account areas" data-test="orm-tabs" @keydown="tabKey">
         <button v-for="t in TABS" :id="`orm-tab-${t.id}`" :key="t.id" ref="tabButtons" class="orm-tab" type="button" role="tab"
@@ -301,6 +304,7 @@ import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import KeyFields from './OpenRouterKeyFields.vue'
 import OpenRouterArea from './OpenRouterArea.vue'
+import OpenRouterAutoTopUp from './OpenRouterAutoTopUp.vue'
 import OpenRouterGuardrailKeys from './OpenRouterGuardrailKeys.vue'
 import OpenRouterPresets from './OpenRouterPresets.vue'
 import OpenRouterUsage from './OpenRouterUsage.vue'

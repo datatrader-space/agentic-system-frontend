@@ -11,6 +11,8 @@ const api = vi.hoisted(() => ({
   openRouterManagementDeleteKey: vi.fn(), openRouterManagementUseAsAadml: vi.fn(),
   openRouterManagementOps: vi.fn(), openRouterManagementOpSchema: vi.fn(), openRouterManagementOp: vi.fn(),
   openRouterManagementUsageReport: vi.fn(),
+  openRouterManagementAutoTopUp: vi.fn(async () => ({ data: { enabled: false, below_usd: '20.00', amount_usd: '50.00', monthly_cap_usd: '200.00', payment_method: null, can_turn_on: false, why_off: 'No payment method is connected yet.', min_purchase_usd: '10.00' } })),
+  openRouterManagementSaveAutoTopUp: vi.fn(),
 }))
 vi.mock('../../services/api', () => ({ default: api }))
 const notifyMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))

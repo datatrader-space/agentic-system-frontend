@@ -379,6 +379,9 @@ export default {
   openRouterManagementRemove: () => api.post('/admin/openrouter-management/remove/'),
   // Phase 1 step 2: the account's API keys. A created key's secret comes back once and is never stored by the page.
   openRouterManagementKeys: () => api.get('/admin/openrouter-management/keys/', { noCache: true }),
+  // Auto top-up settings (off by default; no payment method connected yet, ADM-1396).
+  openRouterManagementAutoTopUp: () => api.get('/admin/openrouter-management/auto-top-up/', { noCache: true }),
+  openRouterManagementSaveAutoTopUp: (body) => api.put('/admin/openrouter-management/auto-top-up/', body),
   openRouterManagementCreateKey: (body) => api.post('/admin/openrouter-management/keys/', body),
   openRouterManagementUpdateKey: (hash, body) => api.patch(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`, body),
   openRouterManagementDeleteKey: (hash) => api.delete(`/admin/openrouter-management/keys/${encodeURIComponent(hash)}/`),
