@@ -17,6 +17,7 @@ import { shownCost } from '../composables/tokens'
 import { ensureNotifyPermission, notifyRunFinished, pageIsFocused } from '../composables/useRunNotifications'
 import { stripThinkBlocks, ThinkStreamFilter } from '../utils/thinkFilter'
 import { resumeStatusLine } from '../utils/resumeStatus'
+import { savedCitations } from '../components/chat/answerMeta'
 import { voiceReplyOf, voiceReplyFromFrame } from '../utils/voiceNotes'
 import { hasLiveHitlCard as _hasLiveCard, hitlNothingToAnswer, skipHitlCard, supersedeHitlCard,
   SUPERSEDED_CARD_MS } from '../utils/hitlQueue'
@@ -809,7 +810,7 @@ export const useChatStore = defineStore('chat', {
         // Provenance replay (decision #4): the answer_basis envelope carries the label + the
         // cited-or-top-4 sources, so a reopened chat shows the SAME footer + clickable panel.
         answerBasis: info.answer_basis || null,
-        citations: (info.answer_basis && info.answer_basis.citations) || [],
+        citations: savedCitations(info),
         // WHICH RUN PRODUCED THIS MESSAGE — stamped by the server on every writer (agent/services/turn_metadata.py).
         runId: info.run_id || '',
         // WHO WROTE A USER-ROLE MESSAGE. A work run's continuation segments are persisted as
@@ -1896,7 +1897,7 @@ export const useChatStore = defineStore('chat', {
             || (_prev && _prev.restoreCheckpointId) || null,
           // Same background-task event as the main loader (ADM-1360 release).
           backgroundTasks: backgroundTasksOf(m.metadata),
-          citations: (m.model_info && m.model_info.answer_basis && m.model_info.answer_basis.citations)
+          citations: (savedCitations(m.model_info).length ? savedCitations(m.model_info) : null)
             || (_prev && _prev.citations) || [],
           // User-uploaded attachments bound to this message (served URLs; survive refresh).
           attachments: pickArray(m.attachments),

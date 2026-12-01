@@ -2,6 +2,14 @@
 // shows, and the full text of a long answer the history keeps only as a bounded stub ("Show full answer").
 import api from '../../services/api'
 
+/** A saved answer's sources, from its `model_info`: the answer_basis set when there is one, else the citations the
+ * server keeps on every answer (ADM-1408: the Sources panel was there live and gone after a reload). */
+export function savedCitations(info) {
+  const ab = info && info.answer_basis
+  if (ab && Array.isArray(ab.citations) && ab.citations.length) return ab.citations
+  return (info && Array.isArray(info.citations)) ? info.citations : []
+}
+
 /** The sources panel: the answer_basis cited-or-top-4 set (provenance) when present, else every citation. */
 export function panelCitations(message) {
   const ab = message && message.answerBasis
