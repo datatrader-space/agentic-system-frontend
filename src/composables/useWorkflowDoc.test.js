@@ -126,6 +126,19 @@ describe('useWorkflowDoc', () => {
     expect(doc.dirty.value).toBe(false)
   })
 
+  // ADM-1410: a workflow written by the MCP, an agent or the API had edges with no id; the canvas drew no line.
+  it('gives a loaded edge without an id the id the builder gives a new connection, and is not dirty', async () => {
+    const graph = structuredClone(GRAPH)
+    graph.graph.edges = [{ source: 'a', target: 'b' }, { source: 'c', target: 'd', sourceHandle: 'true' },
+      { id: 'kept', source: 'b', target: 'c' }, { source: 'a', target: 'b' }]
+    const api = makeApi({ getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph, agents: [], all_graphs: [], scripts: [] } }) })
+    const { doc } = setup(api)
+    await doc.load()
+    expect(doc.edges.value.map((e) => e.id)).toEqual(['e_a_b', 'e_c_true_d', 'kept', 'e_a_b_2'])
+    expect(doc.edges.value[1]).toMatchObject({ source: 'c', target: 'd', sourceHandle: 'true' })
+    expect(doc.dirty.value).toBe(false)
+  })
+
   it('a failed load says so and does not try other endpoints', async () => {
     const api = makeApi({ getWorkflowGraphBundle: vi.fn().mockRejectedValue(new Error('down')) })
     const { doc } = setup(api)

@@ -25,7 +25,7 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { WorkflowInputError } from '@/utils/workflowInput'
-import { isValidNodeId } from '@/utils/wfVarExpr'
+import { isValidNodeId, newEdgeId } from '@/utils/wfVarExpr'
 import { fetchAllAgents } from '@/utils/workflowRunPolling'
 import { workflowRole } from '@/utils/workflowAccess'
 
@@ -224,6 +224,20 @@ export function useWorkflowDoc(graphId, {
     savedSignature.value = signature()
   }
 
+  // An edge saved without an id (the AADML MCP, an agent's WORKFLOW_* tools or the API, before the server gave
+  // one, ADM-1410) gets the id the builder gives a new connection. The canvas skips an edge with no id, so such a
+  // workflow showed its steps with no line between them. It is kept on the next save; the server gives the same id.
+  function withEdgeIds(list) {
+    const edgesIn = Array.isArray(list) ? list : []
+    const taken = edgesIn.map((e) => e?.id).filter(Boolean)
+    return edgesIn.map((e) => {
+      if (!e || e.id) return e
+      const id = newEdgeId(e.source, e.target, taken, e.sourceHandle || null)
+      taken.push(id)
+      return { ...e, id }
+    })
+  }
+
   function adoptGraph(graphName, graph) {
     const g = graph || {}
     const { nodes: gNodes = [], edges: gEdges = [], vars: gVars = {}, viewport: gViewport = null, ...rest } = g
@@ -231,7 +245,7 @@ export function useWorkflowDoc(graphId, {
     setState({
       name: graphName,
       nodes: placed(gNodes).map((n) => ({ id: n.id, type: n.type, position: { ...n.position }, data: hydrateNode(n.type, clone(n.data || {})) })),
-      edges: clone(gEdges),
+      edges: withEdgeIds(clone(gEdges)),
       vars: clone(gVars || {}),
     })
     viewport.value = Number.isFinite(gViewport?.zoom) ? gViewport : null
