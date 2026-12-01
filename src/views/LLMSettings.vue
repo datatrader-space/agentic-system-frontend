@@ -238,32 +238,21 @@
         </button>
       </div>
 
-      <!-- Active tab: pick provider → model → save -->
+      <!-- Active tab: pick a model (grouped by provider, ADM-1402) → save -->
       <div class="p-5 sm:p-6">
         <template v-for="op in operationDefs" :key="op.key">
           <div v-show="opActiveTab === op.key">
             <p class="text-[12px] text-slate-400 mb-4 leading-snug">{{ op.help }}</p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
-              <div>
-                <label class="block text-[12px] font-semibold text-slate-600 mb-1.5">Provider</label>
-                <select aria-label="Op Provider" v-model="opProvider[op.key]" @change="onOpProviderChange(op.key)"
-                        class="w-full bg-white border border-slate-200 rounded-[8px] px-3 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm font-medium text-slate-700 cursor-pointer">
-                  <option :value="null">Agent default</option>
-                  <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
-                </select>
+            <div class="max-w-xl" :data-test="`op-picker-${op.key}`">
+              <div class="mb-1.5 flex items-center justify-between gap-3">
+                <span class="block text-[12px] font-semibold text-slate-600">Model</span>
+                <button v-if="opModels[op.key]" type="button" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                        :data-test="`op-default-${op.key}`" @click="opModels[op.key] = null">Use agent default</button>
               </div>
-              <div>
-                <label class="block text-[12px] font-semibold text-slate-600 mb-1.5">Model</label>
-                <select aria-label="Op Models" v-model="opModels[op.key]" :disabled="!opProvider[op.key]"
-                        class="w-full bg-white border border-slate-200 rounded-[8px] px-3 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm font-medium text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-50">
-                  <option :value="null">{{ opProvider[op.key] ? 'Select a model…' : 'Agent default' }}</option>
-                  <option v-for="m in modelsForProvider(opProvider[op.key], false)" :key="m.id" :value="m.id">{{ m.name }}</option>
-                </select>
-                <p v-if="opProvider[op.key] && !providerModelsReady(opProvider[op.key])"
-                   class="text-[11px] text-slate-400 mt-1">Loading this provider's models…</p>
-                <p v-else-if="opProvider[op.key] && modelsForProvider(opProvider[op.key], false).length === 0"
-                   class="text-[11px] text-amber-600 mt-1">No active chat models for this provider — sync or activate models below.</p>
-              </div>
+              <ModelPicker :model-value="opModels[op.key]" :models="allModels" :for-slot="op.key" :aria-label="op.label"
+                           placeholder="Agent default" @update:model-value="opModels[op.key] = $event" />
+              <p v-if="allModelsLoading" class="text-[11px] text-slate-400 mt-1" role="status">Loading models…</p>
+              <p v-else-if="allModelsError" class="text-[11px] text-red-600 mt-1" role="alert">{{ allModelsError }}</p>
             </div>
             <div class="flex items-center gap-3 mt-4">
               <button @click="saveOperationModels" type="button"
@@ -279,37 +268,18 @@
         <label class="block text-[13px] font-semibold text-slate-700">Embedding model
           <span class="text-[11px] font-normal text-slate-400">— used for knowledge / RAG vectors</span></label>
         <p class="text-[11px] text-slate-400 mt-0.5 mb-3 leading-snug">Default is <strong>text-embedding-3-small</strong> (served via your OpenAI or OpenRouter provider). Pick a larger model (e.g. text-embedding-3-large) to override. Switching to a <strong>different</strong> model <strong>requires re-indexing</strong> — existing knowledge won't match the new embedder until you re-index. The <strong>same</strong> model on another provider (text-embedding-3-small on OpenRouter or OpenAI) makes the same vectors, so your knowledge carries over as it is.<span v-if="embeddingHealth.supported_dims && embeddingHealth.supported_dims.length"> Only models whose dimension is one of <strong>{{ embeddingHealth.supported_dims.join(', ') }}</strong> can be selected (each has a native ANN index).</span></p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
-          <div>
-            <label class="block text-[12px] font-semibold text-slate-600 mb-1.5">Provider</label>
-            <select aria-label="Emb Provider" v-model="embProvider" @change="onEmbProviderChange"
-                    class="w-full bg-white border border-slate-200 rounded-[8px] px-3 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm font-medium text-slate-700 cursor-pointer">
-              <option :value="null">Default — text-embedding-3-small (OpenAI/OpenRouter)</option>
-              <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
+        <div class="max-w-xl" data-test="op-picker-embedding_model_id">
+          <div class="mb-1.5 flex items-center justify-between gap-3">
+            <span class="block text-[12px] font-semibold text-slate-600">Model</span>
+            <button v-if="opModels.embedding_model_id" type="button" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                    data-test="op-default-embedding_model_id" @click="opModels.embedding_model_id = null">Use the default</button>
           </div>
-          <div>
-            <label class="block text-[12px] font-semibold text-slate-600 mb-1.5">Model</label>
-            <select aria-label="Embedding model id" v-model="opModels.embedding_model_id" :disabled="!embProvider"
-                    class="w-full bg-white border border-slate-200 rounded-[8px] px-3 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm font-medium text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-50">
-              <option :value="null">{{ embProvider ? 'Select a model…' : 'Default — text-embedding-3-small' }}</option>
-              <option v-for="m in embModels" :key="m.id" :value="m.id">{{ m.name }}</option>
-            </select>
-            <p v-if="embProvider && !providerModelsReady(embProvider)"
-               class="text-[11px] text-slate-400 mt-1">Loading this provider's models…</p>
-            <p v-else-if="embProvider && embModels.length === 0"
-               class="text-[11px] text-amber-600 mt-1 flex items-center gap-2">
-              <span>No models found for this provider.</span>
-              <button type="button" @click="syncEmbeddingModels" :disabled="syncingEmb"
-                      class="inline-flex items-center gap-1 underline text-indigo-600 hover:text-indigo-800 disabled:opacity-60">
-                <span v-if="syncingEmb" class="w-3 h-3 border-2 border-indigo-200 border-t-indigo-500 rounded-full animate-spin"></span>
-                {{ syncingEmb ? 'Syncing…' : 'Sync now to discover them' }}
-              </button>
-            </p>
-            <p v-if="embProvider && providerModelsReady(embProvider) && embProviderType === 'openrouter' && embModels.length === 0" class="text-[11px] text-amber-600 mt-1">
-              No OpenRouter embedding models found yet. Click <strong>“Sync now to discover them”</strong> above — OpenRouter offers ~26 embedding models (e.g. gemini-embedding-2, e5, gte) that are only fetched on a fresh sync.
-            </p>
-          </div>
+          <ModelPicker :model-value="opModels.embedding_model_id" :models="allModels" for-slot="embedding_model_id"
+                       aria-label="Embedding model" placeholder="Default — text-embedding-3-small"
+                       @update:model-value="opModels.embedding_model_id = $event" />
+          <p v-if="!allModelsLoading && !allModelsError && !embeddingCount" class="text-[11px] text-amber-600 mt-1" data-test="no-embedding-models">
+            No embedding models yet. Sync a provider on the Models tab to discover them (OpenRouter offers about 40).
+          </p>
         </div>
         <div class="flex items-center gap-3 mt-4">
           <button @click="onEmbeddingChange" type="button"
@@ -650,6 +620,7 @@ import api, { clearApiCache } from '../services/api'
 import { usePoller } from '../composables/usePoller'
 import PageLoader from '../components/common/PageLoader.vue'
 import LoadError from '../components/common/LoadError.vue'
+import ModelPicker from '../components/common/ModelPicker.vue'
 import { confirm } from '@/composables/useConfirm'
 
 const notify = inject('notify', () => {})
@@ -735,39 +706,38 @@ const modelsLoading = ref(false)
 // The Models tab's count comes with the providers, so the badge needs no model rows.
 const modelTotal = computed(() => providers.value.reduce((n, p) => n + (p.model_count || 0), 0))
 
-// The pickers on the Internal & Embedding tab fetch models ONE PROVIDER AT A TIME, when a picker points at
-// that provider. `selectedModels` are the saved picks' own rows, which arrive with the picks themselves.
-const modelsByProvider = ref({})     // { [providerId]: rows }
+// The pickers on the Internal & Embedding tab: every model, grouped by provider in the picker (ADM-1402); each
+// model says which slots it fits (`slots`), so a picker greys out what its slot cannot take. Read once when the tab
+// opens (slim rows), and again after anything that adds, removes or re-syncs models. `selectedModels` are the saved
+// picks' own rows, which arrive with the picks, so a picker names its choice before the list arrives.
+const allModelRows = ref([])
+const allModelsLoading = ref(false)
+const allModelsError = ref('')
 const selectedModels = ref([])
-const providerModelsReady = (pid) => !pid || !!modelsByProvider.value[pid]
-// A provider's rows, or — until its list arrives — just the saved picks on it, so a picker shows its
-// current choice at once instead of an empty box.
-const providerModels = (pid) => modelsByProvider.value[pid] || selectedModels.value.filter((m) => m.provider === pid)
-const modelIndex = computed(() => {
-  const index = {}
-  for (const m of selectedModels.value) index[m.id] = m
-  for (const rows of Object.values(modelsByProvider.value)) for (const m of rows) index[m.id] = m
-  return index
+const allModels = computed(() => {
+  const seen = new Set(allModelRows.value.map((m) => m.id))
+  return [...allModelRows.value, ...selectedModels.value.filter((m) => !seen.has(m.id))]
 })
-const loadProviderModels = async (pid, force = false) => {
-  if (!pid || (!force && modelsByProvider.value[pid])) return
-  const { data } = await api.getLlmModels({ slim: 1, provider: pid })
-  modelsByProvider.value = { ...modelsByProvider.value, [pid]: data.results || data }
+const embeddingCount = computed(() => allModels.value.filter((m) => (m.slots || []).includes('embedding_model_id')).length)
+const modelIndex = computed(() => Object.fromEntries(allModels.value.map((m) => [m.id, m])))
+const loadAllModels = async () => {
+  allModelsLoading.value = true
+  allModelsError.value = ''
+  try {
+    const { data } = await api.getLlmModels({ slim: 1, with_slots: 1 })
+    allModelRows.value = data.results || data
+  } catch (e) {
+    allModelsError.value = apiError(e, "The models could not be read. Try again.")
+  } finally {
+    allModelsLoading.value = false
+  }
 }
-// The list behind every provider a picker currently points at.
-const pickerProviders = () => [...new Set([...Object.values(opProvider.value), embProvider.value].filter(Boolean))]
-const loadPickerLists = (force = false) =>
-  Promise.all(pickerProviders().map((pid) => loadProviderModels(pid, force).catch(() => {})))
 
-// After anything that adds, removes or re-syncs models: re-read what is on screen, and forget the lists
-// that are not (a picker fetches them again when it next needs them).
+// After anything that adds, removes or re-syncs models: re-read what is on screen.
 const refreshModels = async () => {
-  const shown = new Set(tabLoaded.value.internal ? pickerProviders() : [])
-  modelsByProvider.value = Object.fromEntries(
-    Object.entries(modelsByProvider.value).filter(([pid]) => shown.has(Number(pid))))
   await Promise.all([
     tabLoaded.value.models ? loadModelsPage() : null,
-    tabLoaded.value.internal ? loadPickerLists(true) : null,
+    tabLoaded.value.internal ? loadAllModels() : null,
   ])
 }
 
@@ -794,74 +764,12 @@ const loadEmbeddingHealth = async () => {
   } catch (e) { /* non-fatal: just hides the banner */ }
 }
 
-// Active operation tab + the provider chosen for each operation (provider → model → save).
+// The active operation tab.
 const opActiveTab = ref('ask_llm_model_id')
-const opProvider = ref({ ask_llm_model_id: null, summarize_model_id: null, artifact_summarize_model_id: null, enrichment_model_id: null, verifier_model_id: null, rag_contextual_model_id: null, planning_model_id: null })
-const embProvider = ref(null)
-// Embedding models for the selected provider. If the provider has any models flagged is_embedding
-// (OpenRouter/OpenAI sync tags them), show ONLY those so the user isn't hunting through hundreds of
-// chat models. Otherwise fall back to all active models (providers whose flag is unreliable).
-const embModels = computed(() => {
-  const active = providerModels(embProvider.value).filter((m) => m.is_active !== false)
-  const flagged = active.filter((m) => m.is_embedding)
-  return flagged.length ? flagged : active
-})
-const syncingEmb = ref(false)
-const embProviderType = computed(() => {
-  const p = providers.value.find((x) => x.id === embProvider.value)
-  return p ? (p.provider_type || p.type) : null
-})
-
-// Discover the selected provider's embedding models on demand (e.g. text-embedding-3-small for OpenAI),
-// then refresh the model list so the dropdown populates — no hunting for a sync button elsewhere.
-const syncEmbeddingModels = async () => {
-  if (!embProvider.value || syncingEmb.value) return
-  syncingEmb.value = true
-  try {
-    const provider = providers.value.find((p) => p.id === embProvider.value)
-    const started = await startSync(provider || { id: embProvider.value }, { announce: false })
-    const state = started?.status === 'syncing' ? await waitForSync(embProvider.value) : started
-    if (state?.status === 'error') throw new Error(state.error || 'the sync failed')
-    await Promise.all([refreshModels(), loadProviders().catch(() => {})])
-    // `notify` here is the INJECTED function form notify(msg, type) — NOT the imported object with
-    // .success()/.error() methods. Calling notify.success(...) throws "is not a function".
-    if (embModels.value.length) notify(`Found ${embModels.value.length} model(s)`, 'success')
-    else notify('Provider returned no models — check the API key for this provider.', 'info')
-  } catch (e) {
-    notify('Sync failed: ' + (e.response?.data?.error || e.message), 'error')
-  } finally {
-    syncingEmb.value = false
-  }
-}
-
-// Active models for a provider, split by chat vs embedding so each picker only shows what fits.
-const modelsForProvider = (pid, embedding = false) => {
-  if (!pid) return []
-  return providerModels(pid).filter((m) => m.is_active !== false && !!m.is_embedding === embedding)
-}
-// Choosing a provider in a picker is what fetches that provider's models.
-const onOpProviderChange = (key) => {
-  opModels.value[key] = null
-  loadProviderModels(opProvider.value[key]).catch((e) => notify(apiError(e, 'Failed to load models'), 'error'))
-}
-const onEmbProviderChange = () => {
-  opModels.value.embedding_model_id = null
-  loadProviderModels(embProvider.value).catch((e) => notify(apiError(e, 'Failed to load models'), 'error'))
-}
 const currentLabel = (key) => {
   const m = modelIndex.value[opModels.value[key]]
   return m ? `${m.provider_name} • ${m.name}` : ''
 }
-// After the saved selections load, pre-select the provider that owns each chosen model.
-const deriveOpProviders = () => {
-  for (const key of ['ask_llm_model_id', 'summarize_model_id', 'artifact_summarize_model_id', 'enrichment_model_id', 'verifier_model_id', 'rag_contextual_model_id', 'planning_model_id']) {
-    const m = modelIndex.value[opModels.value[key]]
-    opProvider.value[key] = m ? m.provider : null
-  }
-  const em = modelIndex.value[opModels.value.embedding_model_id]
-  embProvider.value = em ? em.provider : null
-}
-
 // The saved picks are read, or the tab shows an error: never the "Agent default" blanks as if saved.
 const opLoadError = ref('')
 const opRetrying = ref(false)
@@ -883,9 +791,8 @@ const loadOperationModels = async () => {
       planning_model_id: r.data.planning_model_id ?? null,
       embedding_model_id: r.data.embedding_model_id ?? null,
     }
-    deriveOpProviders()
     opLoadError.value = ''
-    await loadPickerLists()
+    await loadAllModels()
   } catch (e) {
     opLoadError.value = apiError(e, 'Check your connection and try again.')
     throw e
@@ -1159,7 +1066,6 @@ const loadProviders = async () => {
 const syncRunning = (provider) => provider?.metadata?.model_sync?.status === 'syncing'
 const isSyncing = (provider) => !!syncing.value[provider.id] || syncRunning(provider)
 const syncsStartedHere = new Set()   // only a sync started on this page says how it ended
-const syncWaiters = {}               // { [providerId]: [resolve] } — the embedding picker waits for its sync
 
 const setSyncState = (provider, state) => {
   if (state) provider.metadata = { ...(provider.metadata || {}), model_sync: state }
@@ -1176,8 +1082,6 @@ const syncFinished = async (provider) => {
       notify(`Model sync failed for ${provider.name}: ${state.error || 'upstream error'}`, 'error')
     }
   }
-  for (const resolve of syncWaiters[provider.id] || []) resolve(state)
-  delete syncWaiters[provider.id]
 }
 
 const syncPoller = usePoller(async ({ signal }) => {
@@ -1196,18 +1100,13 @@ const syncPoller = usePoller(async ({ signal }) => {
   return providers.value.some(syncRunning)
 }, { interval: 3000, stopWhen: (stillRunning) => !stillRunning })
 
-const waitForSync = (providerId) => new Promise((resolve) => {
-  (syncWaiters[providerId] = syncWaiters[providerId] || []).push(resolve)
-})
-
-// POST the sync and start watching it. Throws when the server refused to start it. `announce: false` when
-// the caller says itself how it ended (the embedding picker).
-const startSync = async (provider, { announce = true } = {}) => {
+// POST the sync and start watching it. Throws when the server refused to start it.
+const startSync = async (provider) => {
   syncing.value[provider.id] = true
   try {
     const { data } = await api.syncModels(provider.id)
     setSyncState(provider, data?.model_sync)
-    if (announce) syncsStartedHere.add(provider.id)
+    syncsStartedHere.add(provider.id)
     syncPoller.start({ immediate: false })
     return data?.model_sync
   } finally {
@@ -1356,8 +1255,8 @@ const setModelKind = async (model, kind, el = null) => {
     model.kind = data?.kind || kind
     model.kind_source = data?.kind_source || 'admin'
     notify('Model kind saved', 'success')
-    // The chat picker lists chat and unknown models only, so a list already fetched for this provider is out of date.
-    if (modelsByProvider.value[model.provider]) loadProviderModels(model.provider, true).catch(() => {})
+    // A model's kind decides the slots it fits, so the Internal & Embedding pickers read the list again.
+    if (tabLoaded.value.internal) loadAllModels()
   } catch (e) {
     Object.assign(model, before)
     if (el) el.value = before.kind || 'unknown'          // the select shows the kind that is saved
@@ -1373,8 +1272,8 @@ const toggleModel = async (model) => {
     is_active: model.is_active
   })
   notify('Model updated', 'success')
-  // The pickers list active models only, so a list already fetched for this provider is now out of date.
-  if (modelsByProvider.value[model.provider]) loadProviderModels(model.provider, true).catch(() => {})
+  // A switched-off model fits no slot, so the Internal & Embedding pickers read the list again.
+  if (tabLoaded.value.internal) loadAllModels()
 }
 
 const removeProvider = async (provider) => {

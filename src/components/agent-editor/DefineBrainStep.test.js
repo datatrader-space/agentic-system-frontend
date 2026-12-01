@@ -127,58 +127,52 @@ async function mountWithModels(agent = {}) {
   return mountExpanded(agent)
 }
 
-describe('DefineBrainStep — capability pickers are not filtered', () => {
-  it('offers every model to the vision picker, not just the ones flagged supports_vision', async () => {
-    const w = await mountWithModels()
-    expect(w.vm.modelsFor().length).toBe(MANY.length)
+// ── every picker gets every model and its slot (ADM-1402) ─────────────────────────────────────────────
+//
+// The pickers no longer get a list filtered for them: each gets the whole catalog and the slot it fills
+// (`for-slot`), and ModelPicker greys out what the server says does not fit (`model.slots`). The agent save
+// refuses a model that does not fit, so a filter in the page is never the protection.
+async function mountCapturing(rows, agent = {}) {
+  const api = (await import('../../services/api')).default
+  api.get.mockImplementation(() => Promise.resolve({ data: rows }))
+  const pickers = []
+  const w = mount(DefineBrainStep, {
+    props: { agent: { id: 1, ...agent } },
+    global: { stubs: { ...stubs, ModelPicker: { props: ['models', 'modelValue', 'ariaLabel', 'forSlot'], setup(p) { pickers.push(p); return {} }, template: '<div class="model-picker-stub"/>' } } },
   })
+  await flushPromises()
+  await w.find('.model-card .edit-btn').trigger('click')
+  await flushPromises()
+  return { w, pickers }
+}
 
-  it('offers the SAME list the main model picker gets', async () => {
-    const w = await mountWithModels()
-    expect(w.vm.modelsFor().map(m => m.id).sort()).toEqual(w.vm.chatModels.map(m => m.id).sort())
-  })
-
-  it('a model with no capability flag at all is still selectable', async () => {
-    const w = await mountWithModels()
-    expect(w.vm.modelsFor().some(m => m.model_id === 'plain-chat')).toBe(true)
-  })
-})
-
-describe('DefineBrainStep — the Video generation picker lists video models only', () => {
-  // The video flag is the provider's own catalog answer (`/videos/models`), and the backend refuses any
-  // other model for video. Before this, 31 video models were buried among 747 chat models.
-  const videoCap = { field: 'video_model', label: 'Video generation', capability: 'can_generate_video' }
-  const WITH_VIDEO = [
-    ...MANY,
-    { id: 20, name: 'Kling v3.0 Pro', model_id: 'kwaivgi/kling-v3.0-pro', can_generate_video: true, metadata: {} },
-    { id: 21, name: 'Veo 3.1', model_id: 'google/veo-3.1', can_generate_video: true, metadata: {} },
+describe('DefineBrainStep — every model picker gets the whole catalog and its slot', () => {
+  const KINDS = [
+    { id: 30, name: 'chat', model_id: 'chat', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: 33, name: 'tts', model_id: 'tts', kind: 'speech', slots: ['audio_model'], metadata: {} },
+    { id: 41, name: 'Veo', model_id: 'google/veo-3.1', kind: 'video', slots: ['video_model'], metadata: {} },
   ]
-  async function mountVideo(agent = {}) {
-    const api = (await import('../../services/api')).default
-    api.get.mockImplementation(() => Promise.resolve({ data: WITH_VIDEO }))
-    return mountExpanded(agent)
-  }
 
-  it('offers only the models the video catalog lists', async () => {
-    const w = await mountVideo()
-    expect(w.vm.modelsFor(videoCap).map(m => m.id).sort()).toEqual([20, 21])
+  it('the main model and each capability picker name their slot', async () => {
+    const { pickers } = await mountCapturing(KINDS)
+    const slots = pickers.map(p => p.forSlot)
+    expect(slots).toContain('default_model')
+    for (const field of ['vision_model', 'video_input_model', 'image_model', 'video_model', 'audio_model', 'audio_transcription_model']) {
+      expect(slots).toContain(field)
+    }
   })
 
-  it('keeps the agent\'s current pick listed even when it is not a video model, so it can be changed', async () => {
-    const w = await mountVideo({ video_model: 13 })
-    expect(w.vm.modelsFor(videoCap).map(m => m.id).sort()).toEqual([13, 20, 21])
-  })
-
-  it('leaves the other capability pickers unfiltered', async () => {
-    const w = await mountVideo()
-    expect(w.vm.modelsFor({ field: 'vision_model' }).length).toBe(WITH_VIDEO.length)
+  it('every picker is handed every model; none is filtered out in the page', async () => {
+    const { pickers } = await mountCapturing(KINDS, { default_model: 33, video_model: 30 })
+    for (const p of pickers.filter(x => x.forSlot)) {
+      expect(p.models.map(m => m.id).sort()).toEqual([30, 33, 41])
+    }
   })
 })
 
 describe('DefineBrainStep — the Video input picker lists models that take video', () => {
   // Watching a video (owner, 2026-10-29), apart from Video generation. Whether a model takes video is OpenRouter's
   // own answer from the model sync; a model that does not would only fail when handed a video.
-  const inputCap = { field: 'video_input_model', label: 'Video input', capability: 'supports_video_input' }
   const WITH_WATCHERS = [
     ...MANY,
     { id: 30, name: 'Gemini 2.5 Flash', model_id: 'google/gemini-2.5-flash', supports_vision: true, supports_video_input: true, metadata: {} },
@@ -197,10 +191,6 @@ describe('DefineBrainStep — the Video input picker lists models that take vide
     expect(w.find('[data-test="cap-video_input_model"]').text()).toContain('Video input')
   })
 
-  it('offers only models that take video, and keeps the current pick so it can be changed', async () => {
-    expect((await mountWatchers()).vm.modelsFor(inputCap).map(m => m.id)).toEqual([30])
-    expect((await mountWatchers({ video_input_model: 13 })).vm.modelsFor(inputCap).map(m => m.id).sort()).toEqual([13, 30])
-  })
 })
 
 describe('DefineBrainStep — the capability warning replaces the filter', () => {
@@ -347,38 +337,10 @@ describe('DefineBrainStep — the card reads one model, the editor the catalog (
     expect(urls().filter(u => u === '/llm/models/')).toHaveLength(1)
     // No provider list is ever asked for: people never choose a provider.
     expect(urls().filter(u => String(u).includes('/llm/providers'))).toHaveLength(0)
-    expect(w.vm.modelsFor().length).toBe(MANY.length)
-  })
-})
-
-describe('DefineBrainStep — the main model picker reads each model kind', () => {
-  const KINDS = [
-    { id: 30, name: 'chat', model_id: 'chat', kind: 'chat', metadata: {} },
-    { id: 31, name: 'unknown', model_id: 'unknown', kind: 'unknown', metadata: {} },
-    { id: 32, name: 'no-kind-field', model_id: 'no-kind-field', metadata: {} },
-    { id: 33, name: 'tts', model_id: 'tts', kind: 'speech', metadata: {} },
-    { id: 34, name: 'stt', model_id: 'stt', kind: 'transcription', metadata: {} },
-    { id: 35, name: 'img', model_id: 'img', kind: 'image', metadata: {} },
-  ]
-  async function mountKinds(agent = {}) {
-    const api = (await import('../../services/api')).default
-    api.get.mockImplementation(() => Promise.resolve({ data: KINDS }))
-    return mountExpanded(agent)
-  }
-
-  it('lists chat and unknown models, never speech, transcription or image models', async () => {
-    const w = await mountKinds()
-    expect(w.vm.chatModels.map(m => m.id)).toEqual([30, 31, 32])
-  })
-
-  it('keeps the model already chosen listed, so it can be seen and changed', async () => {
-    const w = await mountKinds({ default_model: 33 })
-    expect(w.vm.chatModels.map(m => m.id)).toEqual([30, 31, 32, 33])
   })
 })
 
 describe('DefineBrainStep — the media pickers read the kind before a flag', () => {
-  const videoCap = { field: 'video_model', label: 'Video generation', capability: 'can_generate_video' }
   const imageCap = { field: 'image_model', label: 'Image generation', capability: 'can_generate_images' }
   const ROWS = [
     // A chat model whose old row still carries a wrong flag: its kind says chat, so it is not a video model.
@@ -393,11 +355,6 @@ describe('DefineBrainStep — the media pickers read the kind before a flag', ()
     api.get.mockImplementation(() => Promise.resolve({ data: ROWS }))
     return mountExpanded(agent)
   }
-
-  it('the video picker lists the video kind and unknown models whose provider stated video', async () => {
-    const w = await mountRows()
-    expect(w.vm.modelsFor(videoCap).map(m => m.id)).toEqual([41, 42])
-  })
 
   it('the warning reads the kind: a chat model with a stale image flag is warned about, an image kind is not', async () => {
     let w = await mountRows({ image_model: 40 })

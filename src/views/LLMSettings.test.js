@@ -124,25 +124,30 @@ describe('LLMSettings loads each tab on demand', () => {
     expect(api.getLlmModels).toHaveBeenLastCalledWith({ slim: 1, page: 1, page_size: 10, scope: 'platform', provider: 7 })
   })
 
-  it('loads the picks and only the providers they sit on when Internal & Embedding is opened', async () => {
+  it('reads the picks and every model once when Internal & Embedding is opened, and shows grouped pickers (ADM-1402)', async () => {
     await mountPage()
     await openTab('Internal')
     expect(api.getOperationModels).toHaveBeenCalledTimes(1)
     expect(api.getEmbeddingStatus).toHaveBeenCalledTimes(1)
-    // The one saved pick is on provider 5, so that is the one list fetched — never every model.
+    // One list of every model, each saying which slots it fits; no provider select is left.
     expect(api.getLlmModels).toHaveBeenCalledTimes(1)
-    expect(api.getLlmModels).toHaveBeenCalledWith({ slim: 1, provider: 5 })
-    expect(wrapper.text()).toContain('OpenAI • Chat-A')
+    expect(api.getLlmModels).toHaveBeenCalledWith({ slim: 1, with_slots: 1 })
+    expect(wrapper.text()).toContain('• Chat-A')            // the saved pick is named
+    expect(wrapper.find('[data-test="op-picker-ask_llm_model_id"] [data-test="model-picker-trigger"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="op-picker-embedding_model_id"] [data-test="model-picker-trigger"]').exists()).toBe(true)
+    expect(wrapper.findAll('select').some((s) => s.attributes('aria-label') === 'Op Provider')).toBe(false)
   })
 
-  it('fetches another provider\'s models when a picker is pointed at it', async () => {
+  it('"Use agent default" clears a pick, and Save sends it', async () => {
     await mountPage()
     await openTab('Internal')
-    const picker = wrapper.findAll('select').find((s) => s.text().includes('Agent default') && s.text().includes('OpenRouter'))
-    await picker.setValue(7)
+    const tabWithPick = Object.entries(wrapper.vm.opModels).find(([k, v]) => v && k !== 'embedding_model_id')
+    expect(tabWithPick).toBeTruthy()
+    const [key] = tabWithPick
+    wrapper.vm.opActiveTab = key
     await flushPromises()
-    expect(api.getLlmModels).toHaveBeenCalledTimes(2)
-    expect(api.getLlmModels).toHaveBeenLastCalledWith({ slim: 1, provider: 7 })
+    await wrapper.get(`[data-test="op-default-${key}"]`).trigger('click')
+    expect(wrapper.vm.opModels[key]).toBe(null)
   })
 
   it('reads the last 15 requests when Activity is opened, once', async () => {

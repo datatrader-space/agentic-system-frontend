@@ -29,7 +29,8 @@
                 <label class="field-label">Main model</label>
                 <ModelPicker
                   :model-value="agent.default_model"
-                  :models="chatModels"
+                  :models="models"
+                  for-slot="default_model"
                   aria-label="Main model"
                   :placeholder="defaultLabel('default_model', 'Search and select a model...')"
                   @update:model-value="agent.default_model = $event"
@@ -50,7 +51,8 @@
                     <p v-if="c.hint" class="mb-1 text-[10.5px] leading-snug text-[#98A2B3]">{{ c.hint }}</p>
                     <ModelPicker
                       :model-value="agent[c.field]"
-                      :models="modelsFor(c)"
+                      :models="models"
+                      :for-slot="c.field"
                       :aria-label="c.label"
                       :placeholder="defaultLabel(c.field, 'Auto (use main model)')"
                       @update:model-value="agent[c.field] = $event"
@@ -424,7 +426,8 @@ function loadCatalog() {
   if (!catalog) {
     catalogLoading.value = true
     catalogError.value = ''
-    catalog = api.get('/llm/models/')
+    // `with_slots`: each model says which slots it fits, so each picker greys out the rest (ADM-1402).
+    catalog = api.get('/llm/models/', { params: { with_slots: 1 } })
       .then((mRes) => {
         const rows = Array.isArray(mRes.data) ? mRes.data : (mRes.data?.results || [])
         models.value = uniqueModels(rows, [agent.value.default_model, ...CAPS.map((c) => agent.value[c.field])])
@@ -450,7 +453,7 @@ async function loadCurrentModel() {
 }
 
 // `capability` names the LLMModel flag that model DECLARES for that role. It is used to WARN, never to
-// hide — see `modelsFor`.
+// hide — every picker lists every model, greyed out where it does not fit (ADM-1402).
 const CAPS = [
   { field: 'image_model', label: 'Image generation', capability: 'can_generate_images' },
   { field: 'vision_model', label: 'Image input (vision)', capability: 'supports_vision', hint: 'Also powers image OCR / scanned-document vision for document ingestion.' },
@@ -498,17 +501,6 @@ function can(m, flag) {
   if (!kind) return !!m[flag]
   const mk = m.kind || 'unknown'
   return (mk === 'unknown' || mk === 'other') ? !!m[flag] : mk === kind
-}
-function modelsFor(c) {
-  if (c && c.field === 'video_model') {
-    const current = agent.value.video_model
-    return models.value.filter(m => can(m, 'can_generate_video') || m.id === current)
-  }
-  if (c && c.field === 'video_input_model') {
-    const current = agent.value.video_input_model
-    return models.value.filter(m => m.supports_video_input || m.id === current)
-  }
-  return models.value
 }
 
 // ── Web search model (agent web-intelligence config, not an AgentProfile column) ──────────────────
@@ -602,14 +594,9 @@ const capCount = computed(() =>
   CAPS.filter(c => agent.value[c.field]).length
   + ((agent.value.youtube_transcript_provider && agent.value.youtube_transcript_provider !== 'auto') ? 1 : 0))
 
-// The MAIN model drives the conversation, so it must be able to chat and call tools. Video models are
-// media-only (the sync marks them supports_tools=false); offering one here would silently break the
-// agent's whole turn loop, not just its video calls. A model's KIND says what it is (backend
-// agent/services/model_kind.py): chat, or unknown because its provider did not say, are main models; speech,
-// transcription, image, video and embedding models are not. The model already chosen stays listed.
-const CHAT_KINDS = ['chat', 'unknown']
-const chatModels = computed(() => models.value.filter(m => m.id === agent.value.default_model
-  || (!(m.can_generate_video && m.supports_tools === false) && CHAT_KINDS.includes(m.kind || 'unknown'))))
+// Every picker gets every model, and its `for-slot` (ModelPicker): the server says which slots each model fits
+// (`model.slots`, backend model_defaults.slots_for, ADM-1402), the picker greys out the rest with the reason, and the
+// agent save refuses a model that does not fit. The main model is a chat model that can use tools.
 
 // The model's own name (which may name its maker), never the provider it runs on.
 function modelLabel(m) {
