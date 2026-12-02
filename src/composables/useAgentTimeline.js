@@ -39,6 +39,8 @@ export function isRichEvent(evt) {
 export function blockedNote(evt) {
   const outcome = String((evt && evt.outcome) || '')
   if (outcome === 'declined') return "Not run: you didn't approve it"
+  // Its card closed before the person answered (its run was closed, or it timed out): never "you didn't approve it".
+  if (outcome === 'closed') return 'Not run: the approval card closed before you answered'
   if (outcome === 'waits') return 'Not run yet: it waits for your approval'
   if (evt && evt.reason === 'plan_mode') return 'Not run: plan mode only reads'
   if (evt && evt.reason === 'arguments_cut_off') return "Not run: the model's request was cut off"

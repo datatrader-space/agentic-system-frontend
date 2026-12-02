@@ -134,6 +134,15 @@ describe('useAgentTimeline — a call that was not run stays a step', () => {
     expect(dotState(r.step)).toBe('notrun')
   })
 
+  // ADM-1435: production run b59aa94b's card was closed with its run, and the person was told they had declined it.
+  it('a call whose card closed before the person answered never says they did not approve it', () => {
+    const tl = useAgentTimeline()
+    tl.reset('work')
+    tl.ingest({ ...declined, tool_call_id: 'c12', outcome: 'closed' })
+    const row = tl.steps.value.find((s) => s.toolCallId === 'c12')
+    expect(row.reason).toBe('Not run: the approval card closed before you answered')
+  })
+
   it('a call that waits for the person says so; a rule says it blocked it', () => {
     const tl = useAgentTimeline()
     tl.reset('work')
