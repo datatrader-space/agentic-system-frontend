@@ -1,7 +1,13 @@
 <!--
-  The schema-driven settings of a node (ADM-1333, plan §3.3): the fields declared in wfNodeDefinitions.js, inside the
-  node window. It reads the node from the node editor (useNodeEditor) and NEVER changes it in place: every change is
-  a history operation (D1 rule 1), one entry per field edit (a text field batches its typing from focus to blur).
+  The schema-driven settings of a step (ADM-1333; ADM-1413 plan §4.3): the fields declared in the server's registry,
+  inside the step window. It reads the step from the node editor (useNodeEditor) and NEVER changes it in place: a
+  change goes into the window's draft, which Save writes as one history entry.
+
+  - The fields are in collapsible sections: Required, Settings, then Optional (closed until "Show advanced settings" is
+    on or one of them is set). Each field is a FieldShell: title, red star when required, control, help, and the
+    validation findings that name it (`data.<key>`) under it.
+  - A text field has a Map switch: on (the default), it takes {{ }} values from the mapping panel; off, a plain value.
+  - `exclude`: keys drawn elsewhere (a Model call's model, on the Model tab).
 
     <SchemaForm :fields="wfFields(type)" :lists="{ tools }" :derive="(key, value) => ({ graph_name })" />
 
@@ -22,36 +28,48 @@
 -->
 <template>
   <div class="schema-form">
-    <template v-for="grp in groups" :key="grp.name">
-      <h4 v-if="grp.name" class="sf-group-h">{{ grp.name }}</h4>
-      <template v-for="(f, fi) in grp.fields" :key="f.key || ('note' + fi)">
-        <template v-if="wfFieldShown(f, data)">
-          <p v-if="f.type === 'note'" class="sf-note">{{ f.text }}</p>
+    <section v-for="sec in sections" :key="sec.id" class="sf-sec" :aria-labelledby="`${uid}-sec-${sec.id}`">
+      <h4 class="sf-sec-h">
+        <button
+          :id="`${uid}-sec-${sec.id}`" type="button" class="sf-sec-btn" :aria-expanded="isOpen(sec) ? 'true' : 'false'"
+          :aria-controls="`${uid}-secbody-${sec.id}`" @click="toggle(sec)"
+        >
+          <Icon :icon="isOpen(sec) ? 'lucide:chevron-down' : 'lucide:chevron-right'" aria-hidden="true" />{{ sec.title }}
+          <span v-if="!isOpen(sec)" class="sf-sec-count">{{ sec.fields.length }}</span>
+        </button>
+      </h4>
+      <div v-show="isOpen(sec)" :id="`${uid}-secbody-${sec.id}`" class="sf-sec-body">
+        <template v-for="grp in sec.groups" :key="grp.name">
+          <h5 v-if="grp.name" class="sf-group-h">{{ grp.name }}</h5>
+          <template v-for="(f, fi) in grp.fields" :key="f.key || ('note' + fi)">
+            <p v-if="f.type === 'note'" class="sf-note">{{ f.text }}</p>
 
-          <div v-else class="sf-field">
-            <span v-if="f.type === 'kv'" class="sf-label">{{ f.title || f.key }}</span>
-            <label v-else-if="f.type !== 'boolean'" class="sf-label" :for="fieldId(f)">{{ f.title || f.key }}</label>
-
-            <slot :name="`field-${f.key}`" :field="f" :id="fieldId(f)">
+            <FieldShell
+              v-else :id="fieldId(f)" :title="f.title || f.key" :required="f.required === true" :help="f.help || ''"
+              :errors="errorsOf(f)" :group="f.type === 'kv'" :mappable="isText(f)" :map="mapped(f)"
+              :disabled="editor.readOnly.value" @update:map="(v) => setMapped(f, v)"
+            >
+              <slot :name="`field-${f.key}`" :field="f" :id="fieldId(f)">
               <WfVarField
-                v-if="f.type === 'textarea' || ((f.type === 'string' || !f.type) && !f.list)"
+                v-if="isText(f)"
                 :id="fieldId(f)"
+                :mappable="mapped(f)"
                 :label="f.title || f.key"
                 :multiline="f.type === 'textarea'"
                 :rows="f.rows || 4"
                 :mono="!!f.mono"
                 :placeholder="f.placeholder || ''"
-                :describedby="f.help ? helpId(f) : ''"
+                :describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) }) || ''"
                 :separator="listField(f) ? ', ' : ''"
-                v-bind="editor.bindText(f.key, f.title || f.key)"
+                v-bind="editor.bindText(f.key)"
               />
 
               <template v-else-if="f.type === 'string' && f.list">
                 <input
                   :id="fieldId(f)" class="sf-in" :class="{ mono: f.mono }" type="text" :list="`${uid}-list-${f.key}`"
                   :placeholder="f.placeholder" :value="data[f.key] ?? ''" autocomplete="off" spellcheck="false"
-                  :aria-describedby="f.help ? helpId(f) : undefined"
-                  @focus="editor.begin(f.title || f.key)" @blur="editor.end()"
+                  :aria-describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) })"
+
                   @input="write(f, $event.target.value)"
                 >
                 <datalist :id="`${uid}-list-${f.key}`">
@@ -62,8 +80,8 @@
               <input
                 v-else-if="f.type === 'password'"
                 :id="fieldId(f)" class="sf-in" type="password" :placeholder="f.placeholder" :value="data[f.key] ?? ''"
-                autocomplete="new-password" :aria-describedby="f.help ? helpId(f) : undefined"
-                @focus="editor.begin(f.title || f.key)" @blur="editor.end()"
+                autocomplete="new-password" :aria-describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) })"
+
                 @input="write(f, $event.target.value)"
               >
 
@@ -76,7 +94,7 @@
               <select
                 v-else-if="f.type === 'enum'"
                 :id="fieldId(f)" class="sf-in" :value="enumIndex(f)"
-                :aria-describedby="f.help ? helpId(f) : undefined"
+                :aria-describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) })"
                 @change="pickEnum(f, $event.target.value)"
               >
                 <option v-if="enumIndex(f) === ''" value="" disabled>{{ listState(f)?.loading ? 'Loading…' : (f.placeholder || 'Choose…') }}</option>
@@ -103,7 +121,7 @@
                       v-else class="sf-in" :class="{ mono: c.mono }" type="text"
                       :placeholder="c.ph" :aria-label="`${f.title} ${ri + 1}: ${c.ph}`" :value="row[c.key] ?? ''"
                       autocomplete="off" spellcheck="false"
-                      @focus="editor.begin(f.title || f.key)" @blur="editor.end()"
+
                       @input="kvSet(f, ri, c.key, $event.target.value)"
                     >
                   </template>
@@ -118,32 +136,32 @@
 
               <label v-else-if="f.type === 'boolean'" class="sf-switch" :for="fieldId(f)">
                 <input :id="fieldId(f)" type="checkbox" :checked="!!data[f.key]" @change="write(f, $event.target.checked)">
-                <span>{{ f.title || f.switchLabel || 'Enabled' }}</span>
+                <span>{{ f.switchLabel || 'On' }}</span>
               </label>
 
               <NumberField
                 v-else-if="f.type === 'number'"
                 :id="fieldId(f)" :label="f.title || f.key" :model-value="data[f.key]"
                 :min="f.min ?? null" :max="f.max ?? null" :integer="!!f.integer" :optional="f.optional !== false"
-                :placeholder="f.placeholder || ''" :describedby="f.help ? helpId(f) : ''"
+                :placeholder="f.placeholder || ''" :describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) }) || ''"
                 @update:model-value="write(f, $event)"
               />
-            </slot>
-
-            <p v-if="f.help" :id="helpId(f)" class="sf-help">{{ f.help }}</p>
-          </div>
+              </slot>
+            </FieldShell>
+          </template>
         </template>
-      </template>
-    </template>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { computed, useId } from 'vue'
+import { computed, reactive, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from './WfVarField.vue'
 import MediaRouteSelect from './MediaRouteSelect.vue'
 import NumberField from './settings/NumberField.vue'
+import FieldShell, { describedBy } from './settings/FieldShell.vue'
 import { useNodeEditor } from './settings/nodeEditor'
 import { wfFieldShown } from '@/config/wfNodeDefinitions'
 
@@ -152,6 +170,8 @@ const props = defineProps({
   // Named lists besides the editor's own (graphs, scripts): e.g. { tools: ['GITHUB_…', …] }.
   lists: { type: Object, default: () => ({}) },
   derive: { type: Function, default: null },
+  // Keys drawn elsewhere (a Model call's model is on the Model tab).
+  exclude: { type: Array, default: () => [] },
 })
 
 const editor = useNodeEditor()
@@ -161,7 +181,6 @@ const allLists = computed(() => ({ ...editor.lists.value, ...props.lists }))
 // The load state of a list the editor fetches ({ loading, error, retry }), or null for a list that is simply there.
 const listState = (f) => (f.optionsKey ? editor.listStates?.value?.[f.optionsKey] || null : null)
 const fieldId = (f) => `${uid}-${f.key}`
-const helpId = (f) => `${uid}-${f.key}-help`
 const addLabel = (f) => String(f.addLabel || 'Add').replace(/^\+\s*/, '')
 // A field that takes a list of images (its typed input accepts the `images` kind) holds several references.
 const listField = (f) => {
@@ -169,19 +188,52 @@ const listField = (f) => {
   return Array.isArray(kinds) && kinds.includes('images')
 }
 
-// Group and order fields (ungrouped fields keep the registry order in one '' group).
-const groups = computed(() => {
+// Sections (plan §4.3): Required (the registry marks `required`), then the step's other settings, then Optional (the
+// registry's `optional`, or a title that says "(optional)"). Inside a section the registry's `group` and order are kept.
+const SECTIONS = [{ id: 'required', title: 'Required' }, { id: 'settings', title: 'Settings' }, { id: 'optional', title: 'Optional' }]
+function sectionOf(f) {
+  if (f.required === true) return 'required'
+  if (f.optional === true || /\(optional\)/i.test(f.title || '')) return 'optional'
+  return 'settings'
+}
+function groupsOf(fields) {
   const map = new Map()
-  props.fields.forEach((f, i) => {
+  fields.forEach((f) => {
     const name = f.group || ''
     if (!map.has(name)) map.set(name, { name, order: f.groupOrder ?? 0, fields: [] })
-    map.get(name).fields.push({ ...f, _i: i })
+    map.get(name).fields.push(f)
   })
   const arr = [...map.values()]
   arr.forEach((g) => g.fields.sort((a, b) => (a.fieldOrder ?? a._i) - (b.fieldOrder ?? b._i)))
   arr.sort((a, b) => a.order - b.order)
   return arr
+}
+const sections = computed(() => {
+  const shown = props.fields.map((f, i) => ({ ...f, _i: i }))
+    .filter((f) => !props.exclude.includes(f.key) && wfFieldShown(f, data.value))
+  return SECTIONS.map((sec) => {
+    const fields = shown.filter((f) => sectionOf(f) === sec.id)
+    return { ...sec, fields, groups: groupsOf(fields) }
+  }).filter((sec) => sec.fields.some((f) => f.type !== 'note'))
 })
+
+// A section opens and closes; Optional starts closed unless "Show advanced settings" is on or one of its fields is set.
+const toggled = reactive({})
+const hasValue = (f) => { const v = data.value[f.key]; return !(v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) }
+function isOpen(sec) {
+  if (sec.id in toggled) return toggled[sec.id]
+  return sec.id !== 'optional' || !!editor.advanced?.value || sec.fields.some(hasValue)
+}
+function toggle(sec) { toggled[sec.id] = !isOpen(sec) }
+
+// The Map switch of a text field (plan §4.3): on, it takes {{ }} values from the mapping panel. On unless switched off.
+const isText = (f) => f.type === 'textarea' || ((f.type === 'string' || !f.type) && !f.list)
+const mapOff = reactive({})
+const mapped = (f) => !mapOff[f.key]
+function setMapped(f, on) { mapOff[f.key] = !on }
+
+// Validation findings that name this field (path `data.<key>`), under it.
+const errorsOf = (f) => (editor.issuesAt?.(`data.${f.key}`) || []).map((i) => i.message)
 
 function write(field, value) {
   const values = { [field.key]: value }
@@ -228,10 +280,20 @@ function kvDel(field, ri) { write(field, kvRows(field).filter((_, i) => i !== ri
 
 <style scoped>
 .schema-form { display: grid; gap: 14px; }
+.sf-sec { display: grid; gap: 10px; min-width: 0; }
+.sf-sec + .sf-sec { padding-top: 12px; border-top: 1px solid var(--vm-line); }
+.sf-sec-h { margin: 0; }
+.sf-sec-btn {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 2px 0; border: 0; background: none;
+  color: var(--vm-ink); font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.sf-sec-btn :deep(svg) { width: 14px; height: 14px; color: var(--vm-ink-faint); }
+.sf-sec-btn:hover :deep(svg) { color: var(--vm-ink); }
+.sf-sec-btn:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; border-radius: 4px; }
+.sf-sec-count { padding: 0 6px; border-radius: 999px; background: var(--vm-surface-soft); color: var(--vm-ink-soft); font-size: 11px; font-weight: 500; }
+.sf-sec-body { display: grid; gap: 14px; min-width: 0; }
 .sf-group-h { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--vm-ink-faint); }
-.sf-field { display: grid; gap: 5px; min-width: 0; }
-.sf-label { font-size: 12px; font-weight: 600; color: var(--vm-ink-soft); }
-.sf-note, .sf-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
+.sf-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
 .sf-note { color: var(--vm-ink-soft); }
 .sf-in {
   width: 100%; min-height: 34px; padding: 7px 9px; border: 1px solid var(--vm-line-2); border-radius: 6px;

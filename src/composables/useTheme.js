@@ -2,6 +2,11 @@ import { ref, computed } from 'vue'
 
 // Theme state - shared across all components
 const currentTheme = ref('light')
+// The person's choice: 'light', 'dark' or 'system' (follow the device, ADM-1413 plan §10.1). `currentTheme` is the
+// theme in effect.
+const preference = ref('light')
+let systemQuery = null
+const onSystemChange = () => { if (preference.value === 'system') { currentTheme.value = systemTheme(); applyTheme(currentTheme.value) } }
 const isInitialized = ref(false)
 
 /**
@@ -42,17 +47,20 @@ export function useTheme() {
 
   /**
    * Set a specific theme
-   * @param {string} theme - 'light' or 'dark'
+   * @param {string} theme - 'light', 'dark' or 'system' (follow the device's setting, and its changes)
    */
   function setTheme(theme) {
-    if (theme !== 'light' && theme !== 'dark') return
-    currentTheme.value = theme
-    applyTheme(theme)
+    if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
+    preference.value = theme
+    currentTheme.value = theme === 'system' ? systemTheme() : theme
+    applyTheme(currentTheme.value)
     saveTheme(theme)
+    watchSystem()
   }
 
   return {
     theme: currentTheme,
+    preference,
     isDark,
     toggleTheme,
     setTheme
@@ -75,12 +83,30 @@ function initializeTheme() {
   
   if (savedTheme && (savedTheme === 'light' || savedTheme === 'dark')) {
     currentTheme.value = savedTheme
+    preference.value = savedTheme
+  } else if (savedTheme === 'system') {
+    preference.value = 'system'
+    currentTheme.value = systemTheme()
+    watchSystem()
   } else {
     // Default to light theme
     currentTheme.value = 'light'
   }
   
   applyTheme(currentTheme.value)
+}
+
+/** The device's theme (prefers-color-scheme), light when the browser cannot say. */
+function systemTheme() {
+  try { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' } catch { return 'light' }
+}
+/** Follow the device's theme while the choice is 'system'. */
+function watchSystem() {
+  try {
+    if (!systemQuery) systemQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    systemQuery.removeEventListener?.('change', onSystemChange)
+    if (preference.value === 'system') systemQuery.addEventListener?.('change', onSystemChange)
+  } catch { /* no matchMedia: the theme stays as set */ }
 }
 
 /**
@@ -96,5 +122,5 @@ function applyTheme(theme) {
  * @param {string} theme - 'light' or 'dark'
  */
 function saveTheme(theme) {
-  localStorage.setItem('app-theme', theme)
+  try { localStorage.setItem('app-theme', theme) } catch { /* storage refused: the choice lasts this visit */ }
 }

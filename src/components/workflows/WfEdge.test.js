@@ -24,6 +24,19 @@ function edge(view = {}, props = {}) {
   return { w, ctx }
 }
 
+describe('WfEdge: a route label at the source end (ADM-1413)', () => {
+  it('draws the label just right of the output it leaves, not in the middle with the buttons', () => {
+    const { w } = edge({}, { label: 'Starts with B', sourceX: 200, sourceY: 144 })
+    const src = w.get('.wf-edge-src')
+    expect(src.text()).toBe('Starts with B')
+    expect(src.attributes('style')).toContain('translate(212px, 144px)')
+    expect(w.get('.wf-edge-mid').text()).not.toContain('Starts with B')
+  })
+  it('an edge with no label draws none', () => {
+    expect(edge().w.find('.wf-edge-src').exists()).toBe(false)
+  })
+})
+
 describe('WfEdge', () => {
   it('has a 40 px hover target', () => {
     expect(edge().w.find('.wf-edge-hit').attributes('stroke-width')).toBe('40')

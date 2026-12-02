@@ -12,14 +12,43 @@ import { browserTimeZone } from '@/utils/timeZone'
 
 export const SCHEDULE_TYPE = 'trigger.schedule'
 
+// The run types (ADM-1413 plan §10.1). The step stores `mode` as one of these values; "On demand" is no schedule at all
+// (a Manual trigger), so it is not a mode: the window says how to run the workflow by hand instead.
 export const SCHEDULE_MODES = [
+  { value: 'once', label: 'Once' },
   { value: 'minutes', label: 'Every few minutes' },
   { value: 'hours', label: 'Every few hours' },
   { value: 'daily', label: 'Every day' },
+  { value: 'weekdays', label: 'Every weekday' },
   { value: 'weekly', label: 'Every week' },
+  { value: 'monthly', label: 'Every month' },
   { value: 'days', label: 'Every few days' },
+  { value: 'dates', label: 'On dates' },
   { value: 'cron', label: 'Custom (cron)' },
 ]
+
+// The modes that run at a time of day (`at`).
+export const AT_MODES = ['daily', 'weekdays', 'weekly', 'monthly', 'days']
+
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  .map((short, i) => ({ value: i + 1, short, long: new Date(2000, i, 1).toLocaleString('en', { month: 'long' }) }))
+
+// A date and time the person types, in the step's timezone: "YYYY-MM-DD HH:mm" (start, end and each of `dates`).
+export const DATETIME_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d$/
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+/** Why a typed date and time cannot be saved, or null (an empty value is allowed: the field is optional). */
+export function dateTimeProblem(text) {
+  const t = String(text ?? '').trim()
+  if (!t) return null
+  return DATETIME_RE.test(t) ? null : 'Write it as YYYY-MM-DD HH:mm, as in 2026-12-24 09:30.'
+}
+/** Why a time window cannot be saved, or null. */
+export function windowProblem(w) {
+  if (!TIME_RE.test(String(w?.from || '')) || !TIME_RE.test(String(w?.to || ''))) return 'Give the window a From and a To time.'
+  return null
+}
+/** A new time window: every day of the week and every month, office hours. */
+export const newWindow = () => ({ from: '09:00', to: '17:00', days: [1, 2, 3, 4, 5, 6, 0], months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] })
 
 // Cron numbers the days 0-6 from Sunday; the picker lists them from Monday.
 export const WEEKDAYS = [
@@ -71,7 +100,17 @@ export function modePatch(mode, data = {}, now = new Date()) {
     patch.every = keepEvery(everyChoices('hours'), 1)
     if (d.minute == null) patch.minute = 0
   }
-  if (['daily', 'weekly', 'days'].includes(mode) && !d.at) patch.at = '08:00'
+  if (mode === 'once') {
+    // Once is `date` + `at` (agent/services/cron.py), never a one-entry `dates` list. A first date already given
+    // (switching from "Specified dates") is carried over; otherwise today at 09:00 in the step's timezone.
+    const first = Array.isArray(d.dates) && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(d.dates[0] || '')) ? String(d.dates[0]) : ''
+    if (!d.date) patch.date = first ? first.slice(0, 10) : todayIn(d.timezone || browserTimeZone(), now)
+    if (!d.at) patch.at = first ? first.slice(11) : '09:00'
+  } else if (AT_MODES.includes(mode) && !d.at) patch.at = '08:00'
+  if (mode === 'monthly' && !(Array.isArray(d.days_of_month) && d.days_of_month.length)) patch.days_of_month = [1]
+  if (mode === 'dates' && !(Array.isArray(d.dates) && d.dates.length)) {
+    patch.dates = [`${todayIn(d.timezone || browserTimeZone(), now)} 09:00`]
+  }
   if (mode === 'weekly' && !(Array.isArray(d.weekdays) && d.weekdays.length)) patch.weekdays = [1, 2, 3, 4, 5]
   if (mode === 'days') {
     const n = Number(d.every)
@@ -82,6 +121,11 @@ export function modePatch(mode, data = {}, now = new Date()) {
   return patch
 }
 
+const ordinal = (n) => {
+  const t = n % 100
+  if (t >= 11 && t <= 13) return `${n}th`
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'}`
+}
 const plural = (n, one, many) => (Number(n) === 1 ? one : `${n} ${many}`)
 const pad2 = (n) => String(n).padStart(2, '0')
 
@@ -98,6 +142,13 @@ export function scheduleSummary(data) {
     const days = WEEKDAYS.filter((w) => d.weekdays.map(Number).includes(w.value)).map((w) => w.short).join(', ')
     text = `${days} ${d.at}`
   } else if (mode === 'days' && d.every && d.at) text = `Every ${plural(d.every, 'day', 'days')} ${d.at}`
+  else if (mode === 'weekdays' && d.at) text = `Weekdays ${d.at}`
+  else if (mode === 'monthly' && d.at && Array.isArray(d.days_of_month) && d.days_of_month.length) {
+    text = `Monthly on ${[...d.days_of_month].map(Number).sort((a, b) => a - b).map(ordinal).join(', ')} ${d.at}`
+  } else if (mode === 'once' && d.date) text = `Once ${d.date}${d.at ? ` ${d.at}` : ''}`
+  else if (mode === 'dates' && Array.isArray(d.dates) && d.dates.length) {
+    text = d.dates.length === 1 ? `On ${d.dates[0]}` : `On ${d.dates.length} dates`
+  }
   else if (mode === 'cron' && d.cron) text = `cron ${d.cron}`
   return text ? `${text} · ${zone}` : ''
 }
@@ -118,4 +169,13 @@ export function formatRunTime(iso, tz) {
   } catch {
     return when.toISOString()
   }
+}
+
+/**
+ * The schedule as the builder's trigger chip says it, in a few plain words ("Every 15 minutes", "Weekdays 08:00"),
+ * without the timezone. '' when nothing is chosen.
+ */
+export function scheduleChip(data) {
+  const full = scheduleSummary(data)
+  return full ? full.replace(/ · [^·]+$/, '') : ''
 }

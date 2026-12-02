@@ -1,4 +1,4 @@
-// The node window's pure logic (ADM-1333, plan §3.3): what the Input pane lists, how a key becomes the engine's token,
+// The step window's pure logic (ADM-1333, ADM-1413 plan §4.4): what the mapping panel lists, how a key becomes the engine's token,
 // whether a token resolves against the last run, and the schema view of a value. No DOM and no Vue, so it is tested
 // on its own.
 //
@@ -9,8 +9,9 @@
 // NOTHING IS CUT (owner's rule). A value is listed whole; a large value is drawn with virtual scrolling by OutputTree.
 import { ancestorIds } from '@/utils/wfVarExpr'
 import { wfDef, wfOutputSample } from '@/config/wfNodeDefinitions'
+import { enclosingIterator, setVariables } from './settings/flowSteps'
 
-// The drag payload type of a key dragged from the Input pane (its value is the token text).
+// The drag payload type of a value dragged from the mapping panel (its value is the token text).
 export const WF_VAR_MIME = 'application/x-wf-var'
 
 // executor.py `_PATH_TOKEN = r"([^.\[\]]+)|\[(\d+)\]"`
@@ -172,7 +173,7 @@ export function schemaPaths(value) {
   return out
 }
 
-// ── The Input pane's sources ────────────────────────────────────────────────────────────────────────
+// ── The mapping panel's sources ────────────────────────────────────────────────────────────────────────
 
 const RUN_STATE_KEYS = ['status', 'output', 'error']
 
@@ -209,7 +210,7 @@ function manualInputs(nodes) {
 const IMAGE_SAMPLE = () => ({ kind: 'image', id: '(image)' })
 
 /**
- * The workflow's variables as the Input pane shows them: a secret's value is never shown. The engine seeds `vars`
+ * The workflow's variables as the mapping panel shows them: a secret's value is never shown. The engine seeds `vars`
  * from the trigger payload (executor._seed_vars), so a manual trigger's IMAGE input is `{{vars.<key>}}` too: the
  * fired payload's value after a run (`payload`), an image reference sample before one.
  */
@@ -250,16 +251,20 @@ function designSample(node) {
 }
 
 /**
- * What the Input pane lists for `nodeId`, in this order: the trigger, the workflow's variables, each ANCESTOR node
- * (the engine accepts nothing else, compile.py "no forward references"), and `item` for a for-each node's inner
- * step. Each source: { id, label, base, value, real, nodeId?, type?, status? }. `real` is false when the value is a
- * design-time sample (the node has not run yet).
+ * What the mapping panel lists for `nodeId`, in this order: `item` when the step runs inside an Iterator's scope
+ * (plan §4.4: at the top), the trigger, the workflow's variables (the graph's and those an earlier Set variable step
+ * sets, `{{vars.<name>}}`), each ANCESTOR node (the engine accepts nothing else, compile.py "no forward references"),
+ * and `item` for a for-each node's inner step. Each source: { id, label, base, value, real, nodeId?, type?, status? }.
+ * `real` is false when the value is a design-time sample (the node has not run yet).
  */
-export function buildSources({ nodeId, nodes = [], edges = [], vars = {}, states = {} }) {
+export function buildSources({ nodeId, nodes = [], edges = [], vars = {}, states = {}, timeline = [] }) {
   const out = []
   const self = nodes.find((n) => n.id === nodeId)
   const upstream = nodeId ? ancestorIds(nodeId, edges) : new Set()
   const ancestors = nodes.filter((n) => upstream.has(n.id))
+
+  const iterator = nodeId ? enclosingIterator(nodeId, nodes, edges) : null
+  if (iterator) out.push(iteratorItem(iterator, { states, timeline, nodes, vars }))
 
   // The trigger payload: the output a trigger node produced in the run ({ text, trigger }).
   const triggerNodes = ancestors.filter((n) => TRIGGER_TYPES(n.type))
@@ -280,6 +285,11 @@ export function buildSources({ nodeId, nodes = [], edges = [], vars = {}, states
   }
 
   const v = varsValue(vars, nodes, fired ? fired.output.trigger : null)
+  // A Set variable step upstream: its value from the run when it ran, else the value it is given.
+  for (const [name, { nodeId: setter, value }] of Object.entries(setVariables(nodes, upstream))) {
+    const ran = states[setter]?.output?.variables
+    v[name] = ran && typeof ran === 'object' && name in ran ? ran[name] : value
+  }
   if (Object.keys(v).length) out.push({ id: 'vars', label: 'Variables', base: 'vars', value: v, real: true })
 
   for (const n of ancestors) {
@@ -300,6 +310,81 @@ export function buildSources({ nodeId, nodes = [], edges = [], vars = {}, states
     out.push({ id: 'item', label: 'Current item', base: 'item', value: '(each item of the list)', real: false })
   }
   return out
+}
+
+// `item` inside an Iterator's scope (plan §9.1), from the run when there is one, in this order:
+//   1. the Iterator's per-item output `value` in the run's timeline (the last item that ran), or in its node state;
+//   2. the first item of the array the Iterator's `array` reads, resolved from the run: a step's output
+//      ({{nodes.<id>.output.<path>}}), the trigger payload ({{trigger.<path>}}) or a variable ({{vars.<name>}}); a value
+//      that is JSON text (a trigger input typed as text) is read as JSON;
+//   3. the item an attempt inside the scope was given (`input.item`), the last one;
+// and only with no run, a sample.
+const ARRAY_TOKEN = /^\s*\{\{\s*(nodes|trigger|vars)\.?(.*?)\s*\}\}\s*$/
+function asList(v) {
+  if (Array.isArray(v)) return v
+  if (typeof v === 'string' && /^\s*\[/.test(v)) {
+    try { const parsed = JSON.parse(v); return Array.isArray(parsed) ? parsed : null } catch { return null }
+  }
+  return null
+}
+function arrayFromRun(iterator, { states, nodes, vars }) {
+  const m = ARRAY_TOKEN.exec(String(iterator.data?.array || ''))
+  if (!m) return null
+  const [, root, rest] = m
+  if (root === 'nodes') {
+    const nm = /^([A-Za-z_][A-Za-z0-9_]*)\.output(?:\.(.+))?$/.exec(rest)
+    return nm ? asList(resolvePath(states[nm[1]]?.output, nm[2] || '')) : null
+  }
+  if (root === 'trigger') {
+    const fired = (nodes || []).filter((n) => TRIGGER_TYPES(n.type)).map((n) => states[n.id]?.output?.trigger).find((t) => t !== undefined)
+    return fired === undefined ? null : asList(resolvePath(fired, rest))
+  }
+  const decl = (vars || {})[rest.split(/[.[]/)[0]]
+  const value = decl && typeof decl === 'object' ? (decl.value ?? decl.default) : decl
+  return asList(rest.includes('.') || rest.includes('[') ? resolvePath({ [rest.split(/[.[]/)[0]]: value }, rest) : value)
+}
+function iteratorItem(iterator, { states, timeline, nodes, vars }) {
+  const label = `Current item of ${iterator.data?.label || wfDef(iterator.type)?.label || iterator.id}`
+  const real = (value) => ({ id: 'item', label, base: 'item', value, real: true })
+  const attempts = Array.isArray(timeline) ? timeline : []
+  const perItem = attempts.filter((a) => a?.node_id === iterator.id && a.output && typeof a.output === 'object' && 'value' in a.output)
+  if (perItem.length) return real(perItem.at(-1).output.value)
+  const ran = states[iterator.id]?.output
+  if (ran && typeof ran === 'object' && 'value' in ran) return real(ran.value)
+  const list = arrayFromRun(iterator, { states, nodes, vars })
+  if (list && list.length) return real(list[0])
+  const given = attempts.filter((a) => a?.iteration_of === iterator.id && a.input && typeof a.input === 'object' && 'item' in a.input)
+  if (given.length) return real(given.at(-1).input.item)
+  return { id: 'item', label, base: 'item', value: '(each item of the array)', real: false }
+}
+
+/**
+ * `value` with only what matches `query` (case-insensitive, in a key or a plain value), keeping the path to each
+ * match. Undefined when nothing matches. Nothing else is cut: a matching key keeps all of its value.
+ */
+export function filterValue(value, query) {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return value
+  const hit = (x) => String(x).toLowerCase().includes(q)
+  const walk = (v) => {
+    if (Array.isArray(v)) {
+      const kept = v.map(walk)
+      return kept.some((x) => x !== undefined) ? kept.map((x) => (x === undefined ? null : x)) : undefined
+    }
+    if (v && typeof v === 'object') {
+      const out = {}
+      for (const [k, x] of Object.entries(v)) {
+        if (hit(k)) out[k] = x
+        else {
+          const w = walk(x)
+          if (w !== undefined) out[k] = w
+        }
+      }
+      return Object.keys(out).length ? out : undefined
+    }
+    return v !== null && v !== undefined && hit(v) ? v : undefined
+  }
+  return walk(value)
 }
 
 /** The picker's entries for `sources`: one per path, grouped by source. */

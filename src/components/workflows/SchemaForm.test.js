@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// SchemaForm in the node window (ADM-1333): every change is a history operation, one entry per field edit;
+// SchemaForm in the step window (ADM-1333, ADM-1413): a change goes into the window's draft, and Save writes the
+// draft as ONE history entry; fields are in Required / Settings / Optional sections with a Map switch on text fields;
 // F5: an enum keeps its declared type, and a number's min/max are enforced with an inline error.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -23,10 +24,12 @@ function mountForm(node, options = {}) {
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
 }
-const data = (ctx) => ctx.doc.nodes.value[0].data
+// What the fields show and wrote: the saved data with the window's draft over it.
+const data = (ctx) => ctx.editor.data.value
+const saved = (ctx) => ctx.doc.nodes.value[0].data
 
 describe('SchemaForm', () => {
-  it('typing in one field is ONE history entry, and the node is never changed in place', async () => {
+  it('typing goes into the draft; Save writes ONE history entry, and the node is never changed in place', async () => {
     const original = { method: 'GET', url: '' }
     const ctx = mountForm({ id: 'call', type: 'action.http', data: original })
     const url = wrapper.findAll('input').find((i) => i.attributes('placeholder') === 'https://…')
@@ -34,17 +37,21 @@ describe('SchemaForm', () => {
     for (const v of ['h', 'ht', 'https://a.example']) { url.element.value = v; await url.trigger('input') }
     await url.trigger('blur')
     expect(data(ctx).url).toBe('https://a.example')
+    expect(saved(ctx).url).toBe('')
+    expect(ctx.history.past.value).toHaveLength(0)
+    expect(ctx.save()).toBe(true)
+    expect(saved(ctx).url).toBe('https://a.example')
     expect(original.url).toBe('')
     expect(ctx.history.past.value).toHaveLength(1)
-    expect(ctx.history.past.value[0].label).toBe('Edit URL')
-    expect(ctx.history.past.value[0].ops.every((op) => op.op === 'update_node' && op.id === 'call')).toBe(true)
+    expect(ctx.history.past.value[0].ops).toEqual([{ op: 'update_node', id: 'call', data: { url: 'https://a.example' } }])
     ctx.history.undo()
-    expect(data(ctx).url).toBe('')
+    expect(saved(ctx).url).toBe('')
   })
 
   it('every field has a label tied to its control', () => {
     mountForm({ id: 'call', type: 'action.http', data: { method: 'GET', url: '' } })
-    for (const label of wrapper.findAll('label.sf-label')) {
+    expect(wrapper.findAll('label.fs-title').length).toBeGreaterThan(0)
+    for (const label of wrapper.findAll('label.fs-title')) {
       expect(document.getElementById(label.attributes('for'))).not.toBeNull()
     }
   })
@@ -59,6 +66,8 @@ describe('SchemaForm', () => {
     expect(data(ctx).graph_id).toBe(42)
     expect(typeof data(ctx).graph_id).toBe('number')
     expect(data(ctx).graph_name).toBe('Reports')
+    ctx.save()
+    expect(saved(ctx)).toMatchObject({ graph_id: 42, graph_name: 'Reports' })
     expect(ctx.history.past.value).toHaveLength(1)
   })
 
@@ -96,7 +105,7 @@ describe('SchemaForm', () => {
     expect(wrapper.text()).toContain('A longer delay pauses the run')
   })
 
-  it('key/value rows are added, edited and removed through history operations', async () => {
+  it('key/value rows are added, edited and removed in the draft; Save is one entry', async () => {
     const ctx = mountForm({ id: 'start', type: 'trigger.manual', data: {} })
     await wrapper.get('.sf-add').trigger('click')
     expect(data(ctx).inputs).toEqual([{ key: '', type: 'text', default: '' }])
@@ -108,7 +117,10 @@ describe('SchemaForm', () => {
     expect(data(ctx).inputs).toEqual([{ key: 'city', type: 'text', default: '' }])
     await wrapper.get('button[aria-label="Remove Inputs 1"]').trigger('click')
     expect(data(ctx).inputs).toEqual([])
-    expect(ctx.history.past.value).toHaveLength(3)
+    expect(ctx.history.past.value).toHaveLength(0)
+    ctx.save()
+    expect(ctx.history.past.value).toHaveLength(1)
+    expect(saved(ctx).inputs).toEqual([])
   })
 
   it("a manual input's type is a select (Text or Image); a row saved before it reads as Text (ADM-1351)", async () => {
@@ -118,6 +130,7 @@ describe('SchemaForm', () => {
     expect(type.element.value).toBe('text')
     await type.setValue('image')
     expect(data(ctx).inputs).toEqual([{ key: 'city', type: 'image', default: 'Oslo' }])
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
   })
 
@@ -222,5 +235,50 @@ describe('SchemaForm: Run script with images (ADM-1351 phase 4)', () => {
     expect(ctx.editor.insertIntoActive('{{trigger.photo}}')).toBe(true)
     await flushPromises()
     expect(data(ctx).image).toBe('{{trigger.photo}}')
+  })
+})
+
+describe('SchemaForm: sections and the Map switch (ADM-1413 plan §4.3)', () => {
+  const FIELDS = [
+    { key: 'url', type: 'string', title: 'URL', required: true },
+    { key: 'method', type: 'enum', title: 'Method', options: ['GET', 'POST'] },
+    { key: 'note', type: 'string', title: 'Note (optional)' },
+  ]
+  const headings = () => wrapper.findAll('.sf-sec-btn').map((b) => b.text().replace(/\d+$/, '').trim())
+
+  it('Required, Settings and Optional sections; required fields have a red star; Optional opens with advanced settings', async () => {
+    const ctx = mountForm({ id: 'call', type: 'action.http', data: { url: '', method: 'GET' } }, { fields: FIELDS })
+    expect(headings()).toEqual(['Required', 'Settings', 'Optional'])
+    expect(wrapper.get('label[for$="-url"]').find('.fs-star').exists()).toBe(true)
+    expect(wrapper.get('label[for$="-method"]').find('.fs-star').exists()).toBe(false)
+    const optional = wrapper.findAll('.sf-sec-btn')[2]
+    expect(optional.attributes('aria-expanded')).toBe('false')
+    ctx.editor.advanced.value = true
+    await flushPromises()
+    expect(optional.attributes('aria-expanded')).toBe('true')
+    await optional.trigger('click')
+    expect(optional.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('a finding that names a field is shown under it', async () => {
+    const validation = { errors: [{ node_id: 'call', path: 'data.url', code: 'config.required', message: 'Give the URL.' }], warnings: [] }
+    mountForm({ id: 'call', type: 'action.http', data: { url: '' } }, { fields: FIELDS, validation })
+    const shell = wrapper.get('input[id$="-url"]').element.closest('.fs')
+    expect(shell.querySelector('.fs-errs').textContent).toContain('Give the URL.')
+  })
+
+  it('Map on (the default) lets a text field take values from the mapping panel; off makes it a plain value', async () => {
+    const ctx = mountForm({ id: 'call', type: 'action.http', data: { url: '' } }, { fields: FIELDS })
+    const url = wrapper.get('input[id$="-url"]')
+    await url.trigger('focus')
+    expect(ctx.editor.mapOpen.value).toBe(true)
+    expect(ctx.editor.activeField.value?.label).toBe('URL')
+    ctx.editor.mapOpen.value = false
+    const map = wrapper.get('input[aria-label="Map URL from earlier steps"]')
+    expect(map.element.checked).toBe(true)
+    await map.setValue(false)
+    await wrapper.get('input[id$="-url"]').trigger('focus')
+    expect(ctx.editor.mapOpen.value).toBe(false)
+    expect(wrapper.get('input[id$="-url"]').element.closest('[data-mapped]').dataset.mapped).toBe('false')
   })
 })

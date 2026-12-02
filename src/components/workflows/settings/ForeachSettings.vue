@@ -69,7 +69,7 @@
           <input
             :id="`${uid}-tool`" class="fe-in mono" type="text" :list="`${uid}-tools`" placeholder="TOOL_NAME"
             :value="innerData.tool || ''" autocomplete="off" spellcheck="false"
-            @focus="editor.begin('Tool name')" @blur="editor.end()" @input="setInner('tool', $event.target.value, 'Tool name')"
+            @input="setInner('tool', $event.target.value, 'Tool name')"
           >
           <datalist :id="`${uid}-tools`"><option v-for="t in editor.lists.value.tools" :key="t" :value="t" /></datalist>
         </div>

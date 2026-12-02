@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // F6 (ADM-1333): the for-each step shows the engine's syntax ({{nodes.<id>.output.items}}) or JSON text, never the
-// legacy {{node.<id>.text}}; its inner step is written whole through the history.
+// legacy {{node.<id>.text}}; its inner step is written whole into the window's draft (one history entry on Save).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
@@ -18,7 +18,8 @@ function mountForeach(data, { before = [] } = {}) {
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
 }
-const data = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 'loop').data
+const data = (ctx) => ctx.editor.data.value
+const saved = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 'loop').data
 const typeSelect = () => wrapper.findAll('select')[0]
 const offered = () => typeSelect().findAll('option').filter((o) => !o.element.disabled).map((o) => [o.element.value, o.text()])
 
@@ -37,9 +38,10 @@ describe('ForeachSettings (F6)', () => {
     const ctx = mountForeach({ items_template: '[1]', do: { type: 'action.channel', data: { kind: 'slack', message: 'x' } } })
     await wrapper.findAll('select')[0].setValue('action.http')
     expect(data(ctx).do).toEqual({ type: 'action.http', data: { method: 'GET', url: '' } })
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
     ctx.history.undo()
-    expect(data(ctx).do).toEqual({ type: 'action.channel', data: { kind: 'slack', message: 'x' } })
+    expect(saved(ctx).do).toEqual({ type: 'action.channel', data: { kind: 'slack', message: 'x' } })
   })
 
   it('an inner field edit replaces `do` whole, never in place', async () => {
@@ -52,6 +54,8 @@ describe('ForeachSettings (F6)', () => {
     await msg.trigger('blur')
     expect(data(ctx).do.data.message).toBe('Hello {{item}}')
     expect(inner.message).toBe('')
+    ctx.save()
+    expect(saved(ctx).do.data.message).toBe('Hello {{item}}')
     expect(ctx.history.past.value).toHaveLength(1)
   })
 
@@ -68,9 +72,8 @@ describe('ForeachSettings (F6)', () => {
     const ctx = mountForeach({ items_template: '{{nodes.crop.output.images}}', do: { type: 'action.channel', data: { kind: 'log', message: '' } } })
     await typeSelect().setValue('vision.model')
     expect(data(ctx).do).toEqual({ type: 'vision.model', data: { image: '', model: '', classes: '', threshold: null } })
-    expect(ctx.history.past.value).toHaveLength(1)
     await flushPromises()
-    const labels = wrapper.findAll('.sf-label').map((l) => l.text())
+    const labels = wrapper.findAll('.fs-title').map((l) => l.text().replace(' (required)', '').replace(/\*$/, ''))
     expect(labels).toEqual(expect.arrayContaining(['Image', 'Model', 'What to find', 'Least confidence (optional)']))
     // The model list the workflow offers is loaded for the inner step too.
     expect(visionApi).toHaveBeenCalledWith(1)
@@ -83,9 +86,10 @@ describe('ForeachSettings (F6)', () => {
     await image.trigger('input')
     await image.trigger('blur')
     expect(data(ctx).do).toEqual({ type: 'vision.model', data: { image: '{{item}}', model: 'sam3', classes: '', threshold: null } })
-    expect(ctx.history.past.value).toHaveLength(3)
+    ctx.save()
+    expect(ctx.history.past.value).toHaveLength(1)
     ctx.history.undo()
-    expect(data(ctx).do.data.image).toBe('')
+    expect(saved(ctx).do.type).toBe('action.channel')
   })
 
   it('in a frame workflow offers only the steps a frame can run, and marks an inner step saved before that', async () => {

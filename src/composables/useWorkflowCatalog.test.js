@@ -7,10 +7,15 @@ import { useWorkflowCatalog } from './useWorkflowCatalog'
 const tools = (n) => Array.from({ length: n }, (_, i) => ({ name: `TOOL_${i}`, category: i % 2 ? 'web' : 'data' }))
 const MCP = { enabled: true, servers: [{ id: 1, name: 'Docs', tools: [{ name: 'search' }] }] }
 
-function makeApi({ toolsResult, mcpResult } = {}) {
+const APPS = { apps: [{ key: 'connector.github', name: 'GitHub', kind: 'connector', sections: [] }], starred: { apps: ['connector.github'], actions: [] } }
+
+function makeApi({ toolsResult, mcpResult, appsResult } = {}) {
   return {
     getTools: vi.fn(toolsResult || (() => Promise.resolve({ data: { tools: tools(180), total_count: 180 } }))),
     getWorkflowMcpCatalog: vi.fn(mcpResult || (() => Promise.resolve({ data: MCP }))),
+    getWorkflowApps: vi.fn(appsResult || (() => Promise.resolve({ data: APPS }))),
+    starWorkflowApp: vi.fn((app, tool) => Promise.resolve({ data: { apps: ['connector.github'], actions: tool ? [tool] : [] } })),
+    unstarWorkflowApp: vi.fn(() => Promise.resolve({ data: { starred: { apps: [], actions: [] } } })),
   }
 }
 
@@ -22,6 +27,8 @@ describe('useWorkflowCatalog', () => {
     expect(c.tools.value).toHaveLength(180)
     expect(c.toolNames.value[179]).toBe('TOOL_179')
     expect(c.mcp.value).toEqual(MCP)
+    expect(c.apps.value).toEqual(APPS.apps)
+    expect(c.starred.value).toEqual({ apps: ['connector.github'], actions: [] })
     expect(c.loaded.value).toBe(true)
     expect(c.error.value).toBe('')
   })
@@ -72,12 +79,45 @@ describe('useWorkflowCatalog', () => {
     expect(c.mcpError.value).toMatch(/Could not read the MCP server list/)
   })
 
-  it('reload() reads both again', async () => {
+  it('reload() reads every list again', async () => {
     const api = makeApi()
     const c = useWorkflowCatalog({ api })
     await c.load()
     await c.reload()
     expect(api.getTools).toHaveBeenCalledTimes(2)
     expect(api.getWorkflowMcpCatalog).toHaveBeenCalledTimes(2)
+    expect(api.getWorkflowApps).toHaveBeenCalledTimes(2)
+  })
+
+  it('a failed app list says why, keeps the tools, and the next load asks only for the apps (ADM-1413)', async () => {
+    const api = makeApi({ appsResult: () => Promise.reject({ response: { status: 503 } }) })
+    const c = useWorkflowCatalog({ api })
+    expect(await c.load()).toBe(false)
+    expect(c.appsError.value).toBe('Could not load the apps (error 503).')
+    expect(c.error.value).toContain('Could not load the apps (error 503).')
+    expect(c.tools.value).toHaveLength(180)
+    api.getWorkflowApps.mockImplementation(() => Promise.resolve({ data: APPS }))
+    expect(await c.load()).toBe(true)
+    expect(api.getTools).toHaveBeenCalledTimes(1)
+    expect(api.getWorkflowApps).toHaveBeenCalledTimes(2)
+    const bad = makeApi({ appsResult: () => Promise.resolve({ data: { apps: 'x' } }) })
+    const c2 = useWorkflowCatalog({ api: bad })
+    await c2.load()
+    expect(c2.appsError.value).toMatch(/Could not read the app list/)
+  })
+
+  it('stars and unstars an app or an action through the server, and puts a refused star back', async () => {
+    const api = makeApi()
+    const c = useWorkflowCatalog({ api })
+    await c.load()
+    await c.setStar('connector.github', 'GITHUB_CREATE_ISSUE', true)
+    expect(api.starWorkflowApp).toHaveBeenCalledWith('connector.github', 'GITHUB_CREATE_ISSUE')
+    expect(c.starred.value.actions).toEqual(['GITHUB_CREATE_ISSUE'])
+    await c.setStar('connector.github', '', false)
+    expect(api.unstarWorkflowApp).toHaveBeenCalledWith('connector.github', '')
+    expect(c.starred.value).toEqual({ apps: [], actions: [] })
+    api.starWorkflowApp.mockImplementation(() => Promise.reject({ response: { status: 400, data: { detail: 'Unknown app.' } } }))
+    await expect(c.setStar('connector.nope', '', true)).rejects.toThrow('Unknown app.')
+    expect(c.starred.value).toEqual({ apps: [], actions: [] })
   })
 })

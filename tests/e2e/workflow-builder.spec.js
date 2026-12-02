@@ -42,6 +42,26 @@ const STREAM_IMPACT = {
   message: '3 live streams use this workflow (version 1). A stream keeps the version it started with until it is restarted: publishing does not change it. Connected Apps, triggers and workflows that run this one as a sub-workflow use the new version from their next run.',
   notes: [...NO_IMPACT.notes, "Some streams, batches or apps are counted but not named: they are in Training Data projects you are not in, or in this workspace's Training Data, which you cannot open."],
 }
+// The step picker's apps (ADM-1413, plan §9.2): GET /api/workflow-apps/, synthetic.
+const APPS = {
+  apps: [
+    { key: 'connector.github', name: 'GitHub', kind: 'connector', icon: 'simple-icons:github', logo_url: null, connected: true,
+      connect: { service: 'aadml://service/connector.github', service_id: 41, auth: 'oauth' }, events: [], category: 'Developer Tools', popularity: 12,
+      sections: [
+        { title: 'Repositories', actions: [{ tool: 'GITHUB_LIST_REPOSITORIES', label: 'List repositories', description: 'Every repository you can see', approval_required: false, enabled: true, kind: 'tool', server_id: null, tool_name: null }] },
+        { title: 'Issues', actions: [
+          { tool: 'GITHUB_CREATE_ISSUE', label: 'Create an issue', description: 'Open a new issue', approval_required: false, enabled: true, kind: 'tool', server_id: null, tool_name: null },
+          { tool: 'GITHUB_LIST_ISSUES', label: 'List issues', description: 'Issues of a repository', approval_required: false, enabled: true, kind: 'tool', server_id: null, tool_name: null },
+          { tool: 'GITHUB_CLOSE_ISSUE', label: 'Close an issue', description: 'Close one issue', approval_required: false, enabled: true, kind: 'tool', server_id: null, tool_name: null },
+          { tool: 'GITHUB_LOCK_ISSUE', label: 'Lock an issue', description: 'Lock one issue', approval_required: false, enabled: false, kind: 'tool', server_id: null, tool_name: null },
+          { tool: 'GITHUB_DELETE_REPO', label: 'Delete a repository', description: 'Remove it for good', approval_required: true, enabled: true, kind: 'tool', server_id: null, tool_name: null },
+        ] },
+      ] },
+    { key: 'mcp.7', name: 'Fixture MCP', kind: 'mcp', icon: 'lucide:server', logo_url: null, connected: true, connect: { service: 'aadml://service/mcp.7', service_id: 7, auth: 'oauth' }, events: [], category: 'MCP', popularity: 0,
+      sections: [{ title: 'Tools', actions: [{ tool: 'MCP_FIXTURE_FIXTURE_READ', label: 'Read fixture', description: 'Read synthetic data', approval_required: false, enabled: true, kind: 'mcp', server_id: 7, tool_name: 'fixture_read' }] }] },
+  ],
+  starred: { apps: [], actions: [] },
+}
 const runPage = (n, start = 0) => Array.from({ length: n }, (_, i) => ({ id: 600 - start - i, status: i % 3 ? 'success' : 'failed', dry_run: i % 2 === 0, duration_ms: 1200, created_at: '2026-11-19T06:00:00Z' }))
 
 // A cold dev server optimises its dependencies on the first page load and then reloads it, which can take longer
@@ -128,6 +148,7 @@ async function prepare(page, overrides = {}) {
     if (path === '/api/workflow-graphs/' && method === 'POST') return json({ id: 87, ...body })
     if (path.endsWith('/validate/')) return json(state.validation)
     if (path.endsWith('/run/')) {
+      if (state.refuseRun) return json(state.refuseRun, 409)
       if (state.forbidRun) return json({ error: 'Your role on this workflow no longer allows running it.', code: 'forbidden_role', required: 'run' }, 403)
       state.run = { id: 501, status: state.running ? 'running' : 'success', dry_run: body.dry_run, node_runs: [], duration_ms: 50 }
       return json({ run_id: 501, status: state.run.status })
@@ -166,7 +187,25 @@ async function prepare(page, overrides = {}) {
     if (path === '/api/tools/') return json({ tools: [{ name: 'FIXTURE_TOOL', description: 'Synthetic test tool', category: 'utility' }], total_count: 1 })
     // Data Tables (ADM-1363): the workflow's workspace's tables, for the Data table step's pickers.
     if (path === '/api/workflow-tables/') return json({ workspace: { id: 5, name: 'Team' }, can_create: true, tables: state.tables || [], usage: {} })
-    if (path.includes('mcp-catalog')) return json({ enabled: true, servers: [{ id: 7, name: 'Fixture MCP', tools: [{ name: 'fixture_read', description: 'Read synthetic data' }] }] })
+    if (path === '/api/workflow-apps/') return json(state.apps || APPS)
+    if (path === '/api/workflow-apps/stars/') {
+      const s = (state.starred ||= { apps: [], actions: [] })
+      const key = body.tool ? 'actions' : 'apps'
+      const id = body.tool || body.app_key
+      s[key] = method === 'DELETE' ? s[key].filter((x) => x !== id) : [...s[key].filter((x) => x !== id), id]
+      return json(s)
+    }
+    if (path.includes('mcp-catalog')) return json({ enabled: true, servers: [{ id: 7, name: 'Fixture MCP', slug: 'fixture', tools: [{ name: 'fixture_read', description: 'Read synthetic data', input_schema: null }] }] })
+    // The builder's frame (ADM-1413 plan §10): settings (PATCH), Explain, export, folders, labels and the person.
+    if (/\/workflow-graphs\/\d+\/$/.test(path) && method === 'PATCH') { state.graph = { ...state.graph, ...body }; return json(state.graph) }
+    if (/\/workflow-graphs\/\d+\/explain\/$/.test(path)) return json({ text: 'When someone starts it, it **records** the request in the log.' })
+    if (/\/workflow-graphs\/\d+\/export\/$/.test(path)) return json({ format: 'workflow-graph/v1', name: state.graph.name, description: '', graph: state.graph.graph })
+    if (path === '/api/workflow-folders/') return json({ workspace: { id: 5, name: 'Team' }, can_edit: true, folders: [{ id: 'f-1', name: 'Sales' }, { id: 'f-2', name: 'Ops' }] })
+    if (/\/workflow-graphs\/\d+\/folder\/$/.test(path)) return json({ folder: body.folder ? { id: body.folder, name: body.folder === 'f-2' ? 'Ops' : 'Sales' } : null })
+    if (path === '/api/workflow-labels/') return json({ can_edit: true, colors: ['red', 'blue'], labels: [{ id: 'l-1', name: 'Urgent', color: 'red' }, { id: 'l-2', name: 'Weekly', color: 'blue' }] })
+    if (/\/workflow-graphs\/\d+\/labels\/$/.test(path)) return json({ labels: body.labels.map((id) => ({ id, name: id === 'l-1' ? 'Urgent' : 'Weekly', color: 'red' })) })
+    if (path === '/api/workflow-templates/') return json({ results: [] })
+    if (path === '/api/auth/me') return json({ id: 1, first_name: 'Olga', email: 'olga@example.test' })
     return json({})
   })
   await page.goto(state.path || '/dashboard/workflow-builder/86', { waitUntil: 'commit' })
@@ -180,13 +219,31 @@ const menu = async (page, name) => {
   await page.getByRole('button', { name: 'More workflow actions' }).click()
   await page.getByRole('menuitem', { name, exact: false }).click()
 }
-const picker = (page) => page.getByRole('dialog', { name: /Add a step|Add a connected step|Insert a step/ })
+const picker = (page) => page.getByRole('dialog', { name: /Add a step|Add a connected step|Insert a step|Add a trigger/ })
+// The bottom bar (ADM-1413 plan §10.1): a split button's menu item ("More ways to run" / "More ways to save").
+async function barMenu(page, trigger, item) {
+  await page.getByRole('button', { name: trigger }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+// The step window keeps its edits until Save (plan §4.5): Save writes them and closes the window.
+async function saveWindow(page) {
+  const win = page.getByRole('dialog')
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(win).toHaveCount(0)
+}
+// The step window's own menus: "Step actions" (Duplicate, Turn off, Delete) and "More step actions" (Test this step).
+async function windowMenu(page, trigger, item) {
+  await page.getByRole('dialog').getByRole('button', { name: trigger, exact: true }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+// A row of the apps picker (ADM-1413): its row button, by the words in it.
+const pickRow = (dlg, text) => dlg.locator('[data-pick-row]').filter({ hasText: text instanceof RegExp ? text : new RegExp(text, 'i') }).first()
 // Choose a step in the picker. The new step's window opens next (lane FE-4's WfNodeModal); it is closed again here.
 async function choose(page, text) {
   const dlg = picker(page)
   await expect(dlg).toBeVisible()
-  await dlg.getByRole('combobox').fill(text)
-  await dlg.getByRole('option', { name: new RegExp(text, 'i') }).first().click()
+  await dlg.getByRole('searchbox').fill(text)
+  await pickRow(dlg, text).click()
   await expect(dlg).toHaveCount(0)
   await closeLayers(page)
 }
@@ -256,6 +313,96 @@ test('the picker opens from the keyboard, and Ctrl+K never opens the shell palet
   await expect(picker(page)).toHaveCount(0)
 })
 
+test('an empty workflow shows one large +; it opens the picker on the triggers, beside it (ADM-1413)', async ({ page }) => {
+  const graph = clone(baseGraph)
+  graph.graph.nodes = []
+  graph.graph.edges = []
+  const { state, errors } = await prepare(page, { graph })
+  const plus = page.getByRole('button', { name: 'Add a trigger' })
+  await expect(plus).toBeVisible()
+  const a = await plus.boundingBox()   // read first: the open picker hides the page from assistive tech
+  await plus.click()
+  const dlg = page.getByRole('dialog', { name: 'Add a trigger' })
+  await expect(dlg).toBeVisible()
+  await expect(dlg.getByRole('heading', { name: 'Start with a trigger' })).toBeVisible()
+  // The same window as every +: the builder's tabs down the left (owner, 2026-12-02), All leading with the triggers.
+  await expect(dlg.getByRole('tab')).toHaveText(['Starred', 'All', 'Apps', 'AI', 'Actions', 'Logic', 'Media', 'Vision', 'Data', 'Tools', 'MCP'])
+  await expect(dlg.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+  await expect(dlg.locator('.wfp-group').first()).toHaveText('Triggers')
+  // Beside the + and on screen.
+  const b = await dlg.boundingBox()
+  const vp = page.viewportSize()
+  expect(b.x >= a.x + a.width - 1 || b.x + b.width <= a.x + 1).toBe(true)
+  expect(b.x).toBeGreaterThanOrEqual(0)
+  expect(b.y + b.height).toBeLessThanOrEqual(vp.height)
+  await expect(dlg.getByRole('searchbox')).toBeFocused()
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'apps-picker-triggers.png') })
+  await pickRow(dlg, /^Manual trigger/).click()
+  await expect(dlg).toHaveCount(0)
+  await expect(page.locator('.vue-flow__node')).toHaveCount(1)
+  await closeLayers(page)
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  expect(state.graph.graph.nodes.map((n) => n.type)).toEqual(['trigger.manual'])
+  expect(errors).toEqual([])
+})
+
+test('the apps picker: the best app with its actions and Show more, its page with every action grouped, a saved star, Escape (ADM-1413)', async ({ page }) => {
+  const { state, errors } = await prepare(page)
+  const add = page.getByRole('button', { name: 'Add a step', exact: true })
+  await add.click()
+  const dlg = picker(page)
+  await expect(dlg).toBeVisible()
+  await expect(dlg.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(dlg.getByRole('toolbar', { name: 'Quick steps' }).getByRole('button', { name: 'Add Delay' })).toBeVisible()
+  await dlg.getByRole('searchbox').fill('issue')
+  const card = dlg.locator('.wfp-card')
+  await expect(card).toContainText('GitHub')
+  await expect(card.locator('.wfp-card__actions .wfp-row__label')).toHaveText(['Create an issue', 'List issues', 'Close an issue'])
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'apps-picker-search.png') })
+  await card.getByRole('button', { name: /Show more/ }).click()
+  await expect(dlg.locator('.wfp-app__name')).toHaveText('GitHub')
+  await expect(pickRow(dlg, 'Delete a repository')).toHaveCount(0)   // the page keeps the search: issue
+  await dlg.getByRole('searchbox').fill('')
+  await expect(dlg.locator('.wfp-group')).toHaveText(['Repositories', 'Issues'])
+  // A tool that needs approval is a step like any other; a run waits at it for the person (owner, 2026-12-02).
+  await expect(pickRow(dlg, 'Delete a repository')).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(pickRow(dlg, 'Delete a repository')).toContainText('Asks for your approval each run')
+  await expect(pickRow(dlg, 'Lock an issue')).toContainText('Switched off on the Tools page')
+  await dlg.getByRole('button', { name: 'Star List issues' }).click()
+  await expect(dlg.getByRole('button', { name: 'Star List issues' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => state.requests.filter((r) => r.path === '/api/workflow-apps/stars/' && r.method === 'POST').length).toBe(1)
+  expect(state.requests.find((r) => r.path === '/api/workflow-apps/stars/').body).toEqual({ app_key: 'connector.github', tool: 'GITHUB_LIST_ISSUES' })
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'apps-picker-app-page.png') })
+  await page.keyboard.press('Escape')                 // back to the list
+  await expect(dlg.locator('.wfp-app')).toHaveCount(0)
+  await dlg.getByRole('tab', { name: 'Starred' }).click()
+  await expect(pickRow(dlg, 'List issues')).toBeVisible()
+  await page.keyboard.press('Escape')                 // closes the picker; focus goes back to the +
+  await expect(dlg).toHaveCount(0)
+  await expect(add).toBeFocused()
+  // Choosing an action adds a Run tool step for it.
+  await add.click()
+  await choose(page, 'Create an issue')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  expect(state.graph.graph.nodes.find((n) => n.type === 'action.tool').data).toMatchObject({ tool: 'GITHUB_CREATE_ISSUE', label: 'Create an issue' })
+  expect(errors).toEqual([])
+})
+
+test('the apps picker is a bottom sheet at phone width, with no page scroll (ADM-1413)', async ({ page }) => {
+  await prepare(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.keyboard.press('Control+k')   // the toolbar's + sits in its menu at this width
+  const dlg = picker(page)
+  await expect(dlg).toBeVisible()
+  const box = await dlg.boundingBox()
+  expect(box.width).toBeLessThanOrEqual(375)
+  expect(await pageScrolls(page)).toEqual({ x: false, y: false, main: false })
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'apps-picker-375.png') })
+  await closeLayers(page)
+})
+
 test('an output + adds a connected step, keeping the handle', async ({ page }) => {
   const graph = clone(baseGraph)
   graph.graph.nodes.push({ id: 'check', type: 'logic.condition', position: { x: 410, y: 400 }, data: { label: 'Check', expression: '1 == 1' } })
@@ -286,7 +433,7 @@ test('a Data table Exists step routes by exists / missing: both outputs connect 
   await expect(win.getByLabel('Filters 1: column')).toHaveValue('email')
   expect(state.requests.find((r) => r.path === '/api/workflow-tables/').query).toEqual({ workspace: '5' })
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'data-table-exists-window.png') })
-  await closeLayers(page)
+  await saveWindow(page)
   // The plain connection moved onto "exists"; "missing" has its own +.
   await expect(node(page, 'seen').locator('.wf-h-label')).toHaveText(['exists', 'missing'])
   await node(page, 'seen').hover()
@@ -344,7 +491,7 @@ test('Delete removes every selected item after one question, and undo brings the
   await ask.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.locator('.vue-flow__node')).toHaveCount(0)
   await expect(page.locator('.vue-flow__edge')).toHaveCount(0)
-  await expect(page.getByText('Build your first workflow')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add a trigger' })).toBeVisible()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await page.keyboard.press('Control+z')
   await expect(page.locator('.vue-flow__node')).toHaveCount(2)
@@ -437,10 +584,11 @@ test('a step turns off and on (ADM-1343): toolbar and D, Undo, the saved graph, 
   await node(page, 'log').dblclick()
   const win = page.getByRole('dialog')
   await expect(win).toContainText('This step is turned off.')
-  await win.getByRole('button', { name: 'Turn step on' }).click()
+  await windowMenu(page, 'Step actions', 'Turn on')
   await expect(win).not.toContainText('This step is turned off.')
-  await win.getByRole('button', { name: 'Turn step off' }).click()
-  await closeLayers(page)
+  await windowMenu(page, 'Step actions', 'Turn off')
+  await expect(win).toContainText('This step is turned off.')
+  await saveWindow(page)
   // Saved as `data.disabled: true` on the step.
   await page.keyboard.press('Control+s')
   await expect.poll(() => mutations(state, '/86/').length).toBeGreaterThan(0)
@@ -488,7 +636,7 @@ test('copy and paste go through the system clipboard; pasted steps get fresh ids
 
 test('Test, Run and Test up to here send the right modes; Stop cancels the live run', async ({ page }) => {
   const { state } = await prepare(page)
-  await page.getByRole('button', { name: 'Test', exact: true }).click()
+  await barMenu(page, 'More ways to run', 'Test the draft')
   await expect.poll(() => mutations(state, '/run/').length).toBe(1)
   expect(mutations(state, '/run/')[0].body).toMatchObject({ dry_run: true, until_node: null })
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
@@ -499,6 +647,9 @@ test('Test, Run and Test up to here send the right modes; Stop cancels the live 
   await page.getByRole('button', { name: 'Test up to Record result' }).click()
   await expect.poll(() => mutations(state, '/run/').length).toBe(3)
   expect(mutations(state, '/run/')[2].body).toMatchObject({ dry_run: true, until_node: 'log' })
+  await barMenu(page, 'More ways to run', 'Run published')
+  await expect.poll(() => mutations(state, '/run/').length).toBe(4)
+  expect(mutations(state, '/run/')[3].body.dry_run).toBe(false)
   state.running = true
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
@@ -506,13 +657,20 @@ test('Test, Run and Test up to here send the right modes; Stop cancels the live 
   await expect.poll(() => mutations(state, '/cancel/').length).toBe(1)
 })
 
-test('Publish, Pause and Resume', async ({ page }) => {
+test('Publish, then the Active switch pauses and resumes the triggers; a draft is published first', async ({ page }) => {
   const { state } = await prepare(page)
+  const active = page.getByRole('switch', { name: /Active|Inactive/ })
+  await expect(active).toBeDisabled()
+  await expect(page.locator('.wfh-active')).toContainText('Publish it first')
   await page.getByRole('button', { name: 'Publish', exact: true }).click()
   await expect(page.locator('.wfb-pill')).toHaveText('Published v2')
-  await menu(page, 'Pause triggers')
+  await expect(active).toBeChecked()
+  await page.locator('.wfh-active').click()
   await expect(page.locator('.wfb-pill')).toHaveText('Paused')
-  await menu(page, 'Resume triggers')
+  await expect(page.locator('.wfh-active')).toContainText('Inactive')
+  await page.locator('.wfh-active').click()
+  await expect(page.locator('.wfb-pill')).toHaveText(/^Published v\d+$/)
+  await expect(active).toBeChecked()
   expect(state.requests.filter((r) => r.body?.status).map((r) => r.body.status)).toEqual(['published', 'paused', 'published'])
   // Publish asked what uses the workflow first; nothing does, so it published at once.
   expect(state.requests.findIndex((r) => r.path.endsWith('/impact/'))).toBeLessThan(state.requests.findIndex((r) => r.body?.status === 'published'))
@@ -611,7 +769,7 @@ test('the console: L toggles it, Runs pages by cursor, a run opens in the Timeli
 
 test('the outline lists every step and moves with the arrow keys', async ({ page }) => {
   await prepare(page)
-  await menu(page, 'Outline')
+  await menu(page, 'Steps as a list')
   const sheet = page.getByRole('dialog', { name: 'Outline' })
   const items = sheet.locator('.wfb-outline__open')
   await expect(items).toHaveCount(2)
@@ -691,10 +849,10 @@ test('a photo input: Run asks for a photo, uploads it and runs with its referenc
 
   // Test this step from the step window also asks for the photo (a photo has no default).
   await node(page, 'find').dblclick()
-  const win = page.getByRole('dialog').filter({ hasText: 'Test this step' })
+  const win = page.getByRole('dialog').filter({ hasText: 'Find objects' })
   await expect(win).toBeVisible()
   await expect(win.getByRole('combobox', { name: 'Model' })).toContainText('SAM 3')
-  await win.getByRole('button', { name: 'Test this step' }).click()
+  await windowMenu(page, 'More step actions', 'Test this step')
   const ask = page.getByRole('dialog', { name: 'Run with inputs' })
   await expect(ask).toBeVisible()
   await expect(ask.getByRole('button', { name: 'Start test' })).toBeVisible()
@@ -702,8 +860,10 @@ test('a photo input: Run asks for a photo, uploads it and runs with its referenc
   await expect(ask).toHaveCount(0)
   expect(mutations(state, '/run/')).toHaveLength(1)
 
-  // The last run's output: the photo with its boxes, and the count in words.
-  await expect(win.getByRole('tab', { name: 'Output' })).toHaveAttribute('aria-selected', 'true')
+  // The last run's output, on the Output tab: the photo with its boxes, and the count in words.
+  const outputTab = win.getByRole('tablist', { name: 'Step window' }).getByRole('tab', { name: 'Output' })
+  await outputTab.click()
+  await expect(outputTab).toHaveAttribute('aria-selected', 'true')
   const figure = page.locator('figure.wip--det')
   await expect(figure).toBeVisible()
   await expect(figure).toContainText('3 objects: cat 2, dog 1')
@@ -745,7 +905,7 @@ test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the 
   expect(mutations(state, '/run/')).toHaveLength(0)
 
   // Test asks for one photo, `image`, uploads it and sends its reference as the trigger payload.
-  await page.getByRole('button', { name: 'Test', exact: true }).click()
+  await barMenu(page, 'More ways to run', 'Test the draft')
   const dlg = page.getByRole('dialog', { name: 'Test on a photo' })
   await expect(dlg).toBeVisible()
   const photo = dlg.getByLabel('image (photo)')
@@ -761,11 +921,12 @@ test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the 
   const pick = picker(page)
   await expect(pick).toBeVisible()
   await expect(pick.getByRole('note')).toContainText('This workflow starts on each camera frame, so only these steps can follow it:')
-  const agent = pick.getByRole('option', { name: /Run agent/ })
+  await pick.getByRole('tab', { name: 'AI', exact: true }).click()
+  const agent = pickRow(pick, 'Run agent')
   await expect(agent).toHaveAttribute('aria-disabled', 'true')
   await expect(agent).toContainText('A stream cannot run this step on a camera frame.')
-  await expect(agent).toContainText('Not on a frame')
-  await expect(pick.getByRole('option', { name: /Filter objects/ })).not.toHaveAttribute('aria-disabled', 'true')
+  await pick.getByRole('tab', { name: 'Vision' }).click()
+  await expect(pickRow(pick, 'Filter objects')).not.toHaveAttribute('aria-disabled', 'true')
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'frame-workflow-picker.png') })
   await closeLayers(page)
   expect(errors).toEqual([])
@@ -793,16 +954,20 @@ test('dark mode draws the builder from the dark tokens', async ({ page }) => {
 })
 
 for (const width of [1440, 1024, 768, 375]) {
-  test(`at ${width}px the canvas fills the screen with no page scroll and the toolbar keeps Run`, async ({ page }) => {
+  test(`at ${width}px the canvas fills the screen with no page scroll; the header cards and the bottom bar fit and keep Run`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 641 ? 812 : 900 })
     const { errors } = await prepare(page)
     expect(await pageScrolls(page)).toEqual({ x: false, y: false, main: false })
-    const bar = await page.locator('.wfb-toolbar').boundingBox()
-    expect(bar.height).toBeLessThan(64)
-    expect(bar.x + bar.width).toBeLessThanOrEqual(width)
+    for (const sel of ['.wfh-card--left', '.wfh-card--right', '.wfbb']) {
+      const box = await page.locator(sel).boundingBox()
+      expect(box.x, sel).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, sel).toBeLessThanOrEqual(width)
+    }
+    expect((await page.locator('.wfh-card--left').boundingBox()).height).toBeLessThan(64)
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport()
     await expect(page.getByRole('button', { name: 'More workflow actions' })).toBeInViewport()
-    if (width < 640) await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeInViewport()
     // A workflow with no run starts with the console collapsed to its strip.
     await expect(page.getByRole('tablist', { name: 'Console views' })).toHaveCount(0)
     for (const theme of ['light', 'dark']) {
@@ -923,9 +1088,12 @@ const menuItems = async (page) => {
 test('a viewer sees the workflow read-only: no edit, add, Save, Publish, Test or Run, and nothing is sent', async ({ page }) => {
   const { state, errors } = await prepare(page, { graph: asRole('viewer') })
   await expect(page.locator('.wfb-pill.is-role')).toHaveText('Your role: Viewer')
-  for (const name of ['Add a step', 'Test', 'Run', 'Publish', 'Tidy up']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  for (const name of ['Add a step', 'More ways to run', 'Run', 'Save', 'More ways to save', 'Publish', 'Tidy up', 'Undo', 'Add a note', 'Open the AI builder']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  }
+  await expect(page.getByRole('switch', { name: /Active|Inactive/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Rename workflow' })).toHaveCount(0)
-  expect(await menuItems(page)).toEqual(['Versions', 'Duplicate workflow', 'Outline', 'Shortcuts', 'Help'])
+  expect(await menuItems(page)).toEqual(['Versions', 'Duplicate workflow', 'Export (JSON file)', 'Copy to clipboard', 'Theme', 'Steps as a list', 'Shortcuts'])
   // The canvas: no hover toolbar, no + to add, keyboard edits do nothing.
   await node(page, 'log').hover()
   await expect(page.getByRole('button', { name: 'Test up to Record result' })).toHaveCount(0)
@@ -943,8 +1111,10 @@ test('a viewer sees the workflow read-only: no edit, add, Save, Publish, Test or
   await node(page, 'log').dblclick()
   const win = page.getByRole('dialog')
   await expect(win).toContainText('Your role on this workflow lets you see this step, not change it.')
-  await expect(win.getByRole('textbox', { name: 'Step name' })).toBeDisabled()
-  await expect(win.getByRole('button', { name: 'Test this step' })).toHaveCount(0)
+  await expect(win.locator('fieldset.ns-set')).toHaveAttribute('disabled', '')
+  await expect(win.getByRole('button', { name: /^Rename/ })).toHaveCount(0)
+  await expect(win.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+  await expect(win.getByRole('button', { name: 'More step actions' })).toHaveCount(0)
   await closeLayers(page)
   expect(state.requests.filter((r) => r.method !== 'GET')).toEqual([])
   expect(errors).toEqual([])
@@ -955,17 +1125,20 @@ test('a runner may Test and Run but not edit; a refusal from the server shows it
   await expect(page.locator('.wfb-pill.is-role')).toHaveText('Your role: Runner')
   await expect(page.getByRole('button', { name: 'Add a step', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0)
-  expect(await menuItems(page)).toEqual(['Versions', 'Duplicate workflow', 'Outline', 'Shortcuts', 'Help'])
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+  expect(await menuItems(page)).toEqual(['Versions', 'Duplicate workflow', 'Export (JSON file)', 'Copy to clipboard', 'Theme', 'Steps as a list', 'Shortcuts'])
   await node(page, 'log').hover()
   await expect(page.getByRole('button', { name: 'Test up to Record result' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete Record result' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Test', exact: true }).click()
+  await barMenu(page, 'More ways to run', 'Test the draft')
   await expect.poll(() => mutations(state, '/run/').length).toBe(1)
   expect(mutations(state, '/run/')[0].body).toMatchObject({ dry_run: true })
   state.forbidRun = true
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(page.getByText('Your role on this workflow no longer allows running it.')).toBeVisible()
+  await expect(page.getByText('Your role on this workflow no longer allows running it.', { exact: true })).toBeVisible()   // the notification
+  await expect(page.locator('.wfb-console__summary')).toContainText('The run did not start: Your role on this workflow no longer allows running it.')
+  expect(state.requests.filter((r) => r.path.endsWith('/validate/'))).toEqual([])   // a runner cannot fix it: no Validate
   expect(state.requests.filter((r) => r.method === 'PUT')).toEqual([])
 })
 
@@ -973,8 +1146,10 @@ test('an editor edits but cannot share or archive', async ({ page }) => {
   await prepare(page, { graph: asRole('editor') })
   await expect(page.getByRole('button', { name: 'Add a step', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  await expect(page.getByRole('switch', { name: /Active|Inactive/ })).toBeVisible()
   const items = await menuItems(page)
-  expect(items).toEqual(expect.arrayContaining(['Save', 'Validate', 'Versions']))
+  expect(items).toEqual(expect.arrayContaining(['Validate', 'Versions', 'Import from a file…', 'Paste from clipboard', 'Move to folder…', 'Labels…']))
   expect(items).not.toContain('Share')
   expect(items).not.toContain('Archive workflow')
 })
@@ -1021,7 +1196,7 @@ test('approvers are picked from the people; a waiting approval offers Approve on
   await expect(win.getByRole('group', { name: 'Approval decision' })).toContainText('Waiting for Ann Approver to decide.')
   await expect(win.getByRole('checkbox')).toHaveCount(2)
   await win.getByRole('checkbox', { name: /Ann Approver/ }).check()
-  await closeLayers(page)
+  await saveWindow(page)
   await page.keyboard.press('Control+s')
   await expect.poll(() => mutations(state, '/86/').length).toBe(1)
   expect(state.graph.graph.nodes.find((n) => n.id === 'ok').data.approvers).toEqual([7])
@@ -1056,4 +1231,199 @@ test('Restore in the Versions sheet asks with the app confirm, and its buttons w
   await sheet.getByRole('button', { name: 'Restore version 1' }).click()
   await page.getByRole('alertdialog', { name: 'Restore version 1?' }).getByRole('button', { name: 'Restore', exact: true }).click()
   await expect.poll(() => mutations(state, '/restore/').length).toBe(1)
+})
+
+// ── the builder's frame (ADM-1413 plan §10) ──
+test('the trigger chip opens the trigger step window; Search steps finds a step and goes to it', async ({ page }) => {
+  const { errors } = await prepare(page)
+  const chip = page.locator('.wfh-chip')
+  await expect(chip).toContainText('Manual')
+  await chip.click()
+  const win = page.getByRole('dialog')
+  await expect(win.locator('.wfw-title')).toHaveText('Receive request')
+  await closeLayers(page)
+  await page.getByRole('button', { name: 'Search steps' }).click()
+  await page.getByRole('combobox', { name: 'Search steps' }).fill('record')
+  await expect(page.getByRole('option')).toHaveText([/Record result/])
+  await page.keyboard.press('Enter')
+  await expect(node(page, 'log')).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test('the bottom bar: Undo, Redo, a note saved with the graph, Save and publish, Discard, and Collapse', async ({ page }) => {
+  const { state, errors } = await prepare(page)
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  const note = page.locator('.vue-flow__node.is-note')
+  await expect(note).toHaveCount(1)
+  await note.locator('textarea').fill('Ask Ann before changing this')
+  await note.locator('textarea').blur()
+  await page.getByRole('button', { name: /^Undo/ }).click()
+  await expect(note.locator('textarea')).toHaveValue('')
+  await page.getByRole('button', { name: /^Redo/ }).click()
+  await expect(note.locator('textarea')).toHaveValue('Ask Ann before changing this')
+  await barMenu(page, 'More ways to save', 'Save and publish')
+  await expect(page.locator('.wfb-pill')).toHaveText('Published v2')
+  const saved = mutations(state, '/86/').find((r) => r.body?.graph).body.graph
+  expect(saved.notes).toEqual([expect.objectContaining({ text: 'Ask Ann before changing this', color: 'yellow' })])
+  expect(saved.notes[0].id).toMatch(/^[0-9a-f-]{36}$/)
+  // Discard asks first and brings back the saved draft.
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await expect(note).toHaveCount(2)
+  await barMenu(page, 'More ways to save', 'Discard changes')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(note).toHaveCount(1)
+  // Collapsed, the bar keeps Run and Save; it is remembered across a reload.
+  await page.getByRole('button', { name: 'Collapse the bar' }).click()
+  await expect(page.getByRole('button', { name: 'Tidy up' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Show all the tools' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show all the tools' }).click()
+  await expect(page.getByRole('button', { name: 'Tidy up' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('Workflow settings: three Yes/No settings and the limits under advanced; OK sends only what changed', async ({ page }) => {
+  const { state, errors } = await prepare(page)
+  await page.locator('.wfh-card--left').getByRole('button', { name: 'Workflow settings' }).click()
+  const panel = page.getByRole('dialog', { name: 'Workflow settings' })
+  await expect(panel.getByRole('group', { name: 'Process in order' })).toContainText('One run at a time')
+  await panel.getByRole('group', { name: 'Process in order' }).getByLabel('Yes').check()
+  await panel.getByRole('group', { name: 'Keep data confidential' }).getByLabel('Yes').check()
+  await panel.getByLabel('Show advanced settings').check()
+  await panel.getByLabel('Spend limit (USD per run)').fill('2.5')
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'workflow-settings.png') })
+  await panel.getByRole('button', { name: 'OK' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(state.requests.filter((r) => r.method === 'PATCH').map((r) => r.body)).toEqual([{ process_in_order: true, confidential: true, spend_cap_usd: 2.5 }])
+  // Cancel sends nothing.
+  await page.getByRole('toolbar', { name: 'Run, save and edit' }).getByRole('button', { name: 'Workflow settings' }).click()
+  await panel.getByRole('group', { name: 'Keep failed runs to retry' }).getByLabel('Yes').check()
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  expect(state.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+test('the AI side panel opens from the left card with a greeting; Explain shows the answer there', async ({ page }) => {
+  const { state, errors } = await prepare(page)
+  await page.getByRole('button', { name: 'Open the AI builder' }).click()
+  const panel = page.locator('[data-test="wf-agent-bar"]')
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('Hi Olga, what should this workflow do?')
+  await panel.getByRole('button', { name: 'Ask how something works' }).click()
+  await expect(panel.getByRole('textbox')).toHaveValue('How does ')
+  await page.getByRole('button', { name: 'Explain the workflow' }).click()
+  await expect(panel.locator('[data-test="wfab-explain"] strong')).toHaveText('records')
+  expect(state.requests.filter((r) => r.path.endsWith('/explain/'))).toHaveLength(1)
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'ai-side-panel.png') })
+  await panel.getByRole('button', { name: 'Close the AI builder' }).click()
+  await expect(panel).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test('Copy and Paste carry the workflow JSON; Paste replaces the draft after asking, and Undo brings it back', async ({ page }) => {
+  const { errors } = await prepare(page)
+  await menu(page, 'Copy to clipboard')
+  const text = await page.evaluate(() => navigator.clipboard.readText())
+  expect(JSON.parse(text)).toMatchObject({ format: 'workflow-graph/v1', name: 'Customer intake' })
+  const other = { format: 'workflow-graph/v1', name: 'Other', graph: { nodes: [{ id: 'hook', type: 'trigger.webhook', position: { x: 80, y: 160 }, data: {} }], edges: [] } }
+  await page.evaluate((t) => navigator.clipboard.writeText(t), JSON.stringify(other))
+  await menu(page, 'Paste from clipboard')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Replace the draft' }).click()
+  await expect(page.locator('.vue-flow__node:not(.is-note)')).toHaveCount(1)
+  await expect(page.locator('.wfh-chip')).toContainText('Webhook')
+  await page.getByRole('button', { name: /^Undo/ }).click()
+  await expect(page.locator('.vue-flow__node:not(.is-note)')).toHaveCount(2)
+  await expect(page.locator('.wfh-chip')).toContainText('Manual')
+  expect(errors).toEqual([])
+})
+
+test('Export downloads the JSON file; Move to folder and Labels save on their own endpoints', async ({ page }) => {
+  const { state, errors } = await prepare(page)
+  const download = page.waitForEvent('download')
+  await menu(page, 'Export')
+  expect((await download).suggestedFilename()).toBe('Customer-intake.workflow.json')
+  await menu(page, 'Move to folder')
+  const dlg = page.getByRole('dialog', { name: 'Move to folder' })
+  await dlg.getByLabel('Ops').check()
+  await dlg.getByRole('button', { name: 'OK' }).click()
+  await expect(dlg).toHaveCount(0)
+  expect(state.requests.find((r) => r.path.endsWith('/86/folder/')).body).toEqual({ folder: 'f-2' })
+  await menu(page, 'Labels')
+  const labels = page.getByRole('dialog', { name: 'Labels' })
+  await labels.getByLabel('Urgent').check()
+  await labels.getByRole('button', { name: 'OK' }).click()
+  await expect(labels).toHaveCount(0)
+  expect(state.requests.find((r) => r.path.endsWith('/86/labels/')).body).toEqual({ labels: ['l-1'] })
+  expect(errors).toEqual([])
+})
+
+test('Theme: the same as this device, light or dark, from the menu', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const { errors } = await prepare(page)
+  await page.getByRole('button', { name: 'More workflow actions' }).click()
+  await page.getByRole('menuitem', { name: 'Theme' }).hover()
+  await page.getByRole('menuitem', { name: 'Theme' }).press('ArrowRight')
+  await page.getByRole('menuitemradio', { name: 'Same as this device' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await page.evaluate(() => localStorage.getItem('app-theme'))).toBe('system')
+  await page.getByRole('button', { name: 'More workflow actions' }).click()
+  await page.getByRole('menuitem', { name: 'Theme' }).hover()
+  await page.getByRole('menuitem', { name: 'Theme' }).press('ArrowRight')
+  await page.getByRole('menuitemradio', { name: 'Light' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  expect(errors).toEqual([])
+})
+
+// ── ADM-1413 local browser check ──
+const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+test('a Router with every route connected to one step: no route label overlaps another, on the card or the lines, at fit zoom', async ({ page }) => {
+  const graph = clone(baseGraph)
+  graph.graph.nodes = [
+    { id: 'start', type: 'trigger.manual', position: { x: 0, y: 160 }, data: {} },
+    { id: 'route', type: 'logic.router', position: { x: 300, y: 140 }, data: { label: 'Long or short', fallback: true, routes: [
+      { id: 'route_1', label: 'Long name', match: 'all', filters: [] }, { id: 'route_2', label: 'Starts with B', match: 'all', filters: [] }] } },
+    { id: 'collect', type: 'action.http', position: { x: 680, y: 150 }, data: { label: 'Collect names' } },
+  ]
+  graph.graph.edges = [
+    { id: 'e0', source: 'start', target: 'route' },
+    { id: 'e1', source: 'route', target: 'collect', sourceHandle: 'route_1' },
+    { id: 'e2', source: 'route', target: 'collect', sourceHandle: 'route_2' },
+    { id: 'e3', source: 'route', target: 'collect', sourceHandle: 'fallback' },
+  ]
+  const { errors } = await prepare(page, { graph })
+  await page.keyboard.press('1')   // fit the workflow in view
+  await page.waitForTimeout(400)
+  await expect(node(page, 'route').locator('.wf-h-label')).toHaveCount(0)   // every route is connected: its label is on its line
+  const labels = page.locator('.wf-edge-src .wf-edge-label')
+  await expect(labels).toHaveText(['Long name', 'Starts with B', 'Fallback'])
+  const boxes = await labels.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i], boxes[j]), `${i} and ${j}`).toBe(false)
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'router-labels.png') })
+  expect(errors).toEqual([])
+})
+
+test('the step window footer keeps a test status on one line at its 460 px width', async ({ page }) => {
+  const { state, errors } = await prepare(page, { running: true })
+  await node(page, 'log').dblclick()
+  const win = page.getByRole('dialog')
+  await expect(win.locator('.wfw-main')).toHaveCSS('width', '460px')
+  await windowMenu(page, 'More step actions', 'Test this step')
+  await expect.poll(() => mutations(state, '/run/').length).toBe(1)
+  const status = win.locator('.wfw-status')
+  await expect(status).toContainText('Test #501')
+  const box = await status.boundingBox()
+  expect(box.height).toBeLessThan(22)
+  expect(await status.getAttribute('title')).toContain('Test #501')
+  expect(errors).toEqual([])
+})
+
+test('a Run the server refuses (409) says why on the console strip and marks the steps to fix', async ({ page }) => {
+  const { state, errors } = await prepare(page, { refuseRun: { error: 'This workflow is a draft with problems: Record result has no message.', status: 'draft', can_start_runs: false },
+    validation: { ok: false, errors: [{ node_id: 'log', message: 'Write the message.' }], warnings: [] } })
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.locator('.wfb-console__summary')).toContainText('The run did not start: This workflow is a draft with problems')
+  await expect(node(page, 'log').locator('.wf-node')).toHaveClass(/is-invalid/)
+  expect(state.requests.filter((r) => r.path.endsWith('/validate/'))).toHaveLength(1)
+  expect(errors).toEqual([])
 })

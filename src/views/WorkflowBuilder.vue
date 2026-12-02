@@ -2,10 +2,13 @@
   The Workflow Builder page (ADM-1333). A thin page: it creates the document, its history, the run state, the tool
   catalog and the agent's proposal, and wires them to the parts that draw and edit them:
 
-    WfToolbar     the one floating row (plan §3.1)
-    WfCanvas      the graph (§3.2); Vue Flow only draws the document
+    WfHeaderCards the two floating header cards: name, status, settings / search, trigger chip, Active, ⋮ (ADM-1413 §10)
+    WfBottomBar   the floating bottom bar: Run, Save, Undo, Redo, Tidy up, Explain, settings, Versions, Notes, Add
+    WfAgentBar    the AI builder, a side panel on the left (opened from the left header card)
+    WfSettingsPanel  the workflow's settings; WfOrganizeDialog its folder and labels
+    WfCanvas      the graph (§3.2); Vue Flow only draws the document (and the canvas notes)
     WfConsole     Log, Runs and Timeline at the bottom
-    WfNodePicker  add a step; WfNodeModal edits one; WfAgentBar proposes changes
+    WfNodePicker  add a step; WfNodeModal edits one
     WfOutline     the same workflow as a keyboard list (§3.6); WfShortcuts lists the keys (§3.5)
 
   The canvas fills the page: the shell hides its breadcrumbs and help button and collapses its sidebar on this route
@@ -53,51 +56,83 @@
         @announce="announce"
       />
 
-      <WfToolbar
-        ref="toolbar"
+      <WfHeaderCards
+        ref="header"
         class="wfb-stage__toolbar"
         :name="doc.name.value"
         :status="doc.meta.status"
         :version="doc.meta.version"
         :save-state="saveState"
-        :dirty="doc.dirty.value"
         :loading="doc.loading.value"
         :disabled="actionsDisabled"
-        :can-undo="history.canUndo.value"
-        :can-redo="history.canRedo.value"
-        :undo-label="history.undoLabel.value"
-        :redo-label="history.redoLabel.value"
         :running="run.running.value"
-        :stopping="run.stopping.value"
-        :compact="compact"
         :mod="mod"
         :role="toolbarRole"
-        :run-blocked="frameWorkflow ? FRAME_RUN_NOTE : ''"
-        :run-blocked-by="frameWorkflow ? 'wfb-frame-note' : ''"
+        :active="active"
+        :trigger="trigger"
+        :nodes="doc.nodes.value"
+        :ai-open="aiOpen"
+        :theme="themePref"
         @back="goBack"
+        @ai="aiOpen = !aiOpen"
         @rename="renameWorkflow"
         @save="doc.save()"
-        @discard="doc.discard()"
-        @add="openPicker(null)"
-        @undo="undo"
-        @redo="redo"
-        @tidy="tidy"
-        @fit="canvas?.fit()"
-        @test="startRun({ dryRun: true })"
-        @run="startRun({ dryRun: false })"
-        @stop="run.stop()"
+        @settings="settingsOpen = true"
+        @focus-step="focusNode"
+        @open-trigger="openNode"
         @publish="startPublish"
-        @validate="validate"
-        @versions="openVersions"
-        @pause="setLifecycle('paused')"
-        @resume="setLifecycle('published')"
-        @duplicate="duplicateWorkflow"
-        @outline="outlineOpen = true"
-        @shortcuts="shortcutsOpen = true"
+        @active="setActive"
         @help="openAssistant()"
-        @archive="archiveWorkflow"
         @share="shareOpen = true"
+        @versions="openVersions"
+        @duplicate="duplicateWorkflow"
+        @export="exportWorkflow"
+        @import="importInput?.click()"
+        @copy="copyWorkflow"
+        @paste="pasteWorkflow"
+        @folder="organize = 'folder'"
+        @labels="organize = 'labels'"
+        @theme="setTheme"
+        @outline="outlineOpen = true"
+        @validate="validate"
+        @shortcuts="shortcutsOpen = true"
+        @archive="archiveWorkflow"
       />
+      <input ref="importInput" type="file" class="wf-sr" accept="application/json,.json" tabindex="-1" aria-hidden="true" @change="importFile">
+
+      <div class="wfb-stage__bottom">
+        <WfBottomBar
+          v-model:collapsed="barCollapsed"
+          :role="toolbarRole"
+          :dirty="doc.dirty.value"
+          :loading="doc.loading.value"
+          :disabled="actionsDisabled"
+          :running="run.running.value"
+          :stopping="run.stopping.value"
+          :explaining="explainState.status === 'loading'"
+          :can-undo="history.canUndo.value"
+          :can-redo="history.canRedo.value"
+          :undo-label="history.undoLabel.value"
+          :redo-label="history.redoLabel.value"
+          :mod="mod"
+          :run-blocked="frameWorkflow ? FRAME_RUN_NOTE : ''"
+          :run-blocked-by="frameWorkflow ? 'wfb-frame-note' : ''"
+          @run="startRun({ dryRun: false })"
+          @test="startRun({ dryRun: true })"
+          @stop="run.stop()"
+          @save="doc.save()"
+          @save-publish="startPublish"
+          @discard="doc.discard()"
+          @undo="undo"
+          @redo="redo"
+          @tidy="tidy"
+          @explain="explain"
+          @settings="settingsOpen = true"
+          @versions="openVersions"
+          @note="addNote"
+          @add="openPicker(null)"
+        />
+      </div>
 
       <p v-if="frameWorkflow && !locked && can.run" id="wfb-frame-note" class="wfb-stage__note" role="note">
         <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }} Test asks for a photo.</span>
@@ -128,21 +163,21 @@
           <p class="wfb-card__text">The people who can edit this workflow have not added any steps.</p>
         </div>
       </div>
+      <!-- An empty workflow (ADM-1413, plan §2): one large + in the middle; it opens the picker on the triggers. -->
       <div v-else-if="!doc.nodes.value.length" class="wfb-overlay is-passive">
-        <div class="wfb-card">
-          <Icon icon="lucide:workflow" class="wfb-card__icon" aria-hidden="true" />
-          <h2 class="wfb-card__title">Build your first workflow</h2>
-          <p class="wfb-card__text">Start with a trigger, then add the steps it runs.</p>
-          <div class="wfb-card__actions">
-            <button v-for="s in STARTERS" :key="s" type="button" class="wfb-btn" @click="addType(s)">
-              <Icon :icon="wfIcon(s)" aria-hidden="true" />{{ wfDef(s).label }}
-            </button>
-          </div>
-          <button type="button" class="wfb-link-btn" @click="openPicker(null)">Browse every step ({{ mod }}+K)</button>
+        <div class="wfb-start">
+          <button type="button" class="wfb-start__plus" aria-describedby="wfb-start-hint" @click="openPicker({ mode: 'free', firstStep: true })">
+            <Icon icon="lucide:plus" aria-hidden="true" /><span class="wf-sr">Add a trigger</span>
+          </button>
+          <h2 class="wfb-start__label">Add a trigger</h2>
+          <p id="wfb-start-hint" class="wfb-start__hint">A trigger starts the workflow: by hand, on a schedule, from a webhook or an app. Or press {{ mod }}+K.</p>
         </div>
       </div>
 
-      <WfAgentBar v-if="doc.meta.id != null && can.edit" :doc="doc" :history="history" :proposal="proposal" :graph-id="doc.meta.id" />
+      <WfAgentBar
+        v-if="doc.meta.id != null && can.edit" v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal"
+        :graph-id="doc.meta.id" :explain="explainState" @ideas="openIdeas" @explain-retry="explain"
+      />
     </div>
 
     <WfConsole
@@ -166,6 +201,18 @@
     <WfShortcuts v-model:open="shortcutsOpen" :mod="mod" />
     <WfShareDialog v-if="can.share" v-model:open="shareOpen" :graph-id="graphId" :name="doc.name.value" />
     <WfPublishDialog :flow="publishFlow" />
+    <WfSettingsPanel v-if="steps.ready" v-model:open="settingsOpen" :doc="doc" :read-only="editLocked" />
+    <WfOrganizeDialog v-if="organize" :open="!!organize" :mode="organize" :graph-id="graphId" :doc="doc" @update:open="(v) => { if (!v) organize = '' }" @saved="(v) => Object.assign(doc.meta, v)" />
+    <!-- A viewer or runner has no AI panel: Explain's answer is shown here. -->
+    <AppDialog :open="explainDialog" title="What this workflow does" size="md" @update:open="explainDialog = $event">
+      <div class="wfb-root wfb-layer wfb-explain">
+        <p v-if="explainState.status === 'loading'" role="status">Explaining the workflow…</p>
+        <p v-else-if="explainState.status === 'error'" class="wfb-validate__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ explainState.error }}</span></p>
+        <!-- eslint-disable-next-line vue/no-v-html -- renderUntrustedMarkdown sanitises the model's text -->
+        <div v-else class="wfb-explain__text" v-html="renderUntrustedMarkdown(explainState.text)" />
+      </div>
+      <template #footer><button type="button" class="wfb-btn" @click="explainDialog = false">Close</button></template>
+    </AppDialog>
 
     <AppDialog v-model:open="inputsOpen" :title="inputsTitle" :description="inputsDescription" size="sm">
       <form id="wfb-run-inputs" class="wfb-root wfb-layer wfb-form" novalidate @submit.prevent="submitInputs">
@@ -251,7 +298,7 @@
       </template>
     </AppDialog>
 
-    <AppSheet v-model:open="versionsOpen" title="Versions" description="Each publish freezes a version. Restoring one puts it on the draft; triggers keep the published version until you publish." side="right" size="md">
+    <AppSheet v-model:open="versionsOpen" title="Versions" description="Each publish freezes a version. Roll back makes an earlier version live again at once; Restore puts it on the draft to edit." side="right" size="md">
       <div class="wfb-root wfb-layer wfb-versions">
         <p v-if="versions.error" class="wfb-console__error" role="alert">{{ versions.error }} <button type="button" class="wfb-btn is-small" @click="loadVersions()">Try again</button></p>
         <p v-else-if="versions.loading && !versions.rows.length" class="wfb-console__empty" role="status">Loading versions…</p>
@@ -260,8 +307,10 @@
           <li v-for="v in versions.rows" :key="v.id" class="wfb-version">
             <span class="wfb-version__num">v{{ v.version }}</span>
             <span class="wfb-version__label">{{ v.label || 'Published' }}</span>
+            <span v-if="v.live" class="wfb-version__live">Live</span>
             <time class="wfb-version__time" :datetime="v.created_at">{{ fmtDate(v.created_at) }}</time>
-            <button v-if="can.edit" type="button" class="wfb-btn is-small" :disabled="doc.saving.value" :aria-label="`Restore version ${v.version}`" @click="restore(v)">Restore</button>
+            <button v-if="can.edit && !v.live" type="button" class="wfb-btn is-small" :disabled="doc.saving.value" :aria-label="`Roll back to version ${v.version}`" @click="rollback(v)">Roll back</button>
+            <button v-if="can.edit" type="button" class="wfb-btn is-small" :disabled="doc.saving.value" :aria-label="`Restore version ${v.version} on the draft`" @click="restore(v)">Restore</button>
           </li>
         </ul>
         <button v-if="versions.more" type="button" class="wfb-btn is-small" :disabled="versions.loading" @click="loadVersions({ more: true })">{{ versions.loading ? 'Loading…' : 'Load more versions' }}</button>
@@ -278,7 +327,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import '@/components/workflows/workflow-builder.css'
 import WfCanvas from '@/components/workflows/WfCanvas.vue'
-import WfToolbar from '@/components/workflows/WfToolbar.vue'
+import WfHeaderCards from '@/components/workflows/WfHeaderCards.vue'
+import WfBottomBar from '@/components/workflows/WfBottomBar.vue'
+import WfSettingsPanel from '@/components/workflows/WfSettingsPanel.vue'
+import WfOrganizeDialog from '@/components/workflows/WfOrganizeDialog.vue'
 import WfConsole from '@/components/workflows/WfConsole.vue'
 import WfNodePicker from '@/components/workflows/WfNodePicker.vue'
 import WfOutline from '@/components/workflows/WfOutline.vue'
@@ -300,7 +352,8 @@ import { useHelpAssistant } from '@/composables/useHelpAssistant'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import api from '@/services/api'
-import { stepRegistryReady, wfBranchHandles, wfDef, wfIcon } from '@/config/wfNodeDefinitions'
+import { stepRegistryReady, wfDef } from '@/config/wfNodeDefinitions'
+import { firstOutputHandle } from '@/utils/wfRouter'
 import { loadStepRegistry } from '@/config/wfStepRegistry'
 import { serverSentence, workflowAbilities } from '@/utils/workflowAccess'
 import { deleteSelection } from '@/utils/wfFlow'
@@ -310,6 +363,9 @@ import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/component
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
 import { FRAME_RUN_NOTE, isFrameWorkflow, runInputs } from '@/components/workflows/wfFrame'
 import { copyText, parseClip, pasteOps } from '@/components/workflows/wfClipboard'
+import { activeState, explainErrorText, keepSecrets, newNoteId, readWorkflowJson, triggerChip, workflowJson } from '@/components/workflows/wfFrameBar'
+import { useTheme } from '@/composables/useTheme'
+import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 import { resolveShortcut, isTypingTarget, isComboboxTarget, neighbourId, NUDGE } from '@/components/workflows/wfKeyboard'
 
 
@@ -329,8 +385,7 @@ const { openAssistant } = useHelpAssistant()
 setBreadcrumbLabel(() => doc.name.value)
 
 const canvas = ref(null)
-const toolbar = ref(null)
-const STARTERS = ['trigger.manual', 'trigger.schedule', 'trigger.webhook', 'agent.run', 'action.http']
+const header = ref(null)
 const mod = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '') ? '⌘' : 'Ctrl'
 
 // ── width is watched, not read once (plan §3.1) ──
@@ -461,7 +516,8 @@ function openPicker(ctx) {
     // With one step selected, a step added from the keyboard or the toolbar follows it (and is connected).
     const ids = canvas.value?.selectedIds().nodeIds || []
     const only = ids.length === 1 && doc.nodes.value.find((n) => n.id === ids[0])
-    next = only ? { mode: 'from', source: { nodeId: only.id, handle: wfBranchHandles(only.type, only.data)[0] || null } } : { mode: 'free' }
+    // An empty workflow's first step is its trigger, so the picker opens on the triggers.
+    next = only ? { mode: 'from', source: { nodeId: only.id, handle: firstOutputHandle(only.type, only.data) } } : { mode: 'free', firstStep: !doc.nodes.value.length }
   }
   pickerCtx.value = next
   pickerOpen.value = true
@@ -491,7 +547,6 @@ function addFromPicker({ item, agent }) {
     openNode(node.id)
   })
 }
-function addType(type) { addFromPicker({ item: { id: `node:${type}`, kind: 'node', nodeType: type } }) }
 
 // ── node window ──
 const modalOpen = ref(false)
@@ -690,12 +745,26 @@ async function submitInputs() {
 }
 async function launch({ dryRun, untilNode = null, payload }) {
   const res = await run.start({ payload, dryRun, untilNode })
-  if (!res.ok && res.error?.errors?.length) {
-    const next = {}
-    for (const x of res.error.errors) if (x?.node_id) next[x.node_id] = x.message || String(x)
-    doc.setIssues(next)
-  }
+  if (!res.ok && res.error?.errors?.length) markIssues(res.error.errors)
+  // A refusal that names no step (409: a draft that cannot start runs, ADM-1413 live check): the server's sentence is
+  // already said (a notification and the console's strip); Validate then runs quietly, so the steps to fix are marked.
+  else if (!res.ok && res.error?.status && res.error.status < 500 && can.value.edit) await markProblems()
   if (res.ok && !consoleAsSheet.value && consoleChoice.value !== 'closed') consoleOpen.value = true
+}
+function markIssues(errors) {
+  const next = {}
+  for (const x of errors || []) if (x?.node_id) next[x.node_id] = x.message || String(x)
+  doc.setIssues(next)
+  return Object.keys(next).length
+}
+async function markProblems() {
+  let graph
+  try { graph = doc.currentGraph() } catch { return }   // a step's own input problem is already marked by currentGraph
+  try {
+    const { data } = await api.validateWorkflowGraph(graphId, graph)
+    const n = markIssues(data?.errors || [])
+    if (n) notify.error(`${n === 1 ? 'One step has a problem' : `${n} steps have problems`}: they are marked on the canvas. Fix them, then publish.`)
+  } catch { /* the refusal itself is already shown */ }
 }
 async function rerunFailed() { if (can.value.run) await run.rerun() }
 
@@ -740,6 +809,122 @@ async function archiveWorkflow() {
   }
 }
 function goBack() { router.push('/dashboard/workflow-builder') }
+
+// ── the frame (ADM-1413 plan §10): trigger chip, Active, export / import / copy / paste, theme, notes, Explain ──
+const aiOpen = ref(false)
+const settingsOpen = ref(false)
+const organize = ref('')            // '' | 'folder' | 'labels'
+const importInput = ref(null)
+const trigger = computed(() => triggerChip(doc.nodes.value))
+const active = computed(() => activeState(doc.meta.status, doc.meta.publishedVersionId))
+// The bottom bar's collapsed state is remembered in this browser (storage may be refused).
+const BAR_KEY = 'wfb_bottom_collapsed'
+const barCollapsed = ref((() => { try { return localStorage.getItem(BAR_KEY) === '1' } catch { return false } })())
+watch(barCollapsed, (v) => { try { localStorage.setItem(BAR_KEY, v ? '1' : '0') } catch { /* not remembered */ } })
+const { preference: themePref, setTheme } = useTheme()
+
+/** The Active switch: on resumes the published version's triggers, off pauses them; a draft is published first. */
+async function setActive(on) {
+  if (!can.value.edit) return
+  if (active.value === 'draft') { notify.info('Publish the workflow first: a draft has no published version for its triggers to run.'); return }
+  await setLifecycle(on ? 'published' : 'paused')
+}
+
+const fileName = () => `${String(doc.name.value || 'workflow').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'}.workflow.json`
+function download(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName()
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+/** Export: the server's portable JSON of the SAVED workflow (secret values left out), as a file. */
+async function exportWorkflow() {
+  if (doc.dirty.value) notify.info('The file has the last saved version. Save first to include your changes.')
+  try {
+    const { data } = await api.exportWorkflowGraph(graphId)
+    download(JSON.stringify(data, null, 2))
+    announce('Exported the workflow.')
+  } catch (e) {
+    notify.error(serverSentence(e, 'The workflow was not exported'))
+  }
+}
+/** Replace the draft with a stored graph, asking first; one undo brings the draft back. */
+async function replaceDraft(graph, from) {
+  if (editLocked.value) return
+  let op
+  try {
+    op = doc.replaceGraphOp({ ...graph, vars: keepSecrets(graph.vars, doc.vars.value) })
+  } catch (e) { notify.error(e.message); return }
+  const ok = await confirm({
+    title: 'Replace this draft?', message: `The steps, connections, variables and notes are replaced by the ${from}'s (${op.nodes.length} step${op.nodes.length === 1 ? '' : 's'}). You can undo it, and nothing is saved until you save.`,
+    confirmText: 'Replace the draft', danger: true,
+  })
+  if (!ok) return
+  if (apply(`Replace the draft from the ${from}`, [op])) {
+    announce(`The draft now has the ${from}'s ${op.nodes.length} steps.`)
+    nextTick(() => canvas.value?.fit())
+  }
+}
+async function importFile(e) {
+  const file = e?.target?.files?.[0]
+  if (e?.target) e.target.value = ''
+  if (!file) return
+  let parsed
+  try { parsed = readWorkflowJson(await file.text()) } catch (err) { notify.error(err.message); return }
+  await replaceDraft(parsed.graph, 'file')
+}
+/** Copy: the draft's JSON on the clipboard, secret values left out. */
+async function copyWorkflow() {
+  let graph
+  try { graph = doc.currentGraph() } catch (e) { notify.error(e.message); return }
+  try {
+    await navigator.clipboard.writeText(workflowJson(doc.name.value, graph))
+    announce('The workflow is on your clipboard.')
+    notify.success('Copied the workflow to the clipboard.')
+  } catch {
+    notify.error('Nothing was copied: the browser did not allow clipboard access.')
+  }
+}
+async function pasteWorkflow() {
+  let text
+  try { text = await navigator.clipboard.readText() } catch {
+    notify.error('The browser did not allow reading the clipboard. Allow clipboard access for this site, then paste again.')
+    return
+  }
+  let parsed
+  try { parsed = readWorkflowJson(text) } catch (e) { notify.error(e.message); return }
+  await replaceDraft(parsed.graph, 'clipboard')
+}
+function addNote() {
+  if (editLocked.value) return
+  if (canvas.value?.addNote(newNoteId())) announce('Note added. Type its text.')
+}
+// Explain (plan §10.1): the model says the workflow in plain words; one call on the person's balance. The draft is
+// saved first, as a run does, so the explanation is of what is on screen.
+const explainState = reactive({ status: 'idle', text: '', error: '' })
+const explainDialog = ref(false)
+async function explain() {
+  if (explainState.status === 'loading' || locked.value) return
+  if (can.value.edit) aiOpen.value = true
+  else explainDialog.value = true
+  if (can.value.edit && !(await doc.saveIfDirty())) return
+  Object.assign(explainState, { status: 'loading', text: '', error: '' })
+  try {
+    const { data } = await api.explainWorkflowGraph(graphId)
+    const text = data?.text || data?.explanation || ''
+    if (!text) throw new Error('The explanation came back empty. Try again.')
+    Object.assign(explainState, { status: 'done', text })
+    announce('The explanation is ready.')
+  } catch (e) {
+    Object.assign(explainState, { status: 'error', error: explainErrorText(e) })
+  }
+}
+// "Get ideas": the Templates page (WorkflowTemplatesPage.vue, route dashboard-workflow-templates).
+function openIdeas() { router.push({ name: 'dashboard-workflow-templates' }) }
 
 // ── validate (F12: the reason and the JSON are always shown) ──
 const validateOpen = ref(false)
@@ -804,6 +989,19 @@ function openVersions() {
   versionsOpen.value = true
   loadVersions()
 }
+async function rollback(v) {
+  if (!can.value.edit) return
+  const ok = await confirm({
+    title: `Make version ${v.version} live again?`,
+    message: 'Its steps run from the next run on, as a new version. Your draft stays as it is, and secret values stay current.',
+    confirmText: 'Roll back',
+  })
+  if (!ok) return
+  const done = await doc.rollbackVersion(v.id)
+  if (!done) return
+  notify.success(`Version ${v.version} is live again, as version ${done.live_version ?? 'the next'}.`)
+  await loadVersions()
+}
 async function restore(v) {
   if (!can.value.edit) return
   const ok = await confirm({
@@ -867,7 +1065,7 @@ function onKeydown(e) {
     case 'rename': {
       const ids = targetIds()
       if (ids.length === 1) renameNode(ids[0])
-      else toolbar.value?.startRename()
+      else header.value?.startRename()
       break
     }
     case 'neighbour': {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The media model of a media.generate step (ADM-1333, F4): loading the route list never changes the saved route;
-// only the person's choice does, and changing the operation clears it in the same history entry.
+// only the person's choice does, and changing the operation clears it in the same change (one history entry on Save).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
@@ -23,7 +23,7 @@ function mountMedia(data) {
   wrapper = mount(ctx.Host)
   return ctx
 }
-const node = (ctx) => ctx.doc.nodes.value[0].data
+const node = (ctx) => ctx.editor.data.value
 const model = () => wrapper.get('[aria-label="Media model"]')
 const options = () => model().findAll('option').map((o) => o.element.value)
 
@@ -40,7 +40,9 @@ describe('Canvas media model selection', () => {
     expect(options()).toEqual(['', '7'])
     await model().setValue('7')
     expect(node(ctx).route_id).toBe(7)
-    expect(ctx.history.past.value.map((e) => e.label)).toEqual(['Edit Model'])
+    ctx.save()
+    expect(ctx.history.past.value).toHaveLength(1)
+    expect(ctx.history.past.value[0].ops[0].data).toEqual({ route_id: 7 })
     expect(wfFields('media.generate').find((f) => f.key === 'operation').options).not.toContain('train')
   })
 
@@ -81,6 +83,7 @@ describe('Canvas media model selection', () => {
     const index = (op) => String(wfFields('media.generate').find((f) => f.key === 'operation').options.indexOf(op))
     await operation.setValue(index('music'))
     expect(node(ctx)).toMatchObject({ operation: 'music', route_id: '' })
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
     expect(ctx.history.past.value[0].ops[0].data).toEqual({ operation: 'music', route_id: '' })
     await operation.setValue(index('speech'))

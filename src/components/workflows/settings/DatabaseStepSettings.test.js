@@ -37,7 +37,7 @@ async function mountStep(type, data) {
   await flushPromises()
   return ctx
 }
-const stepData = (ctx) => ctx.doc.nodes.value[0].data
+const stepData = (ctx) => ctx.editor.data.value
 const selectWith = (text) => wrapper.findAll('select').find((s) => s.findAll('option').some((o) => o.text().includes(text)))
 
 describe('DatabaseStepSettings (ADM-1363)', () => {
@@ -72,7 +72,9 @@ describe('DatabaseStepSettings (ADM-1363)', () => {
     const shopIndex = conn.findAll('option').findIndex((o) => o.text().startsWith('Shop'))
     await conn.setValue(conn.findAll('option')[shopIndex].element.value)
     expect(stepData(ctx)).toMatchObject({ connection: 2, table: '', columns: '' })
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
+    expect(ctx.doc.nodes.value[0].data).toMatchObject({ connection: 2, table: '', columns: '' })
   })
 
   it('a table the schema does not have is said', async () => {

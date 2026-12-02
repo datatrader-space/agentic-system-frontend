@@ -1,95 +1,103 @@
 <!--
-  The centre pane of the node window: every node type's settings (ADM-1333, plan §3.3). Ported from the old inline
-  inspector of WorkflowBuilder.vue, which is deleted: the step name, the type's own fields (SchemaForm for the
-  schema-driven types, a settings component for the rest), the inbound address of a trigger, reliability, notes.
-  Everything edits through the node editor (history operations only).
+  The step window's tab bodies (ADM-1333; ADM-1413 plan §4.2 and §4.3): every step type's settings. `tab` picks what
+  is drawn: 'settings' (the type's own fields: SchemaForm for the schema-driven types, a settings component for the
+  rest, the inbound address of a trigger, then the advanced settings and notes), 'agent' (a Run agent step's agent and
+  the workflows it may use) or 'model' (a Model call's model).
+  Everything edits through the node editor, into the window's draft (Save writes it as one history entry).
 
-  A viewer or runner (ADM-1339) sees every setting in a disabled fieldset: shown, never changed. The approval decision
-  sits OUTSIDE it, because an approver may be a viewer.
+  "Show advanced settings" (the editor's `advanced`, the window's footer switch) shows the run settings (retries,
+  timeout, on error) and Turn off. A viewer or runner (ADM-1339) sees every setting in a disabled fieldset: shown,
+  never changed. The approval decision sits OUTSIDE it, because an approver may be a viewer.
 -->
 <template>
   <div class="ns">
-    <ApprovalDecision v-if="type === 'logic.approval'" />
+    <ApprovalDecision v-if="tab === 'settings' && type === 'logic.approval'" />
     <p v-if="editor.readOnly.value" class="ns-note ns-readonly"><Icon icon="lucide:eye" aria-hidden="true" />Your role on this workflow lets you see this step, not change it.</p>
     <fieldset class="ns-set" :disabled="editor.readOnly.value">
-      <div class="ns-field">
-        <label class="ns-label" :for="`${uid}-name`">Step name</label>
-        <input
-          :id="`${uid}-name`" class="ns-in" type="text" :value="data.label ?? ''" :placeholder="def?.label || type"
-          autocomplete="off" @focus="editor.begin('Step name')" @blur="editor.end()"
-          @input="editor.set('label', $event.target.value || undefined, 'Step name')"
-        >
-        <p class="ns-help">Id <code translate="no">{{ editor.node.value?.id }}</code>. Later steps read this one as <code translate="no">{{ selfToken }}</code>.</p>
-      </div>
+      <AgentRunSettings v-if="tab === 'agent'" section="agent" />
 
-      <!-- triggers -->
-      <template v-if="type === 'trigger.manual'">
-        <div class="ns-field">
-          <label class="ns-label" :for="`${uid}-desc`">Description</label>
+      <FieldShell v-else-if="tab === 'model'" :id="`${uid}-model`" title="Model" group :errors="errorsAt('data.model_id')">
+        <LlmModelField />
+      </FieldShell>
+
+      <template v-else>
+        <!-- triggers -->
+        <template v-if="type === 'trigger.manual'">
+          <div class="ns-field">
+            <label class="ns-label" :for="`${uid}-desc`">Description</label>
+            <textarea
+              :id="`${uid}-desc`" class="ns-in" rows="3" :value="data.description ?? ''" placeholder="When should this workflow be started?"
+              @input="editor.set('description', $event.target.value)"
+            />
+          </div>
+          <SchemaForm :fields="fields" />
+        </template>
+
+        <ScheduleSettings v-else-if="type === 'trigger.schedule'" />
+
+        <template v-else-if="type === 'trigger.webhook'">
+          <p class="ns-note">Starts the workflow when a signed HTTP POST request arrives at this address.</p>
+          <InboundUrl :path="triggerPath('webhook', 'webhook_path')" label="Endpoint address" method="POST" v-bind="addressNote" />
+          <TriggerSecretField :path="triggerPath('webhook', 'webhook_path')" />
+          <FieldShell :id="`${uid}-respond`" title="Respond" :help="respondHelp" :errors="errorsAt('data.respond')">
+            <select :id="`${uid}-respond`" class="ns-in" :value="data.respond || 'immediately'" :aria-describedby="`${uid}-respond-help`" @change="editor.set('respond', $event.target.value)">
+              <option value="immediately">At once (202, the run goes on)</option>
+              <option value="webhook_response">From a Webhook response step</option>
+            </select>
+          </FieldShell>
+        </template>
+
+        <template v-else-if="type === 'trigger.channel'">
+          <SchemaForm :fields="fields" />
+          <ChannelSecretField v-if="signs || data.secret_var" />
+          <InboundUrl :path="triggerPath('channel', 'channel_path')" label="Inbound address" method="POST" v-bind="addressNote" />
+          <p class="ns-help">Your channel adapter posts each message to this address.</p>
+        </template>
+
+        <ConnectorTriggerSettings v-else-if="type === 'trigger.connector'" />
+
+        <!-- steps with their own settings component -->
+        <AgentRunSettings v-else-if="type === 'agent.run'" section="settings" />
+        <ToolParamsSettings v-else-if="type === 'action.tool'" />
+        <McpToolSettings v-else-if="type === 'action.mcp_tool'" />
+        <RouterSettings v-else-if="type === 'logic.router'" />
+        <IteratorSettings v-else-if="type === 'logic.iterator'" />
+        <AggregatorSettings v-else-if="type === 'logic.array_aggregator' || type === 'logic.text_aggregator'" />
+        <SetVariableSettings v-else-if="type === 'data.set_variable'" />
+        <WebhookResponseSettings v-else-if="type === 'action.webhook_response'" />
+        <ConditionSettings v-else-if="type === 'logic.condition'" />
+        <ForeachSettings v-else-if="type === 'logic.foreach'" />
+        <!-- Data (ADM-1363): the column pickers, the Exists outputs, the connection's access and the query's parameters -->
+        <DataTableSettings v-else-if="type === 'data.table'" />
+        <DatabaseStepSettings v-else-if="DATABASE_STEPS.includes(type)" />
+
+        <SchemaForm v-else-if="type === 'llm.call'" :fields="fields" :exclude="['model_id']" />
+
+        <template v-else-if="fields">
+          <SchemaForm :fields="fields" :derive="derive" />
+          <ApproversField v-if="type === 'logic.approval'" />
+        </template>
+
+        <p v-else class="ns-note" role="alert">This step type ({{ type }}) has no settings the builder knows. It is saved as it is.</p>
+
+        <p v-if="def?.hint" class="ns-help">{{ def.hint }}</p>
+
+        <section v-if="editor.advanced.value && (hasReliability(type) || canOff)" class="ns-adv" aria-label="Advanced settings">
+          <ReliabilitySettings v-if="hasReliability(type)" />
+          <label v-if="canOff" class="ns-switch">
+            <input type="checkbox" role="switch" :checked="off" @change="editor.set('disabled', $event.target.checked ? true : undefined)">
+            <span><strong>Turn this step off.</strong> {{ offText }}</span>
+          </label>
+        </section>
+
+        <div class="ns-field ns-notes">
+          <label class="ns-label" :for="`${uid}-notes`">Notes</label>
           <textarea
-            :id="`${uid}-desc`" class="ns-in" rows="3" :value="data.description ?? ''" placeholder="When should this workflow be started?"
-            @focus="editor.begin('Description')" @blur="editor.end()" @input="editor.set('description', $event.target.value, 'Description')"
+            :id="`${uid}-notes`" class="ns-in" rows="2" :value="data.notes ?? ''" placeholder="Optional note shown on the step"
+            @input="editor.set('notes', $event.target.value)"
           />
         </div>
-        <SchemaForm :fields="fields" />
       </template>
-
-      <ScheduleSettings v-else-if="type === 'trigger.schedule'" />
-
-      <template v-else-if="type === 'trigger.webhook'">
-        <p class="ns-note">Starts the workflow when a signed HTTP POST request arrives at this address.</p>
-        <InboundUrl :path="triggerPath('webhook', 'webhook_path')" label="Endpoint address" method="POST" v-bind="addressNote" />
-        <TriggerSecretField :path="triggerPath('webhook', 'webhook_path')" />
-      </template>
-
-      <template v-else-if="type === 'trigger.channel'">
-        <SchemaForm :fields="fields" />
-        <ChannelSecretField v-if="signs || data.secret_var" />
-        <InboundUrl :path="triggerPath('channel', 'channel_path')" label="Inbound address" method="POST" v-bind="addressNote" />
-        <p class="ns-help">Your channel adapter posts each message to this address.</p>
-      </template>
-
-      <template v-else-if="type === 'trigger.connector'">
-        <SchemaForm :fields="fields" />
-        <InboundUrl :path="triggerPath('connector', 'connector_path')" label="Inbound address" method="POST" v-bind="addressNote" />
-        <TriggerSecretField :path="triggerPath('connector', 'connector_path')" />
-        <p class="ns-help">
-          Register this address with the provider and give it the signing secret (GitHub: the webhook's Secret). The
-          event type is read from <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
-        </p>
-      </template>
-
-      <!-- steps with their own settings component -->
-      <AgentRunSettings v-else-if="type === 'agent.run'" />
-      <McpToolSettings v-else-if="type === 'action.mcp_tool'" />
-      <ConditionSettings v-else-if="type === 'logic.condition'" />
-      <ForeachSettings v-else-if="type === 'logic.foreach'" />
-      <!-- Data (ADM-1363): the column pickers, the Exists outputs, the connection's access and the query's parameters -->
-      <DataTableSettings v-else-if="type === 'data.table'" />
-      <DatabaseStepSettings v-else-if="DATABASE_STEPS.includes(type)" />
-
-      <SchemaForm v-else-if="type === 'llm.call'" :fields="fields">
-        <template #field-model_id><LlmModelField /></template>
-      </SchemaForm>
-
-      <template v-else-if="fields">
-        <SchemaForm :fields="fields" :derive="derive" />
-        <ApproversField v-if="type === 'logic.approval'" />
-      </template>
-
-      <p v-else class="ns-note" role="alert">This step type ({{ type }}) has no settings the builder knows. It is saved as it is.</p>
-
-      <p v-if="def?.hint" class="ns-help">{{ def.hint }}</p>
-
-      <ReliabilitySettings v-if="hasReliability(type)" />
-
-      <div class="ns-field ns-notes">
-        <label class="ns-label" :for="`${uid}-notes`">Notes</label>
-        <textarea
-          :id="`${uid}-notes`" class="ns-in" rows="2" :value="data.notes ?? ''" placeholder="Optional note shown on the step"
-          @focus="editor.begin('Notes')" @blur="editor.end()" @input="editor.set('notes', $event.target.value, 'Notes')"
-        />
-      </div>
     </fieldset>
   </div>
 </template>
@@ -107,6 +115,14 @@ import ForeachSettings from './ForeachSettings.vue'
 import DataTableSettings from './DataTableSettings.vue'
 import DatabaseStepSettings from './DatabaseStepSettings.vue'
 import LlmModelField from './LlmModelField.vue'
+import ToolParamsSettings from './ToolParamsSettings.vue'
+import RouterSettings from './RouterSettings.vue'
+import IteratorSettings from './IteratorSettings.vue'
+import AggregatorSettings from './AggregatorSettings.vue'
+import SetVariableSettings from './SetVariableSettings.vue'
+import WebhookResponseSettings from './WebhookResponseSettings.vue'
+import FieldShell from './FieldShell.vue'
+import ConnectorTriggerSettings from './ConnectorTriggerSettings.vue'
 import ReliabilitySettings from './ReliabilitySettings.vue'
 import ChannelSecretField from './ChannelSecretField.vue'
 import ApprovalDecision from './ApprovalDecision.vue'
@@ -114,7 +130,9 @@ import ApproversField from './ApproversField.vue'
 import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
 import { useNodeEditor } from './nodeEditor'
-import { hasReliability } from '../wfNodeData'
+import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
+
+defineProps({ tab: { type: String, default: 'settings', validator: (v) => ['settings', 'agent', 'model'].includes(v) } })
 
 // The platforms that sign their deliveries (backend triggers.py CHANNEL_SIGNING_SCHEMES).
 const SIGNING_PLATFORMS = ['slack', 'telegram']
@@ -129,7 +147,13 @@ const def = computed(() => editor.def.value)
 // Every declared field, custom types included (their own components above read only what they need).
 const fields = computed(() => WF_NODE_DEFS[type.value]?.fields || null)
 const signs = computed(() => SIGNING_PLATFORMS.includes(String(data.value.platform || '').toLowerCase()))
-const selfToken = computed(() => `{{nodes.${editor.node.value?.id}.output}}`)
+const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
+const off = computed(() => nodeIsOff(data.value))
+const canOff = computed(() => canTurnOff(type.value))
+const offText = computed(() => OFF_EXPLAINED[type.value] || OFF_EXPLAINED.default)
+const respondHelp = computed(() => (data.value.respond === 'webhook_response'
+  ? 'The caller waits up to 30 seconds for a Webhook response step; then it gets 202 with the run id.'
+  : 'The caller gets 202 at once, and the run goes on.'))
 
 // The server sends trigger addresses only to the owner and editors (a request to one starts a run as the owner).
 const addressNote = computed(() => (editor.readOnly.value ? { emptyText: 'Only the owner and editors of this workflow see this address.' } : {}))
@@ -166,6 +190,9 @@ function derive(key, value) {
 .ns-help, .ns-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
 .ns-note { color: var(--vm-ink-soft); }
 .ns-help code { font-family: var(--vm-font-mono, ui-monospace, monospace); color: var(--vm-ink-soft); overflow-wrap: anywhere; }
+.ns-adv { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--vm-line); }
+.ns-switch { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--vm-ink-soft); cursor: pointer; }
+.ns-switch input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--vm-primary); }
 .ns-notes { border-top: 1px solid var(--vm-line); padding-top: 12px; }
 @media (pointer: coarse) { .ns-in { min-height: 44px; } }
 </style>

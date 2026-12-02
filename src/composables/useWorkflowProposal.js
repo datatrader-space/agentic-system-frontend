@@ -24,12 +24,15 @@
 // change or remove that is gone, or a connection whose ends are missing, refuses the hunk with the reason. A connection
 // to a step that this same proposal adds, still waiting, asks the person to accept that step first.
 import { ref, computed } from 'vue'
-import { applyWorkflowOps } from '@/composables/useWorkflowDoc'
+import { applyWorkflowOps, cleanNote } from '@/composables/useWorkflowDoc'
 import { confirm as askConfirm } from '@/composables/useConfirm'
 import { notify as defaultNotify } from '@/composables/useNotify'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 
 export const REDACTED = '__redacted__'
+// The operations a proposal may carry (the backend's workflow_builder_tools.OPERATIONS).
+export const OPERATIONS = ['add_node', 'update_node', 'remove_node', 'add_edge', 'remove_edge', 'set_vars', 'add_note',
+  'update_note', 'remove_note']
 const OPERATION_PATH = /^operations\[(\d+)\]$/
 // Room between a step and a new one placed after it, when the agent gave no position.
 const NEXT_STEP_DX = 280
@@ -85,6 +88,9 @@ function targetOf(op) {
     case 'add_edge': return { kind: 'edge', id: op.edge?.id ?? null }
     case 'remove_edge': return { kind: 'edge', id: op.id ?? null }
     case 'set_vars': return { kind: 'vars', id: isObject(op.vars) ? Object.keys(op.vars).join(', ') : null }
+    case 'add_note': return { kind: 'note', id: op.note?.id ?? null }
+    case 'update_note':
+    case 'remove_note': return { kind: 'note', id: op.id ?? null }
     default: return { kind: 'node', id: null }
   }
 }
@@ -92,9 +98,11 @@ function targetOf(op) {
 function markOf(op, vars) {
   switch (op?.op) {
     case 'add_node':
-    case 'add_edge': return 'add'
+    case 'add_edge':
+    case 'add_note': return 'add'
     case 'remove_node':
-    case 'remove_edge': return 'remove'
+    case 'remove_edge':
+    case 'remove_note': return 'remove'
     case 'set_vars': {
       const entries = isObject(op.vars) ? Object.entries(op.vars) : []
       if (entries.length && entries.every(([, d]) => d === null)) return 'remove'
@@ -125,8 +133,17 @@ function summaryOf(op) {
       return [set.length ? `Set variables: ${set.join(', ')}` : '', removed.length ? `Remove variables: ${removed.join(', ')}` : '']
         .filter(Boolean).join('; ') || 'Change variables'
     }
+    case 'add_note': return `Add a note: “${noteText(op.note?.text)}”`
+    case 'update_note': return `Change a note${isObject(op.note) && typeof op.note.text === 'string' ? `: “${noteText(op.note.text)}”` : ''}`
+    case 'remove_note': return 'Remove a note'
     default: return `Unknown change “${op?.op ?? '?'}”`
   }
+}
+
+// A note's text, short enough for one line of the change list.
+function noteText(text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > 60 ? `${t.slice(0, 59)}…` : t
 }
 
 // The node ids an operation needs to be in the document.
@@ -142,7 +159,8 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
   const hunks = ref([])
   const issues = ref([])          // the proposal's errors that are not about one operation (Publish validation)
 
-  const docState = () => ({ name: doc.name?.value, nodes: doc.nodes.value, edges: doc.edges.value, vars: doc.vars.value })
+  const docState = () => ({ name: doc.name?.value, nodes: doc.nodes.value, edges: doc.edges.value, vars: doc.vars.value,
+    notes: doc.notes?.value || [] })
   const pending = computed(() => hunks.value.filter((h) => h.state === 'pending'))
   const pendingCount = computed(() => pending.value.length)
 
@@ -215,6 +233,27 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
           vars[name] = keepHidden(decl, vars[name], `vars.${name}`)
         }
         return same(vars, state.vars || {}) ? [] : [{ op: 'set_vars', vars }]
+      }
+      // Canvas notes (graph.notes): the document's own note operations.
+      case 'add_note': {
+        const note = op.note || {}
+        if (hasRedactionMarker(note)) throw new HiddenValueError('note')
+        if (state.notes.some((n) => n.id === note.id)) throw new Error('That note is already on the canvas.')
+        return [{ op: 'add_note', note: cleanNote(note) }]
+      }
+      case 'update_note': {
+        const old = state.notes.find((n) => n.id === op.id)
+        if (!old) throw new Error('That note is no longer on the canvas.')
+        if (!isObject(op.note)) throw new Error('This change has no note fields to set.')
+        if (hasRedactionMarker(op.note)) throw new HiddenValueError('note')
+        const next = cleanNote({ ...old, ...op.note, id: old.id })
+        const patch = {}
+        for (const k of ['text', 'x', 'y', 'color']) if (!same(next[k], old[k])) patch[k] = next[k]
+        return Object.keys(patch).length ? [{ op: 'update_note', id: old.id, patch }] : []
+      }
+      case 'remove_note': {
+        if (!state.notes.some((n) => n.id === op.id)) throw new Error('That note is no longer on the canvas.')
+        return [{ op: 'remove_note', id: op.id }]
       }
       default:
         throw new Error(`Unknown change “${op.op}”.`)
@@ -379,7 +418,7 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
       }
       // Defence in depth: never offer a hunk that could write a marker, nor one the document cannot read.
       if (hunk.state === 'pending') {
-        if (!op || !['add_node', 'update_node', 'remove_node', 'add_edge', 'remove_edge', 'set_vars'].includes(op.op)) {
+        if (!op || !OPERATIONS.includes(op.op)) {
           refuse(hunk, { code: 'operation.unknown', message: `Unknown change “${op?.op}”.` })
         } else if ((op.op === 'add_node' && (!isObject(op.node) || hasRedactionMarker(op.node)))
                    || (op.op === 'add_edge' && (!isObject(op.edge) || hasRedactionMarker(op.edge)))) {

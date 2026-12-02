@@ -30,7 +30,11 @@
         <kbd aria-hidden="true">L</kbd>
       </button>
       <span class="wfb-console__summary" role="status">
-        <template v-if="summary">
+        <template v-if="startRefused">
+          <Icon icon="lucide:circle-alert" class="is-failed" aria-hidden="true" />
+          <span class="wfb-console__refused" :title="startRefused">The run did not start: {{ startRefused }}</span>
+        </template>
+        <template v-else-if="summary">
           <Icon :icon="summary.icon" :class="[`is-${summary.tone}`, { 'wf-spin': summary.spin }]" aria-hidden="true" />
           <span>{{ summary.text }}</span>
         </template>
@@ -254,6 +258,9 @@ async function openRun(id) {
   if (await props.run.openRun(id)) tab.value = 'timeline'
 }
 
+// A start the server refused (ADM-1413 live check: a 409 showed nothing here): its sentence, until a run starts.
+const startRefused = computed(() => props.run.startError?.value?.message || '')
+
 // ── timeline ──
 const shown = computed(() => props.run.shownRun.value)
 const timelineRows = computed(() => {
@@ -263,6 +270,16 @@ const timelineRows = computed(() => {
   // A Generate media step's first try only waited for the person's Generate (ADM-1399 live test): the next try made
   // the media. Reading "Succeeded, 3 min" on the wait looked like a second render.
   const waitedForGenerate = (a) => !!(a.superseded && a.status === 'succeeded' && a.output?.awaiting_media_job)
+  // The try of an attempt (ADM-1413): its place among the attempts of the SAME step for the SAME item. The engine
+  // numbers a step's `attempt` across an Iterator's items (attempt 1..4 for items 1..4), so that number alone would
+  // read "try 2" on item 2 when nothing was retried.
+  const seen = new Map()
+  const tryOf = (a) => {
+    const k = `${a.node_id}|${a.iteration_of || ''}|${Number.isInteger(a.iteration) ? a.iteration : ''}`
+    const n = (seen.get(k) || 0) + 1
+    seen.set(k, n)
+    return n
+  }
   return attempts.map((a, i) => ({
     key: `${a.node_id}#${a.attempt || 1}#${i}`,
     nodeId: a.node_id,
@@ -270,12 +287,46 @@ const timelineRows = computed(() => {
     status: a.status,
     icon: waitedForGenerate(a) ? NODE_STATUS_ICONS.waiting : (NODE_STATUS_ICONS[a.status] || 'lucide:circle'),
     label: waitedForGenerate(a) ? 'Waited for your Generate' : (NODE_STATUS_LABELS[a.status] || a.status),
-    attempt: a.attempt || 1,
+    attempt: tryOf(a),
     time: fmtTime(a.started_at),
     duration: fmtDuration(a.duration_ms),
     error: a.error || a.error_code || '',
     superseded: !!a.superseded,
+    iteration: Number.isInteger(a.iteration) ? a.iteration : null,
+    iterationOf: a.iteration_of || null,
   }))
+})
+// Inside an Iterator every attempt names its item (`iteration`, 1-based) and the Iterator (`iteration_of`, plan
+// §9.1): a heading "Iteration 3 of 10" starts each item's rows. The total is the Iterator's own output `total`, else
+// the highest item seen.
+const iterationTotals = computed(() => {
+  const r = shown.value
+  const out = {}
+  for (const a of [...(r?.timeline || []), ...(r?.node_runs || [])]) {
+    if (a?.iteration_of && Number.isInteger(a.iteration)) out[a.iteration_of] = Math.max(out[a.iteration_of] || 0, a.iteration)
+  }
+  for (const nr of r?.node_runs || []) {
+    const total = nr?.output?.total
+    if (nr?.node_id && Number.isInteger(total) && out[nr.node_id] != null) out[nr.node_id] = Math.max(out[nr.node_id], total)
+  }
+  return out
+})
+const timelineItems = computed(() => {
+  const out = []
+  let group = ''
+  for (const row of timelineRows.value) {
+    const id = row.iterationOf && row.iteration != null ? `${row.iterationOf}#${row.iteration}` : ''
+    if (id && id !== group) {
+      const total = iterationTotals.value[row.iterationOf]
+      out.push({
+        group: true, key: `iter:${id}:${out.length}`, iterator: titleOf(row.iterationOf),
+        text: total ? `Iteration ${row.iteration} of ${total}` : `Iteration ${row.iteration}`,
+      })
+    }
+    group = id
+    out.push(row)
+  }
+  return out
 })
 const mediaJobs = computed(() => (shown.value?.node_runs || []).filter((n) => n.output?.awaiting_media_job && n.output.job_id))
 const canRerun = computed(() => props.canRun && shown.value?.status === 'failed' && !props.run.running.value)
@@ -389,7 +440,11 @@ const ConsoleBody = defineComponent({
           canRerun.value ? btn('Re-run the failed steps', () => emit('rerun')) : null,
         ]),
         mediaJobs.value.length ? h(StudioJobList, { ids: mediaJobs.value.map((n) => n.output.job_id) }) : null,
-        timelineRows.value.length ? h('ol', { class: 'wfb-timeline' }, timelineRows.value.map((row) => h('li', { key: row.key }, [
+        timelineRows.value.length ? h('ol', { class: 'wfb-timeline' }, timelineItems.value.map((row) => (row.group ? h('li', { key: row.key, class: 'wfb-tl-group' }, [
+          h(Icon, { icon: 'lucide:repeat', 'aria-hidden': 'true' }),
+          h('span', { class: 'wfb-tl-group__text' }, row.text),
+          h('span', { class: 'wfb-tl-group__of' }, row.iterator),
+        ]) : h('li', { key: row.key, class: row.iteration != null ? 'is-in-iteration' : undefined }, [
           h('button', { type: 'button', class: ['wfb-tl-row', { 'is-superseded': row.superseded }], onClick: () => emit('focus-node', row.nodeId) }, [
             h('time', { class: 'wfb-tl-row__t' }, row.time),
             h(Icon, { icon: row.icon, class: `is-${row.status}`, 'aria-hidden': 'true' }),
@@ -398,7 +453,7 @@ const ConsoleBody = defineComponent({
             row.duration ? h('span', { class: 'wfb-tl-row__dur' }, row.duration) : null,
             row.error ? h('span', { class: 'wfb-tl-row__err' }, row.error) : null,
           ]),
-        ]))) : h('p', { class: 'wfb-console__empty' }, 'No step has started yet.'),
+        ])))) : h('p', { class: 'wfb-console__empty' }, 'No step has started yet.'),
       ]
     }
   },

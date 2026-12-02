@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const css = read('./workflow-builder.css')
-const appCss = read('../../style.css')
+const appCss = read('../../styles/vm-tokens.css')   // the app's tokens (style.css imports them first)
 
 // The custom properties of every top-level rule whose selector (or one of its selectors) is `selector`, later rules winning.
 function block(source, selector) {

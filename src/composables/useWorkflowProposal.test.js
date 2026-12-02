@@ -14,16 +14,18 @@ function hydrate(type, data) {
   return data
 }
 
-function fakeDoc({ nodes = [], edges = [], vars = {} } = {}) {
+function fakeDoc({ nodes = [], edges = [], vars = {}, notes = [] } = {}) {
   const name = ref('W')
   const n = shallowRef(clone(nodes).map((x) => ({ ...x, data: hydrate(x.type, x.data || {}) })))
   const e = shallowRef(clone(edges))
   const v = shallowRef(clone(vars))
+  const t = shallowRef(clone(notes))
   return {
-    name, nodes: n, edges: e, vars: v,
+    name, nodes: n, edges: e, vars: v, notes: t,
     applyOps(ops) {
-      const r = applyWorkflowOps({ name: name.value, nodes: n.value, edges: e.value, vars: v.value }, ops)
+      const r = applyWorkflowOps({ name: name.value, nodes: n.value, edges: e.value, vars: v.value, notes: t.value }, ops)
       name.value = r.state.name; n.value = r.state.nodes; e.value = r.state.edges; v.value = r.state.vars
+      t.value = r.state.notes
       return r.inverse
     },
     onReset() {},
@@ -238,6 +240,42 @@ describe('useWorkflowProposal', () => {
     await proposal.receive(frame([{ op: 'update_node', id: 'd', data: { params: { q: 'new' } } }], [], 'wfp_2'))
     expect(proposal.accept(0)).toBe(true)
     expect(node(doc, 'd').data).toMatchObject({ params: { q: 'new' }, params_json: '{"q":"new"}' })
+  })
+
+  it('adds, changes and removes canvas notes, and undo puts them back (ADM-1413)', async () => {
+    const note = { id: 'n1', text: 'Ask Ana before changing the URL', x: 10, y: 20, color: 'blue' }
+    const { doc, history, proposal } = setup({ state: { ...BASE, notes: [note] } })
+    await proposal.receive(frame([
+      { op: 'add_note', note: { id: 'n2', text: 'Runs every Monday', x: 40, y: 80, color: 'green' } },
+      { op: 'update_note', id: 'n1', note: { text: 'Ask Ana first' } },
+      { op: 'remove_note', id: 'n2' },
+    ]))
+    expect(proposal.hunks.value.map((h) => [h.target.kind, h.mark, h.summary])).toEqual([
+      ['note', 'add', 'Add a note: “Runs every Monday”'],
+      ['note', 'change', 'Change a note: “Ask Ana first”'],
+      ['note', 'remove', 'Remove a note'],
+    ])
+    expect(proposal.accept(0)).toBe(true)
+    expect(proposal.accept(1)).toBe(true)
+    expect(doc.notes.value).toEqual([{ ...note, text: 'Ask Ana first' },
+      { id: 'n2', text: 'Runs every Monday', x: 40, y: 80, color: 'green' }])
+    expect(proposal.accept(2)).toBe(true)
+    expect(doc.notes.value.map((x) => x.id)).toEqual(['n1'])
+    history.undo(); history.undo(); history.undo()
+    expect(doc.notes.value).toEqual([note])
+  })
+
+  it('refuses a note change whose note is gone, and a hidden value in a note', async () => {
+    const { proposal, notify } = setup()
+    await proposal.receive(frame([
+      { op: 'update_note', id: 'gone', note: { text: 'x' } },
+      { op: 'add_note', note: { id: 'n3', text: REDACTED } },
+    ]))
+    expect(proposal.accept(0)).toBe(false)
+    expect(proposal.hunks.value[0].error.message).toBe('That note is no longer on the canvas.')
+    expect(proposal.accept(1)).toBe(false)
+    expect(proposal.hunks.value[1].error.code).toBe('redaction_marker')
+    expect(notify.error).toHaveBeenCalled()
   })
 
   it('a new proposal replaces the pending one only when the person agrees', async () => {

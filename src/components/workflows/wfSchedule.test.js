@@ -1,6 +1,9 @@
 // ADM-1354: the schedule step's words on the canvas, a mode's starting values, and the steps the registry allows.
 import { describe, expect, it } from 'vitest'
-import { everyChoices, formatRunTime, modePatch, scheduleConfigured, scheduleSummary, timeZones, todayIn } from './wfSchedule'
+import {
+  dateTimeProblem, everyChoices, formatRunTime, modePatch, newWindow, scheduleChip, scheduleConfigured, scheduleSummary, timeZones, todayIn,
+  windowProblem,
+} from './wfSchedule'
 import { wfDefaultData } from '@/config/wfNodeDefinitions'
 import { nodeConfigPreview, nodeIsConfigured } from '@/utils/wfNodeView'
 
@@ -60,5 +63,36 @@ describe('wfSchedule (ADM-1354)', () => {
     expect(data.mode).toBe('daily')
     expect(data.at).toBe('08:00')
     expect(data.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+  })
+})
+
+describe('the run types of ADM-1413 (plan §10.1)', () => {
+  const now = new Date('2026-12-01T10:00:00Z')
+  it('each new mode starts valid: weekdays and monthly at 08:00 (monthly on the 1st), once and dates on today at 09:00', () => {
+    expect(modePatch('weekdays', {}, now)).toEqual({ mode: 'weekdays', at: '08:00' })
+    expect(modePatch('monthly', {}, now)).toEqual({ mode: 'monthly', at: '08:00', days_of_month: [1] })
+    expect(modePatch('once', { timezone: 'UTC' }, now)).toEqual({ mode: 'once', date: '2026-12-01', at: '09:00' })
+    expect(modePatch('dates', { timezone: 'UTC' }, now)).toEqual({ mode: 'dates', dates: ['2026-12-01 09:00'] })
+    // Switching from Specified dates carries the first date over as Once's date and time (the engine's shape).
+    expect(modePatch('once', { dates: ['2026-12-24 09:30', '2027-01-01 00:00'] }, now)).toEqual({ mode: 'once', date: '2026-12-24', at: '09:30' })
+  })
+
+  it('says each new mode in words, and the chip without the timezone', () => {
+    expect(scheduleSummary({ mode: 'weekdays', at: '08:00', timezone: 'UTC' })).toBe('Weekdays 08:00 · UTC')
+    expect(scheduleSummary({ mode: 'monthly', at: '06:00', days_of_month: [15, 1, 22], timezone: 'UTC' })).toBe('Monthly on 1st, 15th, 22nd 06:00 · UTC')
+    expect(scheduleSummary({ mode: 'once', date: '2026-12-24', at: '09:30' })).toBe('Once 2026-12-24 09:30 · UTC')
+    expect(scheduleSummary({ mode: 'dates', dates: ['2026-12-24 09:30', '2027-01-01 00:00'] })).toBe('On 2 dates · UTC')
+    expect(scheduleChip({ mode: 'minutes', every: 15, timezone: 'Europe/London' })).toBe('Every 15 minutes')
+    expect(scheduleChip({ mode: 'cron' })).toBe('')
+  })
+
+  it('checks a typed date and time, and a time window', () => {
+    expect(dateTimeProblem('2026-12-24 09:30')).toBeNull()
+    expect(dateTimeProblem('')).toBeNull()
+    expect(dateTimeProblem('24/12/2026 9:30')).toContain('YYYY-MM-DD HH:mm')
+    expect(dateTimeProblem('2026-13-01 09:30')).toContain('YYYY-MM-DD HH:mm')
+    expect(windowProblem({ from: '09:00', to: '17:00' })).toBeNull()
+    expect(windowProblem({ from: '09:00', to: '' })).toBe('Give the window a From and a To time.')
+    expect(newWindow()).toEqual({ from: '09:00', to: '17:00', days: [1, 2, 3, 4, 5, 6, 0], months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] })
   })
 })

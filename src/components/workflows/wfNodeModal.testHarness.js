@@ -50,16 +50,24 @@ export function fakeRun({ lastRun = null, nodeStates = {}, viewed = null } = {})
   }
 }
 
-export function fakeCatalog(toolNames = []) {
-  return { toolNames: shallowRef(toolNames), load: vi.fn(async () => true) }
+export function fakeCatalog(toolNames = [], tools = null, mcpServers = []) {
+  const list = tools || toolNames.map((name) => ({ name }))
+  return {
+    tools: shallowRef(list), toolNames: shallowRef(list.map((t) => t.name)), toolsError: shallowRef(''),
+    mcp: shallowRef({ enabled: true, servers: mcpServers }), mcpError: shallowRef(''),
+    load: vi.fn(async () => true), reload: vi.fn(async () => true),
+  }
 }
 
-/** { doc, history, run, catalog, editor, Host }: Host provides the editor of `nodeId` to `render()`. */
+/**
+ * { doc, history, run, catalog, editor, Host, save }: Host provides the editor of `nodeId` to `render()`. Edits stay in
+ * the editor's draft (as in the step window) until `save()` writes them as one history entry.
+ */
 export function editorHarness({ nodeId, render, validation = null, askInputs = null, readOnly = false, ...docOptions }) {
   const doc = fakeDoc(docOptions)
   const history = useWorkflowHistory(doc)
   const run = fakeRun(docOptions)
-  const catalog = fakeCatalog(docOptions.tools || [])
+  const catalog = fakeCatalog(docOptions.tools || [], docOptions.toolList || null, docOptions.mcpServers || [])
   const ctx = { doc, history, run, catalog, editor: null }
   const Host = defineComponent({
     setup() {
@@ -69,5 +77,6 @@ export function editorHarness({ nodeId, render, validation = null, askInputs = n
     },
   })
   ctx.Host = Host
+  ctx.save = () => ctx.editor.save()
   return ctx
 }

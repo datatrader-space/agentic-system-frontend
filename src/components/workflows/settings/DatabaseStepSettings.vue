@@ -34,7 +34,7 @@
         <textarea
           :id="id" class="dbs-in dbs-sql" :rows="field.rows || 8" :value="data.query ?? ''" :placeholder="field.placeholder || ''"
           spellcheck="false" autocomplete="off" :aria-describedby="`${id}-check`" :aria-invalid="check.templates ? 'true' : 'false'"
-          @focus="editor.begin('Query')" @blur="editor.end()" @input="editor.set('query', $event.target.value, 'Query')"
+          @input="editor.set('query', $event.target.value, 'Query')"
         />
         <div :id="`${id}-check`" class="dbs-check" aria-live="polite">
           <p v-if="check.templates" class="dbs-bad"><Icon icon="lucide:circle-alert" aria-hidden="true" />

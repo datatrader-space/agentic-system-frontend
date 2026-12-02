@@ -1,56 +1,65 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import AssistantChat from '../../training-data/src/components/AssistantChat.vue';
-import AutoLabelAgent from '../../training-data/src/components/AutoLabelAgent.vue';
-import LabelingWorkflow from '../../training-data/src/components/LabelingWorkflow.vue';
-import { assistantChat } from '../../training-data/src/api/assistantChat.js';
-import { workspaceApi } from '../../training-data/src/api/workspace.js';
-import { labelingWorkflows } from '../../training-data/src/api/labelingWorkflows.js';
-vi.mock('../../training-data/src/api/assistantChat.js', async original => ({ ...(await original()), assistantChat: {
-  connect: vi.fn(), start: vi.fn(), rename: vi.fn(), upload: vi.fn(),
-} }));
-vi.mock('../../training-data/src/api/workspace.js', () => ({ workspaceApi: { assistant: vi.fn() } }));
-vi.mock('../../training-data/src/api/labelingWorkflows.js', () => ({ labelingWorkflows: { list: vi.fn(), save: vi.fn(), use: vi.fn() } }));
-const connection = { close: vi.fn(), sendMessage: vi.fn(), setConversation: vi.fn(), sendHitlResponse: vi.fn() };
-let events;
+import AssistantChat from "../../training-data/src/components/AssistantChat.vue";
+import AutoLabelAgent from "../../training-data/src/components/AutoLabelAgent.vue";
+import LabelingWorkflow from "../../training-data/src/components/LabelingWorkflow.vue";
+import { workspaceApi } from "../../training-data/src/api/workspace.js";
+import { labelingWorkflows } from "../../training-data/src/api/labelingWorkflows.js";
+import { withPageContext } from "../utils/pageContext.js";
+// Training Data's chats are AADML's shared chat, embedded (ADM-1419): its socket, sends, approval cards and
+// "settled" are the chat store's, tested with it (src/stores/useChatStore.hitl.test.js: an approval is answered only
+// by the person's own click). Here: what the PAGE gives that chat, and that the page itself sends nothing.
+const chatStub = vi.hoisted(() => ({ setDraft: vi.fn(), props: null, emit: null }));
+vi.mock("../../training-data/src/components/embeddedChat.js", async () => {
+  const { h } = await import("vue");
+  return { __esModule: true, default: {
+    name: "EmbeddedChatStub",
+    props: ["agentId", "pageContext", "limits", "allowAttachments", "startConversation", "placeholder", "label"],
+    emits: ["started", "conversation", "empty", "settled"],
+    setup(props, { expose, emit, slots }) {
+      chatStub.props = props; chatStub.emit = emit;
+      expose({ setDraft: chatStub.setDraft, newChat: vi.fn(), openConversation: vi.fn(), focus: vi.fn() });
+      return () => h("div", { class: "ec-stub" }, slots.intro ? slots.intro() : []);
+    },
+  } };
+});
+vi.mock("../../training-data/src/api/workspace.js", () => ({ workspaceApi: { assistant: vi.fn() } }));
+vi.mock("../../training-data/src/api/labelingWorkflows.js", () => ({ labelingWorkflows: { list: vi.fn(), save: vi.fn(), use: vi.fn() } }));
 const wrappers = [];
-const render = (component, props) => { const wrapper = mount(component, { props, global: { stubs: { UiDialog: { props: ['open'], template: '<div v-if="open"><slot/></div>' } } } }); wrappers.push(wrapper); return wrapper; };
-const button = (wrapper, text) => wrapper.findAll('button').find(b => b.text().trim() === text);
+const render = (component, props) => { const wrapper = mount(component, { props, global: { stubs: { UiDialog: { props: ["open"], template: "<div v-if=\"open\"><slot/></div>" } } } }); wrappers.push(wrapper); return wrapper; };
+const button = (wrapper, text) => wrapper.findAll("button").find(b => b.text().trim() === text);
+const settle = async () => { for (let i = 0; i < 5; i++) { await flushPromises(); await new Promise(r => setTimeout(r, 0)); } };
 beforeEach(() => {
-  vi.clearAllMocks();
-  assistantChat.connect.mockImplementation((id, handlers) => { events = handlers; return connection; });
-  assistantChat.start.mockResolvedValue({ conversation_id: 7 }); assistantChat.rename.mockResolvedValue({});
+  vi.clearAllMocks(); chatStub.props = null; chatStub.emit = null;
   workspaceApi.assistant.mockResolvedValue({ agent_id: 2 });
   labelingWorkflows.list.mockResolvedValue({ workflows: [] });
 });
 afterEach(() => wrappers.splice(0).forEach(w => w.unmount()));
 
-test('chat opens without sending, suggestions only fill the composer, and explicit sends include visible context', async () => {
-  const context = '{"project":"~901","configuration":{"classes":[{"name":"helmet"}]}}';
-  const wrapper = render(AutoLabelAgent, { context }); await flushPromises();
-  expect(assistantChat.start).not.toHaveBeenCalled(); expect(connection.sendMessage).not.toHaveBeenCalled();
-  await button(wrapper, 'Save a reusable labeling workflow').trigger('click'); await flushPromises();
-  expect(wrapper.get('textarea').element.value).toBe('Save a reusable labeling workflow');
-  expect(connection.sendMessage).not.toHaveBeenCalled();
-  expect(wrapper.get('.auto-agent-context').text()).toContain(context);
-  await wrapper.get('form.composer').trigger('submit'); await flushPromises();
-  expect(connection.sendMessage).toHaveBeenCalledWith(expect.stringContaining(context), 2, null, { attachmentIds: [] });
-  expect(connection.sendMessage.mock.calls[0][0]).toContain('User request:\nSave a reusable labeling workflow');
-  expect(assistantChat.upload).not.toHaveBeenCalled();
+test("chat opens without sending, suggestions only fill the composer, and the page context goes with a send", async () => {
+  const context = "{\"project\":\"~901\",\"configuration\":{\"classes\":[{\"name\":\"helmet\"}]}}";
+  const wrapper = render(AutoLabelAgent, { context }); await settle();
+  expect(wrapper.find(".ec-stub").exists()).toBe(true);
+  expect(chatStub.props.agentId).toBe(2);
+  expect(chatStub.props.pageContext).toEqual({ label: "Auto Label", text: context });
+  expect(chatStub.setDraft).not.toHaveBeenCalled();
+  await button(wrapper, "Save a reusable labeling workflow").trigger("click"); await settle();
+  expect(chatStub.setDraft).toHaveBeenCalledWith("Save a reusable labeling workflow");
+  expect(wrapper.get(".auto-agent-context").text()).toContain(context);
+  // What the shared chat sends with that context: the page's data, labelled untrusted, then the person's words.
+  const sent = withPageContext("Save a reusable labeling workflow", chatStub.props.pageContext);
+  expect(sent).toContain(context);
+  expect(sent).toContain("User request:\nSave a reusable labeling workflow");
 });
 
-test('default chat transport is unchanged and approvals require a separate explicit response', async () => {
-  const wrapper = render(AssistantChat, { agentId: 2 });
-  await wrapper.get('textarea').setValue('Save my workflow'); await wrapper.get('form.composer').trigger('submit'); await flushPromises();
-  expect(connection.sendMessage).toHaveBeenCalledWith('Save my workflow', 2, null, { attachmentIds: [] });
-  events.onEvent({ type: 'hitl_request', request_id: 'approval-1', conversation_id: 7, payload: { kind: 'tool_approval', tool_name: 'TRAINING_LABEL_WORKFLOW_SAVE' } });
-  await flushPromises();
-  expect(wrapper.find('.approval').exists()).toBe(true); expect(connection.sendHitlResponse).not.toHaveBeenCalled();
-  await button(wrapper, 'Approve').trigger('click');
-  expect(connection.sendHitlResponse).toHaveBeenCalledWith('approval-1', true);
-  events.onEvent({ type: 'agent_session_complete' }); await flushPromises();
-  expect(wrapper.emitted('settled')).toHaveLength(1);
+test("the Training Assistant chat is the shared chat with no page context, and a settled turn is passed on", async () => {
+  const wrapper = render(AssistantChat, { agentId: 2 }); await settle();
+  expect(chatStub.props.agentId).toBe(2);
+  expect(chatStub.props.pageContext).toBeNull();
+  expect(chatStub.props.allowAttachments).toBe(true);
+  chatStub.emit("settled"); await settle();
+  expect(wrapper.emitted("settled")).toHaveLength(1);
 });
 
 const definition = { schema: 'aadml.labeling-workflow.v1', source: 'vision:fixture', where: '', classes: [{ name: 'helmet', color: '#123456', description: 'Protective headwear' }] };

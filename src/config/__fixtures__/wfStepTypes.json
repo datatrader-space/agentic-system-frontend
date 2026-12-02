@@ -12,6 +12,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "operation": "image",
@@ -111,6 +112,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {},
    "fields": [
@@ -177,6 +179,7 @@
    "frame_mode": false,
    "custom": true,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "mode": "daily",
@@ -201,18 +204,35 @@
        "Every day"
       ],
       [
+       "weekdays",
+       "Weekdays (Monday to Friday)"
+      ],
+      [
        "weekly",
        "Every week"
+      ],
+      [
+       "monthly",
+       "Every month"
       ],
       [
        "days",
        "Every few days"
       ],
       [
+       "once",
+       "Once"
+      ],
+      [
+       "dates",
+       "On chosen dates"
+      ],
+      [
        "cron",
        "Custom (cron)"
       ]
-     ]
+     ],
+     "help": "To run only when you press Run, use the Manual trigger instead."
     },
     {
      "key": "every",
@@ -269,9 +289,40 @@
      "showIf": {
       "mode": [
        "daily",
+       "weekdays",
        "weekly",
-       "days"
+       "monthly",
+       "days",
+       "once"
       ]
+     }
+    },
+    {
+     "key": "days_of_month",
+     "type": "string",
+     "title": "Days of the month",
+     "help": "A list of numbers, 1 to 31. A day past the month's end (31 in April) runs on its last day.",
+     "showIf": {
+      "mode": "monthly"
+     }
+    },
+    {
+     "key": "date",
+     "type": "string",
+     "title": "On (YYYY-MM-DD)",
+     "placeholder": "2026-12-24",
+     "help": "It runs once, at this date and time, and never again.",
+     "showIf": {
+      "mode": "once"
+     }
+    },
+    {
+     "key": "dates",
+     "type": "string",
+     "title": "Dates and times",
+     "help": "A list of \"YYYY-MM-DD HH:MM\", for example [\"2026-12-24 09:00\", \"2027-01-02 18:30\"].",
+     "showIf": {
+      "mode": "dates"
      }
     },
     {
@@ -302,10 +353,30 @@
      }
     },
     {
+     "key": "windows",
+     "type": "string",
+     "title": "Only in these time windows (optional)",
+     "help": "A list of {\"from\": \"09:00\", \"to\": \"17:00\", \"days\": [1, 2, 3, 4, 5], \"months\": [1, 12]}: it runs only inside one of them, from \"from\" up to (not at) \"to\"; a window whose \"to\" is before its \"from\" runs past midnight. days: 0 Sunday to 6 Saturday; months: 1 to 12; empty means any. No windows: always."
+    },
+    {
+     "key": "start",
+     "type": "string",
+     "title": "Starting (optional)",
+     "placeholder": "2026-12-01 09:00",
+     "help": "YYYY-MM-DD HH:MM: no run before it."
+    },
+    {
+     "key": "end",
+     "type": "string",
+     "title": "Ending (optional)",
+     "placeholder": "2027-03-31 18:00",
+     "help": "YYYY-MM-DD HH:MM: no run after it."
+    },
+    {
      "key": "timezone",
      "type": "string",
      "title": "Timezone",
-     "help": "An IANA name, for example Europe/London. Blank = UTC."
+     "help": "An IANA name, for example Europe/London. Blank = UTC. Every time above is read in it."
     }
    ],
    "hint": "Runs at the times shown, in the timezone chosen. A time missed while the platform restarts still runs if it is less than 5 minutes late.",
@@ -335,9 +406,29 @@
    "frame_mode": false,
    "custom": true,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
-   "defaults": {},
-   "fields": [],
+   "defaults": {
+    "respond": "immediately"
+   },
+   "fields": [
+    {
+     "key": "respond",
+     "type": "enum",
+     "title": "Respond",
+     "options": [
+      [
+       "immediately",
+       "At once (202)"
+      ],
+      [
+       "webhook_response",
+       "From a Webhook response step"
+      ]
+     ],
+     "help": "From a Webhook response step: the call waits up to 30 seconds for that step, then gets 202 with the run's id."
+    }
+   ],
    "hint": "",
    "output_sample": null,
    "outputs": {
@@ -365,6 +456,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "channelUrl",
    "defaults": {
     "platform": "slack",
@@ -431,6 +523,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "connectorUrl",
    "defaults": {
     "provider": "",
@@ -466,7 +559,7 @@
      "placeholder": "{ \"repository.name\": \"salon-site\" }"
     }
    ],
-   "hint": "",
+   "hint": "Save the workflow to get this trigger's address and signing secret, then add a webhook in the provider's own webhook settings. In GitHub: the repository's Settings, Webhooks, Add webhook. Payload URL = the address; Content type = application/json (the default form type arrives empty); Secret = the signing secret; choose the same event as Event type. Other providers (HighLevel, for example) have their own webhook settings with the same three things. The step starts only on its own event type.",
    "output_sample": null,
    "outputs": {
     "text": {
@@ -493,6 +586,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "source": null,
@@ -562,12 +656,13 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {},
    "fields": [
     {
      "type": "note",
-     "text": "Runs on every frame of a stream that uses this workflow. {{trigger.image}} is the frame (its privacy masks already applied), {{trigger.frame}} its number, {{trigger.t}} its time in the video (seconds) and {{trigger.source.name}} the camera. Only Find, Filter, Crop and Draw objects, Condition and For-each can follow it: the objects of the last Find or Filter step that ran are the frame's answer, which the camera's zones, lines and rules then read."
+     "text": "Runs on every frame of a stream that uses this workflow. {{trigger.image}} is the frame (its privacy masks already applied), {{trigger.frame}} its number, {{trigger.t}} its time in the video (seconds) and {{trigger.source.name}} the camera. Only Find, Filter, Crop and Draw objects, Router, Iterator, the aggregators, Set variable and a Data table Insert can follow it: the objects of the last Find or Filter step that ran are the frame's answer, which the camera's zones, lines and rules then read."
     }
    ],
    "hint": "Publish the workflow, then choose it when you start a stream in Training Data (Cloud Streaming). Each Find objects call of each frame is paid from the balance of the person who started the stream.",
@@ -609,11 +704,13 @@
    "frame_mode": false,
    "custom": true,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "prompt": "",
     "agent_id": null,
-    "agent_name": ""
+    "agent_name": "",
+    "workflows": []
    },
    "fields": [],
    "hint": "",
@@ -650,6 +747,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "prompt": "",
@@ -763,6 +861,7 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "image": "",
@@ -876,6 +975,7 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
@@ -957,6 +1057,7 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
@@ -988,7 +1089,7 @@
      "title": "At most this many crops"
     }
    ],
-   "hint": "Run a step on each crop with a For-each over {{nodes.<id>.output.images}}.",
+   "hint": "Run steps on each crop with an Iterator over {{nodes.<id>.output.images}}.",
    "output_sample": {
     "images": [
      {
@@ -1027,6 +1128,7 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
@@ -1080,6 +1182,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "tool": "",
@@ -1104,7 +1207,7 @@
      "placeholder": "{ \"owner\": \"me\" }"
     }
    ],
-   "hint": "Read-only tools run unattended; approval-required tools are blocked in workflows.",
+   "hint": "A tool that only reads runs at once. A tool that needs approval waits for your approval each time a run reaches it, then runs.",
    "output_sample": {
     "text": "tool result text",
     "result": "(the tool result)",
@@ -1139,6 +1242,7 @@
    "frame_mode": false,
    "custom": true,
    "palette": false,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "agent_id": null,
@@ -1189,6 +1293,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "code": "",
@@ -1296,6 +1401,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "kind": "log",
@@ -1437,6 +1543,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "method": "GET",
@@ -1502,7 +1609,8 @@
    "billable": false,
    "frame_mode": true,
    "custom": false,
-   "palette": true,
+   "palette": false,
+   "retired": true,
    "custom_tail": "",
    "defaults": {
     "expression": ""
@@ -1552,6 +1660,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "approval",
    "defaults": {
     "message": "Approve to continue?"
@@ -1599,7 +1708,8 @@
    "billable": false,
    "frame_mode": true,
    "custom": true,
-   "palette": true,
+   "palette": false,
+   "retired": true,
    "custom_tail": "",
    "defaults": {
     "items_template": "",
@@ -1643,6 +1753,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "seconds": 5
@@ -1679,6 +1790,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "graph_id": null,
@@ -1723,6 +1835,7 @@
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "operation": "insert",
@@ -2150,6 +2263,7 @@
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "table": null,
@@ -2215,17 +2329,548 @@
    "branches": []
   },
   {
-   "type": "data.sql",
-   "category": "data",
-   "label": "SQL database",
-   "sub": "Postgres, MySQL / MariaDB, SQL Server",
+   "type": "logic.router",
+   "category": "logic",
+   "label": "Router",
+   "sub": "Send the run down every matching route",
    "order": 26,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "routes": [
+     {
+      "id": "route_1",
+      "label": "",
+      "match": "all",
+      "filters": [
+       {
+        "left": "",
+        "op": "eq",
+        "right": ""
+       }
+      ]
+     }
+    ],
+    "fallback": true
+   },
+   "fields": [
+    {
+     "type": "note",
+     "text": "Each route has filters (a value, an operator, a value) matched All or Any. Every route whose filters match runs, in order; a route with no filters always matches. The fallback runs only when no route matched."
+    },
+    {
+     "key": "routes",
+     "type": "kv",
+     "title": "Routes",
+     "addLabel": "+ Add route",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "id",
+       "ph": "route_1",
+       "mono": true
+      },
+      {
+       "key": "label",
+       "ph": "label"
+      },
+      {
+       "key": "match",
+       "ph": "match",
+       "options": [
+        [
+         "all",
+         "All filters"
+        ],
+        [
+         "any",
+         "Any filter"
+        ]
+       ]
+      }
+     ],
+     "help": "Each route: {id, label, match: all|any, filters: [{left, op, right}]}. Operators: eq, ne, gt, gte, lt, lte, contains, not_contains, starts_with, ends_with, exists, not_exists, is_empty, not_empty, matches. left and right are templates; numbers compare as numbers when both sides are numbers."
+    },
+    {
+     "key": "fallback",
+     "type": "boolean",
+     "title": "Fallback route (runs when no route matched)"
+    }
+   ],
+   "hint": "Connect each route's handle to the steps it runs. A run can take several routes at once.",
+   "output_sample": {
+    "routes_taken": [
+     "route_1"
+    ],
+    "text": "route_1"
+   },
+   "outputs": {
+    "routes_taken": {
+     "kind": "list",
+     "description": "the ids of the routes that ran, in order (fallback when none matched)"
+    },
+    "text": {
+     "kind": "text",
+     "description": "the routes that ran, comma separated"
+    }
+   },
+   "inputs": {},
+   "branches": "routes",
+   "operators": [
+    [
+     "eq",
+     "equals"
+    ],
+    [
+     "ne",
+     "does not equal"
+    ],
+    [
+     "gt",
+     ">"
+    ],
+    [
+     "gte",
+     ">="
+    ],
+    [
+     "lt",
+     "<"
+    ],
+    [
+     "lte",
+     "<="
+    ],
+    [
+     "contains",
+     "contains"
+    ],
+    [
+     "not_contains",
+     "does not contain"
+    ],
+    [
+     "starts_with",
+     "starts with"
+    ],
+    [
+     "ends_with",
+     "ends with"
+    ],
+    [
+     "exists",
+     "exists"
+    ],
+    [
+     "not_exists",
+     "does not exist"
+    ],
+    [
+     "is_empty",
+     "is empty"
+    ],
+    [
+     "not_empty",
+     "is not empty"
+    ],
+    [
+     "matches",
+     "matches pattern"
+    ]
+   ]
+  },
+  {
+   "type": "logic.iterator",
+   "category": "logic",
+   "label": "Iterator",
+   "sub": "Run the next steps once per item",
+   "order": 27,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": true,
    "custom": false,
    "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "array": ""
+   },
+   "fields": [
+    {
+     "key": "array",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Array",
+     "placeholder": "{{nodes.<id>.output.rows}}",
+     "help": "A list from an earlier step. Each item runs the steps after the Iterator, one item after another, up to the first aggregator whose Source is this Iterator: read the item as {{item}}, its number as {{nodes.<this step>.output.index}} (from 1) and the count as {{nodes.<this step>.output.total}}."
+    }
+   ],
+   "hint": "Every item runs; there is no item limit. The run's spend limit and this step's timeout end a long loop with the reason. Approval, Generate media and a Delay over 60 seconds cannot be inside an Iterator.",
+   "output_sample": {
+    "value": "(the item)",
+    "index": 1,
+    "total": 3,
+    "text": "3 items"
+   },
+   "outputs": {
+    "value": {
+     "kind": "any",
+     "description": "inside the loop: the item"
+    },
+    "index": {
+     "kind": "number",
+     "description": "inside the loop: the item's number, from 1"
+    },
+    "total": {
+     "kind": "number",
+     "description": "how many items"
+    },
+    "text": {
+     "kind": "text",
+     "description": "how many items, in words"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "logic.array_aggregator",
+   "category": "logic",
+   "label": "Array aggregator",
+   "sub": "Collect each item's results into a list",
+   "order": 28,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "source": "",
+    "fields": [],
+    "group_by": ""
+   },
+   "fields": [
+    {
+     "key": "source",
+     "type": "enum",
+     "optionsKey": "iterators",
+     "title": "Source (an Iterator)",
+     "placeholder": "Select an Iterator",
+     "help": "The Iterator whose items this step collects. It runs once, after the Iterator's last item."
+    },
+    {
+     "key": "fields",
+     "type": "kv",
+     "title": "Fields to collect",
+     "addLabel": "+ Add field",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "{{item.email}}"
+      }
+     ],
+     "help": "Each item becomes one entry with these fields. No fields: each item itself is collected."
+    },
+    {
+     "key": "group_by",
+     "type": "string",
+     "insertable": true,
+     "title": "Group by (optional)",
+     "placeholder": "{{item.country}}",
+     "help": "One list per value, as groups: [{key, array}]."
+    }
+   ],
+   "hint": "An item that failed is not collected; it is counted in failed, and fails this step unless its On error is Continue.",
+   "output_sample": {
+    "array": [
+     {
+      "email": "a@example.com"
+     }
+    ],
+    "count": 1,
+    "failed": 0
+   },
+   "outputs": {
+    "array": {
+     "kind": "list",
+     "description": "one entry per item that succeeded"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many entries"
+    },
+    "failed": {
+     "kind": "number",
+     "description": "how many items failed"
+    },
+    "groups": {
+     "kind": "list",
+     "description": "with Group by: [{key, array}] in the order the keys first appear"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "logic.text_aggregator",
+   "category": "logic",
+   "label": "Text aggregator",
+   "sub": "Join each item's text",
+   "order": 29,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "source": "",
+    "text": "",
+    "separator": "\n",
+    "group_by": "",
+    "group_separator": "\n\n"
+   },
+   "fields": [
+    {
+     "key": "source",
+     "type": "enum",
+     "optionsKey": "iterators",
+     "title": "Source (an Iterator)",
+     "placeholder": "Select an Iterator",
+     "help": "The Iterator whose items this step collects. It runs once, after the Iterator's last item."
+    },
+    {
+     "key": "text",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Text per item",
+     "placeholder": "{{item.name}}: {{nodes.<id>.output.text}}"
+    },
+    {
+     "key": "separator",
+     "type": "string",
+     "title": "Separator",
+     "placeholder": "a new line",
+     "help": "Between the items' texts. Empty: a new line."
+    },
+    {
+     "key": "group_by",
+     "type": "string",
+     "insertable": true,
+     "title": "Group by (optional)",
+     "placeholder": "{{item.country}}"
+    },
+    {
+     "key": "group_separator",
+     "type": "string",
+     "title": "Between groups",
+     "placeholder": "a blank line"
+    }
+   ],
+   "hint": "An item that failed is not joined; it is counted in failed, and fails this step unless its On error is Continue.",
+   "output_sample": {
+    "text": "first\nsecond",
+    "count": 2,
+    "failed": 0
+   },
+   "outputs": {
+    "text": {
+     "kind": "text",
+     "description": "the items' texts joined"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many items were joined"
+    },
+    "failed": {
+     "kind": "number",
+     "description": "how many items failed"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.set_variable",
+   "category": "data",
+   "label": "Set variable",
+   "sub": "Keep a value for the later steps",
+   "order": 30,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "variables": [
+     {
+      "name": "",
+      "value": ""
+     }
+    ]
+   },
+   "fields": [
+    {
+     "key": "variables",
+     "type": "kv",
+     "title": "Variables",
+     "addLabel": "+ Add variable",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "value or {{template}}"
+      }
+     ],
+     "help": "Later steps read each as {{vars.<name>}}. A name of the workflow's own variables is overwritten for the rest of the run. Inside an Iterator the value is the item's own, until the aggregator."
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "variables": {
+     "total": 3
+    },
+    "text": "1 set"
+   },
+   "outputs": {
+    "variables": {
+     "kind": "object",
+     "description": "the variables set, by name"
+    },
+    "text": {
+     "kind": "text",
+     "description": "how many were set"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.webhook_response",
+   "category": "action",
+   "label": "Webhook response",
+   "sub": "Answer the webhook call that started the run",
+   "order": 31,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "status": 200,
+    "body": "",
+    "content_type": "application/json",
+    "headers": []
+   },
+   "fields": [
+    {
+     "type": "note",
+     "text": "Set the Webhook trigger's Respond to \"From a Webhook response step\": the call waits up to 30 seconds for this step, then gets 202 with the run's id."
+    },
+    {
+     "key": "status",
+     "type": "number",
+     "min": 200,
+     "max": 599,
+     "title": "Status"
+    },
+    {
+     "key": "body",
+     "type": "textarea",
+     "rows": 5,
+     "insertable": true,
+     "title": "Body",
+     "placeholder": "{ \"ok\": true, \"id\": \"{{nodes.<id>.output.row.id}}\" }",
+     "help": "At most 1 MB."
+    },
+    {
+     "key": "content_type",
+     "type": "string",
+     "title": "Content type",
+     "placeholder": "application/json"
+    },
+    {
+     "key": "headers",
+     "type": "kv",
+     "title": "Headers (optional)",
+     "addLabel": "+ Add header",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "X-Example",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "value"
+      }
+     ],
+     "help": "No cookies (Set-Cookie) and no hop-by-hop headers."
+    }
+   ],
+   "hint": "A run answers its webhook call once; a second Webhook response fails. A Test run sends nothing.",
+   "output_sample": {
+    "status": 200,
+    "sent": true
+   },
+   "outputs": {
+    "status": {
+     "kind": "number",
+     "description": "the status sent"
+    },
+    "sent": {
+     "kind": "boolean",
+     "description": "whether a waiting webhook call got it"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.sql",
+   "category": "data",
+   "label": "SQL database",
+   "sub": "Postgres, MySQL / MariaDB, SQL Server",
+   "order": 32,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "connection": "",
@@ -2625,13 +3270,14 @@
    "category": "data",
    "label": "MongoDB",
    "sub": "Find, insert, update, delete, aggregate",
-   "order": 27,
+   "order": 33,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "connection": "",
@@ -2901,13 +3547,14 @@
    "category": "data",
    "label": "Redis",
    "sub": "Get, set, keys, hashes, lists, publish",
-   "order": 28,
+   "order": 34,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "connection": "",
@@ -3156,13 +3803,14 @@
    "category": "trigger",
    "label": "New database rows",
    "sub": "New rows in a table or collection",
-   "order": 29,
+   "order": 35,
    "trigger": true,
    "executable": true,
    "billable": false,
    "frame_mode": false,
    "custom": false,
    "palette": true,
+   "retired": false,
    "custom_tail": "",
    "defaults": {
     "connection": "",

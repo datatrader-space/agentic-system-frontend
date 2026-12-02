@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import fixture from './__fixtures__/wfStepTypes.json'
 import {
   WF_NODE_DEFS, WF_TYPES, WF_PALETTE_ORDER, WF_ICONS, WF_CATEGORIES, WF_KINDS, setStepRegistry, resetStepRegistry,
-  stepRegistryReady, wfDef, wfIcon, wfFields, wfDefaultData, wfOutputSample, wfPaletteItems, wfFieldShown, wfForeachInner, wfForeachInnerTypes,
+  stepRegistryReady, wfDef, wfIcon, wfBranchHandles, routerHandles, wfFields, wfDefaultData, wfOutputSample, wfPaletteItems, wfFieldShown, wfForeachInner, wfForeachInnerTypes,
 } from './wfNodeDefinitions'
 
 const apiMock = vi.hoisted(() => ({ getWorkflowStepTypes: vi.fn() }))
@@ -61,12 +61,15 @@ describe('the registry taken from the server', () => {
     expect(inputs.cols[1].options).toEqual([['text', 'Text'], ['image', 'Image']])
   })
 
-  it('maps frame_mode: the frame trigger, the vision steps, Condition, For-each and a Data table or SQL database Insert may run on a camera frame', () => {
+  it('maps frame_mode: the frame trigger, the vision steps, the flow steps (ADM-1413) and a Data table or SQL database Insert may run on a camera frame', () => {
     expect(wfDef('trigger.frame')).toMatchObject({ trigger: true, frameMode: true, label: 'Each camera frame', icon: 'lucide:aperture' })
     expect(wfOutputSample('trigger.frame')).toMatchObject({ image: { kind: 'image' }, frame: 0, source: { name: 'Camera' } })
     const frame = WF_TYPES.filter((t) => wfDef(t).frameMode).sort()
     // ADM-1363: a Data table or SQL database step may follow a frame trigger (its Insert rows are buffered per stream).
-    expect(frame).toEqual(['data.sql', 'data.table', 'logic.condition', 'logic.foreach', 'trigger.frame', 'vision.crop', 'vision.draw', 'vision.filter', 'vision.model'])
+    // ADM-1413: Router, Iterator, the two aggregators and Set variable have no side effects, so they may too; the retired
+    // Condition and For-each still may (an old frame workflow keeps running).
+    expect(frame).toEqual(['data.set_variable', 'data.sql', 'data.table', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
+      'logic.iterator', 'logic.router', 'logic.text_aggregator', 'trigger.frame', 'vision.crop', 'vision.draw', 'vision.filter', 'vision.model'])
     const json = fresh()
     delete json.steps.find((s) => s.type === 'vision.draw').frame_mode
     setStepRegistry(json)
@@ -151,5 +154,22 @@ describe('loading it once per page session', () => {
     apiMock.getWorkflowStepTypes.mockResolvedValueOnce({ data: fresh() })
     await expect(loadStepRegistry()).resolves.toBe(true)
     expect(apiMock.getWorkflowStepTypes).toHaveBeenCalledTimes(4)
+  })
+})
+
+describe('the ADM-1413 steps (plan §9.1)', () => {
+  it('each new step type has a Lucide icon that exists', () => {
+    for (const t of ['logic.router', 'logic.iterator', 'logic.array_aggregator', 'logic.text_aggregator', 'data.set_variable', 'action.webhook_response']) {
+      expect(hasLucide(WF_ICONS[t])).toBe(true)
+    }
+  })
+
+  it("a Router's outputs are its route ids in order, then fallback while it is on (registry branches: routes)", () => {
+    const data = { routes: [{ id: 'route_2' }, { id: 'route_1' }], fallback: true }
+    expect(routerHandles(data)).toEqual(['route_2', 'route_1', 'fallback'])
+    expect(wfBranchHandles('logic.router', { ...data, fallback: false })).toEqual(['route_2', 'route_1'])
+    expect(wfBranchHandles('logic.router', {})).toEqual([])
+    setStepRegistry({ ...fresh(), steps: [...fresh().steps, { type: 'logic.router', category: 'logic', label: 'Router', branches: 'routes' }] })
+    expect(wfDef('logic.router')).toMatchObject({ branchesFrom: 'routes', branches: [], icon: 'lucide:git-fork' })
   })
 })

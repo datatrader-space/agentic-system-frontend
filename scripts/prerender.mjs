@@ -74,7 +74,10 @@ export function bootScript({ hideWhenSignedIn, hintKey }) {
     : ''
   return '(function(){var d=document.documentElement;'
     + 'function get(k){try{return localStorage.getItem(k)}catch(e){return null}}'
-    + `d.setAttribute('data-theme',get('app-theme')==='dark'?'dark':'light');${hint}`
+    // 'system' (ADM-1413) follows the device, as useTheme does once the app runs.
+    + "var t=get('app-theme'),m=typeof matchMedia=='function'?matchMedia:null;"
+    + "d.setAttribute('data-theme',t==='dark'||(t==='system'&&m&&m('(prefers-color-scheme: dark)').matches)?'dark':'light');"
+    + hint
     + "document.addEventListener('submit',function(e){var t=e.target;"
     + "if(t&&t.closest&&t.closest('#app[data-prerendered]'))e.preventDefault()},true)})()"
 }

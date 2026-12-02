@@ -1,7 +1,8 @@
-// The node window's pure logic (ADM-1333): engine paths, the schema view, the Input pane's sources and number checks.
+// The step window's pure logic (ADM-1333, ADM-1413): engine paths, the schema view, the mapping panel's sources and
+// search, and number checks.
 import { describe, expect, it } from 'vitest'
 import {
-  buildSources, mergeNodeStates, numberProblem, pickerItems, prettyPathToEngine, resolvePath, schemaOf,
+  buildSources, filterValue, mergeNodeStates, numberProblem, pickerItems, prettyPathToEngine, resolvePath, schemaOf,
   schemaPaths, secretVarNames, tokenResolves, varsValue,
 } from './wfNodeModalModel'
 import { checkTemplateTokens } from '@/utils/wfVarExpr'
@@ -145,5 +146,70 @@ describe('number settings (F5)', () => {
     expect(numberProblem('1.5', opts)).toBe('Retries must be a whole number.')
     expect(numberProblem(NaN, opts)).toBe('Retries must be a number.')
     expect(numberProblem('0', { min: 0, minExclusive: true, label: 'Timeout' })).toBe('Timeout must be more than 0.')
+  })
+})
+
+describe('the mapping panel (ADM-1413 plan §4.4)', () => {
+  it('filterValue keeps the matching keys and values with the path to them, and nothing else', () => {
+    const v = { order: { id: 7, customer: { name: 'Ada' } }, other: 'x', list: [{ sku: 'A1' }, { sku: 'B2' }] }
+    expect(filterValue(v, 'ada')).toEqual({ order: { customer: { name: 'Ada' } } })
+    expect(filterValue(v, 'customer')).toEqual({ order: { customer: { name: 'Ada' } } })
+    expect(filterValue(v, 'b2')).toEqual({ list: [null, { sku: 'B2' }] })
+    expect(filterValue(v, 'nothing')).toBeUndefined()
+    expect(filterValue(v, '')).toBe(v)
+  })
+
+  it('inside an Iterator scope `item` comes first; after its aggregator it is gone', () => {
+    const ns = [
+      { id: 'it', type: 'logic.iterator', data: { array: '{{nodes.src.output.rows}}' } },
+      { id: 'src', type: 'action.http', data: {} },
+      { id: 'in', type: 'action.http', data: {} },
+      { id: 'agg', type: 'logic.text_aggregator', data: { source: 'it' } },
+      { id: 'out', type: 'action.http', data: {} },
+    ]
+    const es = [{ source: 'src', target: 'it' }, { source: 'it', target: 'in' }, { source: 'in', target: 'agg' }, { source: 'agg', target: 'out' }]
+    const states = { src: { status: 'succeeded', output: { rows: [{ a: 1 }] } } }
+    const inside = buildSources({ nodeId: 'in', nodes: ns, edges: es, states })
+    expect(inside[0]).toMatchObject({ id: 'item', base: 'item', value: { a: 1 }, real: true })
+    expect(buildSources({ nodeId: 'out', nodes: ns, edges: es, states }).some((s) => s.id === 'item')).toBe(false)
+    // After a run, the iterator's own per-item value wins.
+    const ran = buildSources({ nodeId: 'in', nodes: ns, edges: es, states: { ...states, it: { status: 'succeeded', output: { value: { a: 9 }, index: 1, total: 1 } } } })
+    expect(ran[0].value).toEqual({ a: 9 })
+  })
+
+  it('an upstream Set variable step adds {{vars.<name>}}: its run value when it ran, else the value it is given', () => {
+    const ns = [{ id: 'sv', type: 'data.set_variable', data: { variables: [{ name: 'region', value: '{{trigger.r}}' }] } }, { id: 'x', type: 'action.http', data: {} }]
+    const es = [{ source: 'sv', target: 'x' }]
+    const before = buildSources({ nodeId: 'x', nodes: ns, edges: es, vars: { tier: 'gold' } }).find((s) => s.id === 'vars')
+    expect(before.value).toEqual({ tier: 'gold', region: '{{trigger.r}}' })
+    const after = buildSources({ nodeId: 'x', nodes: ns, edges: es, states: { sv: { status: 'succeeded', output: { variables: { region: 'eu' } } } } }).find((s) => s.id === 'vars')
+    expect(after.value).toEqual({ region: 'eu' })
+  })
+})
+
+describe('the Iterator item from the run (ADM-1413 live check: it showed "Sample" after a run)', () => {
+  const ns = [
+    { id: 'start', type: 'trigger.manual', data: {} },
+    { id: 'it', type: 'logic.iterator', data: { label: 'Each name', array: '{{trigger.names}}' } },
+    { id: 'route', type: 'action.http', data: {} },
+  ]
+  const es = [{ source: 'start', target: 'it' }, { source: 'it', target: 'route' }]
+  const item = (opts) => buildSources({ nodeId: 'route', nodes: ns, edges: es, ...opts })[0]
+
+  it("is the Iterator's per-item output value in the run's timeline", () => {
+    const timeline = [{ node_id: 'it', iteration: 1, output: { value: 'Ann', index: 1, total: 2 } }, { node_id: 'it', iteration: 2, output: { value: 'Bob', index: 2, total: 2 } }]
+    expect(item({ timeline })).toMatchObject({ id: 'item', value: 'Bob', real: true })
+  })
+
+  it('else the first item of the array the Iterator read from the trigger, JSON text parsed', () => {
+    const states = { start: { status: 'succeeded', output: { text: '', trigger: { names: '["Ann", "Bob"]' } } }, it: { status: 'succeeded', output: { total: 2, text: '2 items' } } }
+    expect(item({ states })).toMatchObject({ value: 'Ann', real: true })
+    const listed = { start: { status: 'succeeded', output: { trigger: { names: ['Cy'] } } } }
+    expect(item({ states: listed })).toMatchObject({ value: 'Cy', real: true })
+  })
+
+  it('else the item an attempt inside the scope was given; a sample only with no run', () => {
+    expect(item({ timeline: [{ node_id: 'route', iteration: 3, iteration_of: 'it', input: { item: { id: 7 } } }] })).toMatchObject({ value: { id: 7 }, real: true })
+    expect(item({})).toMatchObject({ real: false })
   })
 })

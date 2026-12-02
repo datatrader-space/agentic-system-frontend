@@ -1,0 +1,93 @@
+// A Run tool step's parameters as fields (ADM-1413 plan §4.3): types to controls, and where the values are stored.
+import { describe, expect, it } from 'vitest'
+import { serializeNode } from '../wfNodeData'
+import { findMcpTool, findTool, paramControl, paramsFromSchema, paramsOf, paramsPatch, parseJsonParam, rowValue } from './toolParams'
+import { mergeDraft } from './nodeEditor'
+
+describe('toolParams', () => {
+  it('maps the backend parameter types to controls', () => {
+    expect(paramControl({ name: 'owner', type: 'string' })).toBe('text')
+    expect(paramControl({ name: 'body', type: 'string' })).toBe('textarea')
+    expect(paramControl({ name: 'x', type: 'string', description: 'The issue description' })).toBe('textarea')
+    expect(paramControl({ name: 'n', type: 'int' })).toBe('number')
+    expect(paramControl({ name: 'n', type: 'number' })).toBe('number')
+    expect(paramControl({ name: 'b', type: 'bool' })).toBe('switch')
+    expect(paramControl({ name: 'b', type: 'boolean' })).toBe('switch')
+    expect(paramControl({ name: 's', type: 'choice', choices: ['open', 'closed'] })).toBe('select')
+    expect(paramControl({ name: 'l', type: 'list' })).toBe('list')
+    expect(paramControl({ name: 'l', type: 'array' })).toBe('list')
+    expect(paramControl({ name: 'd', type: 'dict' })).toBe('object')
+  })
+
+  it('reads the params from the JSON text the document holds, else from params', () => {
+    expect(paramsOf({ params_json: '{ "a": 1 }', params: { a: 0 } })).toEqual({ a: 1 })
+    expect(paramsOf({ params_json: '{ bad', params: { a: 2 } })).toEqual({ a: 2 })
+    expect(paramsOf({ params: { a: 3 } })).toEqual({ a: 3 })
+    expect(paramsOf({})).toEqual({})
+  })
+
+  it('stores the object in data.params and removes params_json, so the saved step is exactly the object the engine reads', () => {
+    const hydrated = { tool: 'GITHUB_CREATE_ISSUE', params: {}, params_json: '{}' }
+    const next = mergeDraft(hydrated, paramsPatch({ owner: 'me', labels: ['bug'], count: 2 }))
+    expect(next).toEqual({ tool: 'GITHUB_CREATE_ISSUE', params: { owner: 'me', labels: ['bug'], count: 2 } })
+    expect(serializeNode('action.tool', next).params).toEqual({ owner: 'me', labels: ['bug'], count: 2 })
+  })
+
+  it('a row value that reads as a number, true/false, null or JSON is saved as that; anything else as text', () => {
+    expect(rowValue('5')).toBe(5)
+    expect(rowValue('true')).toBe(true)
+    expect(rowValue('[1,2]')).toEqual([1, 2])
+    expect(rowValue('{{item.id}}')).toBe('{{item.id}}')
+    expect(rowValue('hello')).toBe('hello')
+  })
+
+  it('the JSON view says what is wrong and saves nothing then', () => {
+    expect(parseJsonParam('["a"]', 'list')).toEqual({ value: ['a'] })
+    expect(parseJsonParam('{"a":1}', 'list').problem).toContain('JSON list')
+    expect(parseJsonParam('{ bad', 'object').problem).toBe('This is not valid JSON.')
+    expect(parseJsonParam('', 'object')).toEqual({ value: undefined })
+  })
+
+  it('finds a tool by name without case', () => {
+    expect(findTool([{ name: 'GITHUB_CREATE_ISSUE' }], 'github_create_issue')).toEqual({ name: 'GITHUB_CREATE_ISSUE' })
+    expect(findTool([], 'X')).toBeNull()
+  })
+})
+
+describe('an MCP tool input_schema', () => {
+  const schema = {
+    type: 'object', required: ['query'],
+    properties: {
+      query: { type: 'string', description: 'What to search' },
+      limit: { type: ['integer', 'null'], default: 10 },
+      exact: { type: 'boolean' },
+      sort: { type: 'string', enum: ['new', 'top'] },
+      tags: { type: 'array', items: { type: 'string' } },
+      filter: { type: 'object' },
+    },
+  }
+
+  it('becomes the same parameter list, so the same controls are drawn', () => {
+    const ps = paramsFromSchema(schema)
+    expect(ps).toEqual([
+      { name: 'query', type: 'string', required: true, default: null, description: 'What to search', choices: null },
+      { name: 'limit', type: 'integer', required: false, default: 10, description: '', choices: null },
+      { name: 'exact', type: 'boolean', required: false, default: null, description: '', choices: null },
+      { name: 'sort', type: 'string', required: false, default: null, description: '', choices: ['new', 'top'] },
+      { name: 'tags', type: 'array', required: false, default: null, description: '', choices: null },
+      { name: 'filter', type: 'object', required: false, default: null, description: '', choices: null },
+    ])
+    expect(ps.map(paramControl)).toEqual(['text', 'number', 'switch', 'select', 'list', 'object'])
+    expect(paramsFromSchema(null)).toEqual([])
+    expect(paramsFromSchema({ type: 'object' })).toEqual([])
+  })
+
+  it('finds the tool by server id and its raw or full MCP_<SLUG>_<RAW> name', () => {
+    const servers = [{ id: 7, slug: 'docs-search', name: 'Docs', tools: [{ name: 'search_docs', input_schema: schema }] }, { id: 8, slug: 'x', tools: [{ name: 'search_docs' }] }]
+    expect(findMcpTool(servers, 7, 'search_docs')?.input_schema).toBe(schema)
+    expect(findMcpTool(servers, '7', 'MCP_DOCS_SEARCH_SEARCH_DOCS')?.input_schema).toBe(schema)
+    expect(findMcpTool(servers, 8, 'MCP_DOCS_SEARCH_SEARCH_DOCS')).toBeNull()
+    expect(findMcpTool(servers, 9, 'search_docs')).toBeNull()
+    expect(findMcpTool(servers, 7, '')).toBeNull()
+  })
+})

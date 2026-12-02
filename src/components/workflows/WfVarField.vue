@@ -10,8 +10,12 @@
 
   INSERTING A TOKEN, three ways, all at the caret:
     - type {{ or @ (at the start of a word) to open a picker of the keys;
-    - drop a key dragged from the Input pane (nothing closes on dragstart, F19);
-    - press Enter on a key in the Input pane: it goes into the field focused last (WCAG 2.5.7, via the node editor).
+    - drop a value dragged from the mapping panel (nothing closes on dragstart, F19);
+    - click (or Enter on) a value in the mapping panel: it goes into the field focused last (WCAG 2.5.7, via the node
+      editor). Focusing the field opens the mapping panel beside the step window (ADM-1413 plan §4.4).
+
+  `mappable` false (the field's Map switch is off): a plain text field. No picker, no drop, and focusing it does not
+  open the mapping panel.
 
   Props `keys` and `check` default to the node window's editor, so the field works inside the window with no wiring.
   `separator` (e.g. ', '): the field holds a list of references; an inserted token is set apart from its neighbours
@@ -19,7 +23,7 @@
   Emits: update:modelValue (the whole new text), focus, blur.
 -->
 <template>
-  <div class="wvf" :class="{ 'wvf--multi': multiline, 'wvf--mono': mono, 'wvf--bad': problems.length > 0 }">
+  <div class="wvf" :data-mapped="mappable ? 'true' : 'false'" :class="{ 'wvf--multi': multiline, 'wvf--mono': mono, 'wvf--bad': problems.length > 0 }">
     <div class="wvf-box" @mousemove="onHover" @mouseleave="hoverMessage = ''">
       <div ref="mirrorEl" class="wvf-mirror" :class="{ 'wvf-mirror--multi': multiline }" aria-hidden="true"><template v-for="(seg, i) in segments" :key="i"><span v-if="seg.token" class="wvf-pill" :class="`is-${seg.state}`" :data-problem="seg.message || null">{{ seg.text }}</span><template v-else>{{ seg.text }}</template></template>&#8203;</div>
       <textarea
@@ -113,6 +117,7 @@ const props = defineProps({
   // (text) => tokens with { start, end, raw, problem, message, state }; default: the node window's check.
   check: { type: Function, default: null },
   separator: { type: String, default: '' },
+  mappable: { type: Boolean, default: true },
 })
 const emit = defineEmits(['update:modelValue', 'focus', 'blur'])
 
@@ -156,7 +161,7 @@ function onInput(e) {
   const grew = value.length > previousLength
   previousLength = value.length
   emit('update:modelValue', value)
-  if (!grew) return
+  if (!grew || !props.mappable) return
   const caret = e.target.selectionStart ?? value.length
   const before = value.slice(0, caret)
   if (before.endsWith('{{') && !before.endsWith('{{{')) openPicker(caret - 2, caret)
@@ -169,7 +174,8 @@ function onKeydown(e) {
 
 function onFocus(e) {
   previousLength = text.value.length
-  editor?.registerField(fieldApi)
+  if (props.mappable) editor?.registerField(fieldApi)
+  else editor?.unregisterField(fieldApi)
   emit('focus', e)
 }
 function onBlur(e) {
@@ -236,7 +242,7 @@ function onPick(item) {
 }
 
 // ── drag and drop (F19: the drag source in the Input pane stays mounted; nothing closes on dragstart) ──
-const carriesToken = (e) => Array.from(e.dataTransfer?.types || []).includes(WF_VAR_MIME)
+const carriesToken = (e) => props.mappable && Array.from(e.dataTransfer?.types || []).includes(WF_VAR_MIME)
 
 function onDragOver(e) {
   if (!carriesToken(e) || props.disabled) return

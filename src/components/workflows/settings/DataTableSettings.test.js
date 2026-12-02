@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // ADM-1363: the Data table step's settings. The table picker reads the WORKFLOW's workspace's tables, the values and
 // filters choose their column from the chosen table, and choosing Exists rewires the step's connections onto its
-// exists / missing outputs in the same history entry (Undo brings them back).
+// exists / missing outputs in the same history entry when the window is saved (Undo brings them back).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
@@ -40,7 +40,8 @@ async function mountStep(data, { edges = [], workspace = 5 } = {}) {
   await flushPromises()
   return ctx
 }
-const stepData = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 't1').data
+const stepData = (ctx) => ctx.editor.data.value
+const savedData = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 't1').data
 const opSelect = () => wrapper.findAll('select').find((s) => s.findAll('option').some((o) => o.text() === 'If a row exists'))
 
 describe('DataTableSettings (ADM-1363)', () => {
@@ -51,12 +52,13 @@ describe('DataTableSettings (ADM-1363)', () => {
     expect(tableSelect).toBeTruthy()
   })
 
-  it('values choose their column from the table; "Add every column" is one history entry', async () => {
+  it('values choose their column from the table; "Add every column" then Save is one history entry', async () => {
     const ctx = await mountStep({ operation: 'insert', table: 11, values: [] })
     expect(wrapper.text()).toContain('Required: email')
     const addAll = wrapper.findAll('button').find((b) => b.text().startsWith('Add every column'))
     await addAll.trigger('click')
     expect(stepData(ctx).values).toEqual([{ column: 'email', value: '' }, { column: 'visits', value: '' }])
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
     const colSelect = wrapper.get('select[aria-label="Values 1: column"]')
     expect(colSelect.findAll('option').map((o) => o.text())).toEqual(['Column…', 'Email (email) · text, required, unique', 'Visits (visits) · number'])
@@ -80,18 +82,20 @@ describe('DataTableSettings (ADM-1363)', () => {
     expect(stepData(ctx).filters).toEqual([{ column: 'id', op: 'eq', value: '' }])
   })
 
-  it('choosing Exists moves the plain connections onto "exists" in ONE entry, and back again', async () => {
+  it('choosing Exists moves the plain connections onto "exists" when saved, in ONE entry, and back again', async () => {
     const edges = [{ id: 'e1', source: 't1', target: 'n2' }]
     const ctx = await mountStep({ operation: 'get_rows', table: 11, filters: [] }, { edges })
     await opSelect().setValue('exists')
     expect(stepData(ctx).operation).toBe('exists')
-    expect(ctx.doc.edges.value).toEqual([{ id: 'e1', source: 't1', target: 'n2', sourceHandle: 'exists' }])
     expect(wfBranchHandles('data.table', stepData(ctx))).toEqual(['exists', 'missing'])
-    expect(ctx.history.past.value).toHaveLength(1)
     expect(wrapper.find('.dts-branches').element.textContent).toMatch(/^\s*Two outputs: exists runs when/)
+    expect(ctx.doc.edges.value).toEqual(edges)
+    ctx.save()
+    expect(ctx.doc.edges.value).toEqual([{ id: 'e1', source: 't1', target: 'n2', sourceHandle: 'exists' }])
+    expect(ctx.history.past.value).toHaveLength(1)
 
     ctx.history.undo()
-    expect(stepData(ctx).operation).toBe('get_rows')
+    expect(savedData(ctx).operation).toBe('get_rows')
     expect(ctx.doc.edges.value).toEqual(edges)
   })
 
@@ -102,6 +106,7 @@ describe('DataTableSettings (ADM-1363)', () => {
     ]
     const ctx = await mountStep({ operation: 'exists', table: 11, filters: [] }, { edges })
     await opSelect().setValue('count')
+    ctx.save()
     expect(ctx.doc.edges.value.map((e) => e.sourceHandle)).toEqual([undefined, undefined])
     expect(wfBranchHandles('data.table', stepData(ctx))).toEqual([])
   })
@@ -123,6 +128,7 @@ describe('DataTableSettings (ADM-1363)', () => {
     wrapper = mount(ctx.Host, { attachTo: document.body, global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
     await flushPromises()
     await opSelect().setValue('exists')
+    expect(ctx.save()).toBe(false)
     expect(ctx.doc.nodes.value[0].data.operation).toBe('get_rows')
     expect(ctx.doc.edges.value).toEqual(edges)
   })

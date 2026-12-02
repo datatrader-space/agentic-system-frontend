@@ -13,7 +13,7 @@
       <input
         :id="id" class="wcp-in mono" type="text" :value="current" :placeholder="field.placeholder || ''" autocomplete="off" spellcheck="false"
         :aria-describedby="describedby || undefined"
-        @focus="editor.begin(title)" @blur="editor.end()" @input="editor.set(field.key, $event.target.value, title)"
+        @input="editor.set(field.key, $event.target.value, title)"
       >
     </template>
     <select

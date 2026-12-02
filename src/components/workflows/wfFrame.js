@@ -5,7 +5,7 @@
 // the frame, as `{{trigger.image}}`.
 //
 // Pure, so the page, the picker and the node window read the same rules and they are tested without a DOM.
-import { WF_TYPES, wfDef } from '@/config/wfNodeDefinitions'
+import { WF_PALETTE_ORDER, wfDef } from '@/config/wfNodeDefinitions'
 
 export const FRAME_TRIGGER = 'trigger.frame'
 
@@ -29,9 +29,11 @@ export function frameRefusal(type) {
   return ''
 }
 
-/** The steps that may follow "Each camera frame", by their names, in the registry's order (enumerated, not a category). */
+/** The steps that may follow "Each camera frame", by their names, in the registry's order (enumerated, not a category).
+ *  Only steps a person can add (the palette): a retired step (Condition, For-each, ADM-1413) still runs on a frame in
+ *  an old workflow but is never offered, so the note does not name it. */
 export function frameStepLabels() {
-  return WF_TYPES.filter((t) => wfDef(t)?.frameMode && !wfDef(t).trigger).map((t) => wfDef(t).label)
+  return WF_PALETTE_ORDER.filter((t) => wfDef(t)?.frameMode && !wfDef(t).trigger).map((t) => wfDef(t).label)
 }
 
 /**

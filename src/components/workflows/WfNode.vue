@@ -10,7 +10,7 @@
   <div
     class="wf-node"
     :class="[`is-${view.state}`, { 'is-selected': selected, 'is-ghost': view.ghost, 'is-trigger': isTrigger, 'is-off': off, [`mark-${view.mark}`]: !!view.mark }]"
-    :style="{ '--wf-node-cat': `var(${category.token})`, '--wf-node-cat-soft': `var(${category.token}-soft)` }"
+    :style="cardStyle"
     @mouseenter="setHover(true)"
     @mouseleave="setHover(false)"
     @focusin="setHover(true)"
@@ -36,18 +36,20 @@
     >
       <Icon :icon="statusIcon" />
     </span>
+    <span v-if="iterations" class="wf-node__iter" :title="`Ran ${iterations} times in the last run, once per item`" aria-hidden="true">×{{ iterations.toLocaleString() }}</span>
     <span v-if="view.mark" class="wf-node__mark" :class="`is-${view.mark}`" aria-hidden="true">{{ MARK_SIGN[view.mark] }}</span>
 
     <!-- Outputs. An output with nothing connected shows a + that opens the picker and connects the new step. A deciding
-         step (a condition's true / false, a Data table Exists step's exists / missing) has one output per branch. -->
+         step (a condition's true / false, a Data table Exists step's exists / missing, a router's routes and its
+         fallback, wfRouter.wfOutputHandles) has one output per branch, each labelled. -->
     <template v-if="branchHandles.length">
       <template v-for="h in branchHandles" :key="h.id">
-        <Handle :id="h.id" type="source" :position="Position.Right" class="wf-h wf-h--out" :class="`wf-h--${h.id}`" :style="{ top: h.top }" :connectable="!view.ghost" />
-        <span class="wf-h-label" :class="`wf-h-label--${h.id}`" :style="{ top: h.top }" aria-hidden="true">{{ h.id }}</span>
+        <Handle :id="h.id" type="source" :position="Position.Right" class="wf-h wf-h--out" :class="h.cls" :style="{ top: h.top }" :connectable="!view.ghost" />
+        <span v-if="h.showLabel" class="wf-h-label" :class="h.labelCls" :style="{ top: h.top }" :title="h.label" aria-hidden="true">{{ h.label }}</span>
         <button
           v-if="canAdd && !view.connected.has(h.id)"
-          type="button" class="wf-plus nodrag nopan" :class="`wf-plus--${h.id}`" :style="{ top: h.top }"
-          :aria-label="`Add a step on the ${h.id} branch of ${title}`" :title="`Add a step on the ${h.id} branch`"
+          type="button" class="wf-plus nodrag nopan" :class="h.plusCls" :style="{ top: h.top }"
+          :aria-label="`Add a step on the ${h.label} branch of ${title}`" :title="`Add a step on the ${h.label} branch`"
           @click.stop="ctx.pick({ mode: 'from', source: { nodeId: id, handle: h.id } })"
         ><Icon icon="lucide:plus" aria-hidden="true" /></button>
       </template>
@@ -100,7 +102,8 @@ import { computed, inject, ref, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Handle, Position } from '@vue-flow/core'
 import { NodeToolbar } from '@vue-flow/node-toolbar'
-import { WF_CATEGORIES, wfBranchHandles, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
+import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
+import { ROUTER_TYPE, wfOutputHandles } from '@/utils/wfRouter'
 import { NODE_STATUS_LABELS, NODE_STATUS_ICONS } from '@/utils/wfNodeView'
 import { nodeBadge, nodeTitle, hasReliability, nodeIsOff, canTurnOff, offButtonTitle as offTitleFor, OFF_EXPLAINED } from './wfNodeData'
 import { WF_CANVAS } from './wfCanvasContext'
@@ -113,8 +116,13 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
 })
 
-// Two branches sit at 30% and 70% of the card's height (a condition's true / false, exists / missing).
+// Two branches sit at 30% and 70% of the card's height (a condition's true / false, exists / missing). More are
+// spread evenly, and the card grows so each keeps 28 px. A Router's routes keep 44 px each (ADM-1413): the label of a
+// connected route is drawn at the start of its connection, so neighbouring routes' lines and labels never meet.
 const BRANCH_TOPS = ['30%', '70%']
+const BRANCH_PITCH = 28
+const ROUTE_PITCH = 44
+const NAMED = new Set(['true', 'false', 'exists', 'missing', 'fallback'])
 const MARK_SIGN = { add: '+', change: '~', remove: '−' }
 const MARK_WORD = { add: 'addition', change: 'change', remove: 'removal' }
 
@@ -126,9 +134,30 @@ const title = computed(() => nodeTitle(props.type, props.data))
 const badge = computed(() => nodeBadge(props.type, props.data))
 const isTrigger = computed(() => props.type.startsWith('trigger.'))
 const branchHandles = computed(() => {
-  const ids = wfBranchHandles(props.type, props.data)
-  return ids.map((id, i) => ({ id, top: BRANCH_TOPS[i] || `${Math.round(((i + 1) * 100) / (ids.length + 1))}%` }))
+  const hs = wfOutputHandles(props.type, props.data)
+  const router = props.type === ROUTER_TYPE
+  return hs.map((h, i) => {
+    // A route's own id ("route_2") is not a class the stylesheet knows: routes share one look; fallback has its own.
+    const look = NAMED.has(h.id) ? h.id : 'route'
+    return {
+      ...h,
+      top: hs.length === 2 && !router ? BRANCH_TOPS[i] : `${Math.round(((i + 1) * 100) / (hs.length + 1))}%`,
+      cls: `wf-h--${look}`, labelCls: [`wf-h-label--${look}`, { 'is-route': router }], plusCls: [`wf-plus--${look}`, { 'is-route': router }],
+      // A Router's connection carries its route's words (WfEdge), so the card shows a route's label only while it is
+      // free; a condition's or Exists step's connection carries none, so its label always stays on the card.
+      showLabel: !router || !view.value.connected.has(h.id),
+    }
+  })
 })
+const cardStyle = computed(() => {
+  const style = { '--wf-node-cat': `var(${category.value.token})`, '--wf-node-cat-soft': `var(${category.value.token}-soft)` }
+  const n = branchHandles.value.length
+  const pitch = props.type === ROUTER_TYPE ? ROUTE_PITCH : BRANCH_PITCH
+  if (n > 2 || (props.type === ROUTER_TYPE && n > 1)) style.height = `${Math.max(64, n * pitch + 8)}px`
+  return style
+})
+// How many times the step ran in the shown run, once per item of an Iterator (node_runs `iterations`, plan §9.1).
+const iterations = computed(() => (Number.isInteger(view.value.iterations) && view.value.iterations > 1 ? view.value.iterations : 0))
 const hasErrorOutput = computed(() => hasReliability(props.type))
 // Turned off (ADM-1343): the run skips the step and passes on its input. Shown by a word and an icon, not by fading alone.
 const off = computed(() => nodeIsOff(props.data))

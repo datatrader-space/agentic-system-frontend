@@ -27,7 +27,7 @@
           <input
             v-else class="wcr-in wcr-col mono" type="text" :aria-label="`${title} ${ri + 1}: column`" :placeholder="c.ph || 'column'"
             :value="row.column ?? ''" autocomplete="off" spellcheck="false"
-            @focus="editor.begin(title)" @blur="editor.end()" @input="setCell(ri, 'column', $event.target.value)"
+            @input="setCell(ri, 'column', $event.target.value)"
           >
         </template>
         <select

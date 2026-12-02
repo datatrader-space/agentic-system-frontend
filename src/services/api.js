@@ -1419,15 +1419,52 @@ export default {
   getWorkflowTriggerSecret: (id, nodeId) => api.get(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
   rotateWorkflowTriggerSecret: (id, nodeId) => api.post(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
   exportWorkflowGraph: (id) => api.get(`/workflow-graphs/${id}/export/`),
+  // The builder's frame (ADM-1413 plan §10.2): the workflow's settings and Explain.
+  patchWorkflowGraph: (id, data) => api.patch(`/workflow-graphs/${id}/`, data),
+  explainWorkflowGraph: (id) => api.post(`/workflow-graphs/${id}/explain/`),
+  // ── ADM-1413 workflow folders, labels, templates ─────────────────────────
+  // One workspace per call (the X-Workspace-ID header, as the Data Tables calls). Lists answer
+  // { workspace, can_edit, folders: [{ id, name, workflow_count }] } and { workspace, can_edit, colors, labels: [{ id,
+  // name, color, workflow_count }] }; a refusal is { error, code } (403 forbidden_role, 404 not_found, 409 name_taken).
+  getWorkflowFolders: () => api.get('/workflow-folders/', { noCache: true }),
+  createWorkflowFolder: (name) => api.post('/workflow-folders/', { name }),
+  renameWorkflowFolder: (id, name) => api.patch(`/workflow-folders/${id}/`, { name }),
+  deleteWorkflowFolder: (id) => api.delete(`/workflow-folders/${id}/`),
+  getWorkflowLabels: () => api.get('/workflow-labels/', { noCache: true }),
+  createWorkflowLabel: ({ name, color }) => api.post('/workflow-labels/', color ? { name, color } : { name }),
+  updateWorkflowLabel: (id, payload) => api.patch(`/workflow-labels/${id}/`, payload),
+  deleteWorkflowLabel: (id) => api.delete(`/workflow-labels/${id}/`),
+  // { folder: <id> | null } -> { folder: { id, name } | null }
+  moveWorkflowToFolder: (id, folder) => api.post(`/workflow-graphs/${id}/folder/`, { folder: folder ?? null }),
+  // { labels: [ids] } -> { labels: [{ id, name, color }] }
+  setWorkflowLabels: (id, labels) => api.put(`/workflow-graphs/${id}/labels/`, { labels }),
+  // Templates (plan §10.1): `{ scope: 'team' }` for the workspace's own ones (each also has id, created_by, created_at,
+  // can_delete); none for the public ones. Items: [{ key, name, description, requires, apps: [app keys], used }].
+  getWorkflowTemplates: (params = {}) => api.get('/workflow-graph-templates/', { params, noCache: true }),
+  // { workflow: <workflow public id>, name, description } -> 201 the team template
+  createWorkflowTemplate: (payload) => api.post('/workflow-graph-templates/', payload),
+  // 204; the template's creator or a workspace admin (the server decides)
+  deleteWorkflowTemplate: (id) => api.delete(`/workflow-graph-templates/${id}/`),
+  // ── end ADM-1413 workflow folders, labels, templates ──
   importWorkflowGraph: (payload) => api.post('/workflow-graphs/import/', payload),
   getWorkflowGraphVersions: (id, params) => api.get(`/workflow-graphs/${id}/versions/`, { params }),
   restoreWorkflowGraphVersion: (id, versionId) =>
     api.post(`/workflow-graphs/${id}/versions/${versionId}/restore/`),
+  // Roll back (ADM-1413): make an earlier version live again as the next version; the draft is not touched.
+  rollbackWorkflowGraphVersion: (id, versionId) =>
+    api.post(`/workflow-graphs/${id}/versions/${versionId}/rollback/`),
   // What runs the workflow now (ADM-1351 phase 4), read before publishing: { workflow, items: [{ kind, id, name, state,
   // version }], counts, not_shown, total, confirm, message, notes }. The view right; 404 for anyone else.
   getWorkflowGraphImpact: (id) => api.get(`/workflow-graphs/${id}/impact/`),
-  getWorkflowGraphTemplates: () => api.get('/workflow-graph-templates/'),
   getWorkflowMcpCatalog: () => api.get('/workflow-graphs/mcp-catalog/'),
+  // The step picker's apps (ADM-1413, plan §9.2): { apps: [{ key, name, kind, icon, logo_url, connected, connect,
+  // category, popularity, sections: [{ title, actions: [{ tool, label, description, approval_required, kind,
+  // server_id, tool_name }] }] }], starred: { apps: [key], actions: [tool] } }. Only what the person can see. Never
+  // cached here: a connection or a star changes it.
+  getWorkflowApps: () => api.get('/workflow-apps/', { noCache: true }),
+  // Star or unstar an app (`tool` empty) or one of its actions, for the person only. Both answer the new `starred`.
+  starWorkflowApp: (appKey, tool = '') => api.post('/workflow-apps/stars/', { app_key: appKey, tool: tool || '' }),
+  unstarWorkflowApp: (appKey, tool = '') => api.delete('/workflow-apps/stars/', { data: { app_key: appKey, tool: tool || '' } }),
   // The step registry (ADM-1351, D4): every step type's category, settings fields, defaults, outputs and inputs. The
   // builder reads it once per page session (config/wfStepRegistry.js), so it is not in _CACHE_TTL.
   getWorkflowStepTypes: () => api.get('/workflow-graphs/step-types/'),

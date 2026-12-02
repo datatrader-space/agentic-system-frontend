@@ -95,8 +95,11 @@
         <!-- Per-response token usage -->
         <TokenUsage v-if="message.status !== 'streaming'" :usage="message.usage" />
 
+        <!-- The Training Assistant's labels cards (ADM-1419): drawn as it works, and from history. -->
+        <LabelsCard v-for="a in labelActions" :key="`labels:${a.target_id || ''}`" :action="a" />
+
         <!-- Connector actions the agent offered (Connect / Sign in again / Assign) — typed, never model text -->
-        <ChatActionButtons v-if="message.status !== 'streaming' && message.chatActions && message.chatActions.length"
+        <ChatActionButtons v-if="message.status !== 'streaming' && connectorActions.length"
                            :message="message" />
 
         <!-- Long-answer rehydrate: the stored content is a bounded stub; fetch the full answer on demand -->
@@ -250,6 +253,8 @@ import StopReasonBadge from './StopReasonBadge.vue'
 import { panelCitations as citationsOf, hasFullAnswer, loadFullAnswer } from './answerMeta'
 import ProvenanceFooter from './ProvenanceFooter.vue'
 import ChatActionButtons from './ChatActionButtons.vue'
+import LabelsCard from './LabelsCard.vue'
+import { isLabelsAction } from '../../utils/trainingLabelsCard'
 import { reasoningItems } from '../../composables/useAgentTimeline'
 import { useChatStore } from '../../stores/useChatStore'
 import { stripThinkBlocks } from '../../utils/thinkFilter'
@@ -264,6 +269,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['retry', 'regenerate', 'edit', 'feedback'])
+
+// The chat actions of this answer: the Training labels cards (drawn as they come) and the connector cards (ADM-1419).
+const labelActions = computed(() => (Array.isArray(props.message.chatActions) ? props.message.chatActions : []).filter(isLabelsAction))
+const connectorActions = computed(() => (Array.isArray(props.message.chatActions) ? props.message.chatActions : []).filter((a) => !isLabelsAction(a)))
 
 // The plan file this answer gives for review: its name, and what and where it is.
 const planFileName = computed(() => {

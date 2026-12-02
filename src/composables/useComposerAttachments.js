@@ -34,6 +34,53 @@ export function clipboardImages(cd) {
 
 const hasFiles = (e) => Array.from(e?.dataTransfer?.types || []).includes('Files')
 
+// ── what a chat may take (ADM-1419: a page's chat may take photos only, photos and one video, or nothing) ──
+// limits: { types: ['image/png', 'video/mp4', 'image/*'] (null: any), max: { 'image/*': 4, 'video/mp4': 1 } (how many of
+//           each may wait at once), maxBytes, words: 'a JPEG, PNG or WebP photo' (what to send instead) }
+const matches = (type, rule) => (rule.endsWith('/*') ? String(type || '').startsWith(rule.slice(0, -1)) : type === rule)
+const ruleOf = (type, max) => Object.keys(max || {}).find((rule) => matches(type, rule)) || null
+
+/**
+ * The files a chat with `limits` takes, given the ones already waiting (`waiting`: [{ mime }]), and why each other
+ * one was refused. Every way a file comes in (the picker, a paste, a drop) goes through it.
+ * @returns {{ files: File[], refused: string[] }}
+ */
+export function allowedFiles(files, limits, waiting = []) {
+  const list = Array.from(files || [])
+  if (!limits) return { files: list, refused: [] }
+  const counts = {}
+  for (const w of waiting) {
+    const r = ruleOf(w?.mime || w?.type, limits.max)
+    if (r) counts[r] = (counts[r] || 0) + 1
+  }
+  const out = []
+  const refused = []
+  for (const file of list) {
+    const name = file?.name || 'That file'
+    const type = file?.type || ''
+    if (Array.isArray(limits.types) && !limits.types.some((t) => matches(type, t))) {
+      refused.push(`${name} cannot be sent here${limits.words ? `: send ${limits.words}` : ''}.`)
+      continue
+    }
+    if (limits.maxBytes && file.size > limits.maxBytes) {
+      refused.push(`${name} is larger than ${Math.round(limits.maxBytes / (1024 * 1024))} MB.`)
+      continue
+    }
+    const rule = ruleOf(type, limits.max)
+    if (rule) {
+      const n = limits.max[rule]
+      if ((counts[rule] || 0) >= n) {
+        const what = rule.startsWith('video') ? 'video' : 'photo'
+        refused.push(`${name} was not added: at most ${n} ${what}${n === 1 ? ' goes' : 's go'} with a message.`)
+        continue
+      }
+      counts[rule] = (counts[rule] || 0) + 1
+    }
+    out.push(file)
+  }
+  return { files: out, refused }
+}
+
 /**
  * @param {object} opts
  * @param {(files: File[] | FileList) => void} opts.attach  where files go (the chat store's addAttachments, or emit)

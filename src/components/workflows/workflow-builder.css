@@ -51,6 +51,7 @@
      data cyan (ADM-1363).
      <id> is the icon and text colour, <id>-soft the tile behind it. */
   --wf-cat-trigger:#047857;--wf-cat-trigger-soft:#ECFDF5;
+  --wf-note-yellow:#FFF7CC;--wf-note-blue:#E0EDFF;--wf-note-green:#DCF5E3;--wf-note-pink:#FDE4EF;--wf-note-grey:#EEF0F3;
   --wf-cat-agent:#6D28D9;--wf-cat-agent-soft:#F5F3FF;
   --wf-cat-action:#1D4ED8;--wf-cat-action-soft:#EFF6FF;
   --wf-cat-logic:#475569;--wf-cat-logic-soft:#F1F5F9;
@@ -62,6 +63,7 @@
   --wf-shadow-tint:rgb(0 0 0 / .45);
   --wf-scrim:rgb(0 0 0 / .55);
   --wf-cat-trigger:#34D399;--wf-cat-trigger-soft:#113537;
+  --wf-note-yellow:#3A3417;--wf-note-blue:#17263D;--wf-note-green:#16302A;--wf-note-pink:#3A1C2B;--wf-note-grey:#262B33;
   --wf-cat-agent:#A78BFA;--wf-cat-agent-soft:#27244C;
   --wf-cat-action:#60A5FA;--wf-cat-action-soft:#192B4C;
   --wf-cat-logic:#94A3B8;--wf-cat-logic-soft:#202939;
@@ -95,6 +97,10 @@
 @keyframes wf-spin{to{transform:rotate(360deg)}}
 .wfb-stage{position:relative;flex:1;min-height:0;min-width:0}
 .wfb-stage__toolbar{position:absolute;top:12px;left:12px;right:12px;z-index:20}
+/* The floating bottom bar (ADM-1413 plan §10.1), centred over the canvas */
+.wfb-console__refused{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wf-danger-ink)}
+.wfb-stage__bottom{position:absolute;left:12px;right:12px;bottom:12px;z-index:20;display:flex;justify-content:center;pointer-events:none}
+.wfb-explain__text{font-size:13px;line-height:1.55;color:var(--wf-ink);overflow-wrap:anywhere}
 /* A frame workflow (ADM-1351): why it has no Run, under the toolbar */
 .wfb-stage__note{position:absolute;top:72px;left:50%;z-index:19;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);margin:0;padding:6px 12px;border:1px solid var(--wf-accent-line);border-radius:12px;background:var(--wf-accent-soft);color:var(--wf-accent-ink);font-size:12px;font-weight:550;line-height:1.5;box-shadow:0 4px 14px var(--wf-shadow-tint);transform:translateX(-50%);pointer-events:none}
 .wfb-btn.is-primary.is-blocked{opacity:.5;cursor:not-allowed}
@@ -104,6 +110,14 @@
 .wfb-overlay.is-passive .wfb-card{pointer-events:auto}
 .wfb-card{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:420px;padding:24px;border:1px solid var(--wf-line);border-radius:12px;background:var(--wf-surface);box-shadow:0 8px 28px var(--wf-shadow-tint);text-align:center}
 .wfb-card.is-quiet{flex-direction:row;padding:12px 16px;color:var(--wf-ink-soft)}
+/* the empty workflow's one large + (ADM-1413, plan §2) */
+.wfb-start{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:340px;text-align:center;pointer-events:auto}
+.wfb-start__plus{display:grid;place-items:center;width:96px;height:96px;margin-bottom:6px;padding:0;border:2px dashed var(--wf-accent-line);border-radius:50%;background:var(--wf-surface);color:var(--wf-accent-ink);box-shadow:0 10px 30px var(--wf-shadow-tint);transition:border-color .15s,background-color .15s,box-shadow .15s}
+.wfb-start__plus svg{width:40px;height:40px}
+.wfb-start__plus:hover{border-style:solid;border-color:var(--wf-accent);background:var(--wf-accent-soft)}
+.wfb-start__plus:focus-visible{outline:3px solid var(--wf-focus);outline-offset:4px}
+.wfb-start__label{margin:0;font-size:15px;font-weight:600;color:var(--wf-ink)}
+.wfb-start__hint{margin:0;font-size:12px;line-height:1.5;color:var(--wf-muted);text-wrap:pretty}
 .wfb-card__icon{width:28px!important;height:28px!important;color:var(--wf-accent-ink)}
 .wfb-card__title{margin:0;font-size:16px;font-weight:600;color:var(--wf-ink);text-wrap:balance}
 .wfb-card__text{margin:0;font-size:13px;line-height:1.6;color:var(--wf-muted)}
@@ -191,6 +205,7 @@
 .wfb-root .wf-mm--trigger{fill:var(--wf-cat-trigger)}
 .wfb-root .wf-mm--agent{fill:var(--wf-cat-agent)}
 .wfb-root .wf-mm--action{fill:var(--wf-cat-action)}
+.wfb-root .wf-mm--note{fill:var(--wf-note-yellow)}
 .wfb-root .wf-mm--logic{fill:var(--wf-cat-logic)}
 .wfb-root .wf-mm--media{fill:var(--wf-cat-media)}
 .wfb-root .wf-mm--vision{fill:var(--wf-cat-vision)}
@@ -278,6 +293,16 @@
 .wf-plus--true::after,.wf-plus--false::after{width:40px}
 .wf-plus--exists,.wf-plus--missing{right:-96px}
 .wf-plus--exists::after,.wf-plus--missing::after{width:56px}
+.wfb-root .wf-h--route{border-color:var(--wf-node-cat)}
+.wfb-root .wf-h--fallback{border-color:var(--wf-muted)}
+/* a router's routes (ADM-1413): the route's own label, cut to one short line (its full text is the title) */
+.wf-h-label--route{color:var(--wf-node-cat)}
+.wf-h-label--fallback{color:var(--wf-ink-soft)}
+.wf-h-label.is-route{max-width:104px;overflow:hidden;text-overflow:ellipsis}
+.wf-plus.is-route{right:-152px}
+.wf-plus.is-route::after{width:112px}
+/* how many times a step ran, once per item of an Iterator */
+.wf-node__iter{position:absolute;left:10px;bottom:-9px;z-index:2;padding:0 6px;border:1px solid var(--wf-line-2);border-radius:999px;background:var(--wf-surface);color:var(--wf-ink-soft);font-size:11px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums}
 .wf-plus--error{top:auto;right:auto;bottom:-56px;left:50%;transform:translateX(-50%)}
 .wf-plus--error::after{top:auto;right:auto;bottom:100%;left:50%;width:2px;height:14px;transform:translateX(-50%)}
 .wf-node.is-ghost .wf-plus{display:none}
@@ -296,6 +321,9 @@
 .wfb-root .wf-edge.mark-remove{stroke:var(--wf-danger-ink);stroke-dasharray:4 4}
 .wfb-root .wf-edge-hit{pointer-events:stroke}
 .wf-edge-mid{position:absolute;display:flex;align-items:center;gap:4px;pointer-events:all}
+/* A connection's route label at its source end (ADM-1413); scaled back up below 60 % zoom (WfCanvas --wf-label-boost) */
+.wf-edge-src{position:absolute;pointer-events:none;transform-origin:left center}
+.wf-edge-src .wf-edge-label{display:inline-block;max-width:120px;overflow:hidden;text-overflow:ellipsis;transform:scale(var(--wf-label-boost,1));transform-origin:left center;color:var(--wf-cat-logic)}
 .wf-edge-label,.wf-edge-items{padding:2px 6px;border:1px solid var(--wf-line);border-radius:6px;background:var(--wf-surface);color:var(--wf-ink-soft);font-size:11px;white-space:nowrap}
 .wf-edge-items{color:var(--wf-success-ink);border-color:var(--wf-success-line)}
 .wf-edge-sign{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-weight:700}
@@ -309,18 +337,10 @@
 .wf-edge-mid.is-open .wf-edge-btn,.wf-edge-btn:focus-visible{opacity:1;pointer-events:all}
 
 /* ── node picker ──────────────────────────────────────────────────────────────────────────────────────────────── */
-.wfb-picker{display:flex;flex-direction:column;gap:8px;height:min(60dvh,560px)}
-.wfb-picker :is(.app-cmd){flex:1;min-height:0}
-.wfb-picker__tabs{display:flex;gap:4px;padding:0 0 8px;overflow-x:auto;overscroll-behavior:contain}
+/* the apps picker's own layout is in picker/wf-picker.css (ADM-1413) */
 .wfb-picker__note{margin:0 0 6px;font-size:12px;line-height:1.5;color:var(--wf-muted)}
 .wfb-picker__error{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;padding:8px 10px;border:1px solid var(--wf-danger-line);border-radius:8px;background:var(--wf-danger-soft);color:var(--wf-danger-ink);font-size:12px}
 .wfb-picker__foot{display:flex;justify-content:flex-end;gap:8px;margin-top:auto}
-/* A step a frame workflow cannot use (ADM-1351): its reason stays readable; the badge and the dimmed icon mark it */
-.wfb-root.wfb-picker .app-cmd__item[data-disabled]{opacity:1}
-.wfb-root.wfb-picker .app-cmd__item[data-disabled] .app-cmd__item-ic{opacity:.5}
-.wfb-root.wfb-picker .app-cmd__item[data-disabled] .app-cmd__item-label{color:var(--wf-ink-soft)}
-.wfb-root.wfb-picker .app-cmd__item[data-disabled] .app-cmd__item-desc{color:var(--wf-ink-soft)}
-.wfb-root.wfb-picker .app-cmd__item[data-disabled] .app-cmd__item-badge{background:var(--wf-warn-soft);color:var(--wf-warn-ink)}
 
 /* ── console ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 .wfb-console{position:relative;z-index:21;display:flex;flex-direction:column;flex:none;min-height:36px;padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--wf-line);background:var(--wf-surface)}
@@ -367,6 +387,11 @@
 .wfb-run-row__time{margin-left:auto}
 .wfb-tl-row__err{flex:1 1 100%;min-width:0;color:var(--wf-danger-ink);overflow-wrap:anywhere}
 .wfb-tl-row{flex-wrap:wrap}
+/* one item of an Iterator (ADM-1413): a heading, then that item's attempts, indented */
+.wfb-tl-group{display:flex;align-items:center;gap:6px;margin-top:6px;padding:4px 8px;border-top:1px solid var(--wf-line);color:var(--wf-ink);font-size:12px;font-weight:600}
+.wfb-tl-group svg{width:13px;height:13px;color:var(--wf-muted)}
+.wfb-tl-group__of{min-width:0;overflow:hidden;color:var(--wf-muted);font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.wfb-timeline > li.is-in-iteration{padding-left:16px}
 .wfb-tl-row.is-superseded{opacity:.6}
 .wfb-root .is-succeeded{color:var(--wf-status-succeeded)}
 .wfb-root .is-failed{color:var(--wf-status-failed)}
@@ -426,6 +451,7 @@
 .wfb-version__num{font-weight:600}
 .wfb-version__label{flex:1;min-width:0;overflow:hidden;color:var(--wf-ink-soft);text-overflow:ellipsis;white-space:nowrap}
 .wfb-version__time{color:var(--wf-muted);font-size:12px}
+.wfb-version__live{padding:1px 8px;border:1px solid var(--wf-success-line);border-radius:999px;background:var(--wf-success-soft);color:var(--wf-success-ink);font-size:12px;font-weight:600}
 
 /* ── narrow screens (plan §3.1): the toolbar keeps back, the name, Run and the menu ──────────────────────────── */
 @media (max-width:1023px){

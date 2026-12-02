@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // WfVarField (ADM-1333, plan §3.3): the field stays plain text; pills are drawn behind it; tokens are inserted by the
-// {{ picker, by Enter on a key in the Input pane (WCAG 2.5.7), and by drop, all at the caret, each through the history.
+// {{ picker, by a click or Enter on a value in the mapping panel (WCAG 2.5.7), and by drop, all at the caret, into the
+// step window's draft (Save writes it as one history entry).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h, nextTick } from 'vue'
@@ -37,7 +38,7 @@ function mountField(prompt = '', extra = {}) {
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
 }
-const prompt = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 'think').data.prompt
+const prompt = (ctx) => ctx.editor.data.value.prompt
 const pills = () => [...wrapper.findAll('.wvf-pill')].map((p) => ({ text: p.text(), cls: p.classes().find((c) => c.startsWith('is-')) }))
 
 describe('WfVarField pills', () => {
@@ -68,7 +69,7 @@ describe('WfVarField pills', () => {
 })
 
 describe('WfVarField inserting', () => {
-  it('typing {{ opens a picker of the upstream keys; picking one replaces the {{ with the token, as one history entry', async () => {
+  it('typing {{ opens a picker of the upstream keys; picking one replaces the {{ with the token; Save is one history entry', async () => {
     const ctx = mountField('Hi ')
     const ta = wrapper.get('textarea')
     await ta.trigger('focus')
@@ -84,7 +85,9 @@ describe('WfVarField inserting', () => {
     await flushPromises()
     expect(prompt(ctx)).toBe('Hi {{nodes.fetch.output.result.rows}}')
     expect(wrapper.find('.wvf-picker').exists()).toBe(false)
-    expect(ctx.history.past.value.map((e) => e.label)).toEqual(['Edit Prompt', 'Edit Prompt'])
+    expect(ctx.history.past.value).toHaveLength(0)
+    ctx.save()
+    expect(ctx.history.past.value).toHaveLength(1)
   })
 
   it('Esc closes the picker without closing anything around it', async () => {
@@ -112,6 +115,7 @@ describe('WfVarField inserting', () => {
     expect(ctx.editor.insertIntoActive('{{trigger.name}}')).toBe(true)
     await nextTick()
     expect(prompt(ctx)).toBe('Hello {{trigger.name}}world')
+    ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
     expect(ctx.history.past.value[0].ops).toEqual([{ op: 'update_node', id: 'think', data: { prompt: 'Hello {{trigger.name}}world' } }])
   })
@@ -149,5 +153,27 @@ describe('WfVarField inserting', () => {
     over.dataTransfer = { types: ['Files'], getData: () => '' }
     wrapper.get('textarea').element.dispatchEvent(over)
     expect(over.defaultPrevented).toBe(false)
+  })
+})
+
+describe('WfVarField with Map off (ADM-1413 plan §4.3)', () => {
+  it('a plain field: typing {{ opens no picker, focusing it does not open the mapping panel, and a drop is left alone', async () => {
+    const ctx = editorHarness({
+      nodeId: 'think', nodes: [{ id: 'think', type: 'llm.call', data: { prompt: '' } }],
+      render: (editor) => h(WfVarField, { id: 'f', label: 'Prompt', multiline: true, mappable: false, ...editor.bindText('prompt') }),
+    })
+    wrapper = mount(ctx.Host, { attachTo: document.body })
+    const ta = wrapper.get('textarea')
+    await ta.trigger('focus')
+    expect(ctx.editor.mapOpen.value).toBe(false)
+    expect(ctx.editor.activeField.value).toBeNull()
+    ta.element.value = '{{'
+    ta.element.setSelectionRange(2, 2)
+    await ta.trigger('input')
+    expect(wrapper.find('.wvf-picker').exists()).toBe(false)
+    const event = new Event('dragover', { cancelable: true })
+    event.dataTransfer = { types: [WF_VAR_MIME] }
+    ta.element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
   })
 })

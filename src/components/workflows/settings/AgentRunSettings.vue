@@ -1,12 +1,14 @@
 <!--
   A "Run agent" step's settings (ADM-1333): the agent, the prompt, the workflows the agent may run in this step (ADM-1399),
   and the output (text, a JSON object, or typed schema fields that downstream steps pick as nodes.<id>.output.<field>).
-  Every change is a history operation; the schema rows and the workflow list are written as a whole list.
+  The step window (ADM-1413 plan §4.2) shows it in two places: `section="agent"` on the Agent tab (the agent and the
+  workflows it may use), `section="settings"` on the Settings tab (the prompt and the output). Changes go into the
+  window's draft; the schema rows and the workflow list are written as a whole list.
 -->
 <template>
   <div class="ar">
-    <div class="ar-field">
-      <label class="ar-label" :for="`${uid}-agent`">Agent</label>
+    <div v-if="section === 'agent'" class="ar-field">
+      <label class="ar-label" :for="`${uid}-agent`">Agent<span class="ar-star" aria-hidden="true">*</span><span class="ar-sr"> (required)</span></label>
       <select :id="`${uid}-agent`" class="ar-in" :value="agentIndex" @change="pickAgent($event.target.value)">
         <option v-if="agentIndex === ''" value="" disabled>{{ editor.data.value.agent_id ? `Saved agent #${editor.data.value.agent_id} (not in your list)` : 'Choose an agent…' }}</option>
         <option v-for="(a, i) in agents" :key="a.id" :value="String(i)">{{ a.name }}</option>
@@ -14,16 +16,16 @@
       <p v-if="editor.doc.agentsError.value" class="ar-warn" role="alert">{{ editor.doc.agentsError.value }}</p>
     </div>
 
-    <div class="ar-field">
-      <label class="ar-label" :for="`${uid}-prompt`">Prompt</label>
+    <div v-if="section === 'settings'" class="ar-field">
+      <label class="ar-label" :for="`${uid}-prompt`">Prompt<span class="ar-star" aria-hidden="true">*</span><span class="ar-sr"> (required)</span></label>
       <WfVarField
         :id="`${uid}-prompt`" label="Prompt" multiline :rows="6"
         placeholder="What should the agent do? Type {{ to insert a value from an earlier step."
-        v-bind="editor.bindText('prompt', 'Prompt')"
+        v-bind="editor.bindText('prompt')"
       />
     </div>
 
-    <fieldset class="ar-schema" :aria-describedby="`${uid}-wf-help`">
+    <fieldset v-if="section === 'agent'" class="ar-schema" :aria-describedby="`${uid}-wf-help`">
       <legend class="ar-label">Workflows this agent may use</legend>
       <input
         v-if="workflowChoices.length > 6" v-model="workflowFilter" class="ar-in" type="search"
@@ -46,7 +48,7 @@
       </p>
     </fieldset>
 
-    <div class="ar-field">
+    <div v-if="section === 'settings'" class="ar-field">
       <label class="ar-label" :for="`${uid}-mode`">Output</label>
       <select :id="`${uid}-mode`" class="ar-in" :value="mode" @change="editor.set('output_mode', $event.target.value, 'Output')">
         <option value="text">Text</option>
@@ -55,13 +57,13 @@
       </select>
     </div>
 
-    <fieldset v-if="mode === 'schema'" class="ar-schema">
+    <fieldset v-if="section === 'settings' && mode === 'schema'" class="ar-schema">
       <legend class="ar-label">Output fields</legend>
       <div v-for="(f, i) in schema" :key="i" class="ar-row">
         <input
           class="ar-in mono" type="text" placeholder="field" :aria-label="`Field ${i + 1} name`" :value="f.name"
           autocomplete="off" spellcheck="false"
-          @focus="editor.begin('Output fields')" @blur="editor.end()" @input="setField(i, { name: $event.target.value })"
+          @input="setField(i, { name: $event.target.value })"
         >
         <select class="ar-in ar-type" :aria-label="`Field ${i + 1} type`" :value="f.type || 'string'" @change="setField(i, { type: $event.target.value })">
           <option v-for="t in TYPES" :key="t">{{ t }}</option>
@@ -82,6 +84,8 @@ import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useNodeEditor } from './nodeEditor'
+
+defineProps({ section: { type: String, default: 'settings', validator: (v) => ['agent', 'settings'].includes(v) } })
 
 const TYPES = ['string', 'number', 'boolean', 'object', 'array']
 const editor = useNodeEditor()
@@ -128,6 +132,8 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 .ar { display: grid; gap: 14px; }
 .ar-field { display: grid; gap: 5px; min-width: 0; }
 .ar-label { font-size: 12px; font-weight: 600; color: var(--vm-ink-soft); }
+.ar-star { margin-left: 2px; color: var(--vm-red-ink); }
+.ar-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .ar-in {
   width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--vm-line-2); border-radius: 6px;
   background-color: var(--vm-surface); color: var(--vm-ink); font: inherit; font-size: 13px;

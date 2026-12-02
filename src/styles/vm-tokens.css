@@ -1,0 +1,134 @@
+/* The AADML design tokens (--vm-*), light and dark: the one copy (ADM-1419). style.css imports it for the AADML app;
+   a page outside it that draws AADML components (the Training Data app's embedded chat) imports only this, without
+   the app's global reset. */
+/* ============================================================
+   VIBRANT LIGHT MESH — design tokens (APPROVED · REDESIGN_PLAN.md §2)
+   ============================================================
+   Additive layer for the new UI. New token names (no clash with the
+   legacy bg/text vars above, which are removed in the Phase 7
+   cleanup). Mirror of tailwind.config.js so scoped styles can use them.
+   ============================================================ */
+:root {
+  /* ── Aadml design language (design.md §3) — clean white surfaces on a soft
+        blue-tinted canvas, blue primary, teal/green accents, very soft shadows, Inter.
+        THE single source of truth: token NAMES kept from the legacy vibrant-mesh system
+        so every existing component re-skins automatically. The old purple/glass theme is
+        retired — these values ARE the Aadml palette. ── */
+  --vm-bg: #F8FBFF;            /* page background */
+  --vm-ink: #0F172A;           /* text strong */
+  --vm-ink-soft: #334155;      /* text normal */
+  --vm-ink-faint: #5B6B85;     /* text muted (4.9:1 or more on every light surface; #64748B was 4.4:1 on --vm-surface-soft) */
+  --vm-surface: #FFFFFF;       /* cards / panels */
+  --vm-surface-soft: #F3F7FD;  /* subtle filled areas */
+  --vm-border: #DFE7F2;        /* hairline borders */
+  --vm-glass: rgba(255, 255, 255, .86);
+  --vm-glass-strong: rgba(255, 255, 255, .96);
+
+  /* Brand = Aadml blue (mapped onto the legacy "violet" token names so primary stays blue) */
+  --vm-violet: #2563EB;        /* primary */
+  --vm-violet-d: #1D4ED8;      /* primary hover */
+  --vm-violet-soft: #EEF4FF;   /* primary tint */
+  --vm-pink: #7C3AED;          /* secondary highlight only (design.md: purple = secondary accent) */
+  --vm-amber: #F79009;         /* warning */
+  --vm-teal: #14B8A6;          /* accent teal */
+  --vm-sky: #2E90FA;           /* focus / info blue */
+  --vm-lime: #14B8A6;          /* folded into the teal accent */
+  --vm-green: #12B76A;         /* success */
+  --vm-danger: #F04438;
+  --vm-line: #DFE7F2;
+  --vm-line-2: #D8E2F0;
+
+  /* Semantic aliases (preferred names for new code) */
+  --vm-primary: #2563EB;
+  --vm-primary-d: #1D4ED8;
+  --vm-primary-soft: #EEF4FF;
+  /* Brand blue as TEXT and the tints around it; the dark theme redefines them (theme-layer, 2026-11-03). */
+  --vm-link: #2563EB;
+  --vm-primary-hover-soft: #E3EDFF;
+  --vm-primary-line: #BCD0F7;
+  --vm-teal-soft: #E3F8F4;
+  --vm-teal-ink: #0F766E;      /* 5.1:1 on its tint (#0f9f8a was 3.2:1) */
+  /* Accent TEXT (status words, method badges, links) at WCAG AA on white and on its own tint, and the tints. */
+  --vm-green-ink: #047857;
+  --vm-amber-ink: #92400E;     /* 6:1 or more on its own tint (#B45309 was 4.4:1 on the paused badge) */
+  --vm-red-ink: #B91C1C;
+  --vm-violet-ink: #6D28D9;
+  --vm-blue-soft: #EAF1FF;
+  --vm-green-soft: #E7F8EF;
+  --vm-amber-soft: #FEF6E4;
+  --vm-red-soft: #FDECEC;
+  --vm-accent: #14B8A6;
+  --vm-accent-soft: #E3F8F4;
+  --vm-success: #12B76A;
+  --vm-warning: #F79009;
+  --vm-focus: #2E90FA;
+
+  /* Subtle, professional gradients (Aadml blue→teal; no candy) */
+  --vm-g-brand: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  --vm-g-cool: linear-gradient(135deg, #2563EB 0%, #14B8A6 100%);
+  --vm-g-warm: linear-gradient(135deg, #F8FBFF 0%, #EEF4FF 100%);
+  --vm-g-teal: linear-gradient(135deg, #14B8A6 0%, #2563EB 100%);
+  --vm-g-multi: linear-gradient(135deg, #2563EB 0%, #1D4ED8 55%, #14B8A6 100%);
+
+  /* Very soft shadows (design.md: avoid heavy glow) */
+  --vm-shadow-s: 0 1px 2px rgba(15, 23, 42, .035);
+  --vm-shadow-m: 0 8px 22px rgba(15, 23, 42, .035);
+  --vm-shadow-l: 0 14px 34px rgba(15, 23, 42, .06);
+  --vm-glow-v: 0 8px 18px rgba(37, 99, 235, .18);
+  --vm-glow-p: 0 8px 18px rgba(37, 99, 235, .14);
+
+  --vm-ease: cubic-bezier(.34, 1.56, .64, 1);   /* spring / overshoot */
+  --vm-ease2: cubic-bezier(.4, 0, .2, 1);        /* smooth */
+  --vm-r: 10px;
+  --vm-r-l: 10px;
+
+  /* design.md typography: one primary font — Inter */
+  --vm-font-display: var(--font-sans);
+  --vm-font-sans: var(--font-sans);
+  --vm-font-mono: var(--font-mono);
+}
+
+/* ============================================================
+   DARK THEME (beta) — overrides the var-driven --vm-* tokens so every
+   component built on them re-skins automatically. Same token NAMES, dark
+   values. Equal specificity to :root, declared after it → wins when
+   <html data-theme="dark"> is set. (Brand/semantic accents read fine on
+   dark, so only the neutral surface/text/border tokens are remapped.)
+   ============================================================ */
+[data-theme="dark"] {
+  --vm-bg: #0B1220;            /* page background */
+  --vm-ink: #E5E7EB;           /* main text */
+  --vm-ink-soft: #CBD5E1;      /* secondary text (12:1 on the dark surface) */
+  --vm-ink-faint: #94A3B8;     /* muted text (6.9:1; #64748B was 3.7:1, under WCAG AA) */
+  --vm-surface: #111827;       /* cards / panels */
+  --vm-surface-soft: #1E293B;  /* subtle filled areas */
+  --vm-border: #1F2937;        /* hairline borders */
+  --vm-glass: rgba(17, 24, 39, .72);
+  --vm-glass-strong: rgba(17, 24, 39, .88);
+
+  --vm-violet-soft: rgba(37, 99, 235, .16);   /* primary tint on dark */
+  --vm-primary-soft: rgba(37, 99, 235, .16);
+  --vm-link: #60A5FA;           /* 7:1 on the dark surface (#2563EB is 3.4:1) */
+  --vm-primary-hover-soft: rgba(37, 99, 235, .26);
+  --vm-primary-line: rgba(96, 165, 250, .45);
+  --vm-teal-soft: rgba(20, 184, 166, .16);
+  --vm-teal-ink: #5EEAD4;
+  --vm-green-ink: #34D399;
+  --vm-amber-ink: #FBBF24;
+  --vm-red-ink: #F87171;
+  --vm-violet-ink: #A78BFA;
+  --vm-blue-soft: rgba(37, 99, 235, .16);
+  --vm-green-soft: rgba(16, 185, 129, .14);
+  --vm-amber-soft: rgba(245, 158, 11, .14);
+  --vm-red-soft: rgba(239, 68, 68, .14);
+  --vm-accent-soft: rgba(20, 184, 166, .16);
+
+  --vm-line: rgba(255, 255, 255, .09);
+  --vm-line-2: rgba(255, 255, 255, .16);
+
+  --vm-g-warm: linear-gradient(135deg, #0B1220 0%, #111827 100%);
+
+  --vm-shadow-s: 0 2px 8px rgba(0, 0, 0, .35);
+  --vm-shadow-m: 0 8px 30px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .35);
+  --vm-shadow-l: 0 24px 60px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .4);
+}

@@ -19,6 +19,7 @@ import { stripThinkBlocks, ThinkStreamFilter } from '../utils/thinkFilter'
 import { resumeStatusLine } from '../utils/resumeStatus'
 import { savedCitations } from '../components/chat/answerMeta'
 import { voiceReplyOf, voiceReplyFromFrame } from '../utils/voiceNotes'
+import { withPageContext, withoutPageContext } from '../utils/pageContext'
 import { hasLiveHitlCard as _hasLiveCard, hitlNothingToAnswer, skipHitlCard, supersedeHitlCard,
   SUPERSEDED_CARD_MS } from '../utils/hitlQueue'
 
@@ -224,6 +225,13 @@ export const useChatStore = defineStore('chat', {
     studioMode: '',
     // The Video Studio page this message is sent from ({page, preset?, preset_title?, helper?}), set by the page.
     studioContext: null,
+    // The workflow open in the Workflow Builder ({graph_id}), set by its AI panel while it is open: the server hands the
+    // turn the builder tools over that workflow only when the signed-in person may see it (workflow_builder_tools).
+    workflowContext: null,
+    // A page's own context, sent before the person's words with each message they send and never shown in their bubble
+    // ({label, text}, e.g. Training Data's Auto-label batch configuration). It is untrusted data, never authority: the
+    // words say so to the model (withPageContext). Set by the page while it is open, cleared when it closes.
+    pageContext: null,
     // A surface's own frames (Let's Code: the diff card, the permission card, the app preview). Called with each
     // frame before the chat handles it; returning true means the surface consumed it.
     surfaceHandler: null,
@@ -775,6 +783,10 @@ export const useChatStore = defineStore('chat', {
 
     _mapServerMessage(m, conversationId) {
       const info = m.model_info || {}
+      // A TURN THAT FAILED (backend ChatMessage.KIND_TURN_FAILED, ADM-1421): its saved reason is drawn as the live
+      // failure was (the error row, Retry when it can help, the timeline that said "Could not complete"), never as
+      // an answer.
+      const failed = m.role === 'assistant' && m.kind === 'turn_failed'
       return {
         id: nid(),
         // The DATABASE pk, kept alongside the client-side id. Message actions that hit the
@@ -783,9 +795,11 @@ export const useChatStore = defineStore('chat', {
         role: m.role === 'assistant' ? 'assistant' : 'user',
         // 'plan_approval' marks the turn "Approve & run" started; it renders as the approval, not a bubble.
         kind: m.kind || 'message',
-        content: stripThinkBlocks(m.content || ''),
-        status: 'done',
-        error: '',
+        // A message sent with a page's context (withPageContext) shows the person's own words only.
+        content: failed ? '' : m.role === 'assistant' ? stripThinkBlocks(m.content || '') : withoutPageContext(stripThinkBlocks(m.content || '')),
+        status: failed ? 'error' : 'done',
+        error: failed ? (m.content || '') : '',
+        ...(failed ? { retryable: !(m.metadata && m.metadata.retryable === false) } : {}),
         toolCalls: [],
         // The caller's own thumb, restored from the server so it survives a reload.
         feedback: m.feedback || null,
@@ -1129,7 +1143,7 @@ export const useChatStore = defineStore('chat', {
         })
         if (!voiceNote) this.pendingAttachments = []
         const { attachmentIds: steerIds } = await this._uploadAttachments(atts)
-        this._conn.sendMessage(content, this.selectedAgentId, null, {
+        this._conn.sendMessage(withPageContext(content, this.pageContext), this.selectedAgentId, null, {
           ...this._canvasSendOpts(),
           codeContext: opts.codeContext || undefined,
           turnMode: this.turnMode,
@@ -1138,6 +1152,7 @@ export const useChatStore = defineStore('chat', {
           imageRequest: opts.imageRequest || undefined,
           studioMode: this.studioMode || undefined,
           studioContext: this.studioContext || undefined,
+          workflowContext: this.workflowContext || undefined,
           researchMode: this.researchMode || undefined,
           researchDepth: this.researchMode ? this.researchDepth : undefined,
           reasoningEffort: this.reasoningEffort || undefined,
@@ -1209,7 +1224,7 @@ export const useChatStore = defineStore('chat', {
 
       // Bind attachments to THIS exact message via explicit ids (+ a client message id for idempotency),
       // instead of the backend guessing "newest upload in the conversation".
-      this._conn?.sendMessage(content, this.selectedAgentId, null, {
+      this._conn?.sendMessage(withPageContext(content, this.pageContext), this.selectedAgentId, null, {
         ...this._canvasSendOpts(),
         // Let's Code: the files the person mentioned with @ and the code they selected (ADM-1205 phase E).
         codeContext: opts.codeContext || undefined,
@@ -1222,6 +1237,7 @@ export const useChatStore = defineStore('chat', {
         imageRequest: opts.imageRequest || undefined,
         studioMode: this.studioMode || undefined,
         studioContext: this.studioContext || undefined,
+        workflowContext: this.workflowContext || undefined,
         researchMode: this.researchMode || undefined,
         researchDepth: this.researchMode ? this.researchDepth : undefined,
         reasoningEffort: this.reasoningEffort || undefined,
@@ -2116,6 +2132,9 @@ export const useChatStore = defineStore('chat', {
         if (fromServer) _tl.fail(m.error)
         else _tl.interrupt(m.error)
         if (_tl.hasActivity()) m.timeline = _tl.snapshot()
+        // The server saves a failed turn's reason as a row (ADM-1421) and hands its id over (`message_saved`): the
+        // timeline is saved on it as on an answer, so a reopened chat shows the same "Could not complete" turn.
+        if (fromServer && m.timeline) this._persistTurnMeta(m)
       }
       this.isStreaming = false
       this._taskRunActive = false
@@ -2889,7 +2908,10 @@ export const useChatStore = defineStore('chat', {
           const _own = _sid && msg.kind !== 'plan_approval' && msg.kind !== 'system_event'
             ? [...this.messages].reverse().find((x) => x.role === 'user' && x.serverId == null)
             : null
-          if (_own && String(_own.content || '').trim() === String(msg.message || '').trim()) {
+          // The person's own words: a message sent with a page's context (withPageContext) carries it in front of them
+          // on the server, and it is never drawn as theirs (ADM-1419, an Auto-label chat showed its configuration).
+          const _words = withoutPageContext(msg.message || '')
+          if (_own && String(_own.content || '').trim() === _words.trim()) {
             _own.serverId = msg.message_id
           } else if (msg.kind === 'system_event') {
             // A TURN THE SERVER WOKE because a background task ended (ADM-1360 release): its message is the server's
@@ -2903,7 +2925,7 @@ export const useChatStore = defineStore('chat', {
             }
           } else if (!_sid || !this.messages.some((x) => x.role === 'user' && String(x.serverId ?? '') === _sid)) {
             const _approval = msg.kind === 'plan_approval'
-            this.messages.push({ id: nid(), role: 'user', content: _approval ? PLAN_APPROVED_CONTINUE : (msg.message || ''),
+            this.messages.push({ id: nid(), role: 'user', content: _approval ? PLAN_APPROVED_CONTINUE : _words,
                                  ...(_approval ? { kind: 'plan_approval' } : {}), serverId: msg.message_id ?? null,
                                  status: 'done', error: '', toolCalls: [] })
           }

@@ -1,6 +1,8 @@
 <!--
-  The node window's right pane: this step's result after a test or the last run (ADM-1333, plan §3.3), in Input,
-  Output and Error tabs. Input is what the step read: the output of each step connected directly before it.
+  The step window's Output tab (ADM-1333; ADM-1413 plan §4.2): this step's result after a test or the last run, its
+  fields as a tree, in Input, Output and Error views. Input is what the step read: the output of each step connected
+  directly before it. A step that ran once per item of an Iterator (attempts carrying `iteration`, plan §9.1) has an
+  iteration picker; it opens on the last iteration, which is the one `node_runs` keeps.
 -->
 <template>
   <section class="op" :aria-labelledby="`${uid}-h`">
@@ -12,6 +14,12 @@
       </span>
     </header>
 
+    <div v-if="iterations.length" class="op-iter">
+      <label class="op-iter-label" :for="`${uid}-iter`">Iteration</label>
+      <select :id="`${uid}-iter`" class="op-iter-in" :value="iterationShown" @change="picked = Number($event.target.value)">
+        <option v-for="a in iterations" :key="a.iteration" :value="a.iteration">{{ a.iteration }} of {{ iterations.length }}{{ a.status === 'failed' ? ' (failed)' : '' }}</option>
+      </select>
+    </div>
     <p v-if="!state" class="op-empty">This step has not run yet. Use Test this step to see what it returns.</p>
     <template v-else>
       <p v-if="subRunId" class="op-sub" role="status">
@@ -65,7 +73,25 @@ const TABS = [{ id: 'input', label: 'Input' }, { id: 'output', label: 'Output' }
 const editor = useNodeEditor()
 const uid = `op-${useId()}`
 const nodeId = computed(() => editor.node.value?.id)
-const state = computed(() => editor.states.value[nodeId.value] || null)
+
+// The attempts of this step per iteration (the run on screen's timeline), the latest attempt of each iteration.
+const iterations = computed(() => {
+  const timeline = editor.run.shownRun?.value?.timeline
+  const by = new Map()
+  for (const a of Array.isArray(timeline) ? timeline : []) {
+    if (a?.node_id === nodeId.value && Number.isInteger(a.iteration)) by.set(a.iteration, a)
+  }
+  return [...by.values()].sort((x, y) => x.iteration - y.iteration)
+})
+const picked = ref(null)
+watch(nodeId, () => { picked.value = null })
+const iterationShown = computed(() => (iterations.value.some((a) => a.iteration === picked.value) ? picked.value : iterations.value.at(-1)?.iteration ?? null))
+const state = computed(() => {
+  const latest = editor.states.value[nodeId.value] || null
+  const a = iterations.value.find((x) => x.iteration === iterationShown.value)
+  if (!a || a.iteration === iterations.value.at(-1)?.iteration) return latest || (a ? { status: a.status, output: a.output ?? null, error: a.error ?? null } : null)
+  return { status: a.status, output: a.output ?? null, error: a.error ?? null }
+})
 
 // A sub-workflow step whose child run is still going waits on it ({ awaiting_subworkflow, sub_run_id }).
 const subRunId = computed(() => (state.value?.status === 'waiting' && state.value.output?.awaiting_subworkflow
@@ -108,6 +134,10 @@ function onTabKey(e) {
 .op-status--failed { background: var(--vm-red-soft); color: var(--vm-red-ink); }
 .op-status--waiting { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
 .op-status--running, .op-status--queued { background: var(--vm-primary-soft); color: var(--vm-link); }
+.op-iter { display: flex; align-items: center; gap: 8px; }
+.op-iter-label { font-size: 12px; font-weight: 600; color: var(--vm-ink-soft); }
+.op-iter-in { min-height: 30px; padding: 4px 8px; border: 1px solid var(--vm-line-2); border-radius: 6px; background-color: var(--vm-surface); color: var(--vm-ink); font: inherit; font-size: 12.5px; }
+.op-iter-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
 .op-empty, .op-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
 .op-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--vm-line); }
 .op-tab {

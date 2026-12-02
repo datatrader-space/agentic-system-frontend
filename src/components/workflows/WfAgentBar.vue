@@ -1,31 +1,35 @@
 <!--
-  "Build / Edit with Agent" bar of the Workflow Builder (ADM-1333, plan §3.4 and D6). A single-line prompt at the bottom
-  centre of the canvas; above it, a small conversation panel with the agent's streamed answer, its tool steps, and the
-  proposed changes, each accepted or rejected here or on the canvas. The agent never saves: accepting changes the draft
-  (and can be undone), and the person saves.
+  The AI builder side panel of the Workflow Builder (ADM-1333 plan §3.4 and D6; side panel ADM-1413 plan §10.1). A
+  panel on the left of the canvas, opened and closed from the left header card.
 
-    <WfAgentBar :doc="doc" :history="history" :proposal="proposal" :graph-id="graphId" />
+  THE ONE CHAT (owner, 2026-12-02; ADM-1419). The conversation IS the main chat, embedded (chat/EmbeddedChat.vue: the
+  shared store, ChatMessageList with the Work timeline, HITLModal inline, ChatTaskList, ChatComposer). Nothing of a chat
+  is built here. The panel gives it this workflow's context (`workflow_context`) and takes the `workflow_proposal` frames
+  through the store's surface hook.
 
-  `proposal` is useWorkflowProposal(doc, history), shared with the canvas that draws its marks and ghosts. The parent
-  is positioned (relative); the bar sits at its bottom centre, raised by `--wf-agentbar-bottom` (default 16px).
+  What is the builder's own: a greeting with the person's first name, "Get ideas" (the templates) and "Ask how something
+  works", the conversation of THIS workflow (its id remembered in this browser), Explain's answer (from the bottom bar),
+  and the proposed changes, each accepted or rejected here or on the canvas. The agent never saves: accepting changes
+  the draft (and can be undone), and the person saves.
+
+    <WfAgentBar v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal" :graph-id="graphId"
+                :explain="{ status, text, error }" @ideas="openTemplates" @explain-retry="explain" />
+
+  `proposal` is useWorkflowProposal(doc, history), shared with the canvas that draws its marks and ghosts. The panel
+  stays mounted while closed, so its conversation survives closing it.
 -->
 <template>
-  <div class="wfab" :class="{ 'wfab--open': open }" data-test="wf-agent-bar" @keydown.esc.stop="onEscape">
+  <aside v-show="open" :id="panelId" class="wfab" data-test="wf-agent-bar" :aria-labelledby="`${panelId}-title`" @keydown.esc.stop="onEscape">
     <p class="sr-only" aria-live="polite" aria-atomic="true" data-test="wfab-announce">{{ announcement }}</p>
 
-    <Transition name="wfab-pop">
       <section
-        v-if="open"
-        :id="panelId"
         class="wfab-panel"
-        role="region"
-        :aria-labelledby="`${panelId}-title`"
         data-test="wfab-panel"
       >
         <header class="wfab-head">
           <h2 :id="`${panelId}-title`" class="wfab-title">
             <Icon icon="lucide:sparkles" class="wfab-title-ic" aria-hidden="true" />
-            Build with agent
+            Build with AI
           </h2>
           <span v-if="pendingCount" class="wfab-count" data-test="wfab-pending-count">{{ pendingCount }} waiting</span>
           <button
@@ -33,68 +37,59 @@
             class="wfab-icon-btn"
             aria-label="New conversation"
             title="New conversation"
-            :disabled="!chat.messages.value.length"
+            :disabled="!chat.messages.length || chat.isBusy"
             data-test="wfab-new"
             @click="onNewConversation"
           >
             <Icon icon="lucide:message-square-plus" aria-hidden="true" />
           </button>
-          <button type="button" class="wfab-icon-btn" aria-label="Close the agent panel" title="Close (Esc)" data-test="wfab-close" @click="closePanel">
+          <button type="button" class="wfab-icon-btn" aria-label="Close the AI builder" title="Close (Esc)" data-test="wfab-close" @click="closePanel">
             <Icon icon="lucide:x" aria-hidden="true" />
           </button>
         </header>
 
-        <div ref="scrollEl" class="wfab-scroll">
-          <p v-if="!chat.messages.value.length && !hunks.length" class="wfab-empty">
-            Describe what this workflow should do, or what to change. The agent reads the draft and proposes changes;
-            nothing is saved until you accept them and save.
-          </p>
+        <EmbeddedChat
+          ref="chatRef"
+          class="wfab-chat"
+          super-agent
+          :conversation-id="savedId"
+          :workflow-context="workflowContext"
+          :surface-handler="onBuilderFrame"
+          placeholder="Describe what to build or change…"
+          label="Conversation with the AI builder"
+          @conversation="onConversation"
+          @open-failed="onOpenFailed"
+          @sent="say('Sent to the agent.')"
+        >
+          <template #before>
+            <p v-if="historyError" class="wfab-note" role="status" data-test="wfab-history-error">{{ historyError }}</p>
+            <section v-if="explain && explain.status !== 'idle'" class="wfab-explain" aria-labelledby="wfab-explain-title" data-test="wfab-explain">
+              <h3 id="wfab-explain-title" class="wfab-proposal-title"><Icon icon="lucide:message-square-text" aria-hidden="true" />What this workflow does</h3>
+              <p v-if="explain.status === 'loading'" class="wfab-thinking"><Icon icon="lucide:loader-circle" class="wfab-spin" aria-hidden="true" />Explaining the workflow…</p>
+              <div v-else-if="explain.status === 'error'" class="wfab-error" role="alert">
+                <Icon icon="lucide:circle-alert" class="wfab-error-ic" aria-hidden="true" /><span>{{ explain.error }}</span>
+                <button type="button" class="wfab-link-btn" @click="emit('explain-retry')">Try again</button>
+              </div>
+              <!-- eslint-disable-next-line vue/no-v-html -- renderUntrustedMarkdown sanitises the model's text -->
+              <div v-else class="wfab-md" v-html="render(explain.text)" />
+            </section>
+          </template>
 
-          <ol class="wfab-log" aria-label="Conversation">
-            <li
-              v-for="m in chat.messages.value"
-              :key="m.id"
-              class="wfab-msg"
-              :class="`wfab-msg--${m.role}`"
-              :data-test="`wfab-msg-${m.role}`"
-            >
-              <p v-if="m.role === 'user'" class="wfab-user">{{ m.content }}</p>
-              <template v-else>
-                <ul v-if="stepsOf(m).length" class="wfab-steps" aria-label="Agent steps">
-                  <li v-for="s in stepsOf(m)" :key="s.key" class="wfab-step" :class="`is-${s.status}`">
-                    <Icon v-if="s.status === 'running'" icon="lucide:loader-circle" class="wfab-step-ic wfab-spin" aria-hidden="true" />
-                    <Icon v-else-if="s.status === 'failed'" icon="lucide:circle-x" class="wfab-step-ic" aria-hidden="true" />
-                    <Icon v-else-if="s.status === 'interrupted'" icon="lucide:circle-alert" class="wfab-step-ic" aria-hidden="true" />
-                    <Icon v-else icon="lucide:circle-check" class="wfab-step-ic" aria-hidden="true" />
-                    <span class="wfab-step-label">{{ s.label }}</span>
-                    <span class="sr-only">{{ stepStatusWord(s.status) }}</span>
-                    <span v-if="s.reason" class="wfab-step-reason">{{ s.reason }}</span>
-                  </li>
-                </ul>
-                <!-- eslint-disable-next-line vue/no-v-html -- renderUntrustedMarkdown sanitises the agent's text -->
-                <div v-if="m.content" class="wfab-md" v-html="render(m.content)" />
-                <p v-else-if="m.status === 'streaming'" class="wfab-thinking">
-                  <Icon icon="lucide:loader-circle" class="wfab-spin" aria-hidden="true" />
-                  {{ chat.liveStatus.value || 'Working…' }}
-                </p>
-                <p v-if="m.status === 'stopped'" class="wfab-note">Stopped.</p>
-                <div v-if="m.error" class="wfab-error" role="alert" data-test="wfab-error">
-                  <Icon icon="lucide:circle-alert" class="wfab-error-ic" aria-hidden="true" />
-                  <span>{{ m.error }}</span>
-                  <router-link v-if="m.errorCode === 'wallet_empty'" to="/dashboard/billing" class="wfab-link" data-test="wfab-topup">
-                    Top up your balance
-                  </router-link>
-                </div>
-                <p v-if="m.needsChat" class="wfab-note" data-test="wfab-needs-chat">
-                  {{ NEEDS_CHAT }}
-                  <router-link v-if="chat.conversationId.value" :to="`/dashboard/chat/${chat.conversationId.value}`" class="wfab-link">
-                    Open in Chat
-                  </router-link>
-                </p>
-              </template>
-            </li>
-          </ol>
+          <template #intro>
+            <div v-if="!hunks.length" class="wfab-hello" data-test="wfab-hello">
+              <p class="wfab-greet">{{ firstName ? `Hi ${firstName}, what should this workflow do?` : 'What should this workflow do?' }}</p>
+              <p class="wfab-empty">
+                Describe it, or what to change. The agent reads the draft and proposes changes; nothing is saved until you
+                accept them and save.
+              </p>
+              <div class="wfab-chips">
+                <button type="button" class="wfab-chip" data-test="wfab-ideas" @click="emit('ideas')"><Icon icon="lucide:lightbulb" aria-hidden="true" />Get ideas</button>
+                <button type="button" class="wfab-chip" data-test="wfab-ask" @click="askHow"><Icon icon="lucide:circle-help" aria-hidden="true" />Ask how something works</button>
+              </div>
+            </div>
+          </template>
 
+          <template #after>
           <section v-if="hunks.length" class="wfab-proposal" aria-labelledby="wfab-proposal-title" data-test="wfab-proposal">
             <div class="wfab-proposal-head">
               <h3 id="wfab-proposal-title" class="wfab-proposal-title">
@@ -167,111 +162,38 @@
               </ul>
             </div>
           </section>
-        </div>
+          </template>
+        </EmbeddedChat>
       </section>
-    </Transition>
-
-    <p v-if="connectionLine" class="wfab-conn" :class="{ 'is-lost': chat.connection.value === 'lost' }" role="status" data-test="wfab-connection">
-      <Icon icon="lucide:wifi-off" aria-hidden="true" />
-      {{ connectionLine }}
-      <button v-if="chat.connection.value === 'lost'" type="button" class="wfab-link-btn" data-test="wfab-reconnect" @click="chat.reconnectNow()">
-        Reconnect now
-      </button>
-    </p>
-    <p v-if="chat.agentError.value" class="wfab-conn is-lost" role="alert" data-test="wfab-agent-error">
-      <Icon icon="lucide:circle-alert" aria-hidden="true" />
-      {{ chat.agentError.value }}
-    </p>
-
-    <form class="wfab-bar" data-test="wfab-form" @submit.prevent="submit">
-      <Icon icon="lucide:sparkles" class="wfab-bar-ic" aria-hidden="true" />
-      <label :for="inputId" class="sr-only">Ask the agent to build or change this workflow</label>
-      <input
-        :id="inputId"
-        ref="inputEl"
-        v-model="draft"
-        class="wfab-input"
-        type="text"
-        name="wf-agent-prompt"
-        autocomplete="off"
-        enterkeyhint="send"
-        placeholder="Ask the agent to build or change this workflow…"
-        :aria-describedby="hintId"
-        data-test="wfab-input"
-      >
-      <button
-        type="button"
-        class="wfab-icon-btn wfab-toggle"
-        :aria-label="open ? 'Hide the agent panel' : (pendingCount ? `Show the agent panel, ${pendingCount} changes waiting` : 'Show the agent panel')"
-        :aria-expanded="open ? 'true' : 'false'"
-        :aria-controls="panelId"
-        data-test="wfab-toggle"
-        @click="togglePanel"
-      >
-        <Icon :icon="open ? 'lucide:chevron-down' : 'lucide:chevron-up'" aria-hidden="true" />
-        <span v-if="!open && pendingCount" class="wfab-badge" aria-hidden="true">{{ pendingCount }}</span>
-      </button>
-      <button
-        v-if="chat.busy.value"
-        type="button"
-        class="wfab-send wfab-send--stop"
-        aria-label="Stop the agent"
-        title="Stop"
-        data-test="wfab-stop"
-        @click="onStop"
-      >
-        <Icon icon="lucide:square" aria-hidden="true" />
-      </button>
-      <button
-        v-else
-        type="submit"
-        class="wfab-send"
-        aria-label="Send to the agent"
-        title="Send (Enter)"
-        :disabled="!draft.trim()"
-        data-test="wfab-send"
-      >
-        <Icon icon="lucide:arrow-up" aria-hidden="true" />
-      </button>
-    </form>
-    <div :id="hintId" class="wfab-hint">
-      <AgentModelPicker v-if="agentId" :agent-id="agentId" />
-      <span>Paid from your balance</span>
-    </div>
-  </div>
+  </aside>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, useId, unref } from 'vue'
+import { ref, computed, nextTick, onMounted, useId, unref } from 'vue'
+import api from '@/services/api'
 import { Icon } from '@iconify/vue'
-import AgentModelPicker from '@/components/agent/AgentModelPicker.vue'
-import { useWorkflowAgentChat, NEEDS_CHAT } from '@/composables/useWorkflowAgentChat'
+import { useChatStore } from '@/stores/useChatStore'
+import EmbeddedChat from '@/components/chat/EmbeddedChat.vue'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 
 const props = defineProps({
+  open: { type: Boolean, default: false },
   doc: { type: Object, required: true },
   history: { type: Object, required: true },
   proposal: { type: Object, required: true },
   graphId: { type: [Number, String], required: true },
+  // Explain's answer, from the page: { status: 'idle' | 'loading' | 'done' | 'error', text, error }.
+  explain: { type: Object, default: null },
 })
+const emit = defineEmits(['update:open', 'ideas', 'explain-retry'])
 
+const chat = useChatStore()
 const uid = useId()
 const panelId = `wfab-panel-${uid}`
-const inputId = `wfab-input-${uid}`
-const hintId = `wfab-hint-${uid}`
-
-const open = ref(false)
-const draft = ref('')
+const chatRef = ref(null)
 const announcement = ref('')
-const inputEl = ref(null)
-const scrollEl = ref(null)
+const workflowContext = computed(() => ({ graph_id: Number(props.graphId) }))
 
-const chat = useWorkflowAgentChat({
-  graphId: () => props.graphId,
-  onProposal: (frame) => onProposal(frame),
-})
-
-const agentId = computed(() => chat.agent.value?.id ?? null)
 // The proposal's refs are read with unref, so the parent may pass useWorkflowProposal()'s object as is or reactive().
 const hunks = computed(() => unref(props.proposal.hunks) || [])
 const issues = computed(() => unref(props.proposal.issues) || [])
@@ -293,79 +215,80 @@ function onUndo() {
   if (props.history.undo()) say(`Undone: ${label}.`)
 }
 
-const connectionLine = computed(() => {
-  const s = chat.connection.value
-  if (s === 'lost') return 'Connection to the agent lost. The bar keeps trying to reconnect.'
-  if (s === 'reconnecting' && chat.busy.value) return 'Connection dropped while the agent was working. Reconnecting…'
-  return ''
-})
-
-const say = (text) => {
+function say(text) {
   // Re-set even when the text repeats, so a screen reader reads it again.
   announcement.value = ''
   nextTick(() => { announcement.value = text })
 }
 
 function render(text) { return renderUntrustedMarkdown(text || '') }
-
-// The tool steps of a message: the live timeline while it streams, its snapshot after; tool frames when no timeline came.
-function stepsOf(m) {
-  const live = m.status === 'streaming' ? chat.liveSteps.value : (m.steps || [])
-  const rows = live.map((s, i) => ({ key: s.stepId || `s${i}`, label: s.label, status: s.status === 'ok' ? 'done' : s.status, reason: s.status === 'failed' ? s.reason : '' }))
-  if (rows.length) return rows
-  return (m.toolCalls || []).map((t, i) => ({ key: `t${i}`, label: t.name, status: t.status === 'error' ? 'failed' : t.status, reason: t.error || '' }))
-}
-const stepStatusWord = (s) => ({ running: 'running', failed: 'failed', interrupted: 'stopped' }[s] || 'done')
 const markWord = (mark) => ({ add: 'Added', remove: 'Removed' }[mark] || 'Changed')
 
-function focusInput() { nextTick(() => inputEl.value?.focus()) }
-function scrollDown() {
-  nextTick(() => { const el = scrollEl.value; if (el) el.scrollTop = el.scrollHeight })
+function closePanel() { emit('update:open', false) }
+// Esc closes the panel; the canvas does not also act on it (it would clear the selection).
+function onEscape() { closePanel() }
+
+// "Ask how something works": the composer gets the start of a question, for the person to finish.
+function askHow() {
+  chatRef.value?.restoreDraft?.('How does ')
+  chatRef.value?.focus?.()
 }
 
-function togglePanel() { open.value = !open.value; if (open.value) scrollDown() }
-function closePanel() { open.value = false; focusInput() }
-
-// Esc closes the panel (focus back in the prompt); with the panel closed it only leaves the prompt. Either way the
-// canvas does not also act on it (it would clear the selection).
-function onEscape(e) {
-  if (open.value) { closePanel(); return }
-  if (e.target === inputEl.value) inputEl.value.blur()
+// ── the person's first name for the greeting (GET /api/auth/me, read once per page) ──
+const firstName = ref('')
+let nameAsked = null
+function loadFirstName() {
+  if (!nameAsked) nameAsked = api.getCurrentUser().then(({ data }) => String(data?.first_name || data?.user?.first_name || '').trim()).catch(() => '')
+  nameAsked.then((n) => { firstName.value = n })
 }
 
-async function submit() {
-  const text = draft.value.trim()
-  if (!text || chat.busy.value) return
-  open.value = true
-  const sent = await chat.send(text)
-  if (sent) {
-    draft.value = ''
-    say('Sent to the agent.')
-  }
-  scrollDown()
-  focusInput()
+// ── this workflow's builder conversation, kept across visits (its id in this browser; its messages on the server) ──
+const historyKey = computed(() => `aadml.workflow.builderChat.${props.graphId}`)
+const historyError = ref('')
+function readSaved() { try { return localStorage.getItem(historyKey.value) || '' } catch { return '' } }
+function writeSaved(id) {
+  try {
+    if (id) localStorage.setItem(historyKey.value, String(id))
+    else localStorage.removeItem(historyKey.value)
+  } catch { /* storage refused: the conversation is kept for this visit only */ }
 }
-
-function onStop() {
-  chat.stop()
-  say('The agent was stopped.')
-  focusInput()
+const savedId = readSaved() || null
+function onConversation(id) { if (id) writeSaved(id) }
+function onOpenFailed() {
+  // A conversation that is gone (deleted, or no longer this person's) starts fresh, said once.
+  writeSaved('')
+  historyError.value = 'The earlier conversation of this workflow could not be read. A new one starts with your next message.'
 }
-
 function onNewConversation() {
-  chat.newConversation()
+  chatRef.value?.newChat?.()
+  writeSaved('')
+  historyError.value = ''
   say('New conversation started.')
-  focusInput()
+}
+
+// ── the builder's own frames, through the store's surface hook (the chat draws every other frame) ──
+// The agent may change this workflow's settings, folder or labels itself (WORKFLOW_SETTINGS, WORKFLOW_ORGANIZE): the
+// builder then reads them again, so its Settings panel and header never show the old values.
+const SETTINGS_TOOLS = new Set(['WORKFLOW_SETTINGS', 'WORKFLOW_ORGANIZE'])
+function onBuilderFrame(msg) {
+  if (msg?.type === 'workflow_proposal') {
+    if (Number(msg.graph_id) === Number(props.graphId)) onProposal(msg)
+    return true
+  }
+  if (msg?.type === 'tool_result' && msg.success !== false && SETTINGS_TOOLS.has(msg.tool_name || msg.tool)) {
+    props.doc.refreshSettings?.()
+  }
+  return false
 }
 
 async function onProposal(frame) {
-  open.value = true
+  emit('update:open', true)
   const shown = await props.proposal.receive(frame)
   if (!shown) return
   const all = hunks.value.length
   const refused = hunks.value.filter((h) => h.state === 'refused').length
   say(`The agent proposed ${all} change${all === 1 ? '' : 's'}${refused ? `, ${refused} refused` : ''}. Accept or reject them, then save the workflow.`)
-  scrollDown()
+  chatRef.value?.scrollDown?.()
 }
 
 function onAccept(h) {
@@ -383,21 +306,9 @@ function onRejectAll() {
   if (n) say(`Rejected ${n} change${n === 1 ? '' : 's'}.`)
 }
 
-// A finished reply is read out once; the streaming text is not (it would be read chunk by chunk).
-watch(() => chat.busy.value, (now, before) => {
-  if (!before || now) return
-  const last = [...chat.messages.value].reverse().find((m) => m.role === 'assistant')
-  if (!last) return
-  if (last.error) say(`The agent could not finish: ${last.error}`)
-  else if (last.status === 'stopped') say('The agent was stopped.')
-  else if (last.content) say(`The agent replied: ${last.content}`)
-  scrollDown()
-})
-watch(() => chat.messages.value.map((m) => m.content.length).join(','), () => { if (open.value) scrollDown() })
+onMounted(loadFirstName)
 
-onMounted(() => { chat.ensureAgent() })
-
-defineExpose({ focus: focusInput, open: () => { open.value = true } })
+defineExpose({ focus: () => chatRef.value?.focus?.() })
 </script>
 
 <style scoped>
@@ -422,28 +333,40 @@ defineExpose({ focus: focusInput, open: () => { open.value = true } })
   --ab-warn-soft: var(--wf-warn-soft, var(--vm-amber-soft));
   --ab-shadow: var(--wf-shadow-tint, rgb(15 23 42 / .08));
   position: absolute;
-  left: 50%;
-  bottom: var(--wf-agentbar-bottom, 16px);
+  top: 72px;
+  left: 12px;
+  bottom: 12px;
   z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  width: min(600px, calc(100% - 32px));
-  transform: translateX(-50%);
+  width: min(380px, calc(100% - 24px));
+  padding: 8px;
+  border: 1px solid var(--ab-line);
+  border-radius: 14px;
+  background: var(--ab-surface);
+  box-shadow: 0 12px 32px var(--ab-shadow), 0 2px 6px var(--ab-shadow);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   color: var(--ab-ink);
 }
+.wfab-hello { display: grid; gap: 8px; margin-bottom: 10px; }
+.wfab-greet { margin: 4px 0 0; font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--ab-ink); text-wrap: balance; }
+.wfab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wfab-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--ab-line);
+  border-radius: 999px; background: var(--ab-soft); color: var(--ab-ink); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.wfab-chip:hover { border-color: var(--ab-accent); color: var(--ab-accent-ink); }
+.wfab-chip:focus-visible { outline: 2px solid var(--ab-focus); outline-offset: 2px; }
+.wfab-explain { display: grid; gap: 6px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--ab-line); border-radius: 10px; background: var(--ab-soft); }
 
 /* ── the panel ─────────────────────────────────────────────────────────────────────────────────── */
 .wfab-panel {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  max-height: min(460px, calc(100vh - 220px));
-  background: var(--ab-surface);
-  border: 1px solid var(--ab-line);
-  border-radius: 14px;
-  box-shadow: 0 12px 32px var(--ab-shadow), 0 2px 6px var(--ab-shadow);
+  min-height: 0;
   overflow: hidden;
 }
 .wfab-head {
@@ -464,23 +387,10 @@ defineExpose({ focus: focusInput, open: () => { open.value = true } })
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.wfab-scroll { flex: 1; min-height: 0; padding: 10px 14px 12px; overflow-y: auto; overscroll-behavior: contain; }
+/* The embedded main chat fills the panel under its header (chat/EmbeddedChat.vue scrolls and fits itself). */
+.wfab-chat { flex: 1; min-height: 0; padding: 10px 14px 12px; }
 .wfab-empty { margin: 4px 0 8px; color: var(--ab-ink-soft); font-size: 13px; line-height: 1.5; }
 
-.wfab-log { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wfab-msg { min-width: 0; font-size: 13px; line-height: 1.55; }
-.wfab-user {
-  align-self: flex-end;
-  max-width: 85%;
-  margin: 0 0 0 auto;
-  padding: 7px 11px;
-  border-radius: 12px 12px 4px 12px;
-  background: var(--ab-accent-soft);
-  color: var(--ab-ink);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.wfab-msg--user { display: flex; }
 .wfab-md { color: var(--ab-ink); overflow-wrap: anywhere; }
 .wfab-md :deep(p) { margin: 0 0 6px; }
 .wfab-md :deep(p:last-child) { margin-bottom: 0; }
@@ -490,15 +400,6 @@ defineExpose({ focus: focusInput, open: () => { open.value = true } })
 .wfab-md :deep(a) { color: var(--ab-accent-ink); text-decoration: underline; }
 
 .wfab-thinking, .wfab-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--ab-ink-soft); }
-.wfab-steps { display: flex; flex-direction: column; gap: 3px; margin: 0 0 6px; padding: 0; list-style: none; }
-.wfab-step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ab-ink-soft); font-size: 12.5px; }
-.wfab-step-ic { flex: none; }
-.wfab-step.is-done .wfab-step-ic { color: var(--ab-ok-ink); }
-.wfab-step.is-failed .wfab-step-ic, .wfab-step.is-failed .wfab-step-reason { color: var(--ab-no-ink); }
-.wfab-step.is-interrupted .wfab-step-ic { color: var(--ab-warn-ink); }
-.wfab-step.is-running .wfab-step-ic { color: var(--ab-accent-ink); }
-.wfab-step-label { min-width: 0; overflow-wrap: anywhere; }
-.wfab-step-reason { flex-basis: 100%; padding-left: 20px; }
 
 .wfab-error {
   display: flex;
@@ -568,7 +469,7 @@ defineExpose({ focus: focusInput, open: () => { open.value = true } })
 .wfab-issues ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
 
 /* ── buttons ──────────────────────────────────────────────────────────────────────────────────── */
-.wfab-icon-btn, .wfab-btn, .wfab-send {
+.wfab-icon-btn, .wfab-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -604,109 +505,29 @@ defineExpose({ focus: focusInput, open: () => { open.value = true } })
 .wfab-btn:hover:not(:disabled) { background: var(--ab-soft); }
 .wfab-btn--primary { border-color: var(--ab-accent); background: var(--ab-accent); color: var(--ab-on-accent); }
 .wfab-btn--primary:hover:not(:disabled) { border-color: var(--ab-accent-strong); background: var(--ab-accent-strong); }
-.wfab-icon-btn:disabled, .wfab-btn:disabled, .wfab-send:disabled { opacity: .45; cursor: not-allowed; }
-.wfab-icon-btn:focus-visible, .wfab-btn:focus-visible, .wfab-send:focus-visible,
+.wfab-icon-btn:disabled, .wfab-btn:disabled { opacity: .45; cursor: not-allowed; }
+.wfab-icon-btn:focus-visible, .wfab-btn:focus-visible,
 .wfab-link:focus-visible, .wfab-link-btn:focus-visible {
   outline: 2px solid var(--ab-focus);
   outline-offset: 2px;
 }
 
 /* ── the bar ──────────────────────────────────────────────────────────────────────────────────── */
-.wfab-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 48px;
-  padding: 0 6px 0 14px;
-  background: var(--ab-surface);
-  border: 1px solid var(--ab-line);
-  border-radius: 999px;
-  box-shadow: 0 8px 24px var(--ab-shadow), 0 1px 3px var(--ab-shadow);
-}
-.wfab-bar:focus-within { border-color: var(--ab-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ab-focus) 25%, transparent), 0 8px 24px var(--ab-shadow); }
-.wfab-bar-ic { flex: none; color: var(--ab-accent-ink); font-size: 16px; }
-.wfab-input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--ab-ink);
-  font: inherit;
-  font-size: 14px;
-  outline: none; /* the whole bar shows focus (:focus-within above) */
-}
-.wfab-input::placeholder { color: var(--ab-muted); }
-.wfab-send {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--ab-accent);
-  color: var(--ab-on-accent);
-  font-size: 16px;
-}
-.wfab-send:hover:not(:disabled) { background: var(--ab-accent-strong); }
-.wfab-send--stop { background: var(--ab-ink); color: var(--ab-surface); }
-.wfab-send--stop:hover { background: var(--ab-ink-soft); }
-.wfab-badge {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--ab-accent);
-  color: var(--ab-on-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.wfab-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--ab-ink-soft);
-  font-size: 12px;
-}
-.wfab-conn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--ab-warn-soft);
-  color: var(--ab-warn-ink);
-  font-size: 12.5px;
-}
-.wfab-conn.is-lost { background: var(--ab-no-soft); color: var(--ab-no-ink); }
 
 /* ── motion ───────────────────────────────────────────────────────────────────────────────────── */
 .wfab-spin { animation: wfab-spin 1s linear infinite; }
 @keyframes wfab-spin { to { transform: rotate(360deg); } }
-.wfab-pop-enter-active, .wfab-pop-leave-active { transition: opacity .16s ease, transform .16s ease; }
-.wfab-pop-enter-from, .wfab-pop-leave-to { opacity: 0; transform: translateY(6px); }
 @media (prefers-reduced-motion: reduce) {
   .wfab-spin { animation: none; }
-  .wfab-pop-enter-active, .wfab-pop-leave-active { transition: none; }
-  .wfab-icon-btn, .wfab-btn, .wfab-send { transition: none; }
+  .wfab-icon-btn, .wfab-btn { transition: none; }
 }
 
 /* Touch: 44px targets. */
 @media (pointer: coarse) {
-  .wfab-icon-btn, .wfab-send { width: 44px; height: 44px; }
+  .wfab-icon-btn { width: 44px; height: 44px; }
   .wfab-btn { min-height: 44px; }
-  .wfab-bar { min-height: 54px; }
 }
-@media (max-width: 480px) {
-  .wfab { width: calc(100% - 16px); }
-  .wfab-panel { max-height: calc(100vh - 180px); }
+@media (max-width: 640px) {
+  .wfab { top: 8px; left: 8px; right: 8px; bottom: 8px; width: auto; z-index: 45; }
 }
 </style>

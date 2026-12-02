@@ -24,9 +24,10 @@
           <button type="button" @click="openTables" class="wf-btn" title="The workspace's tables your workflows store and read rows in">
             <Table2 :size="15" :stroke-width="2" aria-hidden="true" /> Tables
           </button>
-          <button type="button" @click="openTemplates" class="wf-btn">
+          <!-- The Templates page (ADM-1413): every template as a card, with its apps and how often it was used. -->
+          <router-link :to="{ name: 'dashboard-workflow-templates' }" class="wf-btn">
             <LayoutTemplate :size="15" :stroke-width="2" aria-hidden="true" /> Templates
-          </button>
+          </router-link>
           <button type="button" @click="triggerImport" :disabled="creating" class="wf-btn">
             <Upload :size="15" :stroke-width="2" aria-hidden="true" /> Import
           </button>
@@ -37,6 +38,12 @@
         </div>
       </div>
 
+      <div class="wf-list__body">
+      <WfFolderNav class="wf-list__folders" :folders="org.folders.value" :selected="folderFilter" :can-edit="org.canEdit.value"
+        :loading="org.loading.value" :error="org.error.value" :dragging="draggingId !== null"
+        @select="selectFolder" @create="org.createFolder" @rename="renameFolder" @remove="deleteFolder"
+        @drop="onFolderDrop" @retry="org.load()" />
+      <div class="wf-list__main">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4">
         <!-- Whose workflows (ADM-1339): the server lists owned and shared ones; `?shared=` narrows it. -->
         <fieldset class="wf-seg">
@@ -53,7 +60,24 @@
         </label>
       </div>
 
+      <!-- Labels (ADM-1413): one chip per label filters the list (?label=); Labels opens the list to add, rename,
+           recolour or delete them. -->
+      <div v-if="org.labels.value.length || org.canEdit.value" class="wf-labels mb-4" role="group" aria-label="Filter by label">
+        <button v-for="l in org.labels.value" :key="l.id" type="button" class="wf-labels__chip"
+          :class="{ 'is-on': String(labelFilter) === String(l.id) }" :aria-pressed="String(labelFilter) === String(l.id) ? 'true' : 'false'"
+          @click="toggleLabel(l.id)">
+          <WfLabelChip :name="l.name" :color="l.color" />
+        </button>
+        <button type="button" class="wf-labels__edit" @click="openLabels(null)">
+          <Tag :size="13" :stroke-width="2" aria-hidden="true" /> {{ org.labels.value.length ? 'Edit labels' : 'Add a label' }}
+        </button>
+      </div>
+
       <PageLoader v-if="loading" label="Loading workflows…" />
+      <div v-else-if="!graphs.length && filtered" class="wf-list__empty rounded-[10px] py-16 text-center">
+        <p class="wf-list__soft text-sm font-medium">{{ filteredEmptyText }}</p>
+        <button type="button" @click="showEverything" class="wf-btn wf-btn--soft mt-4">Show all workflows</button>
+      </div>
       <div v-else-if="!graphs.length && scope === 'me'" class="wf-list__empty rounded-[10px] py-16 text-center">
         <p class="wf-list__soft text-sm font-medium">Nothing is shared with you yet</p>
         <p class="wf-list__faint text-xs mt-1">When someone shares a workflow with you, it shows here with your role.</p>
@@ -64,11 +88,15 @@
         <button type="button" @click="createNew" class="wf-btn wf-btn--soft mt-4">Create your first workflow</button>
       </div>
 
-      <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
         <!-- The card is an <article>: its main button opens the builder and stretches over the whole card,
              and the actions are real buttons BESIDE it, never inside it (a button inside a button is not
              reachable by keyboard and is read as one control). -->
-        <article v-for="g in graphs" :key="g.id" class="wf-card" :class="{ 'is-archived': g.is_active === false }">
+        <!-- A card that can be organized is dragged onto a folder to move it; "Move to folder" in its menu does the same
+             from the keyboard. -->
+        <article v-for="g in graphs" :key="g.id" class="wf-card"
+          :class="{ 'is-archived': g.is_active === false, 'is-dragging': draggingId === g.id }"
+          :draggable="canOrganize(g) ? 'true' : 'false'" @dragstart="onDragStart($event, g)" @dragend="draggingId = null">
           <button type="button" class="wf-card__main" @click="open(g)">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
@@ -89,6 +117,12 @@
               <span class="wf-chip wf-chip--role">{{ roleLabel(g) }}</span>
             </p>
             <p v-if="g.description" class="wf-list__soft mt-2 text-[12px] line-clamp-2">{{ g.description }}</p>
+            <p v-if="g.folder && folderFilter === 'all'" class="wf-card__folder mt-2 text-[11px]">
+              <Folder :size="12" :stroke-width="2" aria-hidden="true" /><span class="truncate">{{ folderName(g.folder) }}</span>
+            </p>
+            <span v-if="rowLabels(g).length" class="wf-card__labels mt-2" role="list" :aria-label="`Labels of ${g.name}`">
+              <span v-for="l in rowLabels(g)" :key="l.id" role="listitem"><WfLabelChip :name="l.name" :color="l.color" /></span>
+            </span>
             <div v-if="g.last_run" class="mt-3 flex items-center gap-1.5 text-[11px]">
               <span class="wf-dot" :class="dotClass(g.last_run.status)" aria-hidden="true"></span>
               <span class="wf-list__faint">last run: {{ g.last_run.status }}</span>
@@ -111,6 +145,17 @@
               <button v-else-if="isOwner(g)" type="button" class="wf-card__act wf-card__act--danger" :aria-label="`Archive ${g.name}`" @click="remove(g)">
                 <Archive :size="13" :stroke-width="2" aria-hidden="true" /> Archive
               </button>
+              <DropdownMenuRoot v-if="canOrganize(g)">
+                <DropdownMenuTrigger class="wf-card__act wf-card__more" :aria-label="`More actions for ${g.name}`">
+                  <MoreVertical :size="14" :stroke-width="2" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuContent class="wf-menu" align="end" :side-offset="4">
+                    <DropdownMenuItem class="wf-menu__item" @select="openMove(g)"><FolderInput :size="14" :stroke-width="2" aria-hidden="true" />Move to folder</DropdownMenuItem>
+                    <DropdownMenuItem class="wf-menu__item" @select="openLabels(g)"><Tag :size="14" :stroke-width="2" aria-hidden="true" />Labels</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenuPortal>
+              </DropdownMenuRoot>
             </div>
           </div>
         </article>
@@ -123,50 +168,36 @@
           {{ loadingMore ? 'Loading…' : 'Load more' }}
         </button>
       </div>
+      </div>
+      </div>
     </div>
 
-    <!-- Templates picker: AppDialog gives it role="dialog", a title, a focus trap, Esc and focus back to Templates. -->
-    <AppDialog v-model:open="showTemplates" title="Start from a template" size="sm">
-      <p v-if="templatesLoading" class="wf-list__faint text-sm p-6 text-center" role="status">Loading templates…</p>
-      <p v-else-if="templatesError" class="wf-list__soft text-sm p-6 text-center" role="alert">
-        {{ templatesError }}
-        <button type="button" class="wf-btn mt-3 mx-auto" @click="loadTemplates">Try again</button>
-      </p>
-      <p v-else-if="!templates.length" class="wf-list__faint text-sm p-6 text-center">No templates available.</p>
-      <template v-else>
-        <button v-for="t in templates" :key="t.key" type="button" @click="useTemplate(t)" :disabled="creating"
-          class="wf-tpl">
-          <div class="wf-card__name text-[13px] font-bold">{{ t.name }}</div>
-          <div class="wf-list__soft text-[12px] mt-0.5">{{ t.description }}</div>
-          <!-- Setup a template needs, shown BEFORE it is instantiated. A template that quietly
-               requires a connector produces a workflow which fails partway through and reads as a
-               product fault rather than as setup the user was never asked for. -->
-          <div v-if="needs(t).length" class="mt-2 flex flex-wrap gap-1">
-            <span v-for="n in needs(t)" :key="n.label"
-              class="wf-chip" :class="n.kind === 'connection' ? 'wf-chip--wait' : 'wf-chip--muted'">
-              {{ n.label }}
-            </span>
-          </div>
-        </button>
-      </template>
-    </AppDialog>
+    <WfMoveDialog v-model:open="moveOpen" :workflow="moveTarget" :folders="org.folders.value" :busy="moving" @move="onMoveChosen" />
+    <WfLabelsDialog v-model:open="labelsOpen" :workflow="labelsTarget" :org="org" @saved="onLabelsSaved" />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Activity, Archive, ArchiveRestore, ArrowRight, Copy, Download, LayoutTemplate, Plus, Table2, Upload, Users, Workflow,
+  Activity, Archive, ArchiveRestore, ArrowRight, Copy, Download, Folder, FolderInput, LayoutTemplate, MoreVertical, Plus,
+  Table2, Tag, Upload, Users, Workflow,
 } from 'lucide-vue-next'
+import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem } from 'reka-ui'
 import api from '../services/api'
 import PageLoader from '../components/common/PageLoader.vue'
-import AppDialog from '../components/common/AppDialog.vue'
+import WfFolderNav from '../components/workflow-list/WfFolderNav.vue'
+import WfLabelChip from '../components/workflow-list/WfLabelChip.vue'
+import WfMoveDialog from '../components/workflow-list/WfMoveDialog.vue'
+import WfLabelsDialog from '../components/workflow-list/WfLabelsDialog.vue'
+import { WORKFLOW_DRAG_TYPE } from '../components/workflow-list/workflowDrag'
+import { useWorkflowOrganize } from '@/composables/useWorkflowOrganize'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { saveBlob } from '../utils/saveBlob'
 import { cameraStarter, cameraWorkflow, NO_CAMERA_WORKSPACE } from '../utils/cameraWorkflow'
-import { ROLE_LABELS, personName, workflowRole } from '../utils/workflowAccess'
+import { ROLE_LABELS, personName, workflowCan, workflowRole } from '../utils/workflowAccess'
 
 const router = useRouter()
 const route = useRoute()
@@ -177,16 +208,26 @@ const total = ref(0)
 const hasMore = ref(false)
 const loadingMore = ref(false)
 const creating = ref(false)
-const showTemplates = ref(false)
-const templates = ref([])
-const templatesLoading = ref(false)
-const templatesError = ref('')
 const fileInput = ref(null)
 // Archived workflows are hidden unless the person asks for them (the list's ?include_archived=true).
 const showArchived = ref(false)
 // Whose workflows: every one I can see, only mine, or only the ones shared with me (`?shared=mine|me`).
 const SCOPES = [{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'me', label: 'Shared with me' }]
 const scope = ref('all')
+
+// Folders and labels (ADM-1413). The filters are in the address (?folder=<id>|none, ?label=<id>), so a reload or a
+// link keeps them; the server applies them.
+const org = useWorkflowOrganize()
+const queryText = (v) => (Array.isArray(v) ? v[0] : v) || ''
+const folderFilter = ref(String(queryText(route?.query?.folder)) || 'all')
+const labelFilter = ref(String(queryText(route?.query?.label)))
+const filtered = computed(() => folderFilter.value !== 'all' || !!labelFilter.value)
+const draggingId = ref(null)
+const moveOpen = ref(false)
+const moveTarget = ref(null)
+const moving = ref(false)
+const labelsOpen = ref(false)
+const labelsTarget = ref(null)
 
 // The role the server sends for each row (`my_role`); the server enforces it, the card only hides what it refuses.
 const isOwner = (g) => workflowRole(g.my_role) === 'owner'
@@ -200,6 +241,8 @@ function listParams(offset) {
   const params = { limit: PAGE_SIZE, offset }
   if (showArchived.value) params.include_archived = 'true'
   if (scope.value !== 'all') params.shared = scope.value
+  if (folderFilter.value !== 'all') params.folder = folderFilter.value
+  if (labelFilter.value) params.label = labelFilter.value
   return params
 }
 
@@ -271,52 +314,8 @@ async function duplicate(g) {
   }
 }
 
-// Reads the `requires` block the backend now passes through. Connections are called out separately
-// from vars because they are the ones the user cannot satisfy on the canvas — a missing var is typing,
-// a missing connector is an OAuth round-trip through another page.
-function needs(t) {
-  const r = t?.requires || {}
-  const out = (r.connections || []).map((c) => ({ kind: 'connection', label: `needs ${c}` }))
-  const varCount = Object.keys(r.vars || {}).length
-  if (varCount) out.push({ kind: 'vars', label: `${varCount} setting${varCount === 1 ? '' : 's'}` })
-  return out
-}
-
 function openRuns() { router.push('/dashboard/workflow-runs') }
 function openTables() { router.push({ name: 'dashboard-workflow-tables' }) }
-
-// A failed load says so in the dialog, with Try again; it never reads as "No templates available".
-async function loadTemplates() {
-  templatesLoading.value = true
-  templatesError.value = ''
-  try {
-    const { data } = await api.getWorkflowGraphTemplates()
-    templates.value = data || []
-  } catch (e) {
-    templatesError.value = e?.response?.data?.error || 'Could not load the templates.'
-  } finally {
-    templatesLoading.value = false
-  }
-}
-
-async function openTemplates() {
-  showTemplates.value = true
-  if (!templates.value.length && !templatesLoading.value) await loadTemplates()
-}
-
-async function useTemplate(t) {
-  if (creating.value) return
-  creating.value = true
-  try {
-    const { data } = await api.createWorkflowGraphFromTemplate(t.key)
-    notify.success('Workflow created from template')
-    router.push(`/dashboard/workflow-builder/${data.id}`)
-  } catch (e) {
-    notify.error(e?.response?.data?.error || 'Failed to create from template')
-  } finally {
-    creating.value = false
-  }
-}
 
 function triggerImport() { if (!creating.value) fileInput.value?.click() }
 
@@ -403,10 +402,128 @@ async function createFromCamera(starter) {
   }
 }
 
+// ── Folders and labels (ADM-1413) ─────────────────────────────────────────────────────────────────────────────────
+// Moving and labelling need the edit right on the workflow AND on the workspace's folders; the server checks both.
+const canOrganize = (g) => org.canEdit.value && workflowCan(g.my_role, 'edit')
+
+const folderName = (f) => org.folders.value.find((x) => String(x.id) === String(f?.id))?.name || f?.name || ''
+// A row's labels as they are now: a label renamed, recoloured or deleted on this page shows so at once.
+function rowLabels(g) {
+  const rows = Array.isArray(g.labels) ? g.labels : []
+  if (org.loading.value || org.error.value) return rows
+  const now = new Map(org.labels.value.map((l) => [String(l.id), l]))
+  return rows.filter((l) => now.has(String(l.id))).map((l) => now.get(String(l.id)))
+}
+
+const filteredEmptyText = computed(() => {
+  const label = org.labels.value.find((l) => String(l.id) === String(labelFilter.value))
+  const where = folderFilter.value === 'none' ? 'outside any folder'
+    : folderFilter.value === 'all' ? '' : `in “${folderName({ id: folderFilter.value }) || 'this folder'}”`
+  if (label && where) return `No workflow ${where} has the label “${label.name}”.`
+  if (label) return `No workflow has the label “${label.name}”.`
+  return `No workflows ${where}.`
+})
+
+function syncFilters() {
+  const query = { ...(route?.query || {}) }
+  query.folder = folderFilter.value !== 'all' ? folderFilter.value : undefined
+  query.label = labelFilter.value || undefined
+  router.replace?.({ query })
+}
+function selectFolder(value) {
+  folderFilter.value = String(value)
+  syncFilters()
+  load()
+}
+function toggleLabel(id) {
+  labelFilter.value = String(labelFilter.value) === String(id) ? '' : String(id)
+  syncFilters()
+  load()
+}
+function showEverything() {
+  folderFilter.value = 'all'
+  labelFilter.value = ''
+  syncFilters()
+  load()
+}
+
+// A row stays on screen only while it still matches the filters on the page.
+function patchRow(id, patch) {
+  graphs.value = graphs.value.map((x) => (x.id === id ? { ...x, ...patch } : x))
+  const row = graphs.value.find((x) => x.id === id)
+  if (!row) return
+  const inFolder = folderFilter.value === 'all'
+    || (folderFilter.value === 'none' ? !row.folder : String(row.folder?.id) === folderFilter.value)
+  const hasLabel = !labelFilter.value || (row.labels || []).some((l) => String(l.id) === String(labelFilter.value))
+  if (!inFolder || !hasLabel) {
+    graphs.value = graphs.value.filter((x) => x.id !== id)
+    if (total.value) total.value -= 1
+  }
+}
+
+async function moveTo(g, folderId) {
+  if (String(g.folder?.id ?? '') === String(folderId ?? '')) return true
+  const data = await org.moveToFolder(g, folderId)
+  if (!data) return false
+  const folder = data.folder ?? null
+  patchRow(g.id, { folder })
+  notify.success(folder ? `Moved to ${folder.name}` : 'Moved out of its folder')
+  return true
+}
+
+function onDragStart(e, g) {
+  if (!canOrganize(g) || !e.dataTransfer) { e.preventDefault?.(); return }
+  e.dataTransfer.setData(WORKFLOW_DRAG_TYPE, String(g.id))
+  e.dataTransfer.effectAllowed = 'move'
+  draggingId.value = g.id
+}
+async function onFolderDrop(folderId, workflowId) {
+  draggingId.value = null
+  const g = graphs.value.find((x) => String(x.id) === String(workflowId))
+  if (g && canOrganize(g)) await moveTo(g, folderId)
+}
+
+function openMove(g) { moveTarget.value = g; moveOpen.value = true }
+async function onMoveChosen(folderId) {
+  if (!moveTarget.value || moving.value) return
+  moving.value = true
+  try {
+    if (await moveTo(moveTarget.value, folderId)) moveOpen.value = false
+  } finally {
+    moving.value = false
+  }
+}
+
+function openLabels(g) { labelsTarget.value = g; labelsOpen.value = true }
+function onLabelsSaved(labels) {
+  if (labelsTarget.value) patchRow(labelsTarget.value.id, { labels })
+  notify.success('Labels saved')
+}
+
+async function renameFolder(folder, name) {
+  const data = await org.renameFolder(folder, name)
+  if (!data) return
+  const newName = data.name ?? name
+  graphs.value = graphs.value.map((x) => (String(x.folder?.id) === String(folder.id) ? { ...x, folder: { ...x.folder, name: newName } } : x))
+}
+
+async function deleteFolder(folder) {
+  const n = folder.workflow_count ?? 0
+  const ok = await confirm({
+    title: 'Delete folder?',
+    message: `Delete the folder "${folder.name}"? Its ${n} workflow${n === 1 ? '' : 's'} stay${n === 1 ? 's' : ''}, in no folder.`,
+    confirmText: 'Delete folder',
+    danger: true,
+  })
+  if (!ok || !(await org.deleteFolder(folder))) return
+  if (folderFilter.value === String(folder.id)) { selectFolder('all'); return }
+  graphs.value = graphs.value.map((x) => (String(x.folder?.id) === String(folder.id) ? { ...x, folder: null } : x))
+}
+
 onMounted(() => {
   const starter = cameraStarter(route?.query)
   if (starter) createFromCamera(starter)
-  else load()
+  else { load(); org.load() }
 })
 </script>
 
@@ -512,14 +629,50 @@ onMounted(() => {
   .wf-btn, .wf-card, .wf-card__act, .wf-card__open { transition: none; }
 }
 
-.wf-tpl {
-  display: block; width: 100%; margin-bottom: 8px; padding: 12px; text-align: left;
-  border: 1px solid var(--vm-border); border-radius: 8px; background: var(--vm-surface);
-  color: inherit; font: inherit; cursor: pointer;
+/* Folders on the left of the list (ADM-1413); above it on a narrow screen. */
+.wf-list__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.wf-list__main { min-width: 0; }
+@media (min-width: 1024px) {
+  .wf-list__body { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
+  .wf-list__folders { position: sticky; top: 16px; align-self: start; }
 }
-.wf-tpl:last-child { margin-bottom: 0; }
-.wf-tpl:hover:not(:disabled) { border-color: var(--vm-primary-line); background: var(--vm-surface-soft); }
-.wf-tpl:disabled { opacity: .6; cursor: not-allowed; }
+a.wf-btn { text-decoration: none; }
+.wf-btn:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
+.wf-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wf-labels__chip {
+  display: inline-flex; max-width: 220px; padding: 0; border: none; border-radius: 999px; background: none; cursor: pointer;
+}
+.wf-labels__chip :deep(.wf-label) { transition: border-color .15s var(--vm-ease2), background-color .15s var(--vm-ease2); }
+.wf-labels__chip:hover :deep(.wf-label) { border-color: var(--vm-primary-line); }
+.wf-labels__chip.is-on :deep(.wf-label) { border-color: var(--vm-primary); background: var(--vm-primary-soft); color: var(--vm-link); }
+.wf-labels__chip:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
+.wf-labels__edit {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: none; border-radius: 6px;
+  background: none; color: var(--vm-link); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.wf-labels__edit:hover { background: var(--vm-primary-soft); }
+.wf-labels__edit:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
+.wf-card__folder { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--vm-ink-faint); }
+.wf-card__labels { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.wf-card__labels > span { min-width: 0; max-width: 100%; display: inline-flex; }
+.wf-card[draggable="true"] { cursor: grab; }
+.wf-card.is-dragging { opacity: .55; user-select: none; }
+.wf-card__more[data-state="open"] { opacity: 1; background: var(--vm-surface-soft); }
+.wf-menu {
+  z-index: 60; min-width: 170px; padding: 4px; border: 1px solid var(--vm-line-2); border-radius: 8px;
+  background: var(--vm-surface); box-shadow: var(--vm-shadow-m);
+}
+.wf-menu__item {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 6px;
+  font-size: 13px; color: var(--vm-ink); cursor: pointer; outline: none;
+}
+.wf-menu__item[data-highlighted] { background: var(--vm-surface-soft); }
+@media (hover: none), (pointer: coarse) {
+  .wf-labels__edit, .wf-menu__item { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-labels__chip :deep(.wf-label) { transition: none; }
+}
 
 .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

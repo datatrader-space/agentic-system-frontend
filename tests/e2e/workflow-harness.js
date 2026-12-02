@@ -25,6 +25,7 @@ const router = createRouter({
       path: '/dashboard', component: AppShell, children: [
         { path: '', name: 'dashboard-home', component: Page('Home') },
         { path: 'workflow-builder', name: 'dashboard-workflow-builder', component: Page('Workflows') },
+        { path: 'workflow-builder/templates', name: 'dashboard-workflow-templates', component: Page('Templates') },
         { path: 'workflow-builder/:id', name: 'dashboard-workflow-canvas', component: WorkflowBuilder },
         { path: 'workflow-runs', name: 'dashboard-workflow-runs', component: Page('Workflow runs') },
         // ADM-1363: the Data steps link to the Tables page and to Settings > Connectors > Databases.

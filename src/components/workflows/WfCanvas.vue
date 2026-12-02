@@ -6,9 +6,13 @@
   Large graphs render only what is visible (F18). Connections are strict (source to target, D1 rule 3) and carry ids of
   our own (D1 rule 4). The agent's proposed steps are drawn as "ghosts" next to the document's own: not draggable,
   not editable, each with Accept and Reject.
+
+  NOTES (ADM-1413 plan §10.1) are drawn as their own node type (WfNote, ids `note:<uuid>`): they pan, zoom and drag
+  with the steps but are never a step. Every note change is a history operation (add_note / update_note /
+  remove_note), and a selection, Delete or a keyboard step never treats a note as a step.
 -->
 <template>
-  <div ref="wrap" class="wfb-canvas" @focusin="onFocusIn">
+  <div ref="wrap" class="wfb-canvas" :style="{ '--wf-label-boost': labelBoost }" @focusin="onFocusIn">
     <VueFlow
       :id="flowId"
       class="wfb-flow"
@@ -64,6 +68,7 @@ import { MiniMap } from '@vue-flow/minimap'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import WfNode from './WfNode.vue'
+import WfNote from './WfNote.vue'
 import WfEdge from './WfEdge.vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { GRID, tidyOps } from './wfLayout'
@@ -71,6 +76,7 @@ import { nodeTitle } from './wfNodeData'
 import { WF_TYPES, wfCategory } from '@/config/wfNodeDefinitions'
 import { nodeStatusState, nodeAriaLabel } from '@/utils/wfNodeView'
 import { ancestorIds, newEdgeId } from '@/utils/wfVarExpr'
+import { edgeRouteLabel } from '@/utils/wfRouter'
 import * as wf from '@/utils/wfFlow'
 import { notify } from '@/composables/useNotify'
 
@@ -92,12 +98,16 @@ const helpId = `wfb-node-help-${uid}`
 const flow = useVueFlow(flowId)
 const wrap = ref(null)
 
-const nodeTypes = Object.fromEntries(WF_TYPES.map((t) => [t, markRaw(WfNode)]))
+const NOTE_TYPE = 'wf-note'
+const NOTE_PREFIX = 'note:'
+const isNoteId = (id) => String(id || '').startsWith(NOTE_PREFIX)
+const nodeTypes = { ...Object.fromEntries(WF_TYPES.map((t) => [t, markRaw(WfNode)])), [NOTE_TYPE]: markRaw(WfNote) }
 const edgeTypes = { wf: markRaw(WfEdge) }
 
 // ── what is drawn ──
 const docNodes = computed(() => props.doc.nodes.value)
 const docEdges = computed(() => props.doc.edges.value)
+const docNotes = computed(() => unref(props.doc.notes) || [])
 const ghostNodes = computed(() => unref(props.proposal?.ghostNodes) || [])
 const ghostEdges = computed(() => unref(props.proposal?.ghostEdges) || [])
 const nodeMarks = computed(() => unref(props.proposal?.nodeMarks) || {})
@@ -114,6 +124,14 @@ const hunkById = computed(() => {
 const ghostNodeIds = computed(() => new Set(ghostNodes.value.map((n) => n.id)))
 const ghostEdgeIds = computed(() => new Set(ghostEdges.value.map((e) => e.id)))
 const states = computed(() => props.run.nodeStates.value || {})
+// How many times each step ran in the shown run, once per item of an Iterator (node_runs `iterations`, plan §9.1).
+const iterationsById = computed(() => {
+  const out = {}
+  for (const nr of unref(props.run.shownRun)?.node_runs || []) {
+    if (nr?.node_id && Number.isInteger(nr.iterations)) out[nr.node_id] = nr.iterations
+  }
+  return out
+})
 
 const nodeViews = computed(() => {
   const issues = props.doc.issues.value || {}
@@ -135,6 +153,7 @@ const nodeViews = computed(() => {
       canRun: props.canRun,
       running,
       connected: connected[n.id] || new Set(),
+      iterations: ghost ? null : (iterationsById.value[n.id] ?? null),
     }
   }
   return out
@@ -163,16 +182,20 @@ const edgeViews = computed(() => {
   return out
 })
 
+const nodeOf = (id) => docNodes.value.find((x) => x.id === id) || ghostNodes.value.find((x) => x.id === id)
 const titleOf = (id) => {
-  const n = docNodes.value.find((x) => x.id === id) || ghostNodes.value.find((x) => x.id === id)
+  const n = nodeOf(id)
   return n ? nodeTitle(n.type, n.data) : id
 }
+// A connection out of a router's route carries the route's label (ADM-1413); every other one its own label, if any.
+const edgeLabel = (e) => e.label || edgeRouteLabel(nodeOf(e.source), e.sourceHandle)
+const ranTimes = (id) => (iterationsById.value[id] > 1 ? `, ran ${iterationsById.value[id]} times` : '')
 
 const flowNodes = computed(() => [
   ...docNodes.value.map((n) => ({
     id: n.id, type: n.type, position: { ...n.position }, data: n.data,
     draggable: !props.readOnly, connectable: !props.readOnly,
-    ariaLabel: nodeAriaLabel(n.type, n.data, nodeViews.value[n.id].state),
+    ariaLabel: `${nodeAriaLabel(n.type, n.data, nodeViews.value[n.id].state)}${ranTimes(n.id)}`,
     domAttributes: { 'aria-describedby': helpId },
   })),
   ...ghostNodes.value.map((n) => ({
@@ -180,16 +203,22 @@ const flowNodes = computed(() => [
     draggable: false, selectable: false, connectable: false, focusable: false, class: 'is-ghost-node',
     ariaLabel: `Proposed ${nodeAriaLabel(n.type, n.data, 'configured')}`,
   })),
+  ...docNotes.value.map((n) => ({
+    id: `${NOTE_PREFIX}${n.id}`, type: NOTE_TYPE, position: { x: n.x, y: n.y },
+    data: { noteId: n.id, text: n.text, color: n.color, readOnly: props.readOnly },
+    draggable: !props.readOnly, selectable: false, connectable: false, focusable: false, class: 'is-note',
+    ariaLabel: 'Note',
+  })),
 ])
 const flowEdges = computed(() => [
   ...docEdges.value.map((e) => ({
     id: e.id, source: e.source, target: e.target, type: 'wf',
-    sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || '',
-    ariaLabel: `Connection from ${titleOf(e.source)}${e.sourceHandle ? ` (${e.sourceHandle})` : ''} to ${titleOf(e.target)}`,
+    sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: edgeLabel(e),
+    ariaLabel: `Connection from ${titleOf(e.source)}${e.sourceHandle ? ` (${edgeRouteLabel(nodeOf(e.source), e.sourceHandle) || e.sourceHandle})` : ''} to ${titleOf(e.target)}`,
   })),
   ...ghostEdges.value.map((e) => ({
     id: e.id, source: e.source, target: e.target, type: 'wf',
-    sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || '',
+    sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: edgeLabel(e),
     selectable: false, focusable: false, ariaLabel: `Proposed connection from ${titleOf(e.source)} to ${titleOf(e.target)}`,
   })),
 ])
@@ -216,7 +245,18 @@ provide(WF_CANVAS, {
   toggleOff: (id) => { if (!props.readOnly) emit('toggle-off', [id]) },
   accept: (i) => props.proposal?.accept(i),
   reject: (i) => props.proposal?.reject(i),
+  noteChange: (id, patch, label = 'Edit note') => { if (!props.readOnly) runNote(label, [{ op: 'update_note', id, patch }]) },
+  noteRemove: (id) => { if (!props.readOnly && runNote('Delete note', [{ op: 'remove_note', id }])) emit('announce', 'Note deleted.') },
 })
+function runNote(label, ops) {
+  try {
+    props.history.run(label, ops)
+    return true
+  } catch (e) {
+    notify.error(e.message)
+    return false
+  }
+}
 
 // ── connecting ──
 // Vue Flow asks this for a connection being drawn AND for every edge it is given (setEdges). An edge it is given is
@@ -255,10 +295,12 @@ function onConnectEnd(event) {
   if (!target || !target.closest('.vue-flow__pane') || target.closest('.vue-flow__node, .vue-flow__handle')) return
   const pt = event.changedTouches?.[0] || event
   const p = wf.toFlowPosition(flow, { x: pt.clientX, y: pt.clientY })
+  // The picker opens beside the point the connection was dropped on.
+  const anchor = { left: pt.clientX, top: pt.clientY, width: 0, height: 0 }
   if (start.handleType === 'source') {
-    emit('pick', { mode: 'from', source: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x, y: p.y - 32 } })
+    emit('pick', { mode: 'from', source: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x, y: p.y - 32 }, anchor })
   } else {
-    emit('pick', { mode: 'into', target: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x - 200, y: p.y - 32 } })
+    emit('pick', { mode: 'into', target: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x - 200, y: p.y - 32 }, anchor })
   }
 }
 
@@ -268,6 +310,13 @@ function onDragStop({ nodes }) {
   try {
     const ops = []
     for (const n of nodes || []) {
+      if (isNoteId(n.id)) {
+        const note = docNotes.value.find((x) => `${NOTE_PREFIX}${x.id}` === n.id)
+        const x = Math.round(n.position.x)
+        const y = Math.round(n.position.y)
+        if (note && (note.x !== x || note.y !== y)) ops.push({ op: 'update_note', id: note.id, patch: { x, y } })
+        continue
+      }
       const was = docNodes.value.find((x) => x.id === n.id)
       if (!was) continue
       const position = { x: Math.round(n.position.x), y: Math.round(n.position.y) }
@@ -275,7 +324,7 @@ function onDragStop({ nodes }) {
     }
     if (ops.length) {
       props.history.run('Move', ops)
-      emit('announce', ops.length === 1 ? `Moved ${titleOf(ops[0].id)}.` : `Moved ${ops.length} steps.`)
+      emit('announce', ops.length === 1 ? `Moved ${ops[0].op === 'update_note' ? 'the note' : titleOf(ops[0].id)}.` : `Moved ${ops.length} items.`)
     }
   } finally {
     props.history.end()
@@ -284,6 +333,12 @@ function onDragStop({ nodes }) {
 function onNodeDoubleClick({ node }) { if (!ghostNodeIds.value.has(node.id)) emit('open', node.id) }
 
 // ── viewport and minimap ──
+// Connection labels zoom with the canvas; below 60 % they are scaled back up so they stay legible (never above 1:1 of
+// the screen size at 60 %).
+const labelBoost = computed(() => {
+  const z = Number(unref(flow.viewport)?.zoom) || 1
+  return z < 0.6 ? String(Math.round((0.6 / z) * 100) / 100) : '1'
+})
 const minimapVisible = ref(false)
 let minimapTimer = null
 let minimapHeld = false
@@ -306,7 +361,7 @@ function onMoveEnd() {
   hideMinimapSoon()
 }
 onBeforeUnmount(() => clearTimeout(minimapTimer))
-const minimapClass = (node) => `wf-mm wf-mm--${wfCategory(node.type)}`
+const minimapClass = (node) => (node.type === NOTE_TYPE ? 'wf-mm wf-mm--note' : `wf-mm wf-mm--${wfCategory(node.type)}`)
 
 // The first view of a loaded workflow: its saved viewport on a wide screen, else the whole graph in view.
 let initialViewPending = true
@@ -336,7 +391,7 @@ watch(() => flow.getSelectedNodes.value.map((n) => n.id).join(','), (ids) => {
 function focusedItem(el) {
   if (!(el instanceof Element) || !wrap.value?.contains(el)) return null
   const node = el.closest('.vue-flow__node')
-  if (node?.dataset.id) return { kind: 'node', id: node.dataset.id }
+  if (node?.dataset.id) return isNoteId(node.dataset.id) ? { kind: 'note', id: node.dataset.id.slice(NOTE_PREFIX.length) } : { kind: 'node', id: node.dataset.id }
   const edge = el.closest('.vue-flow__edge')
   if (edge?.dataset.id) return { kind: 'edge', id: edge.dataset.id }
   return { kind: 'pane', id: null }
@@ -353,6 +408,17 @@ async function focusNode(id) {
   if (!el) return false
   el.focus()
   return true
+}
+
+/** Add a note at the middle of what is in view (one history entry). Returns the note's id, or null. */
+function addNote(id) {
+  if (props.readOnly) return null
+  let c
+  try { c = wf.visibleCenter(flow) } catch { c = { x: 0, y: 0 } }
+  const note = { id, text: '', x: Math.round(c.x - 110), y: Math.round(c.y - 50), color: 'yellow' }
+  if (!runNote('Add note', [{ op: 'add_note', note }])) return null
+  nextTick(() => wrap.value?.querySelector(`.vue-flow__node[data-id="${CSS.escape(`${NOTE_PREFIX}${id}`)}"] textarea`)?.focus())
+  return id
 }
 
 function tidy() {
@@ -376,12 +442,13 @@ defineExpose({
   // The document's own selected ids (never a proposed ghost).
   selectedIds: () => {
     const { nodeIds, edgeIds } = wf.selectedIds(flow)
-    return { nodeIds: nodeIds.filter((id) => !ghostNodeIds.value.has(id)), edgeIds: edgeIds.filter((id) => !ghostEdgeIds.value.has(id)) }
+    return { nodeIds: nodeIds.filter((id) => !ghostNodeIds.value.has(id) && !isNoteId(id)), edgeIds: edgeIds.filter((id) => !ghostEdgeIds.value.has(id)) }
   },
   visibleCenter: () => wf.visibleCenter(flow),
   sizeOf: (id) => wf.nodeSize(wf.findNode(flow, id)),
   focusNode,
   focusedItem,
+  addNote,
   contains: (el) => !!wrap.value && wrap.value.contains(el),
 })
 </script>

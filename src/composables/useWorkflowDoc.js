@@ -12,6 +12,11 @@
 //   add_node {node, index?}   remove_node {id} (takes its connected edges)   update_node {id, data} (merges;
 //   a key set to undefined is removed)   move_node {id, position}   add_edge {edge, index?}   remove_edge {id}
 //   update_edge {id, patch}   set_vars {vars}   set_name {name}
+//   add_note {note, index?}   update_note {id, patch}   remove_note {id}   (canvas notes, ADM-1413 plan §10.1)
+//   set_graph {nodes, edges, vars, notes}   (Import and Paste a workflow: the whole draft replaced, one undo back)
+//
+// NOTES (graph.notes [{ id (uuid), text, x, y, color }]) are stored with the graph and never run. They are part of the
+// draft like the steps: dirty, saved, discarded and undone the same way.
 // A batch is applied whole or not at all: an operation that names a missing node fails the batch with the reason
 // and leaves the document as it was.
 //
@@ -73,6 +78,13 @@ function previousValues(obj, patch) {
  */
 export function applyWorkflowOps(state, ops) {
   let { name, nodes, edges, vars } = state
+  let notes = Array.isArray(state.notes) ? state.notes : []
+  const noteIndex = (id) => notes.findIndex((n) => n.id === id)
+  const needNote = (id) => {
+    const i = noteIndex(id)
+    if (i === -1) throw new Error('That note is no longer on the canvas.')
+    return i
+  }
   const inverse = []
   const nodeIndex = (id) => nodes.findIndex((n) => n.id === id)
   const edgeIndex = (id) => edges.findIndex((e) => e.id === id)
@@ -158,6 +170,37 @@ export function applyWorkflowOps(state, ops) {
         vars = clone(op.vars || {})
         break
       }
+      case 'add_note': {
+        const note = op.note
+        if (!note || typeof note.id !== 'string' || !note.id) throw new Error('A note needs an id.')
+        if (noteIndex(note.id) !== -1) throw new Error('That note is already on the canvas.')
+        const fresh = cleanNote(note)
+        const at = Number.isInteger(op.index) ? Math.min(Math.max(op.index, 0), notes.length) : notes.length
+        notes = [...notes.slice(0, at), fresh, ...notes.slice(at)]
+        inverse.unshift({ op: 'remove_note', id: note.id })
+        break
+      }
+      case 'update_note': {
+        const i = needNote(op.id)
+        if (op.patch && 'id' in op.patch) throw new Error("A note's id cannot change.")
+        inverse.unshift({ op: 'update_note', id: op.id, patch: previousValues(notes[i], op.patch) })
+        notes = notes.map((n, j) => (j === i ? cleanNote(patchObject(n, op.patch)) : n))
+        break
+      }
+      case 'remove_note': {
+        const i = needNote(op.id)
+        inverse.unshift({ op: 'add_note', note: clone(notes[i]), index: i })
+        notes = notes.filter((_, j) => j !== i)
+        break
+      }
+      case 'set_graph': {
+        inverse.unshift({ op: 'set_graph', nodes: clone(nodes), edges: clone(edges), vars: clone(vars), notes: clone(notes) })
+        nodes = clone(op.nodes || [])
+        edges = clone(op.edges || [])
+        vars = clone(op.vars || {})
+        notes = (op.notes || []).map(cleanNote)
+        break
+      }
       case 'set_name': {
         const next = String(op.name || '').trim()
         if (!next) throw new Error('A workflow needs a name.')
@@ -169,7 +212,21 @@ export function applyWorkflowOps(state, ops) {
         throw new Error(`Unknown change "${op?.op}".`)
     }
   }
-  return { state: { name, nodes, edges, vars }, inverse }
+  return { state: { name, nodes, edges, vars, notes }, inverse }
+}
+
+// A note as it is stored: its id, text, place and colour, nothing else (the colour is one of NOTE_COLORS).
+export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'grey']
+export function cleanNote(n) {
+  const x = Number(n?.x)
+  const y = Number(n?.y)
+  return {
+    id: String(n?.id || ''),
+    text: typeof n?.text === 'string' ? n.text : '',
+    x: Number.isFinite(x) ? Math.round(x) : 0,
+    y: Number.isFinite(y) ? Math.round(y) : 0,
+    color: NOTE_COLORS.includes(n?.color) ? n.color : 'yellow',
+  }
 }
 
 export function useWorkflowDoc(graphId, {
@@ -186,6 +243,7 @@ export function useWorkflowDoc(graphId, {
   const nodes = shallowRef([])           // [{ id, type, position, data }] in the edited shape
   const edges = shallowRef([])           // [{ id, source, target, sourceHandle?, targetHandle?, label? }]
   const vars = shallowRef({})
+  const notes = shallowRef([])           // canvas notes [{ id, text, x, y, color }] (graph.notes)
   const viewport = shallowRef(null)      // { x, y, zoom } or null: canvas state, saved but never "unsaved"
   let graphRest = {}                     // every other key of the stored graph (input_schema, output_schema, ...)
 
@@ -195,6 +253,9 @@ export function useWorkflowDoc(graphId, {
   const meta = reactive({
     id: null, publicId: null, version: 1, etag: '', status: 'draft', triggers: [], lastRun: null, publishedVersionId: null,
     myRole: 'viewer', owner: null, workspace: null,
+    // Workflow settings (ADM-1413 plan §10.2), saved with PATCH by updateSettings, never with the draft.
+    settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null },
+    folder: null, labels: [],
   })
   const agents = shallowRef([])
   const agentsError = ref('')
@@ -204,7 +265,7 @@ export function useWorkflowDoc(graphId, {
   // Problems found on save or validation, by node id: { nodeId: message }. Shown on the node, never in its data.
   const issues = shallowRef({})
 
-  const signature = () => JSON.stringify({ name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value })
+  const signature = () => JSON.stringify({ name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value, notes: notes.value })
   const saved = shallowRef(null)         // the edited state as last loaded or saved, for dirty and discard
   const savedSignature = ref('')
   const dirty = computed(() => !!saved.value && signature() !== savedSignature.value)
@@ -217,10 +278,11 @@ export function useWorkflowDoc(graphId, {
     nodes.value = state.nodes
     edges.value = state.edges
     vars.value = state.vars
+    notes.value = Array.isArray(state.notes) ? state.notes : []
   }
 
   function markSaved() {
-    saved.value = clone({ name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value })
+    saved.value = clone({ name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value, notes: notes.value })
     savedSignature.value = signature()
   }
 
@@ -240,13 +302,14 @@ export function useWorkflowDoc(graphId, {
 
   function adoptGraph(graphName, graph) {
     const g = graph || {}
-    const { nodes: gNodes = [], edges: gEdges = [], vars: gVars = {}, viewport: gViewport = null, ...rest } = g
+    const { nodes: gNodes = [], edges: gEdges = [], vars: gVars = {}, notes: gNotes = [], viewport: gViewport = null, ...rest } = g
     graphRest = rest
     setState({
       name: graphName,
       nodes: placed(gNodes).map((n) => ({ id: n.id, type: n.type, position: { ...n.position }, data: hydrateNode(n.type, clone(n.data || {})) })),
       edges: withEdgeIds(clone(gEdges)),
       vars: clone(gVars || {}),
+      notes: (Array.isArray(gNotes) ? gNotes : []).filter((n) => n && n.id).map(cleanNote),
     })
     viewport.value = Number.isFinite(gViewport?.zoom) ? gViewport : null
     issues.value = {}
@@ -265,6 +328,14 @@ export function useWorkflowDoc(graphId, {
     if ('published_version_id' in data) meta.publishedVersionId = data.published_version_id
     if ('my_role' in data) meta.myRole = workflowRole(data.my_role)
     if (data.owner) meta.owner = data.owner
+    absorbSettings(data)
+  }
+  function absorbSettings(g) {
+    const next = { ...meta.settings }
+    for (const k of Object.keys(next)) if (g && k in g) next[k] = g[k]
+    meta.settings = next
+    if (g && 'folder' in g) meta.folder = g.folder ?? null
+    if (g && Array.isArray(g.labels)) meta.labels = g.labels
   }
 
   async function load() {
@@ -284,6 +355,7 @@ export function useWorkflowDoc(graphId, {
       meta.myRole = workflowRole(g.my_role)
       meta.owner = g.owner || null
       meta.workspace = workspaceIdOf(g.workspace)
+      absorbSettings(g)
       allGraphs.value = data.all_graphs?.results || data.all_graphs || []
       scripts.value = data.scripts?.results || data.scripts || []
       agentsError.value = ''
@@ -327,6 +399,7 @@ export function useWorkflowDoc(graphId, {
       nodes: out,
       edges: edges.value.map((e) => clone(e)),
       vars: clone(vars.value),
+      notes: notes.value.map((n) => ({ ...n })),
       viewport: viewport.value ? { ...viewport.value } : {},
     }
   }
@@ -356,7 +429,7 @@ export function useWorkflowDoc(graphId, {
     try {
       const graph = currentGraph()
       const sentName = name.value
-      const sent = clone({ name: sentName, nodes: nodes.value, edges: edges.value, vars: vars.value })
+      const sent = clone({ name: sentName, nodes: nodes.value, edges: edges.value, vars: vars.value, notes: notes.value })
       const sentSignature = JSON.stringify(sent)
       const { data } = await api.saveWorkflowGraph(graphId, { name: sentName, graph, etag: meta.etag })
       absorb(data)
@@ -446,6 +519,23 @@ export function useWorkflowDoc(graphId, {
     }
   }
 
+  // Rolling back makes an earlier version LIVE again (published as the next version); the draft on the canvas is the
+  // person's work in progress and stays as it is, so the answer's workflow fields (status, the live version and its
+  // number, the triggers) are taken and its graph is not.
+  async function rollbackVersion(versionId) {
+    saving.value = true
+    try {
+      const { data } = await api.rollbackWorkflowGraphVersion(graphId, versionId)
+      absorb(data)
+      return data || {}
+    } catch (e) {
+      reportError(e, 'The version could not be made live.')
+      return null
+    } finally {
+      saving.value = false
+    }
+  }
+
   async function discard() {
     if (!dirty.value || !saved.value) return false
     const ok = await confirm({
@@ -462,7 +552,7 @@ export function useWorkflowDoc(graphId, {
   /** Apply operations atomically; returns their inverse. Use useWorkflowHistory.run() so they can be undone. */
   function applyOps(ops) {
     const { state, inverse } = applyWorkflowOps(
-      { name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value }, ops)
+      { name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value, notes: notes.value }, ops)
     setState(state)
     // A step's problem from the last save no longer describes it once the step is changed or removed (runbook S6,
     // 2026-11-24: a fixed schedule step still showed the error of the save before). The next save says it again if
@@ -474,6 +564,54 @@ export function useWorkflowDoc(graphId, {
       issues.value = next
     }
     return inverse
+  }
+
+  /**
+   * The set_graph operation that replaces the draft with a stored graph (an imported or pasted workflow): its steps in
+   * the edited shape, its connections, variables and notes. Run it through the history so one undo brings the draft back.
+   */
+  function replaceGraphOp(graph) {
+    const g = graph || {}
+    if (!Array.isArray(g.nodes) || !Array.isArray(g.edges)) throw new Error('This is not a workflow: it has no steps and connections.')
+    return {
+      op: 'set_graph',
+      nodes: placed(g.nodes).map((n) => {
+        if (!n || !isValidNodeId(n.id) || !n.type) throw new Error('This workflow has a step without a usable id or type.')
+        return { id: n.id, type: n.type, position: { ...n.position }, data: hydrateNode(n.type, clone(n.data || {})) }
+      }),
+      edges: withEdgeIds(clone(g.edges)),
+      vars: clone(g.vars || {}),
+      notes: (Array.isArray(g.notes) ? g.notes : []).filter((n) => n && n.id).map(cleanNote),
+    }
+  }
+
+  /** PATCH the workflow's settings (plan §10.2); `values` holds only the changed keys. Resolves true when saved. */
+  // The settings, folder and labels as the server has them now, after something else changed them (the agent bar's
+  // WORKFLOW_SETTINGS / WORKFLOW_ORGANIZE). Only those: the draft on the canvas is the person's and is never replaced.
+  async function refreshSettings() {
+    try {
+      const { data } = await api.getWorkflowGraph(graphId)
+      absorbSettings(data)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function updateSettings(values) {
+    saving.value = true
+    try {
+      const { data } = await api.patchWorkflowGraph(graphId, values)
+      meta.settings = { ...meta.settings, ...values }
+      absorb(data)
+      notify.success('Workflow settings saved')
+      return true
+    } catch (e) {
+      reportError(e, 'The workflow settings could not be saved. Try again.')
+      return false
+    } finally {
+      saving.value = false
+    }
   }
 
   function setViewport(v) { viewport.value = v ? { x: v.x, y: v.y, zoom: v.zoom } : null }
@@ -488,11 +626,11 @@ export function useWorkflowDoc(graphId, {
   return {
     // state
     loading, loadError, saving, conflict, dirty, issues,
-    name, nodes, edges, vars, viewport, meta,
+    name, nodes, edges, vars, notes, viewport, meta,
     agents, agentsError, allGraphs, scripts,
     // actions
-    load, save, saveIfDirty, publish, setStatus, restoreVersion, discard,
-    applyOps, setViewport, setIssues, currentGraph, toEditableNode, onReset,
+    load, save, saveIfDirty, publish, setStatus, restoreVersion, rollbackVersion, discard,
+    applyOps, setViewport, setIssues, currentGraph, toEditableNode, onReset, replaceGraphOp, updateSettings, refreshSettings,
     mayLeave: guard.mayLeave,
   }
 }

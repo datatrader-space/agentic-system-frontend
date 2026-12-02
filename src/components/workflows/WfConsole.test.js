@@ -131,6 +131,65 @@ describe('WfConsole runs', () => {
     expect(rows[1]).toContain('Succeeded, try 2')
   })
 
+  // ADM-1413 live check: Run on a workflow the server refused (409) showed nothing: the strip still said "No runs yet".
+  it("says the server's sentence on the strip when a start was refused", async () => {
+    const run = makeRun({ status: 'success' })
+    run.live.value = null
+    run.running.value = false
+    run.startError = shallowRef({ code: null, status: 409, errors: [], message: 'This workflow is a draft: publish it to start runs.' })
+    const w = mountConsole(run)
+    expect(w.get('.wfb-console__summary').text()).toBe('The run did not start: This workflow is a draft: publish it to start runs.')
+    run.startError.value = null
+    await w.vm.$nextTick()
+    expect(w.get('.wfb-console__summary').text()).not.toContain('did not start')
+  })
+
+  // ADM-1413 live check: a Router ran once per item with attempt 1..4 (the engine numbers attempts across items); that
+  // read "Succeeded, try 2 / 3 / 4" although nothing was retried. A try is counted per step AND per item.
+  it('says "try N" only for a step retried within the same item, never for its next items', async () => {
+    const run = makeRun({ status: 'success' })
+    run.running.value = false
+    run.shownRun.value = { id: 2, status: 'success', node_runs: [], timeline: [
+      { node_id: 'route', attempt: 1, status: 'succeeded', iteration: 1, iteration_of: 'it' },
+      { node_id: 'route', attempt: 2, status: 'succeeded', iteration: 2, iteration_of: 'it' },
+      { node_id: 'route', attempt: 3, status: 'failed', iteration: 3, iteration_of: 'it' },
+      { node_id: 'route', attempt: 4, status: 'succeeded', iteration: 3, iteration_of: 'it' },
+      { node_id: 'route', attempt: 5, status: 'succeeded', iteration: 4, iteration_of: 'it' },
+    ] }
+    const w = mountConsole(run)
+    await w.setProps({ open: true })
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Timeline').trigger('click')
+    const rows = w.findAll('.wfb-tl-row').map((r) => r.text())
+    expect(rows).toHaveLength(5)
+    expect(rows.filter((r) => /try \d/.test(r))).toEqual([expect.stringContaining('Succeeded, try 2')])
+    expect(rows[3]).toContain('Succeeded, try 2')
+    expect(rows[1]).not.toContain('try')
+    expect(rows[4]).not.toContain('try')
+  })
+
+  // ADM-1413 (plan §9.1): inside an Iterator each attempt names its item; the Timeline heads each item's rows.
+  it('groups the attempts inside an Iterator under "Iteration n of total"', async () => {
+    const run = makeRun({ status: 'success' })
+    run.running.value = false
+    const step = (node, i) => ({ node_id: node, attempt: 1, status: 'succeeded', iteration: i, iteration_of: 'loop' })
+    run.shownRun.value = { id: 41, status: 'success', node_runs: [
+      { node_id: 'loop', status: 'succeeded', iteration: null, iteration_of: null, output: { total: 3, text: '3 items' } },
+      { ...step('child', 3), iterations: 3 },
+    ], timeline: [
+      { node_id: 'loop', attempt: 1, status: 'succeeded', iteration: null, iteration_of: null },
+      step('child', 1), step('img', 1), step('child', 2), { ...step('child', 2), attempt: 2 }, step('child', 3),
+      { node_id: 'ok', attempt: 1, status: 'succeeded', iteration: null, iteration_of: null },
+    ] }
+    const w = mountConsole(run)
+    await w.setProps({ open: true })
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Timeline').trigger('click')
+    const items = w.findAll('.wfb-timeline > li')
+    const kinds = items.map((li) => (li.classes('wfb-tl-group') ? li.find('.wfb-tl-group__text').text() : li.find('.wfb-tl-row__title').text()))
+    expect(kinds).toEqual(['loop', 'Iteration 1 of 3', 'Sub-workflow', 'Poster', 'Iteration 2 of 3', 'Sub-workflow', 'Sub-workflow', 'Iteration 3 of 3', 'Sub-workflow', 'Manager OK'])
+    expect(items[2].classes()).toContain('is-in-iteration')
+    expect(items.at(-1).classes()).not.toContain('is-in-iteration')
+  })
+
   it('a refused run list shows the server sentence', async () => {
     const api = {
       getWorkflowGraphRuns: vi.fn().mockRejectedValueOnce({ response: { status: 403, data: { error: 'Your role cannot see these runs.', code: 'forbidden_role' } } }),

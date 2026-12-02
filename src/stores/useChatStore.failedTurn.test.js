@@ -1,0 +1,71 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { useChatStore } from './useChatStore'
+
+// A turn that failed keeps its reason (ADM-1421). The server saves the words the person was shown as a `turn_failed`
+// row and hands its id over (`message_saved`); the turn's timeline is saved on that row, and a reopened chat draws it
+// as the live failure was: the error row, Retry only when it can help, the timeline that said "Could not complete".
+vi.mock('../services/api', () => ({ default: { getConversation: vi.fn() } }))
+
+beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+
+const sent = (chat) => chat._conn.send.mock.calls.map((c) => c[0]).filter((f) => f.type === 'persist_turn_meta')
+
+describe('a failed turn, reopened', () => {
+  it('is drawn as the live failure: its reason, no answer, and no Retry when retrying cannot help', () => {
+    const chat = useChatStore()
+    const timeline = { status: 'failed', steps: [{ stepId: 'w', label: 'Working out how to do this', status: 'ok' }] }
+    const m = chat._mapServerMessage({ id: 51, role: 'assistant', kind: 'turn_failed', metadata: { retryable: false },
+      content: 'No model is chosen for “Training Assistant”. Choose one in the model menu under the message box.',
+      model_info: { authored_by: 'system', timeline } }, 37)
+    expect(m).toMatchObject({ role: 'assistant', kind: 'turn_failed', status: 'error', content: '', retryable: false,
+      error: 'No model is chosen for “Training Assistant”. Choose one in the model menu under the message box.',
+      serverId: 51 })
+    expect(m.timeline).toBeTruthy()
+  })
+
+  it('offers Retry when the server did not say retrying cannot help', () => {
+    const chat = useChatStore()
+    const m = chat._mapServerMessage({ id: 52, role: 'assistant', kind: 'turn_failed', content: 'The provider refused.',
+      metadata: {} }, 37)
+    expect(m.retryable).toBe(true)
+    expect(m.status).toBe('error')
+  })
+
+  it('leaves an ordinary answer as it was', () => {
+    const chat = useChatStore()
+    const m = chat._mapServerMessage({ id: 53, role: 'assistant', kind: 'message', content: 'Here they are.' }, 37)
+    expect(m).toMatchObject({ status: 'done', error: '', content: 'Here they are.' })
+    expect('retryable' in m).toBe(false)
+  })
+})
+
+describe('a failed turn, live', () => {
+  it('saves its timeline on the row the server saved for it', () => {
+    const chat = useChatStore()
+    chat.conversationId = 37
+    chat._conn = { send: vi.fn() }
+    chat._beginAssistant()
+    const bubble = chat._cur()
+    bubble.timeline = { steps: [{ stepId: 'w', label: 'Working out how to do this' }] }
+    chat._onEvent({ type: 'error', error: 'No model is chosen for “Training Assistant”.', retryable: false })
+    expect(bubble.status).toBe('error')
+    expect(sent(chat)).toEqual([])                                   // no row id yet
+    chat._onEvent({ type: 'message_saved', message_id: 51, conversation_id: 37 })
+    expect(bubble.serverId).toBe(51)
+    const frames = sent(chat)
+    expect(frames).toHaveLength(1)
+    expect(frames[0]).toMatchObject({ conversation_id: 37, message_id: 51 })
+  })
+
+  it('a dropped connection (not a server failure) saves nothing', () => {
+    const chat = useChatStore()
+    chat.conversationId = 37
+    chat._conn = { send: vi.fn() }
+    chat._beginAssistant()
+    chat._cur().timeline = { steps: [{ stepId: 'w', label: 'x' }] }
+    chat._errAssistant('Connection lost.', true, false)
+    chat._onEvent({ type: 'message_saved', message_id: 60, conversation_id: 37 })
+    expect(sent(chat)).toEqual([])
+  })
+})

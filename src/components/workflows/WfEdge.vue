@@ -3,6 +3,11 @@
   delete button, both `nodrag nopan` so a click never pans the canvas. After a run a connection whose source
   succeeded is drawn in the success colour, with the item count when the source returned a list. A connection that
   goes backwards (its target left of its source) loops under the source instead of crossing the cards.
+
+  A connection's label (a Router route's words, ADM-1413) sits at its SOURCE end, just right of the output it leaves,
+  not in the middle: connections from neighbouring routes to one step meet in the middle, so labels there overlap.
+  Labels are in the canvas (they zoom with it); below 60 % zoom they are scaled back up to stay legible
+  (`--wf-label-boost`, set by the canvas).
 -->
 <template>
   <BaseEdge :id="id" :path="path[0]" :marker-end="markerEnd" :interaction-width="0" :class="edgeClass" />
@@ -17,6 +22,10 @@
   />
   <EdgeLabelRenderer>
     <div
+      v-if="label" class="wf-edge-src" :class="{ [`mark-${view.mark}`]: !!view.mark }"
+      :style="{ transform: `translate(${props.sourceX + 12}px, ${props.sourceY}px) translateY(-50%)` }"
+    ><span class="wf-edge-label" :title="label">{{ label }}</span></div>
+    <div
       class="wf-edge-mid nodrag nopan"
       :class="{ 'is-open': controlsVisible, [`mark-${view.mark}`]: !!view.mark }"
       :style="{ transform: `translate(-50%, -50%) translate(${path[1]}px, ${path[2]}px)` }"
@@ -25,7 +34,6 @@
       @focusin="setHover(true)"
       @focusout="setHover(false)"
     >
-      <span v-if="label" class="wf-edge-label">{{ label }}</span>
       <span v-if="view.items != null" class="wf-edge-items">{{ view.items === 1 ? '1 item' : `${view.items} items` }}</span>
       <template v-if="view.mark && view.hunk != null">
         <span class="wf-edge-sign" :class="`is-${view.mark}`" aria-hidden="true">{{ view.mark === 'add' ? '+' : view.mark === 'remove' ? '−' : '~' }}</span>

@@ -3,10 +3,10 @@
   operation); this component gives them what the generic form cannot:
   - the values, mapping and filters choose their COLUMN from the chosen table (WfColumnRows), Get one / Upsert choose a
     unique column, Get rows its order, "only when changed" its columns (WfColumnPick);
-  - choosing the operation rewires the step's outputs in the SAME history entry: Exists has two outputs, exists and
-    missing (like a condition's true / false), every other operation one. Switching to Exists moves the plain
-    connections onto "exists"; switching away moves the exists / missing connections onto the one output, so no
-    connection is left on an output that is no longer drawn (and Undo brings both back);
+  - choosing the operation rewires the step's outputs when the window is SAVED, in the same history entry
+    (nodeEditor branchEdgeOps): Exists has two outputs, exists and missing, every other operation one. Switching to
+    Exists moves the plain connections onto "exists"; switching away moves the exists / missing connections onto the
+    one output, so no connection is left on an output that is no longer drawn (and Undo brings both back);
   - a table the workspace no longer has, and a workspace with no tables, are said, with the way to the Tables page.
 -->
 <template>
@@ -69,7 +69,7 @@ import WfColumnRows from './WfColumnRows.vue'
 import WfColumnPick from './WfColumnPick.vue'
 import { useNodeEditor } from './nodeEditor'
 import { findTable, tableColumns, tablesState } from './dataLists'
-import { wfBranchHandles, WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
+import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
 
 const editor = useNodeEditor()
 const data = computed(() => editor.data.value)
@@ -92,21 +92,10 @@ const filterEmptyText = computed(() => (['update', 'delete'].includes(operation.
   ? 'No filter yet. Update and Delete need at least one.'
   : 'No filter: every row matches.'))
 
-/** The operation and the step's outgoing connections, in one history entry (see the header). */
+/** The operation; Save rewires the step's outgoing connections in the same entry (see the header). */
 function pickOperation(value) {
   if (editor.readOnly.value || value === operation.value) return
-  const node = editor.node.value
-  if (!node) return
-  const before = wfBranchHandles(node.type, data.value)
-  const after = wfBranchHandles(node.type, { ...data.value, operation: value })
-  const ops = [{ op: 'update_node', id: node.id, data: { operation: value } }]
-  const out = (editor.doc.edges.value || []).filter((e) => e.source === node.id)
-  if (before.length && !after.length) {
-    for (const e of out) if (before.includes(e.sourceHandle)) ops.push({ op: 'update_edge', id: e.id, patch: { sourceHandle: undefined } })
-  } else if (!before.length && after.length) {
-    for (const e of out) if (!e.sourceHandle) ops.push({ op: 'update_edge', id: e.id, patch: { sourceHandle: after[0] } })
-  }
-  editor.history.run('Edit Operation', ops)
+  editor.set('operation', value)
 }
 </script>
 

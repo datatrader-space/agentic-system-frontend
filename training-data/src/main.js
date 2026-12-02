@@ -49,7 +49,9 @@ else {
   app.catch(() => { /* said by the step below, once the sign-in is known */ });
   loadSession().then(async session => {
     if (!session.signedIn) { window.location.assign(signInUrl()); return; }
-    createApp((await app).default).provide('session', reactive(session)).mount('#training-data-app');
+    // The AADML chat is embedded on the Agent page, Auto-label and a model's Try (ADM-1419): its store, toasts and links.
+    const { installEmbeddedChat } = await import('../../src/services/embeddedChatApp.js');
+    installEmbeddedChat(createApp((await app).default)).provide('session', reactive(session)).mount('#training-data-app');
   }).catch(showError);
 }
 function showError(error) {

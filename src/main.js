@@ -8,7 +8,8 @@ import App from './app.vue'
 import './assets/fonts/inter.css'
 import './style.css'
 import './styles/theme-layer.css'
-import Toast, { POSITION, useToast } from 'vue-toastification'
+import Toast, { useToast } from 'vue-toastification'
+import { TOAST_OPTIONS } from './config/toastOptions'
 import 'vue-toastification/dist/index.css'
 import api from './services/api'
 import axios from 'axios'
@@ -261,6 +262,8 @@ const router = createRouter({
         { path: 'integration-hub', redirect: '/dashboard/connectors' },
         // Workflow Builder (NEW node-canvas system — lazy-loaded; separate from old /workflows feature)
         { path: 'workflow-builder', name: 'dashboard-workflow-builder', component: () => import('./views/WorkflowsList.vue') },
+        // Templates gallery (ADM-1413): before `workflow-builder/:id`, so "templates" is never read as a workflow id.
+        { path: 'workflow-builder/templates', name: 'dashboard-workflow-templates', component: () => import('./views/WorkflowTemplatesPage.vue') },
         { path: 'workflow-builder/:id', name: 'dashboard-workflow-canvas', component: () => import('./views/WorkflowBuilder.vue') },
         // Operations view (ADM-278 / P7) — cross-workflow, because "what needs me right now" cannot be
         // asked of a single workflow; the dead run is on whichever one you were not looking at.
@@ -615,14 +618,7 @@ app.use(createPinia())
 app.directive('reveal', reveal)
 
 // Global toast notifications (replaces native browser alert popups everywhere)
-app.use(Toast, {
-  position: POSITION.TOP_RIGHT,
-  timeout: 4500,
-  closeOnClick: true,
-  pauseOnHover: true,
-  hideProgressBar: false,
-  newestOnTop: true,
-})
+app.use(Toast, TOAST_OPTIONS)
 
 // Route ALL native alert() calls app-wide to custom toasts — no browser popups anywhere.
 const _toast = useToast()

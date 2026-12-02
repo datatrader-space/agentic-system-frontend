@@ -1,95 +1,115 @@
 // @vitest-environment jsdom
-// The node picker: choosing a step, the MCP agent step, and a failed catalog that can be tried again (ADM-1333, F11).
+// The node picker's shell (ADM-1413, plan §2, §3): a popover anchored to the + that opened it (or a bottom sheet on
+// a narrow screen), titled by where it was opened, loading the catalog on open and passing the chosen item on. The
+// content is tested in picker/WfPickerPanel.test.js.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref, nextTick } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
-import WfNodePicker from './WfNodePicker.vue'
+import { RAW_APPS } from '@/test/wfAppsFixture'
 
-const AppDialogStub = { props: ['open', 'title', 'description', 'size'], template: '<div v-if="open" class="dlg" :data-title="title"><slot /></div>' }
-const AppCommandListStub = {
-  name: 'AppCommandList',
-  props: ['items', 'groups', 'label', 'placeholder', 'search', 'emptyText'],
-  emits: ['select', 'update:search'],
-  template: '<div class="cmd"><slot name="header" /><button v-for="i in items" :key="i.id" class="item" :data-id="i.id" @click="$emit(\'select\', i)">{{ i.label }}</button></div>',
-  methods: { focus() {} },
-}
-
-function catalog({ error = '' } = {}) {
+vi.mock('@/services/api', () => ({ default: {} }))
+// Reka's popover places itself with real layout; here it only renders its content and reports its anchor.
+const anchors = []
+vi.mock('reka-ui', async (orig) => {
+  const real = await orig()
   return {
-    tools: ref([{ name: 'SLACK_POST', description: 'Post', category: 'slack' }]),
-    mcp: ref({ enabled: true, servers: [{ id: 7, name: 'Fixture MCP', tools: [{ name: 'fixture_read' }] }] }),
-    error: ref(error), loading: ref(false), load: vi.fn().mockResolvedValue(true),
+    ...real,
+    PopoverRoot: { props: ['open', 'modal'], template: '<div class="pop-root" :data-modal="String(modal)"><slot v-if="open" /></div>' },
+    PopoverAnchor: { props: ['reference'], setup(p) { anchors.push(p.reference); return () => null } },
+    PopoverPortal: { template: '<div><slot /></div>' },
+    PopoverContent: { props: ['side', 'align', 'avoidCollisions', 'collisionPadding', 'sideOffset'], template: '<div role="dialog" class="pop" :data-side="side" :data-avoid="String(avoidCollisions)"><slot /></div>' },
   }
+})
+const AppSheetStub = { name: 'AppSheet', props: ['open', 'title', 'side', 'size', 'initialFocus'], template: '<div v-if="open" class="sheet" :data-title="title" :data-side="side"><slot /></div>' }
+const { default: WfNodePicker } = await import('./WfNodePicker.vue')
+
+
+function catalog() {
+  return {
+    apps: shallowRef(RAW_APPS), starred: shallowRef({ apps: [], actions: [] }), tools: shallowRef([]), mcp: shallowRef({ enabled: false, servers: [] }),
+    error: ref(''), loading: ref(false), load: vi.fn().mockResolvedValue(true), reload: vi.fn(), setStar: vi.fn(),
+  }
+}
+function setWidth(narrow) {
+  window.matchMedia = vi.fn().mockImplementation((q) => ({ matches: narrow, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
 }
 function picker(props = {}) {
   const cat = props.catalog || catalog()
   const w = mount(WfNodePicker, {
-    props: { open: false, ctx: { mode: 'free' }, catalog: cat, agents: [{ id: 1, name: 'Fixture agent' }], ...props },
-    global: { stubs: { AppDialog: AppDialogStub, AppCommandList: AppCommandListStub, Icon: true } },
+    attachTo: document.body,
+    props: { open: false, ctx: { mode: 'free' }, catalog: cat, agents: [], ...props },
+    global: { stubs: { Icon: true, AppSheet: AppSheetStub, RouterLink: true } },
   })
   return { w, cat }
 }
 
-beforeEach(() => { try { localStorage.clear() } catch { /* none */ } })
+beforeEach(() => { anchors.length = 0; setWidth(false); try { localStorage.clear() } catch { /* none */ } })
 
 describe('WfNodePicker', () => {
-  it('loads the catalog when it opens and emits the chosen step', async () => {
+  it('is a modal popover that flips to stay on screen; it loads the catalog when it opens and passes the choice on', async () => {
     const { w, cat } = picker()
-    await w.setProps({ open: true })
-    expect(cat.load).toHaveBeenCalled()
-    await w.find('[data-id="node:logic.delay"]').trigger('click')
-    expect(w.emitted('choose')[0][0].item).toMatchObject({ kind: 'node', nodeType: 'logic.delay' })
-  })
-
-  it('asks for the agent before adding an MCP tool step', async () => {
-    const { w } = picker()
-    await w.setProps({ open: true })
-    w.findComponent(AppCommandListStub).vm.$emit('select', { id: 'mcptool:7:fixture_read', kind: 'mcp-tool', serverId: 7, serverName: 'Fixture MCP', toolName: 'fixture_read' })
-    await nextTick()
-    const add = w.findAll('button').find((b) => b.text() === 'Add MCP tool step')
-    expect(add.attributes('disabled')).toBeDefined()
-    await w.find('select').setValue('1')
-    await add.trigger('click')
-    expect(w.emitted('choose')[0][0]).toMatchObject({ item: { toolName: 'fixture_read' }, agent: { id: 1, name: 'Fixture agent' } })
-  })
-
-  it('in a frame workflow, names the steps that can follow the frame and passes the frame flag to the items (ADM-1351)', async () => {
-    const { w } = picker({ frame: true })
+    expect(w.find('.pop').exists()).toBe(false)
     await w.setProps({ open: true })
     await flushPromises()
-    const note = w.find('.wfb-picker__note[role="note"]')
-    expect(note.text()).toContain('This workflow starts on each camera frame, so only these steps can follow it:')
-    expect(note.text()).toContain('Condition')
-    const items = w.findComponent(AppCommandListStub).props('items')
-    expect(items.find((i) => i.id === 'node:agent.run').disabled).toBe(true)
-    expect(items.find((i) => i.id === 'node:vision.model').disabled).toBeFalsy()
+    expect(cat.load).toHaveBeenCalled()
+    expect(w.find('.pop-root').attributes('data-modal')).toBe('true')
+    expect(w.find('.pop').attributes('data-side')).toBe('right')
+    expect(w.find('.pop').attributes('data-avoid')).toBe('true')
+    await w.findAll('.wfp-quick__btn').find((b) => b.attributes('data-tip') === 'Delay').trigger('click')
+    expect(w.emitted('choose')[0][0].item).toMatchObject({ kind: 'node', nodeType: 'logic.delay' })
+    w.unmount()
   })
 
-  it('has no Triggers tab when the new step is connected from an output', async () => {
+  it('opens beside the anchor it was given (a dropped connection), else beside the focused +', async () => {
+    const { w } = picker({ ctx: { mode: 'from', source: { nodeId: 'a', handle: null }, anchor: { left: 300, top: 200, width: 0, height: 0 } } })
+    await w.setProps({ open: true })
+    expect(anchors.at(-1).getBoundingClientRect()).toMatchObject({ left: 300, top: 200, right: 300, bottom: 200 })
+    w.unmount()
+
+    const plus = document.createElement('button')
+    plus.getBoundingClientRect = () => ({ left: 40, top: 60, width: 32, height: 32 })
+    document.body.appendChild(plus)
+    plus.focus()
+    const second = picker()
+    await second.w.setProps({ open: true })
+    expect(second.w.vm.anchorRect()).toEqual({ left: 40, top: 60, width: 32, height: 32 })
+    second.w.unmount()
+    plus.remove()
+  })
+
+  it('is titled by where it was opened: the first step asks for a trigger', async () => {
+    const cases = [
+      [{ mode: 'free', firstStep: true }, 'Add a trigger'], [{ mode: 'free' }, 'Add a step'],
+      [{ mode: 'from', source: { nodeId: 'a', handle: null } }, 'Add a connected step'], [{ mode: 'insert', edgeId: 'e' }, 'Insert a step'],
+    ]
+    for (const [ctx, title] of cases) {
+      const { w } = picker({ ctx })
+      await w.setProps({ open: true })
+      expect(w.find('.pop h2').text()).toBe(title)
+      w.unmount()
+    }
+  })
+
+  it('a connected step offers no triggers', async () => {
     const { w } = picker({ ctx: { mode: 'from', source: { nodeId: 'a', handle: null } } })
     await w.setProps({ open: true })
-    const tabs = w.findAll('.wfb-tab').map((b) => b.text())
-    expect(tabs).not.toContain('Triggers')
-    expect(tabs).toContain('Tools')
-    expect(w.find('.dlg').attributes('data-title')).toBe('Add a connected step')
-    expect(w.findAll('.item').some((b) => b.attributes('data-id').startsWith('node:trigger.'))).toBe(false)
+    // All lists the built-in steps after the apps: a step that gets a connection into it is never a trigger.
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'All').trigger('click')
+    expect(w.findAll('.wfp-group').map((g) => g.text())).not.toContain('Triggers')
+    expect(w.findAll('.wfp-group').map((g) => g.text())).toContain('Logic')
+    w.unmount()
   })
 
-  it('says why the tools did not load, and tries again (F11)', async () => {
-    const cat = catalog({ error: 'Could not load the tools (error 503).' })
-    const { w } = picker({ catalog: cat })
+  it('is a bottom sheet on a narrow screen', async () => {
+    setWidth(true)
+    const { w } = picker({ ctx: { mode: 'free', firstStep: true } })
     await w.setProps({ open: true })
-    expect(w.find('[role="alert"]').text()).toContain('Could not load the tools (error 503).')
-    cat.load.mockClear()
-    await w.findAll('button').find((b) => b.text() === 'Try again').trigger('click')
-    expect(cat.load).toHaveBeenCalledTimes(1)
-  })
-
-  it('the Tools tab lists the tools', async () => {
-    const { w } = picker()
-    await w.setProps({ open: true })
-    await w.findAll('.wfb-tab').find((b) => b.text() === 'Tools').trigger('click')
     await flushPromises()
-    expect(w.findAll('.item').map((b) => b.attributes('data-id'))).toEqual(['tool:SLACK_POST'])
+    const sheet = w.find('.sheet')
+    expect(sheet.attributes('data-side')).toBe('bottom')
+    expect(sheet.attributes('data-title')).toBe('Add a trigger')
+    expect(sheet.find('.wfp.is-compact').exists()).toBe(true)
+    expect(w.find('.pop').exists()).toBe(false)
+    w.unmount()
   })
 })

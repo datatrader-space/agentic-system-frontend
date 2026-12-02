@@ -1,20 +1,23 @@
-// The node window's editing context (ADM-1333, plan §3.3 and D1 rule 1). WfNodeModal creates it and provides it;
-// every settings component, SchemaForm and WfVarField read it with useNodeEditor().
+// The step window's editing context (ADM-1333, ADM-1413 plan §4). WfNodeModal creates it and provides it; every
+// settings component, SchemaForm and WfVarField read it with useNodeEditor().
 //
-// EVERY EDIT IS A HISTORY OPERATION. A node is never changed in place: a field writes
-//   history.run('Edit <field>', [{ op: 'update_node', id, data: { <key>: <value> } }])
-// and nested values (a condition's rows, a for-each's inner step) are written whole. Typing in one field is ONE
-// history entry: the field opens a batch on focus (history.begin) and closes it on blur (history.end); a select or a
-// button writes one entry per change.
+// EDITS ARE BUFFERED UNTIL SAVE (plan §4.5). A field never writes the document: `set` / `patch` put the new values in
+// the window's DRAFT, and `data` is the saved data with the draft over it, so every field shows what the person typed.
+// `save()` writes the draft as ONE history entry:
+//   history.run('Edit <step>', [{ op: 'update_node', id, data: { <changed keys> } }, ...connection ops])
+// so one undo reverses the whole save. `discard()` drops the draft. A key set to undefined removes it on save.
+// The connection ops come from the step's named outputs before and after (wfBranchHandles): a Data table step whose
+// operation leaves Exists frees its exists/missing connections, and a Router route that was removed takes its
+// connection with it (see branchEdgeOps), in the same entry.
 //
 // READ ONLY (ADM-1339). A person shared the workflow as viewer or runner sees the settings but cannot change them:
 // NodeSettings disables its fields, and `patch` writes nothing. The server refuses such a save anyway.
 //
-// KEYBOARD PICK (WCAG 2.5.7). The text field focused last registers itself here; Enter on a key in the Input pane
-// inserts that key's token into it at the caret it had.
+// MAPPING (plan §4.4). The mappable text field focused last registers itself here (`registerField`); the mapping
+// panel then opens beside the window and a value clicked in it is inserted at that field's caret.
 import { computed, inject, provide, ref, shallowRef, watch } from 'vue'
 import { checkTemplateTokens } from '@/utils/wfVarExpr'
-import { wfDef } from '@/config/wfNodeDefinitions'
+import { wfBranchHandles, wfDef } from '@/config/wfNodeDefinitions'
 import { buildSources, mergeNodeStates, pickerItems, secretVarNames, tokenResolves } from '../wfNodeModalModel'
 import { loadVisionModels, visionModelsState } from './visionModels'
 import {
@@ -31,51 +34,66 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   const isReadOnly = computed(() => !!readOnly())
   const mayRun = computed(() => !!canRun())
   const node = computed(() => doc.nodes.value.find((n) => n.id === nodeId.value) || null)
-  const data = computed(() => node.value?.data || {})
   const type = computed(() => node.value?.type || '')
   const def = computed(() => wfDef(type.value))
 
-  // ── writing ──
-  let batchOpen = false
-  function patch(values, title) {
-    if (!node.value || isReadOnly.value) return
-    history.run(`Edit ${title}`, [{ op: 'update_node', id: node.value.id, data: values }])
+  // ── writing: into the draft, saved as one history entry ──
+  const draft = shallowRef({})
+  const saved = computed(() => node.value?.data || {})
+  const data = computed(() => mergeDraft(saved.value, draft.value))
+  const changedKeys = computed(() => Object.keys(draft.value).filter((k) => !sameValue(saved.value[k], draft.value[k])))
+  const dirty = computed(() => changedKeys.value.length > 0)
+  // Problems a field finds in what was typed (a variable name, a JSON view that does not parse): Save waits for them.
+  const problems = shallowRef({})
+  const hasProblems = computed(() => Object.values(problems.value).some(Boolean))
+  function setProblem(key, message) {
+    if ((problems.value[key] || null) === (message || null)) return
+    problems.value = { ...problems.value, [key]: message || null }
   }
-  function set(key, value, title = key) { patch({ [key]: value }, title) }
-  function begin(title) {
-    if (batchOpen) return
-    batchOpen = true
-    history.begin(`Edit ${title}`)
-  }
-  function end() {
-    if (!batchOpen) return
-    batchOpen = false
-    history.end()
-  }
+  watch(nodeId, () => { draft.value = {}; problems.value = {} })
 
-  /** v-bind for a WfVarField (or any text control) bound to `data[key]`: one history entry per focus. */
-  function bindText(key, title) {
-    return {
-      modelValue: data.value[key] ?? '',
-      'onUpdate:modelValue': (v) => set(key, v, title),
-      onFocus: () => begin(title),
-      onBlur: () => end(),
-    }
+  function patch(values) {
+    if (!node.value || isReadOnly.value) return
+    draft.value = { ...draft.value, ...values }
+  }
+  function set(key, value) { patch({ [key]: value }) }
+
+  /** The operations Save writes: the changed keys, and the connections the step's named outputs no longer have. */
+  function saveOps() {
+    const n = node.value
+    if (!n || !dirty.value) return []
+    const changes = Object.fromEntries(changedKeys.value.map((k) => [k, draft.value[k]]))
+    return [{ op: 'update_node', id: n.id, data: changes }, ...branchEdgeOps(n, saved.value, data.value, doc.edges.value)]
+  }
+  /** Write the draft as ONE history entry. False when there was nothing to save, or a field has a problem. */
+  function save() {
+    if (isReadOnly.value || hasProblems.value) return false
+    const ops = saveOps()
+    if (!ops.length) { draft.value = {}; return false }
+    history.run(`Edit ${data.value.label || def.value?.label || type.value || 'step'}`, ops)
+    draft.value = {}
+    return true
+  }
+  function discard() { draft.value = {}; problems.value = {} }
+
+  /** v-bind for a WfVarField (or any text control) bound to `data[key]`. */
+  function bindText(key) {
+    return { modelValue: data.value[key] ?? '', 'onUpdate:modelValue': (v) => set(key, v) }
   }
   /** The same for a value that is not a direct key (a row of a list, a for-each's inner field). */
-  function bindCustom(title, get, put) {
-    return {
-      modelValue: get() ?? '',
-      'onUpdate:modelValue': (v) => put(v),
-      onFocus: () => begin(title),
-      onBlur: () => end(),
-    }
+  function bindCustom(_title, get, put) {
+    return { modelValue: get() ?? '', 'onUpdate:modelValue': (v) => put(v) }
   }
+
+  // "Show advanced settings" (plan §4.3): optional parameters, run settings and Turn off. Kept for this window.
+  const advanced = ref(false)
 
   // ── what the Input pane and the pills read ──
   const states = computed(() => mergeNodeStates(run.lastRun.value?.nodes, run.nodeStates.value))
+  // The run on screen's timeline (every attempt, with `iteration`), for an Iterator's real item (plan §9.1).
+  const timeline = computed(() => run.shownRun?.value?.timeline || [])
   const sources = computed(() => buildSources({
-    nodeId: nodeId.value, nodes: doc.nodes.value, edges: doc.edges.value, vars: doc.vars.value, states: states.value,
+    nodeId: nodeId.value, nodes: doc.nodes.value, edges: doc.edges.value, vars: doc.vars.value, states: states.value, timeline: timeline.value,
   }))
   const varKeys = computed(() => pickerItems(sources.value))
   const checkContext = computed(() => ({
@@ -90,9 +108,12 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   }
 
   // ── keyboard pick ──
-  const activeField = shallowRef(null)      // { insert(token), label }
+  const activeField = shallowRef(null)      // { insert(token), label }: the mappable field focused last
   const announcement = ref('')
-  function registerField(api) { activeField.value = api }
+  // Whether the mapping panel is open: a mappable field opens it on focus; the window closes it (its Close button, or
+  // focus moving to a control that takes no mapped value).
+  const mapOpen = ref(false)
+  function registerField(api) { activeField.value = api; mapOpen.value = true }
   function unregisterField(api) { if (activeField.value === api) activeField.value = null }
   function announce(text) {
     // The same text twice must be read twice: clear, then set on the next tick of the live region.
@@ -102,7 +123,7 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   function insertIntoActive(token) {
     const field = activeField.value
     if (!field) {
-      announce('Choose a field in Settings first, then pick a key.')
+      announce('Choose a field in Settings first, then pick a value.')
       return false
     }
     field.insert(token)
@@ -191,7 +212,6 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   function testPayload() { return Object.fromEntries(manualInputs.value.map((i) => [i.key, i.default ?? ''])) }
   const needsPhoto = computed(() => manualInputs.value.some((i) => i.type === 'image'))
   function testUpTo(untilNode) {
-    end()
     if (!mayRun.value) return Promise.resolve({ ok: false, reason: 'not_allowed' })
     // An image input has no default: the Run dialog asks for the photo, then starts the same test.
     if (needsPhoto.value && askInputs) {
@@ -203,21 +223,20 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
 
   const api = {
     node, data, type, def, manualInputs, needsPhoto, frameWorkflow, testUpTo, listStates, readOnly: isReadOnly, canRun: mayRun, states, sources, varKeys, checkContext, checkText, tokenState,
-    set, patch, begin, end, bindText, bindCustom,
-    activeField, registerField, unregisterField, insertIntoActive, announce, announcement,
+    set, patch, save, discard, saveOps, dirty, changedKeys, problems, hasProblems, setProblem, advanced, bindText, bindCustom,
+    activeField, mapOpen, registerField, unregisterField, insertIntoActive, announce, announcement,
     issues, issuesAt, lists, doc, history, run, catalog,
   }
 
   /**
    * An editor for a step NESTED in this node (a for-each's inner step, ADM-1351): the same editor, whose `data` is the
-   * nested step's and whose writes go through `write(nextData, title)`, which writes the parent's key whole (one history
-   * entry; never in place). SchemaForm and WfVarField read it like the node's own editor, so the nested step's settings
+   * nested step's and whose writes go through `write(nextData)`, which puts the parent's key whole in the draft. SchemaForm and WfVarField read it like the node's own editor, so the nested step's settings
    * are drawn from the registry. Call it in a component's setup (it watches the vision models the nested step needs).
    */
   api.scoped = function scoped({ type: nestedType, data: nestedData, write }) {
     const fields = () => wfDef(nestedType.value)?.fields || []
     watchVisionModels(fields)
-    const put = (values, title) => { if (!isReadOnly.value) write({ ...nestedData.value, ...values }, title) }
+    const put = (values) => { if (!isReadOnly.value) write({ ...nestedData.value, ...values }) }
     return {
       ...api,
       type: nestedType,
@@ -225,8 +244,8 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
       data: nestedData,
       listStates: computed(() => listStatesFor(fields())),
       patch: put,
-      set: (key, value, title = key) => put({ [key]: value }, title),
-      bindText: (key, title) => bindCustom(title, () => nestedData.value[key], (v) => put({ [key]: v }, title)),
+      set: (key, value) => put({ [key]: value }),
+      bindText: (key) => bindCustom(key, () => nestedData.value[key], (v) => put({ [key]: v })),
     }
   }
   return api
@@ -243,3 +262,36 @@ export function useNodeEditor() {
 
 /** The editor when there is one (WfVarField also works on its own, with its props). */
 export function useOptionalNodeEditor() { return inject(NODE_EDITOR, null) }
+
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+/** `saved` with `draft` over it; a draft key set to undefined is removed (the update_node rule). */
+export function mergeDraft(saved, draft) {
+  const out = { ...(saved || {}) }
+  for (const [k, v] of Object.entries(draft || {})) {
+    if (v === undefined) delete out[k]
+    else out[k] = v
+  }
+  return out
+}
+
+/**
+ * The connection operations a change of a step's named outputs needs (wfBranchHandles before and after):
+ *   - the step stops branching: its branch connections become plain ones (sourceHandle removed);
+ *   - the step starts branching: its plain connections take the first branch;
+ *   - a branch was removed (a Router route): its connections are removed.
+ */
+export function branchEdgeOps(node, beforeData, afterData, edges) {
+  const before = wfBranchHandles(node.type, beforeData)
+  const after = wfBranchHandles(node.type, afterData)
+  const out = (edges || []).filter((e) => e.source === node.id)
+  const ops = []
+  if (before.length && !after.length) {
+    for (const e of out) if (before.includes(e.sourceHandle)) ops.push({ op: 'update_edge', id: e.id, patch: { sourceHandle: undefined } })
+  } else if (!before.length && after.length) {
+    for (const e of out) if (!e.sourceHandle) ops.push({ op: 'update_edge', id: e.id, patch: { sourceHandle: after[0] } })
+  } else if (before.length && after.length) {
+    for (const e of out) if (before.includes(e.sourceHandle) && !after.includes(e.sourceHandle)) ops.push({ op: 'remove_edge', id: e.id })
+  }
+  return ops
+}

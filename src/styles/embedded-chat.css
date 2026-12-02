@@ -1,0 +1,74 @@
+/* What the AADML chat needs on a page outside the AADML app (ADM-1419: the Training Data page's embedded chat). That
+   page keeps its own look: nothing here reaches outside the chat's box (.ec), and inside it nothing reaches the page's
+   own content in the chat's slots (.ec-page: a page's greeting, suggestions and recent chats).
+
+   1. The design tokens, and the screen-reader text the chat's components use.
+   2. The chat's base: what Tailwind's reset gives the chat in AADML, for the chat's own parts only. A rule here is one
+      element at most (0,0,1), so every rule of the chat itself still wins, and it wins over the page's own element
+      rules (Training Data styles p, h1-h3, button and button:disabled for its pages), which load before the chat.
+   3. The page's classes that share a name with one of the chat's (.avatar, .code-block, .text-input), given back to
+      what the chat has in AADML.
+   4. AADML's Tailwind classes, generated from the chat's own files under the chat's box (training-data/vite.config.mjs);
+      the base here is only Tailwind's variable defaults (its reset is off). */
+@import './vm-tokens.css';
+
+@tailwind base;
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* 2. The chat's base. The chat's own parts: inside .ec, never a page's slot content. */
+:where(.ec) { line-height: 1.5; tab-size: 4; }
+:where(.ec .ec-page) { line-height: normal; }
+:where(.ec :not(.ec-page, .ec-page *)),
+:where(.ec :not(.ec-page, .ec-page *))::before,
+:where(.ec :not(.ec-page, .ec-page *))::after { box-sizing: border-box; border: 0 solid #e5e7eb; }
+:where(.ec :not(.ec-page, .ec-page *))[hidden] { display: none; }
+
+h1:where(.ec :not(.ec-page, .ec-page *)), h2:where(.ec :not(.ec-page, .ec-page *)), h3:where(.ec :not(.ec-page, .ec-page *)),
+h4:where(.ec :not(.ec-page, .ec-page *)), h5:where(.ec :not(.ec-page, .ec-page *)), h6:where(.ec :not(.ec-page, .ec-page *)) {
+  margin: 0; font-size: inherit; font-weight: inherit; letter-spacing: inherit;
+}
+p:where(.ec :not(.ec-page, .ec-page *)) { margin: 0; line-height: inherit; color: inherit; }
+blockquote:where(.ec :not(.ec-page, .ec-page *)), dl:where(.ec :not(.ec-page, .ec-page *)), dd:where(.ec :not(.ec-page, .ec-page *)),
+figure:where(.ec :not(.ec-page, .ec-page *)), pre:where(.ec :not(.ec-page, .ec-page *)) { margin: 0; }
+hr:where(.ec :not(.ec-page, .ec-page *)) { height: 0; color: inherit; border-top-width: 1px; }
+a:where(.ec :not(.ec-page, .ec-page *)) { color: inherit; text-decoration: inherit; }
+b:where(.ec :not(.ec-page, .ec-page *)), strong:where(.ec :not(.ec-page, .ec-page *)) { font-weight: bolder; }
+code:where(.ec :not(.ec-page, .ec-page *)), kbd:where(.ec :not(.ec-page, .ec-page *)), samp:where(.ec :not(.ec-page, .ec-page *)),
+pre:where(.ec :not(.ec-page, .ec-page *)) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 1em;
+}
+small:where(.ec :not(.ec-page, .ec-page *)) { font-size: 80%; }
+table:where(.ec :not(.ec-page, .ec-page *)) { text-indent: 0; border-color: inherit; border-collapse: collapse; }
+ol:where(.ec :not(.ec-page, .ec-page *)), ul:where(.ec :not(.ec-page, .ec-page *)), menu:where(.ec :not(.ec-page, .ec-page *)) {
+  list-style: none; margin: 0; padding: 0;
+}
+img:where(.ec :not(.ec-page, .ec-page *)), svg:where(.ec :not(.ec-page, .ec-page *)), video:where(.ec :not(.ec-page, .ec-page *)),
+canvas:where(.ec :not(.ec-page, .ec-page *)), audio:where(.ec :not(.ec-page, .ec-page *)), iframe:where(.ec :not(.ec-page, .ec-page *)) {
+  display: block; vertical-align: middle;
+}
+img:where(.ec :not(.ec-page, .ec-page *)), video:where(.ec :not(.ec-page, .ec-page *)) { max-width: 100%; height: auto; }
+button:where(.ec :not(.ec-page, .ec-page *)), input:where(.ec :not(.ec-page, .ec-page *)), select:where(.ec :not(.ec-page, .ec-page *)),
+textarea:where(.ec :not(.ec-page, .ec-page *)), optgroup:where(.ec :not(.ec-page, .ec-page *)) {
+  margin: 0; padding: 0; color: inherit; font-family: inherit; font-size: 100%; font-weight: inherit; line-height: inherit;
+  letter-spacing: inherit; font-feature-settings: inherit; font-variation-settings: inherit;
+}
+button:where(.ec :not(.ec-page, .ec-page *)), select:where(.ec :not(.ec-page, .ec-page *)) { text-transform: none; }
+button:where(.ec :not(.ec-page, .ec-page *)) { -webkit-appearance: button; appearance: button; background-color: transparent; background-image: none; cursor: pointer; }
+button:disabled:where(.ec :not(.ec-page, .ec-page *)) { cursor: default; opacity: 1; }
+textarea:where(.ec :not(.ec-page, .ec-page *)) { resize: vertical; }
+input:where(.ec :not(.ec-page, .ec-page *))::placeholder, textarea:where(.ec :not(.ec-page, .ec-page *))::placeholder { opacity: 1; color: #9ca3af; }
+
+/* 3. The page's classes of the same name (Training Data's .avatar, .code-block and .text-input), given back. One class
+   (0,1,0): the chat's own rules for them weigh more, and the chat's Tailwind classes, below, win the tie. */
+.avatar:where(.ec :not(.ec-page, .ec-page *)) {
+  width: auto; height: auto; border-radius: 0; background: none; color: inherit; display: block; place-items: normal;
+  font-weight: inherit; font-size: inherit;
+}
+.code-block:where(.ec :not(.ec-page, .ec-page *)) { background: none; color: inherit; border-radius: 0; padding: 0; min-height: 0; }
+.text-input:where(.ec :not(.ec-page, .ec-page *)) {
+  width: auto; border: 0 solid #e5e7eb; border-radius: 0; padding: 0; font-size: 100%; background: none; color: inherit;
+}
+
+/* 4. AADML's Tailwind classes, for the chat's own files, under .ec. */
+@tailwind utilities;

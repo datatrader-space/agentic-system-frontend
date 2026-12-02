@@ -20,11 +20,12 @@ const GRAPHS = [
 
 function mountStep(data) {
   const ctx = editorHarness({ nodeId: 'ask', nodes: [{ id: 'ask', type: 'agent.run', data }], graphs: GRAPHS,
-                              agents: [{ id: 7, name: 'Helper' }], render: () => h(AgentRunSettings) })
+                              agents: [{ id: 7, name: 'Helper' }], render: () => h(AgentRunSettings, { section: 'agent' }) })
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
 }
-const stepData = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 'ask').data
+const stepData = (ctx) => ctx.editor.data.value
+const savedData = (ctx) => ctx.doc.nodes.value.find((n) => n.id === 'ask').data
 const box = (name) => wrapper.findAll('label.ar-wf').find((l) => l.text().includes(name)).find('input')
 
 describe('AgentRunSettings: workflows the agent may use (ADM-1399)', () => {
@@ -36,15 +37,28 @@ describe('AgentRunSettings: workflows the agent may use (ADM-1399)', () => {
     expect(names.find((t) => t.includes('Half done'))).toContain('draft')
   })
 
-  it('ticking one writes its public id as one undoable change', async () => {
+  it('ticking one writes its public id; Save is one undoable change', async () => {
     const ctx = mountStep({ agent_id: 7, prompt: 'Go', workflows: [] })
     await box('Nightly report').setValue(true)
     expect(stepData(ctx).workflows).toEqual(['u-2'])
+    expect(ctx.history.past.value).toHaveLength(0)
+    ctx.save()
+    expect(savedData(ctx).workflows).toEqual(['u-2'])
     expect(ctx.history.past.value).toHaveLength(1)
-    await box('Nightly report').setValue(false)
-    expect(stepData(ctx).workflows).toEqual([])
     ctx.history.undo()
-    expect(stepData(ctx).workflows).toEqual(['u-2'])
+    expect(savedData(ctx).workflows).toEqual([])
+  })
+
+  it('the Agent tab holds the agent and its workflows; the Settings tab the prompt and the output', async () => {
+    mountStep({ agent_id: 7, prompt: 'Go', workflows: [] })
+    expect(wrapper.find('select[id$="-agent"]').exists()).toBe(true)
+    expect(wrapper.find('textarea[id$="-prompt"]').exists()).toBe(false)
+    wrapper.unmount()
+    const ctx = editorHarness({ nodeId: 'ask', nodes: [{ id: 'ask', type: 'agent.run', data: { prompt: 'Go' } }], render: () => h(AgentRunSettings, { section: 'settings' }) })
+    wrapper = mount(ctx.Host, { attachTo: document.body })
+    expect(wrapper.find('select[id$="-agent"]').exists()).toBe(false)
+    expect(wrapper.find('textarea[id$="-prompt"]').exists()).toBe(true)
+    expect(wrapper.find('label.ar-wf').exists()).toBe(false)
   })
 
   it('keeps a picked workflow that is no longer listed, marked, so it can be unticked', async () => {

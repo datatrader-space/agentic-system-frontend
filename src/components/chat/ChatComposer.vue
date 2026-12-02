@@ -17,7 +17,8 @@
     <form class="composer" :class="{ focused, dragging }" @submit.prevent="onSubmit"
           @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
       <!-- Accept everything: images (native vision) + documents/PDF/sheets/audio (MarkItDown RAG). -->
-      <input ref="fileEl" type="file" multiple class="file-hidden" @change="onFiles" />
+      <input v-if="allowAttachments" ref="fileEl" type="file" multiple class="file-hidden"
+             :accept="limits && Array.isArray(limits.types) ? limits.types.join(',') : undefined" @change="onFiles" />
 
       <div class="composer-top">
         <textarea
@@ -59,7 +60,7 @@
             <div v-if="menuOpen" class="plus-menu" role="menu" data-test="composer-plus-menu" @click.stop>
               <div class="plus-list">
                 <button type="button" class="plus-item" role="menuitem" data-test="plus-add-files"
-                        v-show="pShow('add photos files upload computer documents pdf')" @click="pickFiles">
+                        v-show="allowAttachments && pShow('add photos files upload computer documents pdf')" @click="pickFiles">
                   <span class="plus-ic plus-ic--files">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a5 5 0 0 1-7.07-7.07l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   </span>
@@ -234,7 +235,7 @@ import ContextUsageRing from './ContextUsageRing.vue'
 import AddDocumentUrl from '../knowledge/AddDocumentUrl.vue'
 import VoiceNoteMic from './VoiceNoteMic.vue'
 import { notify } from '../../composables/useNotify'
-import { useComposerAttachments } from '../../composables/useComposerAttachments'
+import { allowedFiles, useComposerAttachments } from '../../composables/useComposerAttachments'
 import AttachmentStrip from './AttachmentStrip.vue'
 import { useCanvasStore } from '../../stores/useCanvasStore'
 import { useChatStore } from '../../stores/useChatStore'
@@ -332,6 +333,10 @@ const props = defineProps({
   hasImageModel: { type: Boolean, default: false },
   // SHARED system-owned agent (built-in / Platform Super Agent) → model pill instead of the mode pill.
   isSharedAgent: { type: Boolean, default: false },
+  // A page's chat may take fewer files (ADM-1419): none (a text-only model), or only some types and counts
+  // (useComposerAttachments.allowedFiles: { types, max, maxBytes, words }).
+  allowAttachments: { type: Boolean, default: true },
+  limits: { type: Object, default: null },
 })
 const emit = defineEmits(['send', 'stop', 'attach', 'remove-attach', 'mode-change', 'voice-note'])
 
@@ -408,7 +413,12 @@ onBeforeUnmount(() => {
 // The file picker, a pasted image or long text, and files dropped on the composer: the one copy every chat
 // composer uses (useComposerAttachments, ADM-1205 phase E).
 const { dragging, onFiles, onPaste, onDragEnter, onDragOver, onDragLeave, onDrop } = useComposerAttachments({
-  attach: (files) => emit('attach', files),
+  attach: (files) => {
+    const { files: taken, refused } = allowedFiles(files, props.limits, props.attachments)
+    if (refused.length) notify.warning(refused.join(' '))
+    if (taken.length) emit('attach', taken)
+  },
+  disabled: () => !props.allowAttachments,
   inputEl,
   text: draft,
   afterInsert: () => autoGrow(),
@@ -434,7 +444,12 @@ const restoreDraft = (text) => {
   draft.value = text
   nextTick(autoGrow)
 }
-defineExpose({ restoreDraft })
+// The page puts a text in the box (a suggestion the person picked), replacing what is there.
+const setDraft = (text) => {
+  draft.value = String(text ?? '')
+  nextTick(() => { autoGrow(); inputEl.value?.focus() })
+}
+defineExpose({ restoreDraft, setDraft })
 
 const onSubmit = () => {
   const text = draft.value.trim()
@@ -460,6 +475,9 @@ const onKeydown = (e) => {
   position: relative;
   max-width: 760px;
   margin: 0 auto;
+  /* Its own width decides the layout (below), so a narrow column (the Workflow Builder's AI panel, a side dock)
+     gets the narrow bar even on a wide screen. */
+  container-type: inline-size;
   padding: 8px 16px 14px;
   font-family: var(--vm-font-sans);
 }
@@ -693,6 +711,15 @@ const onKeydown = (e) => {
    Same problem the welcome screen had: the pill row (agent · mode · canvas · research) is wider than
    a 390px viewport, so the right-most control was simply off-screen and unreachable. It scrolls
    horizontally now instead of overflowing, and the send button never moves. */
+/* THE SAME COMPOSER IN A NARROW COLUMN (owner, 2026-12-02: one chat everywhere): the pills WRAP inside the composer,
+   as on a phone, when the composer itself is narrow, whatever the screen. */
+@container (max-width: 560px) {
+  .composer-bar { gap: 6px; align-items: flex-end; }
+  .bar-left { min-width: 0; flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; }
+  .composer-bar > .action-btn { flex: 0 0 auto; }
+  :deep(.as-chip) { max-width: 128px; font-size: 12px; padding: 4px 8px 4px 7px; }
+  :deep(.amp-btn) { max-width: 160px; font-size: 12px; padding: 3px 8px; }
+}
 @media (max-width: 640px) {
   .composer { padding: 8px 10px; border-radius: 16px; }
   /* Below 16px, iOS Safari zooms the page when the textarea takes focus. */

@@ -38,6 +38,8 @@
 //   outputSample  design-time sample for the Data Picker (server `output_sample`)
 //   branches      the named outputs a deciding step routes by (server `branches`, ADM-1363): a Data table step's
 //                 ["exists", "missing"], drawn while its operation is Exists (see wfBranchHandles)
+//   branchesFrom  'routes' when the server sends `"branches": "routes"` (a Router, ADM-1413 plan §9.1): the outputs are
+//                 read from the step's own data.routes, plus `fallback` while data.fallback is true
 //   frameMode     the step may run on a camera frame, in a workflow that starts with "Each camera frame" (server
 //                 `frame_mode`; ADM-1351 phase 2): a stream refuses a frame workflow with any other step
 
@@ -76,6 +78,13 @@ export const WF_ICONS = Object.freeze({
   'data.mongo': 'lucide:leaf',
   'data.redis': 'lucide:layers',
   'trigger.database': 'lucide:database-zap',
+  // ADM-1413 (plan §5): the Router, the Iterator and its aggregators, Set variable and Webhook response.
+  'logic.router': 'lucide:git-fork',
+  'logic.iterator': 'lucide:list-ordered',
+  'logic.array_aggregator': 'lucide:brackets',
+  'logic.text_aggregator': 'lucide:text-quote',
+  'data.set_variable': 'lucide:variable',
+  'action.webhook_response': 'lucide:reply',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the
@@ -135,6 +144,7 @@ export function setStepRegistry(json) {
       outputs: s.outputs && typeof s.outputs === 'object' ? s.outputs : {},
       inputs: s.inputs && typeof s.inputs === 'object' ? s.inputs : {},
       branches: Array.isArray(s.branches) ? s.branches.filter((b) => typeof b === 'string' && b) : [],
+      branchesFrom: s.branches === 'routes' ? 'routes' : null,
     }
   }
   for (const k of Object.keys(WF_NODE_DEFS)) delete WF_NODE_DEFS[k]
@@ -167,9 +177,22 @@ const CONDITION_BRANCHES = Object.freeze(['true', 'false'])
  */
 export function wfBranchHandles(type, data) {
   if (type === 'logic.condition') return CONDITION_BRANCHES
+  if (type === 'logic.router' || WF_NODE_DEFS[type]?.branchesFrom === 'routes') return routerHandles(data)
   const branches = WF_NODE_DEFS[type]?.branches || []
   if (!branches.length) return []
   return (data || {}).operation === 'exists' ? branches : []
+}
+
+/** A Router's outputs (plan §9.1): each route's id in order, then `fallback` while the fallback is on. A route with no
+ *  id, a repeated id, or one named `fallback` (that name is the fallback output's own) gives no output. */
+export function routerHandles(data) {
+  const d = data || {}
+  const ids = []
+  for (const r of Array.isArray(d.routes) ? d.routes : []) {
+    const id = r && r.id
+    if (typeof id === 'string' && id && id !== 'fallback' && !ids.includes(id)) ids.push(id)
+  }
+  return d.fallback === true ? [...ids, 'fallback'] : ids
 }
 
 /** The category id of a node type ('logic' for a type the registry does not know). */

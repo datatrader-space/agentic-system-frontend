@@ -86,7 +86,33 @@ describe('applyWorkflowOps', () => {
     expect(state.edges.map((e) => e.id)).toEqual(['e2'])      // e1 went with node a
     expect(state.name).toBe('Renamed')
     const back = applyWorkflowOps(state, inverse).state
-    expect(back).toEqual(s0)
+    expect(back).toEqual({ ...s0, notes: [] })
+  })
+
+  it('canvas notes (ADM-1413): add, edit, move and delete are operations, each undone exactly by its inverse', () => {
+    const s0 = { ...base(), notes: [] }
+    const added = applyWorkflowOps(s0, [{ op: 'add_note', note: { id: 'n1', text: 'Hello', x: 10.4, y: 20, color: 'blue', extra: 1 } }])
+    expect(added.state.notes).toEqual([{ id: 'n1', text: 'Hello', x: 10, y: 20, color: 'blue' }])
+    const edited = applyWorkflowOps(added.state, [{ op: 'update_note', id: 'n1', patch: { text: 'Bye', x: 50, color: 'purple' } }])
+    expect(edited.state.notes[0]).toEqual({ id: 'n1', text: 'Bye', x: 50, y: 20, color: 'yellow' })
+    expect(applyWorkflowOps(edited.state, edited.inverse).state.notes).toEqual(added.state.notes)
+    const removed = applyWorkflowOps(edited.state, [{ op: 'remove_note', id: 'n1' }])
+    expect(removed.state.notes).toEqual([])
+    expect(applyWorkflowOps(removed.state, removed.inverse).state.notes).toEqual(edited.state.notes)
+    expect(applyWorkflowOps(added.state, added.inverse).state.notes).toEqual([])
+    expect(() => applyWorkflowOps(s0, [{ op: 'update_note', id: 'gone', patch: { text: 'x' } }])).toThrow('no longer on the canvas')
+    expect(() => applyWorkflowOps(added.state, [{ op: 'add_note', note: { id: 'n1' } }])).toThrow('already on the canvas')
+  })
+
+  it('set_graph replaces the steps, connections, variables and notes; its inverse brings the draft back', () => {
+    const s0 = { ...base(), notes: [{ id: 'n', text: 'a', x: 0, y: 0, color: 'yellow' }] }
+    const { state, inverse } = applyWorkflowOps(s0, [{ op: 'set_graph', nodes: [{ id: 'z', type: 't', position: { x: 0, y: 0 }, data: {} }], edges: [], vars: { v: 1 }, notes: [] }])
+    expect(state.nodes.map((n) => n.id)).toEqual(['z'])
+    expect(state.edges).toEqual([])
+    expect(state.vars).toEqual({ v: 1 })
+    expect(state.notes).toEqual([])
+    expect(state.name).toBe(s0.name)
+    expect(applyWorkflowOps(state, inverse).state).toEqual(s0)
   })
 
   it('update_node with an undefined value removes the key, and its inverse puts it back', () => {

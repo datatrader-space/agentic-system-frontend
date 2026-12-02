@@ -84,6 +84,7 @@ describe('prerender', () => {
     const src = bootScript({ hideWhenSignedIn: true, hintKey: 'aadml_signed_in' })
     expect(run(src, {})).toEqual({ 'data-theme': 'light' })
     expect(run(src, { 'app-theme': 'dark' })).toEqual({ 'data-theme': 'dark' })
+    expect(run(src, { 'app-theme': 'system' })).toEqual({ 'data-theme': 'light' })
     expect(run(src, { 'app-theme': 'odd', aadml_signed_in: '1' })).toEqual({ 'data-theme': 'light', 'data-signed-in': '' })
     expect(run(bootScript({ hideWhenSignedIn: false }), { aadml_signed_in: '1' })).toEqual({ 'data-theme': 'light' })
   })
