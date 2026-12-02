@@ -29,6 +29,8 @@ scripts
 # public pages' HTML with the prerender script.
 !scripts/vite-icon-subset.js
 !scripts/prerender.mjs
+# Training Data's vite.config.mjs builds the embedded chat's Tailwind from the files this helper lists (ADM-1419).
+!scripts/module-files.js
 
 # Build/deploy plumbing — used to produce the image, not needed inside it
 Dockerfile*
