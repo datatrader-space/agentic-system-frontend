@@ -10,7 +10,9 @@ export function projectSubmission({ requireKind, create, savePolicy, saveLlmPoli
     const chosen = await requireKind(kind);
     checkScope();
     const body = { name: form.name, description: form.purpose, task: chosen.task,
-      ...(chosen.family === 'llm' ? { kind } : {}) };
+      ...(chosen.family === 'llm' ? { kind } : {}),
+      // Classification and Text classification: one label an item, or several (the dialog's choice).
+      ...(['classify', 'text_classify'].includes(chosen.task) ? { multi_label: form.classification === 'Multi-label' } : {}) };
     const key = JSON.stringify([scope, body]);
     let row = drafts.get(key);
     if (!row) { row = await create(body); drafts.set(key, row); }

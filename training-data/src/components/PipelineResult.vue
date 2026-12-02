@@ -4,18 +4,25 @@
 // sent) are coloured over the photo, detection boxes drawn with their labels, and classifications listed. Anything
 // else is shown as JSON only. The answer is untrusted: only these fields are read, and a mask is drawn only from a PNG.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import DepthMap from './DepthMap.vue';
+import { depthAnswer } from '../api/taskTry.js';
 
 const props = defineProps({ answer: Object, photoUrl: String });
 const COLOURS = ['#2563eb', '#f59e0b', '#12b76a', '#c11574', '#7c3aed', '#0e9384', '#b54708', '#363f72'];
-const MAX_ITEMS = 50;
 
-const items = computed(() => (Array.isArray(props.answer?.output) ? props.answer.output.slice(0, MAX_ITEMS) : [])
+// Every item the model answered is shown (no cap on what a check or a result shows: owner, 2026-10-27).
+const items = computed(() => (Array.isArray(props.answer?.output) ? props.answer.output : [])
   .filter(item => item && typeof item === 'object'));
 const sent = computed(() => {
   const image = props.answer?.image || {};
   return { width: Number(image.sent_width || image.width) || 1, height: Number(image.sent_height || image.height) || 1 };
 });
+// A depth model's answer (ml/hf_serve depth_map): a 16-bit depth map with its min and max, shown as a colour map.
+const depth = computed(() => depthAnswer(props.answer?.output));
+// The answer as JSON, its depth map's base64 named, not printed.
+const shownJson = computed(() => JSON.stringify(depth.value ? { ...props.answer.output, depth: '<base64 PNG>' } : props.answer?.output, null, 2));
 const kind = computed(() => {
+  if (depth.value) return 'depth';
   if (!items.value.length) return 'other';
   if (items.value.some(item => typeof item.mask === 'string')) return 'masks';
   if (items.value.some(item => item.box && typeof item.box === 'object')) return 'boxes';
@@ -74,6 +81,7 @@ const legend = computed(() => (kind.value === 'masks' ? layers.value : kind.valu
 
 <template>
   <div v-if="answer" class="pipeline-result">
+    <DepthMap v-if="kind==='depth'" :depth="depth" :photo-url="photoUrl"/>
     <div v-if="kind==='masks'||kind==='boxes'" class="stage">
       <img :src="photoUrl" alt="The photo you chose, with what the model found drawn on it">
       <template v-if="kind==='masks'"><img v-for="(layer, i) in layers.filter(l => l.url)" :key="i" :src="layer.url" alt="" aria-hidden="true" class="mask-layer"></template>
@@ -84,7 +92,7 @@ const legend = computed(() => (kind.value === 'masks' ? layers.value : kind.valu
         </g>
       </svg>
     </div>
-    <div v-if="kind!=='other'" class="table-wrap">
+    <div v-if="kind!=='other'&&kind!=='depth'" class="table-wrap">
       <table><thead><tr><th>Found</th><th>Confidence</th></tr></thead>
         <tbody>
           <tr v-for="(row, i) in (kind==='labels' ? items.map(item => ({ label: labelOf(item), score: scoreOf(item) })) : legend)" :key="i">
@@ -94,7 +102,7 @@ const legend = computed(() => (kind.value === 'masks' ? layers.value : kind.valu
     </div>
     <p v-if="kind==='other'" class="test-meta">This model's answer is shown as it came.</p>
     <p v-if="answer.charged" class="test-meta">Charged {{ answer.charged }}.</p>
-    <details class="json" :open="kind==='other'"><summary>Its answer (JSON)</summary><pre>{{ JSON.stringify(answer.output, null, 2) }}</pre></details>
+    <details class="json" :open="kind==='other'"><summary>Its answer (JSON)</summary><pre>{{ shownJson }}</pre></details>
   </div>
 </template>
 

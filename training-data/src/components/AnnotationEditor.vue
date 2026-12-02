@@ -11,6 +11,9 @@ import ToolHoverCard from './ToolHoverCard.vue';
 import LabelAssistDialog from './LabelAssistDialog.vue';
 import MaskLayer from './MaskLayer.vue';
 import BrushCursor from './BrushCursor.vue';
+import PhotoWholeLabel from './PhotoWholeLabel.vue';
+import KeypointPanel from './KeypointPanel.vue';
+import { labelsWholePhoto, BOX_TASKS, photoExtrasBody, wholeOf, emptyKeypoints, skeletonLines, singleLabel } from '../allKinds.js';
 import { useBrush, stageToPhoto, MAX_BRUSH } from '../useBrush.js';
 import { useSamSelection } from '../useSamSelection.js';
 import { aboutOf, fillOpacityOf, labelsOfId, reasonOnly, startsServer } from '../sourceFamilies.js';
@@ -100,24 +103,24 @@ watch(kind,clearSam);
 const roles=computed(()=>rolesOf(props.state.classes));const isWall=sh=>geometryOf(roles.value,sh.kind)==='wall';
 function liveState(s){return s==='accepted'?'Accepted':s==='done'?'In review':'Unlabeled';}
 async function fetchEditor(){if(!live.value||!item.value)return;const it=item.value;const review=props.state.can?.batch&&it.state==='In review'&&it.label?it.label:null;status.value='Loading…';
-  try{const body=await liveApi.editor(props.state.ref,it.id,review);if(item.value!==it)return;meta.value=body;if(body.classes)props.state.classes=classesOf(body.classes);const W=body.photo.width,H=body.photo.height;aspect.value=W/H;shapes.value=fromBackend(body.shapes,W,H);
+  try{const body=await liveApi.editor(props.state.ref,it.id,review);if(item.value!==it)return;meta.value=body;if(body.classes)props.state.classes=classesOf(body.classes);const W=body.photo.width,H=body.photo.height;aspect.value=W/H;shapes.value=fromBackend(body.shapes,W,H);photoWhole.value=wholeOf(body.extras);wholeDirty.value=false;placingKp.value=null;
     empty.value=!!(body.label&&body.label.state!=='draft'&&!body.shapes.length);it.tags=body.tags;history.value=[];future.value=[];dirty.value=!!body.unsaved;
     status.value=body.readonly||(body.approving?'Review: approve, correct, or request changes':body.label?`Label: ${body.label.state}`:'Not labelled yet');
     comments.value=(await liveApi.comments(props.state.ref,it.id)).comments;
     // A photo nobody has drawn on, with a model chosen (Auto Label's "Label Batch", or "Save my choice"): nothing is asked
     // of the model when the photo opens (e6e32a1c: a model costs money and runs only when the person asks), so the
     // editor says how to get its shapes.
-    const auto=body.detect?.auto&&body.detect.sources?.find(x=>x.id===body.detect.auto);if(auto&&!body.shapes.length&&!hint.value)hint.value=`To start from what ${auto.name} finds, press Label Assist (L), or Find Objects with AI (M).`;}catch(e){status.value=e.message;}}
+    const auto=body.detect?.auto&&body.detect.sources?.find(x=>x.id===body.detect.auto);if(auto&&!labelsWholePhoto(props.state.task||'')&&!body.shapes.length&&!hint.value)hint.value=`To start from what ${auto.name} finds, press Label Assist (L), or Find Objects with AI (M).`;}catch(e){status.value=e.message;}}
 async function saveLive(review){if(meta.value?.readonly){status.value=meta.value.readonly;return;}const W=meta.value.photo.width,H=meta.value.photo.height;busy.value=true;
-  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{shapes:toBackend(shapes.value,W,H,roles.value),action:review?'done':'save',started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
-    item.value.state=liveState(body.state);item.value.labelled=body.state==='done';dirty.value=false;
+  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{shapes:toBackend(shapes.value,W,H,roles.value),...wholeBody(),action:review?'done':'save',started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
+    item.value.state=liveState(body.state);item.value.labelled=body.state==='done';dirty.value=false;wholeSaved(body);
     status.value=body.faults?.length?`Saved as a draft. The checks found: ${body.faults.map(f=>f.message).join('; ')}`:(body.message||(review?(body.refused_done?'Saved as a draft.':'Finished: sent to review'):'Draft saved'));
     const it=item.value;liveApi.editor(props.state.ref,it.id).then(b=>{if(item.value===it&&meta.value)meta.value.history=b.history;}).catch(()=>{});   // the History panel shows this save too
     if(review&&body.state==='done'&&!body.refused_done&&index.value<scopedImages.value.length-1)load(index.value+1);}   // sent: on to the next photo
   catch(e){status.value=e.message;}finally{busy.value=false;}}
 async function reviewLive(accepted){if(!meta.value?.approving){status.value=props.state.can?.batch?'Only a finished label waiting for approval can be approved or sent back.':'Only a person who may approve reviews labels.';return;}
   if(!accepted){reason.value='';reasonOpen.value=true;return;}const W=meta.value.photo.width,H=meta.value.photo.height;busy.value=true;
-  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{action:'approve',review:meta.value.review,shapes:toBackend(shapes.value,W,H,roles.value),nothing_to_mark:empty.value&&!shapes.value.length});
+  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{action:'approve',review:meta.value.review,shapes:toBackend(shapes.value,W,H,roles.value),...wholeBody(),nothing_to_mark:empty.value&&!shapes.value.length});
     if(body.approved===false){status.value=body.message||'Not approved.';return;}item.value.state='Accepted';item.value.labelled=true;dirty.value=false;meta.value.approving=false;status.value=body.message||'Approved.';}
   catch(e){status.value=e.message;}finally{busy.value=false;}}
 async function sendBackLive(){if(!reason.value.trim())return;busy.value=true;
@@ -139,14 +142,14 @@ const maySendToUnannotated=computed(()=>!!(live.value&&meta.value?.can_send_to_u
 const askAction=ref('');const askError=ref('');
 function openAsk(action){if(samPoints.value.length||samBox.value||draft.value.length){status.value='Keep or drop what is being drawn first.';return;}askError.value='';askAction.value=action;}
 async function addToDatasetLive(){const W=meta.value.photo.width,H=meta.value.photo.height;busy.value=true;askError.value='';
-  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{action:'add_to_dataset',shapes:toBackend(shapes.value,W,H,roles.value),started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
+  try{const body=await liveApi.saveLabel(props.state.ref,item.value.id,{action:'add_to_dataset',shapes:toBackend(shapes.value,W,H,roles.value),...wholeBody(),started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
     // Not approved (a fault, or nothing drawn without "No objects to mark"): the label is kept as a draft, and why is said.
     if(body.approved!==true){dirty.value=false;item.value.state=liveState(body.state);askError.value=body.faults?.length?`Kept as a draft, not added. The checks found: ${body.faults.map(f=>f.message).join('; ')}`:(body.message||'Not added to the dataset. The label is kept as a draft.');return;}
     askAction.value='';item.value.state='Accepted';item.value.labelled=true;dirty.value=false;const words=body.message||'Added to the dataset: the label is finished and approved.';
     if(index.value<scopedImages.value.length-1){load(index.value+1);hint.value=`${words} On to the next photo.`;}else{await fetchEditor();status.value=words;}}
   catch(e){askError.value=e.message;}finally{busy.value=false;}}
 async function sendToUnannotatedLive(){const W=meta.value.photo.width,H=meta.value.photo.height;busy.value=true;askError.value='';const it=item.value,at=index.value;
-  try{if(dirty.value)await liveApi.saveLabel(props.state.ref,it.id,{shapes:toBackend(shapes.value,W,H,roles.value),action:'save',started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
+  try{if(dirty.value||wholeDirty.value)await liveApi.saveLabel(props.state.ref,it.id,{shapes:toBackend(shapes.value,W,H,roles.value),...wholeBody(),action:'save',started_from:meta.value.started_from,started_model:meta.value.started_model,nothing_to_mark:empty.value&&!shapes.value.length});
     const body=await liveApi.sendToUnannotated(props.state.ref,it.id);askAction.value='';dirty.value=false;
     // The photo leaves this batch: on to the next one, or back to the batch when it was the last or the batch closed.
     props.state.images=props.state.images.filter(i=>i!==it);const words='Sent to Unannotated: the photo waits with the unassigned photos, its draft kept.';
@@ -160,6 +163,29 @@ function pendingTool(name){toolDialog.value=name;}
 function imageLoaded(event){aspect.value=event.target.naturalWidth/event.target.naturalHeight;}
 
 function remember(){history.value.push(structuredCloneRaw(shapes.value));future.value=[];dirty.value=true;}
+// The kinds of ALL_KINDS_TRAINING_PLAN.md section 2 (allKinds.js): the project's task decides whether a box stays a box
+// (Object detection, Keypoint detection), whether a box carries its class's named points, and whether the whole photo
+// is labelled too (PhotoWholeLabel). The whole-photo keys go in a save only once changed here (``wholeDirty``).
+const task=computed(()=>props.state.task||'');const boxTask=computed(()=>BOX_TASKS.includes(task.value));
+const wholeTask=computed(()=>labelsWholePhoto(task.value));const photoWhole=ref(wholeOf(null));const wholeDirty=ref(false);
+function wholeBody(){return wholeTask.value&&wholeDirty.value?photoExtrasBody(task.value,photoWhole.value):{};}
+// After a save: what the label holds now, from the answer's ``extras`` (with the files' links); an answer without them
+// keeps what the panel shows, its uploaded files now saved (a later save that names no file keeps them).
+function wholeSaved(body){if(!wholeTask.value)return;if(body?.extras){photoWhole.value=wholeOf(body.extras);}else{const w=photoWhole.value;const keep=f=>f?{...f,local:false}:f;photoWhole.value={...w,editOutput:'',depth:'',editSaved:keep(w.editSaved),depthSaved:keep(w.depthSaved)};}wholeDirty.value=false;}
+// A Classification project takes one label a photo, or several (its ``multi_label``).
+const singlePhotoLabel=computed(()=>singleLabel({task:task.value,multiLabel:props.state.multiLabel}));
+const classOf=name=>props.state.classes.find(c=>c.name===name);
+const pointNames=sh=>classOf(sh?.kind)?.keypoints||[];
+const kpShapes=computed(()=>task.value==='keypoints'?shapes.value.filter(sh=>sh.boxed&&sh.keypoints&&!hiddenIds.value.has(sh.id)):[]);
+const kpSelected=computed(()=>task.value==='keypoints'?shapes.value.find(sh=>sh.id===selected.value&&sh.boxed&&pointNames(sh).length)||null:null);
+const placingKp=ref(null);let movingKp=null;
+watch(selected,()=>{placingKp.value=null;});
+function placeKp(at){const sh=kpSelected.value;const i=placingKp.value;if(!sh||i===null)return;remember();if(!sh.keypoints)sh.keypoints=emptyKeypoints(pointNames(sh));
+  sh.keypoints[i]=[Math.round(at[0]*100)/100,Math.round(at[1]*100)/100,2];const names=pointNames(sh);const next=sh.keypoints.findIndex((p,j)=>j>i&&p[2]===0);
+  placingKp.value=next>=0?next:null;hint.value=next>=0?`Placed ${names[i]}. Next: ${names[next]}.`:`Placed ${names[i]}.`;}
+function kpVisibility(i,v){const sh=kpSelected.value;if(!sh?.keypoints)return;remember();sh.keypoints[i]=v===0?[0,0,0]:[sh.keypoints[i][0],sh.keypoints[i][1],v];}
+function beginKpMove(event,sh,i){if(tool.value!=='select'||locked.value)return;event.stopPropagation();event.preventDefault();selected.value=sh.id;movingKp={sh,i,moved:false};canvas.value.setPointerCapture?.(event.pointerId);}
+const kpLines=sh=>skeletonLines(sh.keypoints,classOf(sh.kind)?.skeleton);
 // Drawing. Points are in 600 × 300 units; what a person sees and aims at (snapping, closing, handle sizes, dashes) is
 // measured in screen pixels, from the overlay's size on screen. The rules are the old editor's (editor.js): a corner
 // snaps to another shape's corner and to the photo's edge; a polygon closes on its first point; a cut needs two clicks.
@@ -196,7 +222,7 @@ function applyStroke(result){if(!result)return;remember();const at=shapes.value.
   selected.value=result.id;empty.value=false;}
 function addBox(a,b){const c=boxCorners(a,b);if((c[2][0]-c[0][0])/ux.value<3||(c[2][1]-c[0][1])/uy.value<3){hint.value='The box is too small. Click one corner, then the opposite corner.';return;}
   if(tool.value==='outline'){sam.outline([c[0][0],c[0][1],c[2][0],c[2][1]]);return;}   // Box to outline: SAM 3 turns the box into the object's outline
-  remember();const shape={id:Date.now(),kind:kind.value,corner:corner.value,points:c};shapes.value.push(shape);selected.value=shape.id;hint.value='';openPop(shape,true);}
+  remember();const names=pointNames({kind:kind.value});const shape={id:Date.now(),kind:kind.value,corner:corner.value,points:c,...(boxTask.value?{boxed:true}:{}),...(task.value==='keypoints'&&names.length?{keypoints:emptyKeypoints(names)}:{})};shapes.value.push(shape);selected.value=shape.id;hint.value='';openPop(shape,true);}
 function removeSelected(){if(refuseLocked())return;if(!selected.value)return;if(lockedIds.value.has(selected.value)){hint.value='This layer is locked. Unlock it in Layers to remove it.';return;}remember();shapes.value=shapes.value.filter(sh=>sh.id!==selected.value);selected.value=null;}
 // "Split": the line between two clicks cuts a shape it touches into two shapes that share the two points of the cut:
 // the selected shape first, then a wall (then any shape) holding the line's middle, then any wall or shape it crosses.
@@ -239,6 +265,7 @@ function down(event){
   if(classPop.value)savePop();
   if(tool.value==='pan'){panStart={x:event.clientX,y:event.clientY,px:pan.value.x,py:pan.value.y};canvas.value.setPointerCapture?.(event.pointerId);return;}
   const at=point(event);hint.value='';
+  if(placingKp.value!==null&&kpSelected.value){placeKp(at);return;}
   if(painting.value){startStroke(at,event);return;}
   if(tool.value==='smart'){addSamPoint(at,event.shiftKey||event.button===2?0:1);return;}
   if((tool.value==='polygon'||tool.value==='box'||tool.value==='outline')&&!kind.value){hint.value='Add or select your project class first.';return;}
@@ -250,7 +277,7 @@ function down(event){
   selected.value=null;pickedPoint.value=null;
 }
 // A press that moves draws the box at once; a click starts it, and the dashed box follows the cursor to the next click.
-function finish(event){panStart=null;moving=null;if(brush.active.value){applyStroke(brush.end());return;}if(boxPress){const dragged=boxPress.dragged;boxPress=null;if(dragged&&boxStart.value){addBox(boxStart.value,snap(point(event)));boxStart.value=null;cursor.value=null;}}}
+function finish(event){panStart=null;moving=null;movingKp=null;if(brush.active.value){applyStroke(brush.end());return;}if(boxPress){const dragged=boxPress.dragged;boxPress=null;if(dragged&&boxStart.value){addBox(boxStart.value,snap(point(event)));boxStart.value=null;cursor.value=null;}}}
 function leave(){if(!boxPress)cursor.value=null;if(!brush.active.value)brushPoint.value=null;sam.stopHover();}
 function finishPolygon(){if(draft.value.length<3){hint.value='A polygon needs at least three points.';return;}remember();const shape={id:Date.now(),kind:kind.value,corner:corner.value,points:structuredCloneRaw(draft.value)};shapes.value.push(shape);selected.value=shape.id;draft.value=[];cursor.value=null;openPop(shape,true);}
 // A double-click finishes the polygon: its second click added the same point again, which is taken back.
@@ -279,7 +306,10 @@ function straighten(){if(refuseLocked())return;const targets=(selected.value?sha
   hint.value=`Straightened ${done} shape${done===1?'':'s'}: only the corners are kept. Ctrl+Z brings back what was there.`;}
 function move(event){if(panStart){pan.value={x:panStart.px+event.clientX-panStart.x,y:panStart.py+event.clientY-panStart.y};return;}
   if(painting.value){const at=point(event);brushPoint.value=at;if(brush.active.value)brush.move(stageToPhoto(at,meta.value.photo.width,meta.value.photo.height));return;}
-  if(moving){const p=snap(point(event),moving);if(!moving.moved){remember();moving.moved=true;}moving.shape.points[moving.vertex]=p;return;}
+  if(movingKp){const at=point(event);if(!movingKp.moved){remember();movingKp.moved=true;}const p=movingKp.sh.keypoints[movingKp.i];movingKp.sh.keypoints[movingKp.i]=[Math.round(at[0]*100)/100,Math.round(at[1]*100)/100,p[2]||2];return;}
+  if(moving){const p=snap(point(event),moving);if(!moving.moved){remember();moving.moved=true;}
+    if(moving.shape.boxed){const o=moving.shape.points[(moving.vertex+2)%4];const c=boxCorners(o,p);moving.shape.points=c;let best=0;c.forEach((q,i)=>{if(px(q,p)<px(c[best],p))best=i;});moving.vertex=best;return;}
+    moving.shape.points[moving.vertex]=p;return;}
   if(tool.value==='smart'&&!samBlocked.value&&event.buttons===0)sam.hover(point(event));
   if(tool.value==='polygon'||tool.value==='box'||tool.value==='outline'||tool.value==='split'){cursor.value=point(event);if(boxPress&&Math.hypot(event.clientX-boxPress.x,event.clientY-boxPress.y)>DRAG_PX)boxPress.dragged=true;}}
 function toggleEmpty(){if(refuseLocked())return;empty.value=!empty.value;dirty.value=true;}
@@ -306,7 +336,12 @@ function onPointerAnywhere(event){keyboardMode=false;if(toneOpen.value&&!event.t
 // The keyboard (editorTools.keyAction; every key is listed in the keyboard panel, KEY_GROUPS): Enter finishes a polygon
 // or keeps a Smart Select outline, Esc cancels or drops, Backspace takes back the last point, Delete removes the selected
 // corner or shape, Ctrl+Z / Ctrl+Y undo and redo.
+// A whole-photo task (classify, vision_qa, image_edit, depth) has no drawing: its panel is the editor, so only the
+// view keys (zoom, rotate, reset) and Comments run there.
+// Its Labels panel shows no drawing count and no Classes / Layers tabs either: the whole-photo label is the editor.
+const VIEW_KEYS=['rotate','zoom-in','zoom-out','reset-view','comments'];
 function runKey(action){
+  if(wholeTask.value&&!VIEW_KEYS.includes(action))return false;
   if(action==='eraser'){setTool(tool.value==='eraser'?'brush':'eraser');return true;}   // E: the eraser, and back to the brush
   if(action==='brush-smaller'||action==='brush-larger')return painting.value&&brush.keydown({key:action==='brush-larger'?']':'['});
   if(['pan','select','box','polygon','split','smart','outline','brush'].includes(action)){setTool(action);return true;}
@@ -317,6 +352,7 @@ function runKey(action){
 function onAnyKey(){keyboardMode=true;}
 function onKey(event){if(/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)||event.target.isContentEditable||document.querySelector('dialog[open]'))return;
   const key=event.key;
+  if(key==='Escape'&&placingKp.value!==null){placingKp.value=null;return;}
   if(key==='Escape'&&card.value){card.value=null;return;}
   if(key==='Escape'&&toneOpen.value){toneOpen.value=false;return;}
   const action=keyAction(event);
@@ -566,8 +602,9 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
       <p v-if="detectError" class="field-error" role="alert">{{ detectError }}</p>
     </section>
     <div class="editor-panel-tabs"><button v-for="entry in panelItems" :key="entry.name" :class="{active:panel===entry.name}" @click="panel=entry.name"><span><component :is="entry.icon" :size="19"/></span>{{entry.name}}</button></div>
-    <template v-if="panel==='Labels'"><h3>Annotations <UiBadge>{{ shapes.length }}</UiBadge></h3><p class="editor-group">Group: {{state.batches.find(b=>b.id===item.batchId)?.name||'Project images'}}</p><div class="editor-label-tabs"><button v-for="name in ['Classes','Layers']" :key="name" :aria-pressed="layerTab===name" @click="layerTab=name">{{name}}</button></div>
-      <template v-if="layerTab==='Classes'">
+    <template v-if="panel==='Labels'"><h3 v-if="!wholeTask">Annotations <UiBadge>{{ shapes.length }}</UiBadge></h3><p class="editor-group">Group: {{state.batches.find(b=>b.id===item.batchId)?.name||'Project images'}}</p><div v-if="!wholeTask" class="editor-label-tabs"><button v-for="name in ['Classes','Layers']" :key="name" :aria-pressed="layerTab===name" @click="layerTab=name">{{name}}</button></div>
+      <template v-if="wholeTask||layerTab==='Classes'">
+        <template v-if="!wholeTask">
         <label class="field-label">Class<select v-model="kind" class="text-input" aria-label="Selected annotation class"><option v-if="!state.classes.length" value="">Add a project class first</option><option v-for="c in state.classes" :key="c.name" :value="c.name">{{ c.name }}</option></select></label><label v-if="geometryOf(roles,kind)==='wall'" class="field-label">Corner type<select v-model="corner" class="text-input"><option value="room">Room corner</option><option value="image_edge">Image edge</option></select></label>
         <div class="ai-actions"><UiButton class="assist-open" :aria-disabled="!!assistOff" :title="assistOff||'Label every class you tick with a model (L)'" @click="openAssist()"><WandSparkles :size="15" aria-hidden="true"/>Label Assist</UiButton><UiButton class="find-ai" title="Find any object you name, with a model (M)" :disabled="live&&!meta?.detect" @click="openDetect"><Sparkles :size="15"/>Find Objects with AI</UiButton></div>
         <div v-if="live&&meta&&!meta.readonly&&!meta.approving" class="start-over"><button type="button" class="link-button" :aria-expanded="startOpen" aria-controls="start-over-list" @click="startOpen=!startOpen">Start over from…</button><ul v-if="startOpen" id="start-over-list" class="detect-list"><li v-if="meta.given?.correction"><button type="button" @click="startFrom('correction')"><strong>The walls the app's user confirmed</strong><span>Often only the wall the user chose. Replaces what is drawn.</span></button></li><li v-if="meta.given?.ai"><button type="button" @click="startFrom('ai')"><strong>The walls the app's own AI marked</strong><span>Replaces what is drawn.</span></button></li><li><button type="button" @click="startFrom('blank')"><strong>The empty photo</strong><span>Removes everything, to draw by hand. Ctrl+Z brings it back.</span></button></li></ul></div>
@@ -575,8 +612,8 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
           <ul v-else><li v-for="c in use.inPhoto" :key="c.name"><button type="button" class="class-pick" :aria-pressed="kind===c.name" :title="`Draw ${c.name} next`" @click="kind=c.name"><i :style="{background:c.color||'#8b5cf6'}" aria-hidden="true"/><span>{{ c.name }}</span><strong class="class-count" :aria-label="`${c.count} in this photo`">{{ c.count }}</strong></button><button type="button" class="icon-button class-ai" :aria-label="`Label ${c.name} with AI`" :title="assistOff||`Label every ${c.name} in this photo with a model`" :aria-disabled="!!assistOff" @click="openAssist(c.name)"><WandSparkles :size="15" aria-hidden="true"/></button></li></ul></section>
         <section class="class-use" aria-labelledby="class-unused"><h4 id="class-unused">Unused classes</h4><p v-if="!state.classes.length" class="class-empty">No classes yet. Add what you want to label.</p><p v-else-if="!use.unused.length" class="class-empty">Every class of the project is in this photo.</p>
           <ul v-else><li v-for="c in use.unused" :key="c.name"><button type="button" class="class-pick" :aria-pressed="kind===c.name" :title="`Draw ${c.name} next`" @click="kind=c.name"><i :style="{background:c.color}" aria-hidden="true"/><span>{{ c.name }}</span></button><button type="button" class="icon-button class-ai" :aria-label="`Label ${c.name} with AI`" :title="assistOff||`Label every ${c.name} in this photo with a model`" :aria-disabled="!!assistOff" @click="openAssist(c.name)"><WandSparkles :size="15" aria-hidden="true"/></button></li></ul>
-          <UiButton v-if="live&&state.canChangeClasses&&!state.classesLocked&&!meta?.readonly&&!meta?.approving" class="class-add" @click="editorClassOpen=true"><Plus :size="14"/>Add class</UiButton></section>
-        <form v-if="live&&meta?.captioned" class="caption-editor" @submit.prevent="saveCaption"><label class="field-label" for="photo-caption">Caption</label><textarea id="photo-caption" v-model="captionDraft" class="text-input" rows="4" :maxlength="CAPTION_MAX" placeholder="What the photo shows, in the words a prompt uses: a photo of sks mug on a wooden table" aria-describedby="photo-caption-help photo-caption-said"/><small id="photo-caption-help" class="field-help">{{ captionDraft.length }} of {{ CAPTION_MAX }} characters. A dataset version keeps the caption it was made with.</small><p id="photo-caption-said" class="caption-said" role="status" aria-live="polite">{{ captionSaid }}</p><p v-if="captionError" class="field-error" role="alert">{{ captionError }}</p><UiButton type="submit" variant="primary" :disabled="captionBusy||!captionChanged">{{ captionBusy?'Saving…':'Save caption' }}</UiButton></form><label class="field-label">Tags</label><div class="component-row"><UiBadge v-for="t in item.tags" :key="t">{{ t }}</UiBadge></div><form @submit.prevent="addTag"><input v-model="tag" class="text-input" aria-label="Image tag" placeholder="Add a tag"><UiButton type="submit">Add tag</UiButton></form>
+          <UiButton v-if="live&&state.canChangeClasses&&!state.classesLocked&&!meta?.readonly&&!meta?.approving" class="class-add" @click="editorClassOpen=true"><Plus :size="14"/>Add class</UiButton></section></template>
+        <form v-if="live&&meta?.captioned" class="caption-editor" @submit.prevent="saveCaption"><label class="field-label" for="photo-caption">Caption</label><textarea id="photo-caption" v-model="captionDraft" class="text-input" rows="4" :maxlength="CAPTION_MAX" placeholder="What the photo shows, in the words a prompt uses: a photo of sks mug on a wooden table" aria-describedby="photo-caption-help photo-caption-said"/><small id="photo-caption-help" class="field-help">{{ captionDraft.length }} of {{ CAPTION_MAX }} characters. A dataset version keeps the caption it was made with.</small><p id="photo-caption-said" class="caption-said" role="status" aria-live="polite">{{ captionSaid }}</p><p v-if="captionError" class="field-error" role="alert">{{ captionError }}</p><UiButton type="submit" variant="primary" :disabled="captionBusy||!captionChanged">{{ captionBusy?'Saving…':'Save caption' }}</UiButton></form><PhotoWholeLabel v-if="live&&meta&&wholeTask" v-model="photoWhole" :task="task" :classes="state.classes" :project-ref="state.ref" :single="singlePhotoLabel" :readonly="!!meta.readonly" @changed="wholeDirty=true;dirty=true"/><KeypointPanel v-if="kpSelected" :shape="kpSelected" :names="pointNames(kpSelected)" :placing="placingKp" :readonly="!!meta?.readonly" @place="i=>{placingKp=placingKp===i?null:i;}" @visibility="kpVisibility"/><p v-else-if="task==='keypoints'&&shapes.some(sh=>sh.boxed)" class="class-empty">Select a box to place its named points.</p><label class="field-label">Tags</label><div class="component-row"><UiBadge v-for="t in item.tags" :key="t">{{ t }}</UiBadge></div><form @submit.prevent="addTag"><input v-model="tag" class="text-input" aria-label="Image tag" placeholder="Add a tag"><UiButton type="submit">Add tag</UiButton></form>
       </template>
       <template v-else>
         <p v-if="!shapes.length" class="class-empty">No layers yet. Draw a shape, or let a model label the photo.</p>
@@ -593,8 +630,8 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
     <template v-else-if="panel==='Comments'"><h3>Comments</h3><p v-if="!comments.length">No comments yet.</p><p v-for="(c,i) in comments" :key="i" class="comment-preview">{{ typeof c==='string'?c:`${c.by}: ${c.text}` }}</p><form @submit.prevent="addComment"><textarea id="editor-comment" v-model="comment" class="text-input" aria-label="Comment" placeholder="Add a review note"/><UiButton type="submit">{{ live?'Add comment':'Add local comment' }}</UiButton></form></template>
     <template v-else-if="panel==='History'"><h3>Editing history</h3><p>{{ history.length }} changes available to undo.</p><p>{{ future.length }} changes available to redo.</p><p v-if="!live">History is kept for this editing session only.</p><template v-else><p v-if="!meta?.history?.length">No saves of this label yet.</p><p v-for="(h,i) in meta?.history||[]" :key="i">{{ h.state }} · {{ typeof h.shapes==='number'?`${h.shapes} shape${h.shapes===1?'':'s'}`:`${h.walls} walls, ${h.openings} openings` }}{{ h.faults?` · ${h.faults} to fix`:'' }} · {{ h.by }} · {{ new Date(h.at).toLocaleString() }}</p></template></template>
     <template v-else-if="panel==='Job details'"><h3>Job details</h3><dl><dt>Batch</dt><dd>{{state.batches.find(b=>b.id===item.batchId)?.name||'Project images'}}</dd><dt>Assignment</dt><dd>{{state.batches.find(b=>b.id===item.batchId)?.assignee||'Unassigned'}}</dd><dt>Instructions</dt><dd>{{state.batches.find(b=>b.id===item.batchId)?.instructions||'No instructions added.'}}</dd></dl></template><template v-else><h3>Raw annotation preview</h3><pre>{{ JSON.stringify(shapes,null,2) }}</pre></template>
-  </aside><section class="editor-canvas-area">
-    <div class="editor-toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical"><template v-for="(t,i) in rail" :key="t.id"><span v-if="i&&t.group!==rail[i-1].group" class="rail-divider" aria-hidden="true"/><button type="button" class="icon-button" :aria-label="t.label" :aria-pressed="t.pressed" :aria-disabled="t.off?'true':undefined" :aria-describedby="card?.entry.id===t.id?'tool-card':undefined" :data-tool="t.id" @click="railRun(t)" @pointerenter="railEnter($event,t)" @pointerleave="railLeave" @focus="railFocus($event,t)" @blur="railBlur"><component :is="t.icon" :size="19" aria-hidden="true"/></button></template></div>
+  </aside><section :class="['editor-canvas-area',{'whole-photo':wholeTask}]">
+    <div v-if="!wholeTask" class="editor-toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical"><template v-for="(t,i) in rail" :key="t.id"><span v-if="i&&t.group!==rail[i-1].group" class="rail-divider" aria-hidden="true"/><button type="button" class="icon-button" :aria-label="t.label" :aria-pressed="t.pressed" :aria-disabled="t.off?'true':undefined" :aria-describedby="card?.entry.id===t.id?'tool-card':undefined" :data-tool="t.id" @click="railRun(t)" @pointerenter="railEnter($event,t)" @pointerleave="railLeave" @focus="railFocus($event,t)" @blur="railBlur"><component :is="t.icon" :size="19" aria-hidden="true"/></button></template></div>
     <section v-if="painting" class="sam-selection-panel brush-panel" aria-label="Brush"><div class="sam-selection-heading"><strong>{{ tool==='eraser'?'Eraser':'Brush' }}</strong><span>{{ brushSize }} px</span></div>
       <div class="brush-row"><div class="brush-modes" role="radiogroup" aria-label="Paint or erase"><button type="button" role="radio" :aria-checked="tool==='brush'" @click="setTool('brush')"><Brush :size="15" aria-hidden="true"/> Brush (R)</button><button type="button" role="radio" :aria-checked="tool==='eraser'" @click="setTool('eraser')"><Eraser :size="15" aria-hidden="true"/> Eraser (E)</button></div>
         <label class="brush-size"><span>Size</span><input v-model.number="brushSize" type="range" min="1" :max="brushMax" aria-label="Brush size in photo pixels"></label></div>
@@ -605,6 +642,7 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
       <MaskLayer v-if="meta&&previewMasks.length" class="mask-preview" :shapes="previewMasks" :color-of="previewMaskColor" :photo-width="meta.photo.width" :photo-height="meta.photo.height"/>
       <svg ref="canvas" :class="['annotation-overlay',`tool-${tool}`]" viewBox="0 0 600 300" preserveAspectRatio="none" @pointerdown="down" @pointermove="move" @pointerup="finish" @pointercancel="finish" @pointerleave="leave" @dblclick="dbl" @contextmenu="tool==='smart'&&$event.preventDefault()">
       <g v-if="tool==='smart'||tool==='outline'" class="sam-candidate" pointer-events="none"><rect v-if="samBox" :x="samBox[0]" :y="samBox[1]" :width="samBox[2]-samBox[0]" :height="samBox[3]-samBox[1]" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/><polygon v-for="shape in samHover" :key="shape.id" class="sam-hover" :points="pts(shape.points)" :fill="colorOf({kind})" fill-opacity="0.22" :stroke="colorOf({kind})" stroke-width="1.5" vector-effect="non-scaling-stroke"/><polygon v-for="shape in samPreview" :key="shape.id" :points="pts(shape.points)" :fill="colorOf(shape)" fill-opacity="0.28" :stroke="colorOf(shape)" stroke-width="2" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/><ellipse v-for="(p,i) in samPoints" :key="i" :cx="p.point[0]" :cy="p.point[1]" v-bind="handle(5)" :fill="p.label?'#2563eb':'#ef4444'" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g><g v-if="found" class="find-preview" pointer-events="none"><polygon v-for="shape in foundPolygons" :key="shape.id" :points="pts(shape.points)" :fill="found.assist?colorOf(shape):previewColor" :fill-opacity="foundFill" :stroke="found.assist?colorOf(shape):previewColor" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/></g><g v-if="overlays"><g v-for="shape in drawnShapes" :key="shape.id" :style="{pointerEvents:tool==='select'&&!lockedIds.has(shape.id)?'auto':'none'}"><polygon class="shape" :data-id="shape.id" :points="pts(shape.points)" :fill="colorOf(shape)" :fill-opacity="selected===shape.id?.32:.18" :stroke="colorOf(shape)" :stroke-width="selected===shape.id?3:2" stroke-linejoin="round" vector-effect="non-scaling-stroke" @pointerdown.stop="pickShape(shape)"/><template v-if="(tool==='select'||selected===shape.id)&&!lockedIds.has(shape.id)"><ellipse v-for="(p,i) in shape.points" :key="i" :class="['vertex',{picked:pickedPoint?.id===shape.id&&pickedPoint.i===i}]" :cx="p[0]" :cy="p[1]" v-bind="handle(pickedPoint?.id===shape.id&&pickedPoint.i===i?7:selected===shape.id?5:4)" :fill="pickedPoint?.id===shape.id&&pickedPoint.i===i?'#dc2626':'#fff'" :stroke="pickedPoint?.id===shape.id&&pickedPoint.i===i?'#fff':selected===shape.id?'#0f172a':colorOf(shape)" :stroke-width="pickedPoint?.id===shape.id&&pickedPoint.i===i?2:1.5" vector-effect="non-scaling-stroke" @pointerdown="beginMove($event,shape,i)"/></template></g></g>
+      <g v-if="overlays&&kpShapes.length" class="kp-layer"><g v-for="sh in kpShapes" :key="'kp'+sh.id"><line v-for="([a,b],i) in kpLines(sh)" :key="'l'+i" :x1="a[0]" :y1="a[1]" :x2="b[0]" :y2="b[1]" :stroke="colorOf(sh)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/><ellipse v-for="(p,i) in sh.keypoints" v-show="p[2]>0" :key="'p'+i" :cx="p[0]" :cy="p[1]" v-bind="handle(5)" :fill="p[2]===2?colorOf(sh):'#fff'" :stroke="p[2]===2?'#fff':colorOf(sh)" stroke-width="2" vector-effect="non-scaling-stroke" :style="{pointerEvents:tool==='select'?'auto':'none',cursor:'move'}" @pointerdown="beginKpMove($event,sh,i)"><title>{{ pointNames(sh)[i] }}{{ p[2]===1?' (hidden)':'' }}</title></ellipse></g></g>
       <g class="drawing-layer" pointer-events="none">
         <BrushCursor v-if="painting&&meta" :point="brushPoint" :size="brushSize" :photo-width="meta.photo.width" :photo-height="meta.photo.height" :erasing="tool==='eraser'"/>
         <template v-if="draft.length"><polygon v-if="draft.length>=2&&cursor" :points="pts([...draft,closing?draft[0]:cursor])" :fill="draftColor()" fill-opacity=".1" stroke="none"/><polyline :points="pts([...draft,...(cursor?[closing?draft[0]:cursor]:[])])" fill="none" :stroke="draftColor()" stroke-width="2" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><ellipse v-for="(p,i) in draft" :key="'d'+i" :cx="p[0]" :cy="p[1]" v-bind="handle(i===0?(closing?9:7):4)" :fill="i===0?'#dc2626':'#fff'" :stroke="i===0?'#fff':'#0f172a'" stroke-width="1.5" vector-effect="non-scaling-stroke"/></template>
@@ -619,7 +657,7 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
         <div v-if="live&&meta&&(popShape.mask||!maskOff(popShape.kind))" class="class-pop-convert"><UiButton v-if="popShape.mask" @click="convertToPolygon">Convert to polygon</UiButton><UiButton v-else @click="convertToMask">Convert to mask</UiButton></div>
         <div class="class-pop-actions"><UiButton class="danger" @click="deletePop"><Trash2 :size="13"/> Delete</UiButton><UiButton variant="primary" @click="savePop()">Save (Enter)</UiButton></div>
       </div></div><div v-if="cross&&crossOn" class="crosshair" aria-hidden="true"><i class="crosshair-x" :style="{top:cross.y+'px'}"/><i class="crosshair-y" :style="{left:cross.x+'px'}"/></div><div v-if="applied" class="applied-note" role="status"><Check :size="15" aria-hidden="true"/><span>{{ appliedWords(applied.count) }} · </span><button type="button" class="link-button" @click="undoApplied">Undo</button></div></div>
-    <div class="editor-help" v-if="tool==='polygon'"><span>{{ draft.length?(closing?'Click the red point to close the polygon.':`${draft.length} point${draft.length===1?'':'s'}. Click the red first point, double-click or press Enter to finish; Backspace takes back the last point.`):'Click to place the first corner. Corners snap to other corners and to the photo edge.' }}</span><UiButton :disabled="draft.length<3" @click="finishPolygon">Finish polygon</UiButton><UiButton :disabled="!draft.length" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='box'||tool==='outline'"><span>{{ boxStart?'Click the opposite corner to finish the box. Esc cancels.':'Click one corner, then the opposite corner, or drag from corner to corner.' }}</span><UiButton v-if="boxStart" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='split'"><span>{{ cutFrom?'Click on the other side of the shape: the dashed line is the cut.':'Click on one side of a shape, then on the other: the line cuts it in two. A click inside the shape becomes the new corner.' }}</span><UiButton v-if="cutFrom" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='smart'">Click the object to see its outline. Keep it with Enter; Undo removes a kept outline.</div><div class="editor-help" v-else-if="painting">{{ tool==='eraser'?'Drag over the mask to erase.':'Drag to paint the mask.' }} Esc drops a stroke while it is drawn.</div><div class="editor-help" v-else-if="tool==='pan'">Drag the photo, or scroll, to move it. Ctrl+scroll zooms at the pointer.</div><div class="editor-help" v-else><span>{{ pickedPoint?'Corner selected: drag it, or press Delete to remove it.':selected?'Click a corner to select it, double-click an edge to add one. Corners snap to other corners.':'Click a shape or one of its corners. Straighten keeps only the real corners.' }}</span><UiButton :disabled="!pickedPoint" @click="removePoint"><Trash2 :size="14"/> Delete point (Del)</UiButton><UiButton :disabled="!shapes.length" :title="selected?'Keep only the corners of the selected shape':'Keep only the corners of every shape'" @click="straighten">Straighten{{ selected?'':' all' }} (T)</UiButton></div><p v-if="detecting&&!detectOpen" class="editor-hint" role="status">{{ detecting.title }}: {{ detecting.now }}{{ detecting.seconds?` (${detecting.seconds} s)`:"" }}… <button class="link-button" @click="stopDetect">Stop</button></p><p v-if="hint" class="editor-hint" role="status">{{ hint }}</p>
+    <template v-if="!wholeTask"><div class="editor-help" v-if="tool==='polygon'"><span>{{ draft.length?(closing?'Click the red point to close the polygon.':`${draft.length} point${draft.length===1?'':'s'}. Click the red first point, double-click or press Enter to finish; Backspace takes back the last point.`):'Click to place the first corner. Corners snap to other corners and to the photo edge.' }}</span><UiButton :disabled="draft.length<3" @click="finishPolygon">Finish polygon</UiButton><UiButton :disabled="!draft.length" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='box'||tool==='outline'"><span>{{ boxStart?'Click the opposite corner to finish the box. Esc cancels.':'Click one corner, then the opposite corner, or drag from corner to corner.' }}</span><UiButton v-if="boxStart" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='split'"><span>{{ cutFrom?'Click on the other side of the shape: the dashed line is the cut.':'Click on one side of a shape, then on the other: the line cuts it in two. A click inside the shape becomes the new corner.' }}</span><UiButton v-if="cutFrom" @click="cancelDrawing">Cancel (Esc)</UiButton></div><div class="editor-help" v-else-if="tool==='smart'">Click the object to see its outline. Keep it with Enter; Undo removes a kept outline.</div><div class="editor-help" v-else-if="painting">{{ tool==='eraser'?'Drag over the mask to erase.':'Drag to paint the mask.' }} Esc drops a stroke while it is drawn.</div><div class="editor-help" v-else-if="tool==='pan'">Drag the photo, or scroll, to move it. Ctrl+scroll zooms at the pointer.</div><div class="editor-help" v-else><span>{{ pickedPoint?'Corner selected: drag it, or press Delete to remove it.':selected?'Click a corner to select it, double-click an edge to add one. Corners snap to other corners.':'Click a shape or one of its corners. Straighten keeps only the real corners.' }}</span><UiButton :disabled="!pickedPoint" @click="removePoint"><Trash2 :size="14"/> Delete point (Del)</UiButton><UiButton :disabled="!shapes.length" :title="selected?'Keep only the corners of the selected shape':'Keep only the corners of every shape'" @click="straighten">Straighten{{ selected?'':' all' }} (T)</UiButton></div></template><p v-if="detecting&&!detectOpen" class="editor-hint" role="status">{{ detecting.title }}: {{ detecting.now }}{{ detecting.seconds?` (${detecting.seconds} s)`:"" }}… <button class="link-button" @click="stopDetect">Stop</button></p><p v-if="hint" class="editor-hint" role="status">{{ hint }}</p>
     <footer class="editor-controls" aria-label="View"><button type="button" class="icon-button" aria-label="Zoom out (-)" title="Zoom out (-)" :disabled="zoom<=ZOOM_MIN" @click="zoomStep(-1)"><Minus :size="16" aria-hidden="true"/></button><output class="zoom-value" aria-label="Zoom">{{ zoom }}%</output><button type="button" class="icon-button" aria-label="Zoom in (+)" title="Zoom in (+)" :disabled="zoom>=ZOOM_MAX" @click="zoomStep(1)"><Plus :size="16" aria-hidden="true"/></button><button type="button" class="icon-button" :aria-pressed="viewLock" :aria-label="viewLock?'Zoom and position are kept for the next photo':'Keep zoom and position for the next photo'" :title="viewLock?'Zoom and position are kept for the next photo':'Keep zoom and position for the next photo'" @click="viewLock=!viewLock"><Lock v-if="viewLock" :size="16" aria-hidden="true"/><LockOpen v-else :size="16" aria-hidden="true"/></button><UiButton class="view-reset" title="Reset zoom, position, rotation, brightness and contrast (0)" @click="resetView">Reset</UiButton><span class="controls-divider" aria-hidden="true"/>
       <div class="tone"><button type="button" class="icon-button" aria-label="Brightness and contrast" title="Brightness and contrast" aria-haspopup="dialog" :aria-expanded="toneOpen" aria-controls="tone-pop" @click="toneOpen=!toneOpen"><SunMedium :size="16" aria-hidden="true"/></button>
         <div v-if="toneOpen" id="tone-pop" class="tone-pop" role="dialog" aria-label="Brightness and contrast" @keydown.esc.stop.prevent="toneOpen=false"><label><span>Brightness <output>{{ brightness }}%</output></span><input v-model.number="brightness" type="range" min="50" max="150" aria-label="Brightness"></label><label><span>Contrast <output>{{ contrast }}%</output></span><input v-model.number="contrast" type="range" min="50" max="200" aria-label="Contrast"></label><button type="button" class="link-button" @click="brightness=100;contrast=100">Back to normal</button></div></div>
@@ -732,4 +770,43 @@ function addTag(){if(live.value){const v=tag.value.trim();tag.value='';if(!v)ret
 @media(prefers-reduced-motion:no-preference){.canvas-stage{transition:transform .2s ease}}
 @media(prefers-reduced-motion:reduce){.editor-toolbar .icon-button{transition:none}}
 .caption-editor{display:grid;gap:6px;margin:0 0 12px}.caption-editor .field-label{margin:12px 0 0}.caption-editor textarea{min-height:88px;resize:vertical}.caption-editor .button{min-height:44px;justify-self:start}.caption-said{font-size:12px;color:#067647;margin:0;min-height:1em}
+/* A whole-photo task has no drawing rail: the canvas takes the room the rail kept free. */
+.editor-canvas-area.whole-photo{padding-right:18px}
+/* A phone (ADM-1416): the photo first, then the panel at its full height (the editor scrolls as one page, no 350px
+   box), then the other photos. The panel's tabs are one row that scrolls sideways, the tools one row above the photo,
+   and every control is at least 44px. */
+@media(max-width:750px){
+  .editor-layout{display:flex;flex-direction:column;min-height:0}
+  .editor-canvas-area{order:1;height:auto;min-height:0;padding:12px}
+  .editor-canvas-area.whole-photo{padding-right:12px}
+  .editor-left{order:2;min-height:0;max-height:none;overflow:visible;padding:0 16px 24px;border-right:0;border-top:1px solid #e0e4eb}
+  .editor-panel-tabs{position:sticky;top:0;z-index:7;left:auto;bottom:auto;width:auto;flex-direction:row;gap:4px;margin:0 -16px 16px;padding:6px 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:#fff;border-right:0;border-bottom:1px solid #e0e4eb}
+  .editor-panel-tabs button{flex:0 0 auto;flex-direction:row;gap:6px;min-height:44px;min-width:44px;padding:4px 10px;font-size:13px}
+  .editor-panel-tabs button>span{width:30px;height:30px}
+  .editor-right{order:3;flex-direction:row;max-height:none;min-height:0;overflow-x:auto;overflow-y:hidden;padding:12px}
+  .editor-toolbar{position:static;transform:none;flex-direction:row;align-self:stretch;justify-content:flex-start;max-height:none;max-width:100%;overflow-x:auto;overflow-y:hidden;margin:0 0 10px;padding:4px}
+  .editor-toolbar .icon-button{width:44px;height:44px;min-width:44px;flex:0 0 auto}
+  .rail-divider{width:1px;height:22px;margin:0 4px}
+  .canvas-scroll{flex:none;height:min(58vh,440px);min-height:240px}
+  .editor-controls{align-self:stretch;flex-wrap:wrap}
+  .editor-controls .icon-button{width:44px;height:44px}
+  .editor-help .button,.editor-header .button,.editor-pagination .button{min-height:44px}
+  .editor-header .button{font-size:13px;padding:8px 12px}
+  .editor-label-tabs button{min-height:44px}
+  .annotation-editor{scrollbar-gutter:auto}
+  .canvas-scroll{height:min(50vh,360px)}
+  /* The other photos and the review actions: wrapped rows, the pager across the top. */
+  .editor-right{flex-wrap:wrap;align-items:center;gap:8px;overflow:visible}
+  .editor-right>.editor-batch-title{flex:1 1 100%;margin:0}
+  .editor-pagination{flex:1 1 100%;min-width:0}
+  .editor-pagination .button{min-width:44px;font-size:16px}
+  .editor-right>.button{flex:1 1 auto;font-size:13px}
+  .editor-thumb{width:120px;flex:0 0 auto}
+  /* Every control on the panel is at least 44px high (and an icon button 44px wide); inputs at 16px. */
+  .annotation-editor :deep(.button){min-height:44px}
+  .annotation-editor :deep(.text-input),.annotation-editor :deep(select){min-height:44px;font-size:16px}
+  .annotation-editor :deep(.link-button){display:inline-flex;align-items:center;min-height:44px}
+  .annotation-editor :deep(.class-pick){min-height:44px}
+  .annotation-editor :deep(.class-ai),.annotation-editor :deep(.icon-button){min-width:44px;min-height:44px}
+}
 </style>

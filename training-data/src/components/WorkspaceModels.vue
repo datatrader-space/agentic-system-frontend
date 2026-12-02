@@ -13,6 +13,8 @@ import DownloadBar from './DownloadBar.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import PipelineResult from './PipelineResult.vue';
+import TaskTry from './TaskTry.vue';
+import { takesTaskTry } from '../api/taskTry.js';
 import AssistantChat from './AssistantChat.vue';
 import PredictionResult from './PredictionResult.vue';
 import OpenModels from './OpenModels.vue';
@@ -20,7 +22,7 @@ import { anySnippet, callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INS
 import { PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
 import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed,
   mediaKindName, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS, generateBody,
-  isTryOn, tryOnBody, TRY_ON_CATEGORIES, GARMENT_PHOTO_TYPES } from '../api/workspace.js';
+  isTryOn, tryOnBody, TRY_ON_CATEGORIES, GARMENT_PHOTO_TYPES, IMAGE_GUIDANCE } from '../api/workspace.js';
 
 const emit = defineEmits(['create', 'navigate']);
 // "Ready-to-use models" are AADML's own: used as they are, never trained here (a base model a run trains from is in
@@ -120,6 +122,10 @@ const audioTry = computed(() => isOpen.value && (hfForm.value === 'audio' || hfF
 const AUDIO_TYPES = 'audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/flac,audio/ogg,audio/webm,audio/mp4,audio/x-m4a';
 const AUDIO_MAX_MB = 24;
 const sayText = ref(''); const audioAnswer = ref(null); const audioName = ref('');
+// The made audio's length, as the browser read it from the WAV (its ``loadedmetadata``); 0 until then.
+const madeSeconds = ref(0);
+watch(audioAnswer, () => { madeSeconds.value = 0; });
+function audioRead(event) { const d = event.target.duration; madeSeconds.value = Number.isFinite(d) ? d : 0; }
 const heard = computed(() => {
   const out = audioAnswer.value?.output;
   if (!out || hfForm.value !== 'audio') return '';
@@ -144,6 +150,22 @@ async function sayIt() {
   if (!text) { tryError.value = 'Write what it should say.'; return; }
   if (text.length > 2000) { tryError.value = 'Write at most 2,000 characters.'; return; }
   await askAudio({ inputs: text });
+}
+// The tasks every kind of project is served for (ALL_KINDS_TRAINING_PLAN.md P4): a text, a clip, table rows, a series,
+// or a photo for keypoints, tried in TaskTry. The model is woken first; a free try is counted as for the other forms.
+const tryTask = computed(() => state.value?.task || trying.value?.task || '');
+const taskTry = computed(() => (isOpen.value || readyPipeline.value) && takesTaskTry(hfForm.value, tryTask.value));
+async function taskCall(input) {
+  if (!(await wakeFirst())) return null;
+  try {
+    const body = await publishedApi.call(trying.value.key, input);
+    if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
+    return body;
+  } catch (e) {
+    if (hosted.value && freeTriesUsed(e)) { freeUsed.value = e.message; state.value = { ...state.value, free_left: 0 }; }
+    await loadState();
+    throw e;
+  }
 }
 async function askAudio(input) {
   if (!(await wakeFirst())) return;
@@ -173,7 +195,7 @@ const tryOnUrls = ref({ person: '', garment: '' });
 const gen = ref(emptyGen());
 const genPhotoUrl = ref(''); const generating = ref(false); const genResult = ref(null); const genError = ref(''); const genField = ref('');
 const genSeconds = ref(0); let genTimer = null; const genPrompt = ref('');
-function emptyGen() { return { prompt: '', negative: '', size: defaultSize(mediaTask.value), seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', photo: null }; }
+function emptyGen() { return { prompt: '', negative: '', size: defaultSize(mediaTask.value), seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', guidance: '', photo: null }; }
 function emptyTryOn() { return { person: null, garment: null, category: 'tops', garmentType: 'model' }; }
 function forgetTryOn() {
   for (const url of Object.values(tryOnUrls.value)) if (url) URL.revokeObjectURL(url);
@@ -223,7 +245,7 @@ const photoBase64 = picked => new Promise((resolve, reject) => {
   reader.onerror = () => reject(new Error('The photo could not be read. Choose it again.'));
   reader.readAsDataURL(picked);
 });
-const GEN_FIELDS = { prompt: 'gen-prompt', negative_prompt: 'gen-negative', image: 'gen-photo', seconds: 'gen-seconds', fps: 'gen-fps', seed: 'gen-seed', width: 'gen-size-0', height: 'gen-size-0',
+const GEN_FIELDS = { image_guidance: 'gen-guidance', prompt: 'gen-prompt', negative_prompt: 'gen-negative', image: 'gen-photo', seconds: 'gen-seconds', fps: 'gen-fps', seed: 'gen-seed', width: 'gen-size-0', height: 'gen-size-0',
   person_image: 'gen-person', garment_image: 'gen-garment', category: 'gen-category', garment_photo_type: 'gen-garment-type-0' };
 function showGenError(words, field) {
   genError.value = words; genField.value = field || '';
@@ -286,7 +308,7 @@ function classKey(event) {
   else if (event.key === 'Backspace' && !classText.value && classes.value.length) classes.value = classes.value.slice(0, -1);
 }
 const classesSaid = computed(() => (classes.value.length ? classes.value.join(', ') : 'nothing yet'));
-const steps = computed(() => trySteps(state.value));
+const steps = computed(() => trySteps(state.value, openUnit.value));
 let pollFailed = false;
 async function loadState() {
   const key = trying.value?.key;
@@ -399,7 +421,9 @@ async function wakeFirst() {
 }
 // What one call of an open model is, in its words: a message, a photo, an image or a video.
 const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image')
-  : hfForm.value === 'audio' ? 'recording' : hfForm.value === 'speech' ? 'text' : 'photo'));
+  : hfForm.value === 'audio' ? 'recording' : hfForm.value === 'speech' ? 'text' : taskTry.value ? TASK_UNIT[hfForm.value] || 'photo' : 'photo'));
+// What one call of a task Try (TaskTry) takes, in words.
+const TASK_UNIT = { text: 'text', video: 'clip', table: 'table row', series: 'series' };
 function publishedBadge(row) {
   const now = row.published?.state;
   return now === 'ready' ? ['green', 'Ready to try'] : now === 'preparing' ? ['purple', 'Being made ready'] : now === 'failed' ? ['amber', 'Making it ready failed'] : null;
@@ -762,6 +786,8 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
                 <label class="field-label" for="gen-fps">Frames a second<input id="gen-fps" v-model.number="gen.fps" class="text-input" type="number" inputmode="numeric"
                        :min="VIDEO_FPS.min" :max="VIDEO_FPS.max" step="1" :disabled="generating" :aria-invalid="genField==='fps'"></label>
               </template>
+              <label v-if="mediaTask==='image-to-image'" class="field-label" for="gen-guidance">Keep to the photo <span class="muted">(1 to 10, optional)</span><input id="gen-guidance" v-model="gen.guidance" class="text-input" type="number" inputmode="decimal"
+                     :min="IMAGE_GUIDANCE.min" :max="IMAGE_GUIDANCE.max" step="0.5" placeholder="The model's own" :disabled="generating" aria-describedby="gen-guidance-hint" :aria-invalid="genField==='image_guidance'"><small id="gen-guidance-hint" class="muted">1 lets the edit change the photo freely; higher keeps it closer to the photo.</small></label>
               <label class="field-label" for="gen-seed">Seed <span class="muted">(optional)</span><input id="gen-seed" v-model="gen.seed" class="text-input" type="number" inputmode="numeric"
                      min="0" step="1" placeholder="Any" :disabled="generating" aria-describedby="gen-seed-hint" :aria-invalid="genField==='seed'"></label>
             </div>
@@ -771,6 +797,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
               <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
             <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
           </form>
+          <TaskTry v-else-if="state && taskTry" :key="trying.key" :form="hfForm" :task="tryTask" :name="trying.name" :usable="usable && !waking" :call="taskCall" />
           <template v-else-if="state && audioTry">
             <template v-if="hfForm==='audio'">
               <label class="test-input" :class="{off:!usable}" data-test="audio-input"><Upload :size="26"/><strong>{{ asking ? 'Listening…' : audioName ? 'Choose another recording' : 'Choose a recording' }}</strong><span>WAV, MP3, FLAC, OGG, WebM or M4A, up to {{ AUDIO_MAX_MB }} MB. The recording is not kept.</span>
@@ -783,7 +810,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
             </form>
             <section v-if="audioAnswer" class="audio-result" aria-live="polite" data-test="audio-result">
               <template v-if="hfForm==='audio'"><h3>What it heard</h3><p class="heard" data-test="heard">{{ heard || 'Nothing it could make out.' }}</p></template>
-              <template v-else-if="madeAudio"><h3>The audio</h3><audio :src="madeAudio" controls preload="metadata" data-test="made-audio" aria-label="The audio it made"></audio>
+              <template v-else-if="madeAudio"><h3>The audio</h3><audio :src="madeAudio" controls preload="metadata" data-test="made-audio" aria-label="The audio it made" @loadedmetadata="audioRead"></audio><p v-if="madeSeconds" class="audio-length" data-test="audio-length">Length: {{ madeSeconds < 10 ? madeSeconds.toFixed(1) : Math.round(madeSeconds) }} seconds</p>
                 <a class="button" :href="madeAudio" :download="`${trying.key}-audio.wav`"><Download :size="15" aria-hidden="true"/> Download the audio</a></template>
               <p class="muted">{{ audioAnswer.charged }}<template v-if="audioAnswer.billed_seconds"> · {{ audioAnswer.billed_seconds }} s</template></p>
             </section>
@@ -831,6 +858,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           </section>
           <div v-else class="gen-empty" data-test="gen-empty"><component :is="isVideo ? Film : ImageIcon" :size="28" aria-hidden="true"/><p>{{ generating ? genWaiting : `Describe ${isVideo ? 'a video' : 'an image'}, then generate it: what ${trying.name} makes is shown here.` }}</p></div>
         </div>
+        <div v-else-if="taskTry || audioTry"></div>
         <div v-else-if="readyPipeline"><PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/></div>
         <div v-else-if="!readyChat&&!openChat"><PredictionResult :answer="answer" :photo-url="photoUrl" :asking="asking" :least="Number(least)" :waiting-text="onPlatform ? `Choose a photo: what ${trying.name} finds is drawn on it.` : 'Once its test server is ready, choose a photo: what the model finds is drawn on it.'"/></div>
       </div>
@@ -1057,7 +1085,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 .try-actions{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
-.audio-result{display:grid;gap:8px;margin-top:12px}.audio-result h3{margin:0;font-size:14px}.audio-result audio{width:100%}
+.audio-result{display:grid;gap:8px;margin-top:12px}.audio-result h3{margin:0;font-size:14px}.audio-result audio{width:100%;min-height:44px}.audio-result .audio-length{margin:0;font-size:13px;color:#475569}.audio-result .button{justify-self:start;min-height:44px}
 .heard{margin:0;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb;white-space:pre-wrap}
 .hosted-phase{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:13px;color:#b54708}
 .hosted-phase.on{color:#27765a}

@@ -157,3 +157,22 @@ test('the review queue keeps why approving is refused, so "Approve selected" is 
     assert.equal(store.approveRefused, '');
   } finally { globalThis.fetch = real; }
 });
+
+test('a box shape (detection, keypoints) comes in as four corners and goes back as a box with its named points', () => {
+  const W = 1200, H = 600;
+  const [shape] = fromBackend([{ kind: 'person', box: [100, 60, 300, 240], keypoints: [[150, 90, 2], [0, 0, 0], [200, 120, 1]] }], W, H);
+  assert.equal(shape.boxed, true);
+  assert.deepEqual(shape.points, [[50, 30], [200, 30], [200, 150], [50, 150]]);
+  assert.deepEqual(shape.keypoints, [[75, 45, 2], [0, 0, 0], [100, 60, 1]]);
+  assert.deepEqual(toBackend([shape], W, H), [{ kind: 'person', box: [100, 60, 300, 240], keypoints: [[150, 90, 2], [0, 0, 0], [200, 120, 1]] }]);
+  // A box with no points stays a box; a polygon stays a polygon.
+  const [plain] = fromBackend([{ kind: 'sofa', box: [0, 0, 600, 300] }], W, H);
+  assert.deepEqual(toBackend([plain], W, H), [{ kind: 'sofa', box: [0, 0, 600, 300] }]);
+  assert.equal(toBackend([{ kind: 'sofa', points: [[0, 0], [10, 0], [10, 10]] }], 600, 300)[0].box, undefined);
+});
+
+test("a keypoints project's class keeps its named points and skeleton lines", () => {
+  const [person, plain] = classesOf([{ name: 'person', color: '#f00', keypoints: ['nose', 'left eye'], skeleton: [[1, 2]] }, { name: 'cat', color: '#0f0', keypoints: [], skeleton: [] }]);
+  assert.deepEqual([person.keypoints, person.skeleton], [['nose', 'left eye'], [[1, 2]]]);
+  assert.equal(plain.keypoints, undefined);
+});

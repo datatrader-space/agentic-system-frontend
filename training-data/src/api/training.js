@@ -11,6 +11,9 @@ export const listProjects = (params = {}, opts) => {
 };
 export const getProject = (ref, opts) => apiFetch(`${BASE}/projects/${enc(ref)}/`, opts);
 export const renameProject = (ref, name, opts) => apiFetch(`${BASE}/projects/${enc(ref)}/`, { ...opts, method: 'PATCH', body: { name } });
+// One label an item, or several (Classification, Text classification): changeable while the project has no dataset
+// version; the server refuses it in words once one is made.
+export const setMultiLabel = (ref, multiLabel, opts) => apiFetch(`${BASE}/projects/${enc(ref)}/`, { ...opts, method: 'PATCH', body: { multi_label: !!multiLabel } });
 export const createProject = (body, opts) => apiFetch(`${BASE}/projects/`, { ...opts, method: 'POST', body });
 export const moveProject = (ref, folder, opts) => apiFetch(`${BASE}/projects/${enc(ref)}/move/`, { ...opts, method: 'POST', body: { folder } });
 export const listKinds = opts => apiFetch(`${BASE}/kinds/`, opts);
@@ -140,8 +143,13 @@ export function ago(iso, now = Date.now()) {
 }
 
 // A project row from the API as the project cards read it. ``id`` is the project's address (``ref``).
-// A card's count of the project's data, in words: "3 Images", or "1 Example" for a language-model project.
+// A card's count of the project's data, in words: "3 Images", "1 Example" for a language-model project, or for a
+// project whose task takes items its ``items`` (the DataItem count; null for a photo-only or data-only project) in the
+// row's ``item_words`` {one, many}: "12 Recordings", "1 Clip".
+const capital = word => word.charAt(0).toUpperCase() + word.slice(1);
 export function dataCount(row) {
+  const words = row.item_words;
+  if (row.items != null && words?.one && words?.many) return `${row.items} ${capital(row.items === 1 ? words.one : words.many)}`;
   const llm = row.family === 'llm';
   const n = (llm ? row.examples : row.photos) ?? 0;
   return `${n} ${llm ? (n === 1 ? 'Example' : 'Examples') : (n === 1 ? 'Image' : 'Images')}`;
@@ -151,6 +159,10 @@ export function toCard(row, index = 0) {
   return {
     id: row.ref, ref: row.ref, serverId: row.id, name: row.name, description: row.description, type: row.task_label,
     family: row.family || '',
+    // The project's task (families.TASKS): which pages and editors it uses (allKinds.js).
+    task: row.task || '',
+    // A Classification or Text classification project: several labels an item (true) or one (false); null for others.
+    multiLabel: typeof row.multi_label === 'boolean' ? row.multi_label : null,
     images: row.photos ?? 0, models: row.models ?? 0, ready: 0, variant: index % 3,
     // What the card counts as the project's data: photos, or a language-model project's examples.
     data: dataCount(row),

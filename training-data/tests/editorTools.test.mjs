@@ -235,3 +235,14 @@ test('Text Prompting is on the rail: M, the Find Objects with AI card, its own p
   assert.match(editor, /assist:\(\)=>openAssist\(\),find:openDetect,refine:refineSelected/);
   assert.match(read('../src/components/ToolArt.vue'), /v-else-if="id==='find'"/);
 });
+
+test('a whole-photo task shows no Annotations count and no Classes / Layers tabs; a drawing task keeps them', () => {
+  // ADM-1416: classify, vision_qa, image_edit and depth label the whole photo, so the drawing-only count and the
+  // Classes / Layers tabs are hidden and the whole-photo label panel is the editor; a drawing task keeps both.
+  assert.match(editor, /<h3 v-if="!wholeTask">Annotations <UiBadge>\{\{ shapes\.length \}\}<\/UiBadge><\/h3>/);
+  assert.match(editor, /<div v-if="!wholeTask" class="editor-label-tabs"><button v-for="name in \['Classes','Layers'\]"/);
+  assert.match(editor, /<template v-if="wholeTask\|\|layerTab==='Classes'">/);   // never the Layers list for a whole-photo task
+  assert.doesNotMatch(editor, /<h3>Annotations <UiBadge>/);
+  assert.match(editor, /<PhotoWholeLabel v-if="live&&meta&&wholeTask"/);
+  assert.match(editor, /const wholeTask=computed\(\(\)=>labelsWholePhoto\(task\.value\)\);/);
+});

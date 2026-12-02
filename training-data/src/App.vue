@@ -15,6 +15,8 @@ import LlmTest from './components/LlmTest.vue';
 import LlmAnalytics from './components/LlmAnalytics.vue';
 import LlmDeploy from './components/LlmDeploy.vue';
 import ProjectRecords from './components/ProjectRecords.vue';
+import ItemProject from './components/ItemProject.vue';
+import { isItemTask, takesClips } from './allKinds.js';
 import { NOT_FOR_LLM, LATER_FOR_LLM } from './api/llm.js';
 import { Aperture, FolderOpen, Box, Layers, Plus, Search, LayoutGrid, List, Menu, X, ArrowLeft, Upload, ScanLine, Images, Tags, ChartNoAxesCombined, GitBranch, LockKeyhole, Check, Sparkles, Network, Server, Orbit, Bell, Settings, ChevronLeft, ChevronRight, CircleArrowUp, KeyRound, Users , Trash2, ClipboardList, Database } from 'lucide-vue-next';
 import SidebarUtilities from './components/SidebarUtilities.vue';
@@ -151,7 +153,8 @@ onMounted(() => { media = window.matchMedia('(max-width: 700px)'); syncMobile();
 onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hashchange', readHash); window.removeEventListener('keydown', onKey); media?.removeEventListener('change', syncMobile); });
 </script>
 <template>
-  <a class="skip-link" href="#main" @click.prevent="skipToMain">Skip to content</a>
+  <!-- Skip link: visually hidden until focused; not inside the New project dialog, which replaces the page (no #main). -->
+  <a v-if="!dialog" class="skip-link" href="#main" @click.prevent="skipToMain">Skip to content</a>
   <UiDialog :open="!!sidebarDialog" :title="sidebarDialog" @close="sidebarDialog=''">
     <template v-if="sidebarDialog==='API Keys'"><p class="dialog-description">Keys belong to a project. The keys an app sends photos and events with are on the project's Connect app page. The apps that ask a deployed model for predictions, with their keys, are on the project's Deployments page.</p><div class="dialog-actions"><UiButton @click="sidebarDialog=''">Close</UiButton><UiButton variant="primary" @click="sidebarDialog='';selected=null;navigate('deployments')">Open Deployments</UiButton></div></template>
     <template v-else-if="sidebarDialog==='Datasources'"><p class="dialog-description">Importing photos from cloud storage, such as Amazon S3, Google Cloud Storage or Azure Blob Storage, is not available yet. Upload photos on a project's Upload page, or let an app send them with a key from the project's Connect app page.</p><div class="dialog-info"><UiBadge tone="purple">Coming soon</UiBadge></div><div class="dialog-actions"><UiButton @click="sidebarDialog=''">Close</UiButton></div></template>
@@ -177,6 +180,7 @@ onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hash
         <div v-if="page !== 'agent' && !selected" class="page-heading"><div><div class="eyebrow">TRAINING DATA</div><h1>{{ title }}</h1><p>{{ page === 'projects' ? 'Great models start with well-organized data.' : page === 'members' ? 'Invite your team and manage project access.' : selected?.name || (page === 'models' ? 'Manage, deploy, and monitor models in your workspace.' : PAGE_LINES[page] || 'Your training-data workspace.') }}</p></div><UiButton v-if="page === 'projects'" variant="primary" @click="dialog = true"><Plus :size="17" /> New project</UiButton></div>
         <div v-if="notice" class="notice" role="status"><Check :size="18" /><span>{{ notice }}</span><button class="icon-button" aria-label="Dismiss notification" @click="notice = ''"><X :size="17" /></button></div>
         <LlmUpload v-if="page === 'upload' && selected?.family === 'llm'" :key="selected.ref" :project="selected" @navigate="navigate" />
+        <ItemProject v-else-if="selected && isItemTask(selected.task) && ['upload','annotate','dataset'].includes(page)" :key="`i-${selected.ref}-${page}`" :page="page" :project="selected" @navigate="navigate" />
         <ProjectUpload v-else-if="page === 'upload'" :key="selected?.id || 'default'" :project="selected" @continue="receiveBatch" @navigate="navigate" />
         <WorkspaceAgent v-else-if="page==='agent'" />
         <WorkspaceWorkflows v-else-if="page==='workflows'" />
@@ -190,7 +194,7 @@ onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hash
         <TeamMembers v-else-if="page==='members'" />
         <TrashPage v-else-if="page==='trash'" @restored="loadProjects" />
         <MachinesPanel v-else-if="page==='machines'" />
-        <ProjectSettings v-else-if="page==='settings'&&selected" :key="selected.ref" :project="selected" @navigate="navigate" @renamed="projectRenamed" @trashed="projectTrashed" />
+        <ProjectSettings v-else-if="page==='settings'&&selected" :key="selected.ref" :project="selected" @navigate="navigate" @renamed="projectRenamed" @changed="projectRenamed" @trashed="projectTrashed" />
         <TrainingNotifications v-else-if="page==='notifications'" @changed="n=>unreadCount=n" />
         <ProjectRecords v-else-if="page==='records'&&selected" :key="`r-${selected.ref}`" :project="selected" @navigate="navigate" />
         <LlmExamples v-else-if="selected?.family==='llm' && page==='dataset'" :key="`d-${selected.ref}`" :project="selected" @navigate="navigate" />
@@ -211,6 +215,8 @@ onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hash
             <div v-else class="empty-state"><Search :size="32" /><h2>{{ loadingProjects ? 'Loading projects…' : projects.length ? 'No matching projects' : 'No projects yet' }}</h2><p>{{ loadingProjects ? '' : projects.length ? 'Try a different project name or task type.' : 'Create your first project to start collecting photos.' }}</p><UiButton @click="search = '';typeFilter='All types';folderFilter=''">Clear search</UiButton></div>
           <section v-if="folders.length" class="panel folder-organizer"><h3>Organize projects</h3><ul class="folder-rows" aria-label="Folders"><li v-for="f in folders" :key="f.id"><span><strong>{{f.name}}</strong> <small>{{f.projects}} project{{f.projects===1?'':'s'}}</small></span><template v-if="f.can_arrange"><UiButton :aria-label="`Rename folder ${f.name}`" @click="askRenameFolder(f)">Rename</UiButton><UiButton class="folder-delete" :aria-label="`Delete folder ${f.name}`" @click="askDeleteFolder(f)">Delete</UiButton></template></li></ul><label v-for="p in projects" :key="p.id">{{p.name}} <select :value="p.folderId!=null?String(p.folderId):''" :disabled="!p.rights.includes('manage')" :aria-label="`Move ${p.name} to a folder`" @change="moveTo(p, $event.target.value)"><option value="">No folder</option><option v-for="f in folders" :key="f.id" :value="String(f.id)">{{f.name}}</option></select></label></section></section>
         </template>
+        <!-- Video generation takes captioned clips beside its captioned photos: its clips are items, listed under its photo page. -->
+        <section v-if="selected && takesClips(selected.task) && ['upload','annotate','dataset'].includes(page)" class="clip-items" aria-labelledby="clip-items-heading"><h2 id="clip-items-heading">Video clips</h2><ItemProject :key="`c-${selected.ref}-${page}`" :page="page" :project="selected" @navigate="navigate" /></section>
       </main>
     </div>
   </div>
@@ -222,6 +228,8 @@ onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hash
 .dashboard-back { display: inline-flex; align-items: center; gap: 6px; padding: 8px; border-radius: 6px; color: var(--aadml-primary); white-space: nowrap; }
 .dashboard-back:hover { background: var(--aadml-tint); }
 .topbar { gap: 12px; }
+.clip-items { margin-top: 32px; display: grid; gap: 12px; }
+.clip-items > h2 { font-size: 20px; }
 @media (max-width: 700px) {
   .topbar { height: auto; min-height: 62px; padding-block: 10px; flex-wrap: wrap; }
 }

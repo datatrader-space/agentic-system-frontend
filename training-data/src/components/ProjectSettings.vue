@@ -10,11 +10,13 @@ import { Check, Copy, ShieldCheck, Trash2, KeyRound, Waypoints } from 'lucide-vu
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
-import { getDataUse, saveDataUse, renameProject, trashProject, dataUseAnswers, dataUseForm, getLlmDataUse, saveLlmDataUse, llmDataUseAnswers } from '../api/training.js';
+import { getDataUse, saveDataUse, renameProject, setMultiLabel, trashProject, dataUseAnswers, dataUseForm, getLlmDataUse, saveLlmDataUse, llmDataUseAnswers } from '../api/training.js';
 import { recordsApi, fieldsBody, fieldsRefusal, placedWords, pathName, takeSettingsFocus } from '../api/records.js';
+import { apiFetch } from '../api/client.js';
+import { choosesLabelMode } from '../allKinds.js';
 
 const props = defineProps({ project: Object });
-const emit = defineEmits(['navigate', 'renamed', 'trashed']);
+const emit = defineEmits(['navigate', 'renamed', 'trashed', 'changed']);
 const owner = computed(() => (props.project?.rights || []).includes('manage'));
 const name = ref(props.project?.name || ''); const savedName = ref(props.project?.name || '');
 const form = reactive({ training: '', access: '', retention: '', aws: false, local: false, ai: false, deletion: false });
@@ -88,6 +90,22 @@ async function rename() {
   if (!wanted || wanted === savedName.value) return;
   if (await act(() => renameProject(props.project.ref, wanted), `The project is called “${wanted}” now.`)) { savedName.value = wanted; emit('renamed', wanted); }
 }
+// ── One label an item, or several (Classification, Text classification) ──
+// Shown to everyone, changed by an Owner while the project has no dataset version (a version is made with the choice).
+const labelMode = computed(() => choosesLabelMode(props.project?.task));
+const itemWord = computed(() => (props.project?.task === 'text_classify' ? 'text' : 'photo'));
+const multi = ref(props.project?.multiLabel === true); const modeVersions = ref(null); const modeError = ref('');
+async function loadModeVersions() {
+  modeError.value = '';
+  try { modeVersions.value = (await apiFetch(`/training-data/app/projects/${encodeURIComponent(props.project.ref)}/versions/`)).versions || []; }
+  catch (e) { modeError.value = e.message; }
+}
+onMounted(() => { if (labelMode.value) loadModeVersions(); });
+const modeFixedBy = computed(() => (modeVersions.value?.length ? modeVersions.value[0] : null));
+async function saveMode() {
+  const answer = await act(() => setMultiLabel(props.project.ref, multi.value), multi.value ? `Each ${itemWord.value} can now have several labels.` : `Each ${itemWord.value} now has one label.`);
+  if (answer) emit('changed'); else { multi.value = props.project?.multiLabel === true; loadModeVersions(); }
+}
 async function saveAnswers() {
   const answer = await act(() => saveDataUse(props.project.ref, dataUseAnswers(form)), 'The data-use answers are saved as a new version. They apply from now on.');
   if (answer) version.value = answer.version;   // the confirmed rule stays ticked: the saved answers include it
@@ -115,6 +133,24 @@ async function remove() {
       </form>
       <div class="settings-row"><label class="field-label">Project id<input class="text-input settings-mono" :value="project.ref" readonly></label><UiButton @click="copyId"><Copy :size="15"/> {{ copied ? 'Copied' : 'Copy' }}</UiButton></div>
       <dl class="settings-facts"><dt>Kind</dt><dd>{{ project.type || '—' }}</dd><dt>Your role</dt><dd>{{ project.role || '—' }}</dd><dt>Visibility</dt><dd>{{ project.details?.visibility || '—' }}</dd></dl>
+    </section>
+
+    <section v-if="labelMode" class="panel settings-block" aria-labelledby="label-mode-title">
+      <h2 id="label-mode-title">Labels for each {{ itemWord }}</h2>
+      <form class="label-mode" @submit.prevent="saveMode">
+        <fieldset class="label-mode-options" :disabled="!owner || !!modeFixedBy || modeVersions === null" aria-describedby="label-mode-help"><legend class="sr-only">Labels for each {{ itemWord }}</legend>
+          <label><input v-model="multi" type="radio" name="label-mode" :value="false"> One label: each {{ itemWord }} is one class</label>
+          <label><input v-model="multi" type="radio" name="label-mode" :value="true"> Several labels: a {{ itemWord }} can be more than one class</label>
+        </fieldset>
+        <p id="label-mode-help" class="field-help">
+          <template v-if="modeError">{{ modeError }} <UiButton @click="loadModeVersions">Check again</UiButton></template>
+          <template v-else-if="modeVersions === null">Checking whether a dataset version was made…</template>
+          <template v-else-if="modeFixedBy">Fixed: dataset version {{ modeFixedBy.title || modeFixedBy.name }} was made with it. A project of the other kind starts from New project.</template>
+          <template v-else-if="!owner">Only an Owner of the project changes it.</template>
+          <template v-else>It can be changed until the first dataset version is made. Labels already saved keep what they hold; one with several labels is refused on its next save when one label is chosen.</template>
+        </p>
+        <div v-if="owner && modeVersions && !modeFixedBy" class="settings-actions"><UiButton type="submit" variant="primary" :disabled="busy || multi === (project.multiLabel === true)">{{ busy ? 'Saving…' : 'Save' }}</UiButton></div>
+      </form>
     </section>
 
     <section class="panel settings-block">
@@ -223,6 +259,8 @@ async function remove() {
 .settings-policy{display:flex;flex-direction:column;gap:12px}
 .settings-actions{display:flex;justify-content:flex-end}
 .settings-danger{border-color:#fecdca}
+.label-mode{display:grid;gap:8px;margin-top:6px}.label-mode-options{border:0;padding:0;margin:0;display:grid;gap:2px}.label-mode-options label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}.label-mode-options:disabled label{cursor:default;color:#475569}.label-mode .field-help{font-size:13px;color:#475569}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* The question cards, as the New project screen draws them (ProjectCreate.vue). */
 .check-line{display:flex;gap:8px;align-items:center;font-size:12px;margin:18px 0}
 .policy-card{border:1px solid #e0dfec;border-radius:10px;padding:20px 24px;margin:12px 0 28px}

@@ -60,11 +60,13 @@ export function forTraining(version, kinds) {
 
 // The Source step's line: how many photos can go into a version of THIS purpose (the preview is asked per purpose;
 // live, 2026-11-17: it said 9 for a test version that held 3). null while the count for this purpose is not in.
-export function sourceLine(preview, purpose) {
+// ``noun`` names the project's items for a count (allKinds.mediaNoun): photos, or clips, recordings, texts…
+const photoNoun = n => (n === 1 ? 'photo' : 'photos');
+export function sourceLine(preview, purpose, noun = photoNoun) {
   if (!preview || (preview.kind && preview.kind !== purpose)) return null;
   const words = PURPOSES[purpose] || purpose;
   const n = Number(preview.photos) || 0;
-  return `${n} photo${n === 1 ? '' : 's'} with an approved label can go into a ${words} version (${Number(preview.new) || 0} new since ${preview.latest || 'the start'}).`;
+  return `${n} ${noun(n)} with an approved label can go into a ${words} version (${Number(preview.new) || 0} new since ${preview.latest || 'the start'}).`;
 }
 
 export const datasetApi = {

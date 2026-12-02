@@ -423,7 +423,10 @@ export const VIDEO_FPS = { min: 8, max: 30, start: 16 };
 const whole = value => (value === '' || value === null || value === undefined ? null : Number(value));
 // The body of one generate call, or the field to fix and why: { body } | { error, field }. ``image`` is the photo's
 // base64 (no data: prefix). The server checks every value again; this only saves a call that would be refused.
-export function generateBody({ prompt = '', negative = '', image = '', size = null, seconds = '', fps = '', seed = '' }, task) {
+// How closely an image edit keeps to the photo (InstructPix2Pix's image guidance; media_gen_serve ``image_guidance``):
+// 1 turns it off, higher keeps closer. Only an image-to-image model takes it; nothing is sent when it is left empty.
+export const IMAGE_GUIDANCE = { min: 1, max: 10 };
+export function generateBody({ prompt = '', negative = '', image = '', size = null, seconds = '', fps = '', seed = '', guidance = '' }, task) {
   const words = String(prompt).trim();
   if (!words) return { error: 'Describe what to make.', field: 'prompt' };
   if (needsPhoto(task) && !image) return { error: 'Choose the photo to start from.', field: 'image' };
@@ -436,6 +439,11 @@ export function generateBody({ prompt = '', negative = '', image = '', size = nu
     if (!Number.isInteger(s) || s < VIDEO_SECONDS.min || s > VIDEO_SECONDS.max) return { error: 'A video is 1 to 10 seconds long.', field: 'seconds' };
     if (!Number.isInteger(f) || f < VIDEO_FPS.min || f > VIDEO_FPS.max) return { error: 'Frames a second: 8 to 30.', field: 'fps' };
     body.seconds = s; body.fps = f;
+  }
+  if (task === 'image-to-image' && String(guidance ?? '').trim() !== '') {
+    const g = Number(guidance);
+    if (!Number.isFinite(g) || g < IMAGE_GUIDANCE.min || g > IMAGE_GUIDANCE.max) return { error: 'How closely it keeps to the photo: a number from 1 to 10.', field: 'image_guidance' };
+    body.image_guidance = g;
   }
   const n = whole(seed);
   if (n !== null) {
@@ -521,11 +529,28 @@ export const TRY_STEPS = [
   ['ready', 'Try a photo', 'Choose a photo: what the model finds is drawn on it. The photo is not kept.'],
 ];
 
-export function trySteps(state) {
+// The last step in the words of what one call takes (WorkspaceModels' ``openUnit``): a text-to-speech model is tried
+// with words, never "a photo". A unit not listed keeps the photo's words.
+export const TRY_LAST_STEP = {
+  photo: ['Try a photo', 'Choose a photo: what the model finds is drawn on it. The photo is not kept.'],
+  text: ['Try some text', 'Write the text: its answer shows here. The text is not kept.'],
+  recording: ['Try a recording', 'Choose a recording: what it hears is written out. The recording is not kept.'],
+  clip: ['Try a clip', 'Choose a clip: what happens in it shows here. The clip is not kept.'],
+  'table row': ['Try some rows', 'Type or paste table rows: a prediction for each row shows here. The rows are not kept.'],
+  series: ['Try a series', 'Type or paste the values: the forecast shows here. The values are not kept.'],
+  message: ['Try a message', 'Write a message: its answer shows here.'],
+  image: ['Try an image', 'Write what the image should show: the image it makes shows here.'],
+  video: ['Try a video', 'Write what the video should show: the video it makes shows here.'],
+  'try-on': ['Try it on', 'Choose a photo of a person and of a garment: the person wearing it shows here.'],
+};
+
+export function trySteps(state, unit = 'photo') {
   const order = TRY_STEPS.map(([key]) => key);
   const made = state?.published?.state === 'ready';
   const at = order.indexOf(state?.phase);
-  return TRY_STEPS.map(([key, label, hint], index) => {
+  const last = TRY_LAST_STEP[unit] || TRY_LAST_STEP.photo;
+  return TRY_STEPS.map(([key, stepLabel, stepHint], index) => {
+    const [label, hint] = key === 'ready' ? last : [stepLabel, stepHint];
     let now = 'next';
     if (at >= 0) now = index < at ? 'done' : index === at ? (key === 'ready' ? 'done' : 'now') : 'next';
     else if (index === 0 && made) now = 'done';

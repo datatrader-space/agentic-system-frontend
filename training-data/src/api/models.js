@@ -126,8 +126,12 @@ export function pythonLiteral(value, indent = 0) {
 // The address of a generation to read, as an example shows it: the server's poll address with its id.
 const pollOf = (origin, how) => `${origin}${String(how.poll || '').replace('{id}', '<generation_id>')}`;
 
+// The body sent as bytes (``how.send`` 'bytes'): a recording or a clip, with its own content type.
+const BYTES = { audio: { name: 'recording', type: 'audio/wav', file: 'recording.wav' }, video: { name: 'clip', type: 'video/mp4', file: 'clip.mp4' } };
+
 export function anySnippet(language, origin, use) {
   const how = use.how || {};
+  const sent = BYTES[how.file] || BYTES.audio;
   const example = use.example || {};
   const url = `${origin}${how.address}`;
   const later = how.answer === 'later';
@@ -158,8 +162,8 @@ console.log(await answer.json());`;
     if (how.send === 'bytes') {
       return `const answer = await fetch('${url}', {
   method: 'POST',
-  headers: { Authorization: 'Bearer <your app key>', 'Content-Type': recording.type },
-  body: recording,                              // a File or Blob: the ${how.file}
+  headers: { Authorization: 'Bearer <your app key>', 'Content-Type': ${sent.name}.type },
+  body: ${sent.name},${' '.repeat(Math.max(1, 30 - sent.name.length))}// a File or Blob: the ${how.file}
 });
 if (!answer.ok) throw new Error((await answer.json()).error);
 console.log(await answer.json());`;
@@ -193,8 +197,8 @@ while (result.status !== 'done') {
   if (how.send === 'bytes') {
     return `curl -X POST "${url}" \\
   -H "Authorization: Bearer <your app key>" \\
-  -H "Content-Type: audio/wav" \\
-  --data-binary "@${example[how.file] || 'recording.wav'}"`;
+  -H "Content-Type: ${sent.type}" \\
+  --data-binary "@${example[how.file] || sent.file}"`;
   }
   const filled = Object.fromEntries(Object.entries(example).map(([name, value]) => [name, files.includes(name) ? `<${value} as base64>` : value]));
   return `curl -X POST "${url}" \\

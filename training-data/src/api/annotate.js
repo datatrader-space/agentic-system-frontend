@@ -42,7 +42,7 @@ export function fromBackend(shapes, width, height) {
   return (shapes || []).map((shape, index) => (shape.mask ? {
     id: `s${index}-${Date.now()}`, kind: shape.kind, mask: { size: [...shape.mask.size], counts: shape.mask.counts },
     ...(typeof shape.score === 'number' ? { score: shape.score } : {}),
-  } : {
+  } : shape.box ? boxFromBackend(shape, index, width, height) : {
     id: `s${index}-${Date.now()}`, kind: shape.kind, points: toUnits(shape.points, width, height),
     corner: (shape.corner_types || []).includes('image_edge') ? 'image_edge' : 'room',
     cornerTypes: shape.corner_types ? [...shape.corner_types] : null, cornerCount: shape.points.length,
@@ -54,10 +54,30 @@ export function fromBackend(shapes, width, height) {
 export function toBackend(shapes, width, height, roles = {}) {
   return shapes.map(shape => {
     if (shape.mask) return { kind: shape.kind, mask: { size: [...shape.mask.size], counts: shape.mask.counts } };
+    if (shape.boxed) return boxToBackend(shape, width, height);
     const out = { kind: shape.kind, points: toPixels(shape.points, width, height) };
     if (geometryOf(roles, shape.kind) === 'wall' && shape.cornerTypes && shape.cornerTypes.length === shape.points.length && shape.cornerCount === shape.points.length) out.corner_types = shape.cornerTypes;
     return out;
   });
+}
+
+// A box shape (Object detection, Keypoint detection; labels.v1 ``{kind, box: [x, y, w, h], keypoints?: [[x, y, v]]}`` in
+// photo pixels) as the editor's four corners (``boxed``: it stays a box when a corner is dragged) and its named points in
+// units. A point not marked (v 0) keeps no place.
+function boxFromBackend(shape, index, width, height) {
+  const [x, y, w, h] = shape.box;
+  const out = { id: `s${index}-${Date.now()}`, kind: shape.kind, boxed: true, corner: 'room', cornerTypes: null, cornerCount: 4,
+    points: toUnits([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], width, height) };
+  if (Array.isArray(shape.keypoints)) out.keypoints = shape.keypoints.map(([px, py, v]) => (v ? [...toUnits([[px, py]], width, height)[0], v] : [0, 0, 0]));
+  return out;
+}
+function boxToBackend(shape, width, height) {
+  const corners = toPixels(shape.points, width, height);
+  const xs = corners.map(p => p[0]); const ys = corners.map(p => p[1]);
+  const x = Math.min(...xs); const y = Math.min(...ys);
+  const out = { kind: shape.kind, box: [x, y, Math.round((Math.max(...xs) - x) * 10) / 10, Math.round((Math.max(...ys) - y) * 10) / 10] };
+  if (Array.isArray(shape.keypoints)) out.keypoints = shape.keypoints.map(([px, py, v]) => (v ? [...toPixels([[px, py]], width, height)[0], v] : [0, 0, 0]));
+  return out;
 }
 
 // What a class is in FitMyWall's walls format (ProjectClass.geometry): 'wall' (a room's wall: corner types, the
@@ -139,7 +159,9 @@ export async function loadBoard(store) {
 // Classes are supplied by the project API; a new project has no default vocabulary.
 export function classesOf(rows) {
   return (rows || []).map(c => ({ name: c.name, color: c.color, description: c.description || '', geometry: KNOWN_GEOMETRY.has(c.geometry) ? c.geometry : '',
-    ...(c.editable === undefined ? {} : { editable: c.editable }), ...(c.removable === undefined ? {} : { removable: c.removable }) }));
+    ...(c.editable === undefined ? {} : { editable: c.editable }), ...(c.removable === undefined ? {} : { removable: c.removable }),
+    // A keypoints project's class names its points and the lines between them (1-based), as COCO's categories do.
+    ...(Array.isArray(c.keypoints) && c.keypoints.length ? { keypoints: [...c.keypoints], skeleton: (c.skeleton || []).map(l => [...l]) } : {}) }));
 }
 export async function loadClasses(store) {
   const body = await json(`${base(store.ref)}/classes/`);

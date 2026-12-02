@@ -11,8 +11,12 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import { classesApi, usageText, matching } from '../api/classes.js';
 import { GEOMETRIES, geometryLabel, nextClassColor } from '../api/annotate.js';
+import { parsePoints, parseLines, linesText } from '../allKinds.js';
 
-const props = defineProps({ projectRef: { type: String, required: true } });
+const props = defineProps({ projectRef: { type: String, required: true }, task: { type: String, default: '' } });
+// A keypoints project's class names its points and the lines between them (backend classes/<name>/ PATCH keypoints,
+// skeleton): one point name a line, lines as point numbers "1-2, 2-3".
+const pointsText = ref(''); const linesWords = ref('');
 const emit = defineEmits(['navigate']);
 const tab = ref('Classes');
 const data = ref(null); const error = ref(''); const notice = ref(''); const busy = ref(false); const words = ref('');
@@ -30,6 +34,7 @@ function open(type, row = null) {
   dialog.value = { type, row }; dialogError.value = '';
   form.value = type === 'class' ? { name: row?.name || '', color: row?.color || nextClassColor(data.value?.classes), description: row?.description || '', geometry: row?.geometry || '' }
     : type === 'rename' ? { to: row.name } : {};
+  pointsText.value = (row?.keypoints || []).join('\n'); linesWords.value = linesText(row?.skeleton);
 }
 const title = computed(() => ({ class: dialog.value?.row ? `Edit "${dialog.value.row.name}"` : 'Add a class', removeClass: 'Remove the class',
   rename: 'Rename the tag', removeTag: 'Remove the tag', addTag: 'Add a tag' }[dialog.value?.type] || ''));
@@ -42,8 +47,16 @@ async function run(call, done) {
 }
 function saveClass() {
   const { row } = dialog.value; const body = { color: form.value.color, description: form.value.description, geometry: form.value.geometry || '' };
-  if (row) return run(() => classesApi.updateClass(props.projectRef, row.name, body), () => `"${row.name}" is changed.`);
-  return run(() => classesApi.addClass(props.projectRef, { ...body, name: form.value.name.trim() }), a => `"${a.added}" is added to this project's classes.`);
+  let skeleton = null;
+  if (props.task === 'keypoints') {
+    const names = parsePoints(pointsText.value); const parsed = parseLines(linesWords.value, names.length);
+    if (parsed.error) { dialogError.value = parsed.error; return undefined; }
+    skeleton = { keypoints: names, skeleton: parsed.lines };
+  }
+  if (row) return run(() => classesApi.updateClass(props.projectRef, row.name, { ...body, ...(skeleton || {}) }), () => `"${row.name}" is changed.`);
+  return run(async () => { const a = await classesApi.addClass(props.projectRef, { ...body, name: form.value.name.trim() });
+    if (skeleton?.keypoints.length) await classesApi.updateClass(props.projectRef, a.added, skeleton);
+    return a; }, a => `"${a.added}" is added to this project's classes.`);
 }
 const removeClass = () => run(() => classesApi.removeClass(props.projectRef, dialog.value.row.name), () => `"${dialog.value.row.name}" is removed.`);
 const renameTag = () => run(() => classesApi.tag(props.projectRef, 'rename', { tag: dialog.value.row.name, to: form.value.to }), a => a.said);
@@ -109,6 +122,8 @@ async function toggleLock(event) {
         <label class="field-label">Description<input v-model="form.description" class="text-input" maxlength="300" placeholder="What a labeller should mark with it"></label>
         <label v-if="data?.may?.classes" class="field-label">Wall geometry<select v-model="form.geometry" class="text-input" aria-describedby="class-geometry-help"><option v-for="g in GEOMETRIES" :key="g.value" :value="g.value">{{ g.label }}</option></select></label>
         <p v-if="data?.may?.classes" id="class-geometry-help" class="field-help">{{ GEOMETRIES.find(g => g.value === (form.geometry || ''))?.about }} Only one class of the project can have each geometry.</p>
+        <template v-if="task==='keypoints'"><label class="field-label" for="class-points">Named points, one a line</label><textarea id="class-points" v-model="pointsText" class="text-input" rows="6" placeholder="nose&#10;left eye&#10;right eye…" aria-describedby="class-points-help"/><p id="class-points-help" class="field-help">{{ parsePoints(pointsText).length }} points, numbered from 1 in this order. While labels hold this class, points are renamed, not added or removed.</p>
+          <label class="field-label" for="class-lines">Lines between points</label><input id="class-lines" v-model="linesWords" class="text-input" autocomplete="off" placeholder="e.g. 1-2, 1-3, 2-4…"></template>
         <p v-if="dialogError" class="field-error" role="alert">{{ dialogError }}</p>
         <div class="dialog-actions"><UiButton @click="dialog=null">Cancel</UiButton><UiButton variant="primary" :disabled="busy||(!dialog.row&&!form.name.trim())" @click="saveClass">{{ dialog.row ? 'Save' : 'Add class' }}</UiButton></div>
       </template>
