@@ -834,17 +834,29 @@ export default {
   // The resolved shape stays `{ data: [...] }` so no caller changed. `getAgentsPage` is the paged
   // read, for the one screen that is actually a grid.
   getAgents: async (params = {}) => {
-    const all = []
-    let page = 1
-    let last = null
-    for (;;) {
-      const resp = await api.get('/agents/', { params: { ...params, page, page_size: 100 } })
-      last = resp
-      const d = resp.data
-      if (Array.isArray(d)) { all.push(...d); break }        // tolerate an unpaginated server
-      all.push(...(d?.results || []))
-      if (!d?.next || page >= 50) break                      // guard: never loop on a broken `next`
-      page += 1
+    // ALL AT ONCE, NOT ONE BY ONE (ADM-1442). Page 1 says how many agents there are (`count`); every other page is
+    // then asked for together. Walking `next` one page at a time made 320 agents 4 waits in a row (an agent on the
+    // last page was ready after 24-75 s on production, 2026-12-03). Pages come back in order, whatever finishes first.
+    const PAGE = 100
+    const MAX_PAGES = 50                                    // the old walk's guard: never more than 50 pages
+    const pageOf = (page) => api.get('/agents/', { params: { ...params, page, page_size: PAGE } })
+    const first = await pageOf(1)
+    const d = first.data
+    if (Array.isArray(d)) return { ...first, data: d }      // tolerate an unpaginated server
+    const all = [...(d?.results || [])]
+    if (!d?.next) return { ...first, data: all }
+    const count = Number(d?.count)
+    if (Number.isFinite(count) && count > 0) {
+      const pages = Math.min(Math.ceil(count / PAGE), MAX_PAGES)
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => pageOf(i + 2)))
+      for (const r of rest) all.push(...(Array.isArray(r.data) ? r.data : (r.data?.results || [])))
+      return { ...(rest[rest.length - 1] || first), data: all }
+    }
+    // A server that gives no count: follow `next` as before.
+    let last = first
+    for (let page = 2; last.data?.next && page <= MAX_PAGES; page += 1) {
+      last = await pageOf(page)
+      all.push(...(last.data?.results || []))
     }
     return { ...last, data: all }
   },

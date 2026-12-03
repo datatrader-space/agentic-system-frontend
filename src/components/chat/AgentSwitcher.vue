@@ -3,11 +3,13 @@
     <!-- Trigger: the agent chip, now a control. Keeps the star/bot mark and colour it had as a label so
          the composer reads the same until you click it. -->
     <button type="button" class="as-chip" :class="{ super: isShared, open }" data-test="agent-switcher"
-            :title="current ? (current.description || current.name) : 'Choose an agent'"
+            :title="current ? (current.description || current.name) : (chat.agentLoading ? 'Loading agent…' : 'Choose an agent')"
+            :aria-busy="!current && chat.agentLoading ? 'true' : undefined"
             aria-haspopup="listbox" :aria-expanded="open" @click.stop="toggle">
       <svg v-if="isShared" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 5.4 5.6.6-4.2 3.9 1.2 5.6L12 14.9 7 17.5l1.2-5.6L4 8l5.6-.6L12 2z"/></svg>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="8" width="14" height="10" rx="2"/><path d="M12 8V5M9 5h6M9 13h.01M15 13h.01"/></svg>
-      <span class="as-name">{{ current ? current.name : 'Choose an agent' }}</span>
+      <!-- While the chat's agent is on its way (ADM-1442) the chip says so, instead of asking to choose one. -->
+      <span class="as-name" data-test="agent-switcher-name">{{ current ? current.name : (chat.agentLoading ? 'Loading agent…' : 'Choose an agent') }}</span>
       <svg class="as-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
 

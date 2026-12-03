@@ -213,6 +213,7 @@ import ChatDock from './ChatDock.vue'
 import VideoJobsTray from '../video/VideoJobsTray.vue'
 import { useVideoStore } from '../../stores/useVideoStore'
 import { fmtTokens, fmtCost } from '../../composables/tokens'
+import { notify } from '../../composables/useNotify'
 
 const chat = useChatStore()
 const video = useVideoStore()
@@ -468,12 +469,15 @@ onMounted(() => {
 // New chat. If we arrived from an agent card (/dashboard/chat/new?agent=<id>) pre-select THAT agent so the
 // user lands straight in its composer with no picker step; otherwise the socket opens now, before the first message.
 async function _selectAgentById(id) {
-  // The agent may not be in the loaded library list — a shared agent (Platform Super Agent, a built-in)
-  // never is. ensureAgent resolves it from the chattable set, or any other agent by id.
-  if (await chat.ensureAgent(id)) {
-    chat.setAgent(String(id))   // sets selectedAgentId + opens the socket
-    return true
-  }
+  // THE LINK NAMES THE AGENT, SO IT IS SELECTED AT ONCE (ADM-1442): the person can type and send straight away,
+  // and the server checks the agent on every message (a person who may not use it gets AGENT_NOT_AVAILABLE).
+  // Its card (name, model, switches) loads meanwhile: by id, together with the lists (ensureAgent). Waiting for the
+  // card first left a send refused with "Select an agent" for 24-75 s on production (2026-12-03).
+  chat.setAgent(String(id))     // sets selectedAgentId + opens the socket
+  if (await chat.ensureAgent(id)) return true
+  // Not an agent this person can open: say so, and let the chat fall back to the default agent.
+  if (String(chat.selectedAgentId) === String(id)) chat.selectedAgentId = null
+  notify.warning('That agent is not available to you, so this chat uses the Platform Super Agent.')
   return false
 }
 
@@ -481,12 +485,17 @@ async function _startNewChat() {
   // A new chat inside a project (sidebar "New chat in this project"): the project rides in the URL.
   chat.newChatProjectId = route.query.project || null
   const qAgent = route.query.agent
-  if (qAgent && await _selectAgentById(qAgent)) return
-  // No agent in the URL → the chat belongs to the Platform Super Agent (the product default).
-  // There is NO agent picker in the chat UI — specific agents are opened from their card's Chat button.
-  const sa = await chat.ensureSuperAgent()
-  if (sa) { chat.setAgent(String(sa.id)); return }
-  chat.connectEarly()
+  // A first message sent while the agent is being chosen waits for it (store.ensureConversation), never refused.
+  const pending = (async () => {
+    if (qAgent && await _selectAgentById(qAgent)) return
+    // No agent in the URL → the chat belongs to the Platform Super Agent (the product default).
+    // There is NO agent picker in the chat UI — specific agents are opened from their card's Chat button.
+    const sa = await chat.ensureSuperAgent()
+    if (sa) { chat.setAgent(String(sa.id)); return }
+    chat.connectEarly()
+  })()
+  chat.agentPending = pending
+  try { await pending } finally { if (chat.agentPending === pending) chat.agentPending = null }
 }
 
 onBeforeUnmount(() => {

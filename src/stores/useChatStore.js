@@ -306,6 +306,9 @@ export const useChatStore = defineStore('chat', {
     // Agent selection
     agents: [],
     selectedAgentId: null,
+    // While the page is choosing this chat's agent (a new chat waiting for the Platform Super Agent's card): a
+    // promise. A first message sent meanwhile waits for it instead of being refused (ensureConversation, ADM-1442).
+    agentPending: null,
     agentsLoaded: false,
     agentsLoading: false,
     // In-flight /agents/ request shared by EVERY concurrent loadAgents() caller. The old dedup was a
@@ -392,6 +395,10 @@ export const useChatStore = defineStore('chat', {
     // True once we know the user has zero agents — drives the "create an agent first"
     // empty state and the disabled composer on the welcome screen.
     needsAgent: (s) => s.agentsLoaded && s.agents.length === 0,
+    // The chat's agent is on its way: being chosen (agentPending), or chosen from the link and its card not in yet.
+    // The agent chip says "Loading agent…" instead of "Choose an agent" (ADM-1442).
+    agentLoading: (s) => !!s.agentPending
+      || (!!s.selectedAgentId && !s.agents.some((a) => String(a.id) === String(s.selectedAgentId))),
     currentAgent: (s) =>
       s.agents.find((a) => String(a.id) === String(s.selectedAgentId)) || null,
     // SHARED system-owned agents (built-ins incl. the Platform Super Agent): the chat shows a fixed
@@ -473,7 +480,9 @@ export const useChatStore = defineStore('chat', {
         // The library list NEVER contains shared system-owned agents (built-ins / the Platform Super
         // Agent) — they're fetched by id (ensureSuperAgent / _selectAgentById). Preserve any already
         // cached across reloads, or a forced refresh would wipe the active chat's agent.
-        const shared = this.agents.filter((a) => a.is_platform_super_agent || a.is_builtin_agent)
+        // So is an agent loaded BY ID (ensureAgent, ADM-1442): it is asked for together with this list, and an agent
+        // the list does not carry (shared through a workspace) must not be wiped when the list lands after it.
+        const shared = this.agents.filter((a) => a.is_platform_super_agent || a.is_builtin_agent || a._loadedById)
         this.agents = pickArray(res.data)
         for (const s of shared) {
           if (!this.agents.some((a) => String(a.id) === String(s.id))) this.agents.push(s)
@@ -558,18 +567,16 @@ export const useChatStore = defineStore('chat', {
     async ensureAgent(id) {
       const has = () => this.agents.find((a) => String(a.id) === String(id)) || null
       if (id == null || id === '' || has()) return has()
-      // Settle on the FIRST source that brings the agent in, not on the slowest of the three: the
-      // library list is the slowest, and a Super Agent chat waited for it although its own card was
-      // already in.
-      const found = await Promise.any(this._chattableSources().map((p) => Promise.resolve(p)
+      // Settle on the FIRST source that brings the agent in, not on the slowest one. The agent itself, by id, is
+      // asked for AT THE SAME TIME as the lists (ADM-1442): the library list is read 100 agents a page, one page
+      // after another, and an agent on its 4th page was ready only after 24-75 s on production (2026-12-03).
+      const direct = api.getAgent(id).then(({ data }) => {
+        if (data && data.id != null && !has()) this.agents.push({ ...data, _loadedById: true })
+      }).catch(() => null)      // not visible to this user, or a shared agent /agents/<id>/ does not return
+      const found = await Promise.any([...this._chattableSources(), direct].map((p) => Promise.resolve(p)
         .catch(() => null)
         .then(() => has() || Promise.reject(new Error('not in this source'))))).catch(() => null)
-      if (found) return found
-      try {
-        const { data } = await api.getAgent(id)
-        if (data && data.id != null && !has()) this.agents.push(data)
-      } catch { /* not visible to this user */ }
-      return has()
+      return found || has()
     },
 
     setAgent(id) {
@@ -1012,6 +1019,12 @@ export const useChatStore = defineStore('chat', {
     // conversation id, or null if it couldn't start (no agent / API error).
     async ensureConversation() {
       if (this.conversationId) return this.conversationId
+      // A message sent while the page is still choosing the agent waits for it and then goes, instead of being
+      // refused with "Select an agent" (ADM-1442; as chat products hold an early send rather than drop it).
+      if (!this.selectedAgentId && this.agentPending) {
+        try { await this.agentPending } catch { /* the check below says what is missing */ }
+        if (this.conversationId) return this.conversationId
+      }
       if (!this.selectedAgentId) {
         this.error = 'Select an agent to start chatting.'
         notify.warning('Select an agent to start chatting.')
