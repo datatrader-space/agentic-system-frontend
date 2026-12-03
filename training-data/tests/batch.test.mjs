@@ -146,7 +146,7 @@ test('a workflow batch is sent with the workflow id and no model; a model batch 
 });
 
 test('the workflows a batch may use are listed as "name vN"', () => {
-  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3 }, null] }), [{ id: '12', label: 'Desk check v3' }]);
+  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3 }, null] }), [{ id: '12', label: 'Desk check v3', listens: false }]);
   assert.deepEqual(batchWorkflows({}), []);
   assert.deepEqual(batchWorkflows(undefined), []);
 });

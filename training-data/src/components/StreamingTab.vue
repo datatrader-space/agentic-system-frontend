@@ -11,6 +11,8 @@
 // "A workflow" (VISION_WORKFLOWS_PLAN.md 5.2): a published workflow that starts with "Each camera frame" answers each
 // frame instead of a model (options.workflows lists the ones this person may run); its answer has the shape of a
 // detector's, so the counts, the zones, the lines and the rules read it the same way.
+// "Run on the machine" (ADM-1448 Phase 5): a workflow on a saved camera of the person's connected machine may run on that
+// machine (on_machine); the server's refusals (an agent too old, a step that runs on AADML only) are said in its words.
 import { computed, onUnmounted, provide, ref, watch } from 'vue';
 import {
   Bell, Cctv, Check, Download, ExternalLink, FileVideo, LoaderCircle, Plus, Radio, RefreshCw, Square, Upload, Video, Wallet, X,
@@ -32,7 +34,7 @@ import {
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, codesRead, frameCodesText, windowText, readCalls, readPriceText, chargeText, termsRequired,
   answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo,
-  workflowCostReader,
+  workflowCostReader, machineCamera, runsOnMachine, ON_MACHINE_HELP, ON_MACHINE_ALONE,
 } from '../api/streaming.js';
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────
@@ -166,7 +168,7 @@ const notifying = ref(false);
 const creating = ref(false); const starting = ref(false);
 const form = ref({ project: '', model: '', source: 'file', address: '', fps: 1, saved: '', continuous: false, useModel: true, readCodes: false, recording: null,
   useDetector: false, detector: '', useFind: false, find: '', useWorkflow: false, workflow: '', skipStill: false, listen: false,
-  listenConsent: false, soundModel: '', workflowConsent: false });
+  listenConsent: false, soundModel: '', workflowConsent: false, onMachine: false });
 const listenOption = computed(() => options.value.listen || null);
 // The hosted sound models that run now (backend camera_models.py), each with its price.
 const soundChoices = computed(() => listenOption.value?.choices || []);
@@ -204,6 +206,11 @@ for (const key of ANSWERERS) {
 }
 const answering = computed(() => ANSWERERS.some(key => form.value[key]));
 const chosenSource = computed(() => savedSources.value.find(s => String(s.id) === String(form.value.saved)) || null);
+// Offered for a workflow on a camera of the person's connected machine only; anything else turns it off.
+const machineOffered = computed(() => form.value.source === 'saved' && machineCamera(chosenSource.value) && form.value.useWorkflow);
+watch(machineOffered, on => { if (!on) form.value.onMachine = false; });
+const onMachine = computed(() => machineOffered.value && form.value.onMachine);
+watch(onMachine, on => { if (on) { form.value.readCodes = false; form.value.listen = false; } });
 // A continuous stream answers a frame or two every second until it is stopped: say what an hour of it is. A frame both
 // answered and read for barcodes is charged for each.
 const codesOption = computed(() => options.value.codes || null);
@@ -216,7 +223,7 @@ const fieldErrors = ref({}); const formError = ref(''); const addressTouched = r
 const chosenProject = computed(() => options.value.projects.find(p => p.ref === form.value.project) || null);
 const models = computed(() => chosenProject.value?.models || []);
 const uploadLimit = computed(() => options.value.upload?.bytes || 200 * 1024 * 1024);
-const runsOn = computed(() => form.value.source === 'saved' && form.value.continuous);
+const runsOn = computed(() => form.value.source === 'saved' && (form.value.continuous || onMachine.value));
 const cap = computed(() => (runsOn.value
   ? 'It runs until you stop it, the balance runs out, or the camera stops answering.'
   : capText(options.value.cap, form.value.fps)));
@@ -232,6 +239,7 @@ const startWhy = computed(() => {
   if (!answering.value && !form.value.readCodes && !form.value.listen) return 'Choose what runs on each frame: the model, the ready detector, Find by name, a workflow, Read barcodes, or Listen for sounds.';
   if (form.value.useWorkflow && !workflows.value.length) return NO_FRAME_WORKFLOW;
   if (form.value.useWorkflow && !form.value.workflow) return 'Choose the workflow that answers each frame.';
+  if (onMachine.value && (form.value.readCodes || form.value.listen)) return ON_MACHINE_ALONE;
   if (form.value.listen && !form.value.listenConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
   if (workflowListens.value && !form.value.workflowConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
   if (form.value.useModel && !models.value.length) return 'Choose a project with a trained model, or the ready detector.';
@@ -267,7 +275,7 @@ function openCreate(saved = null, recording = null) {
     detector: detectorsOption.value?.default || detectorChoices.value[0]?.key || '', useFind: false, find: '',
     useWorkflow: false, workflow: workflows.value[0]?.id || '', skipStill: false,
     listen: false, listenConsent: false, soundModel: listenOption.value?.default || soundChoices.value[0]?.key || '',
-    workflowConsent: false,
+    workflowConsent: false, onMachine: false,
   };
   askedConsentFor.value = '';
   file.value = null; fieldErrors.value = {}; formError.value = ''; addressTouched.value = false; said.value = '';
@@ -299,6 +307,7 @@ async function startStream() {
       skipStill: form.value.skipStill && answering.value,
       listen: !workflowListens.value && form.value.listen && form.value.listenConsent, soundModel: workflowListens.value ? '' : form.value.soundModel,
       listenConsent: workflowListens.value && form.value.workflowConsent,
+      onMachine: onMachine.value,
       ...(form.value.source === 'file' ? { file: file.value }
         : form.value.source === 'saved' ? { source: chosenSource.value.id, continuous: form.value.continuous }
           : form.value.source === 'recording' ? { recording: form.value.recording.id }
@@ -392,7 +401,7 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
       <header class="st-view-head">
         <div>
           <h3 id="st-view-title">{{ streamWhat(viewing) }} <span class="st-on">on</span> {{ viewing.source }}</h3>
-          <p>{{ viewing.project.name }}, {{ viewing.fps }} frame{{ viewing.fps === 1 ? '' : 's' }} a second</p>
+          <p>{{ viewing.project.name }}, {{ viewing.fps }} frame{{ viewing.fps === 1 ? '' : 's' }} a second{{ runsOnMachine(viewing) ? ", on the camera's machine" : '' }}</p>
         </div>
         <div class="st-view-acts">
           <UiBadge :tone="streamState(viewing)[0]"><LoaderCircle v-if="live" class="spin" :size="12" aria-hidden="true"/>{{ streamState(viewing)[1] }}</UiBadge>
@@ -462,7 +471,8 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
         <tbody>
           <tr v-for="s in visibleStreams" :key="s.id" :class="{ open: viewing && viewing.id === s.id }">
             <td data-label="Video"><span class="st-src"><FileVideo v-if="s.source_kind === 'file'" :size="15" aria-hidden="true"/><Radio v-else :size="15" aria-hidden="true"/><strong>{{ s.source }}</strong></span>
-              <small>{{ s.source_kind_label }}, {{ s.fps }} frame{{ s.fps === 1 ? '' : 's' }} a second</small></td>
+              <small>{{ s.source_kind_label }}, {{ s.fps }} frame{{ s.fps === 1 ? '' : 's' }} a second</small>
+              <small v-if="runsOnMachine(s)" data-test="st-row-machine">Runs on the camera's machine</small></td>
             <td data-label="Project and model">{{ s.project.name }}<small>{{ streamWhat(s) }}</small></td>
             <td data-label="State">
               <UiBadge :tone="streamState(s)[0]"><LoaderCircle v-if="isActive(s)" class="spin" :size="12" aria-hidden="true"/>{{ streamState(s)[1] }}</UiBadge>
@@ -613,7 +623,12 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
             </select>
             <p id="st-saved-help" class="st-help">{{ chosenSource ? sourceShown(chosenSource) : '' }}</p>
             <p id="st-saved-error" class="field-error" aria-live="polite">{{ fieldErrors.saved }}</p>
-            <label class="st-card st-continuous" :class="{ chosen: form.continuous }">
+            <label v-if="machineOffered" class="st-card st-continuous" :class="{ chosen: form.onMachine }">
+              <input v-model="form.onMachine" type="checkbox" aria-describedby="st-machine-help" data-test="st-on-machine">
+              <span><strong>Run on the machine</strong>
+                <small id="st-machine-help">{{ ON_MACHINE_HELP }}</small></span>
+            </label>
+            <label v-if="!onMachine" class="st-card st-continuous" :class="{ chosen: form.continuous }">
               <input v-model="form.continuous" type="checkbox" aria-describedby="st-continuous-help">
               <span><strong>Run continuously until I stop it</strong>
                 <small id="st-continuous-help">Otherwise it stops after {{ capMinutes }} minutes. {{ continuousCharge }}</small></span>

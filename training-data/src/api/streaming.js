@@ -27,8 +27,10 @@ export const streamingApi = {
   // project is still sent. One of model, detector, find and workflow at most. `soundModel`: the hosted sound model it
   // is listened with. `listenConsent` alone (ADM-1448 Phase 2): the chosen workflow has a Sounds heard step, which
   // listens with its own sound model; the stream sends only the consent, never a sound model of its own.
+  // `onMachine` (ADM-1448 Phase 5, backend machine_frames.start): the workflow runs ON the machine of a connector camera
+  // (a saved camera of the person's connected machine); sent only with a saved source and a workflow, nothing else.
   start: ({ project, model, fps, address, file, source, continuous, readCodes, recording, detector, find, skipStill, listen,
-    soundModel, workflow, listenConsent }) => {
+    soundModel, workflow, listenConsent, onMachine }) => {
     const noModel = model === null || model === undefined || model === '';
     const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
     const extra = { ...(byWorkflow ? { workflow: Number(workflow) } : {}), ...(readCodes ? { read_codes: true } : {}), ...(detector ? { detector } : {}),
@@ -41,6 +43,9 @@ export const streamingApi = {
       return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, fps, recording, ...extra }, timeoutMs: SLOW });
     }
     if (source !== undefined && source !== null && source !== '') {
+      if (onMachine && byWorkflow) {
+        return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { project, fps, source, workflow: Number(workflow), on_machine: true }, timeoutMs: SLOW });
+      }
       return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, fps, source, continuous: !!continuous, ...extra }, timeoutMs: SLOW });
     }
     if (file) {
@@ -474,6 +479,15 @@ export function streamWhat(stream) {
   if (!stream?.read_codes) return model;
   return model ? `${model} and the barcode reader` : 'Barcode reader';
 }
+
+// A workflow on a connector camera's own machine (ADM-1448 Phase 5, backend machine_frames.py): offered for a saved
+// camera of the person's connected machine (kind 'connector') with a workflow chosen. The frames stay on the machine;
+// only a model step's picture is sent to AADML. A stream row says it runs there when the server says so (``on_machine``,
+// or the ``machine_job`` that answers it).
+export const machineCamera = source => source?.kind === 'connector';
+export const runsOnMachine = stream => stream?.on_machine === true || (stream?.machine_job !== undefined && stream?.machine_job !== null && stream?.machine_job !== false);
+export const ON_MACHINE_HELP = "The workflow runs on the machine the camera is on, so its frames never leave your network; only a model step's picture is sent to AADML, and charged as on AADML. It runs until you stop it. The machine's agent must be new enough, and a workflow with secrets, Sounds heard, a Data table or a database step runs on AADML only.";
+export const ON_MACHINE_ALONE = 'On the machine a camera is answered by the workflow alone: barcodes and sounds are read on AADML only.';
 
 // Whether something answers each frame with objects (a model, the ready detector, Find by name or a workflow), so its
 // counts are shown; a stream that only reads barcodes or listens has none. A workflow's frame answer has the shape of

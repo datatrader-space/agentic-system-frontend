@@ -253,6 +253,10 @@ export const api = {
     { method: 'POST', body: { source, ...(find ? { find } : classes ? { classes } : {}) }, timeoutMs: DETECT_MS }),
   detectPreference: (ref, detect) => json(`${base(ref)}/detect-preference/`, 'POST', { detect }),
   detectSources: ref => json(`${base(ref)}/detect-preference/`),
+  // What labelling ``photos`` photos with a workflow source (``wf<id>``) costs, before anything runs (ADM-1448 Phase 5,
+  // backend app_api.detect_estimate): {source, workflow: {id, name, version}, photos, price_usd, estimate_usd, note}.
+  // Refused (400, field ``source`` or ``photos``) in the server's words; nothing is run or charged.
+  detectEstimate: (ref, source, photos) => json(`${base(ref)}/detect-estimate/?source=${enc(source)}&photos=${enc(Math.max(0, Math.round(Number(photos) || 0)))}`),
   addClass: (ref, body) => json(`${base(ref)}/classes/`, 'POST', body),
   // Smart Select and Box to outline (contract C4): SAM 3 is hosted by AADML, so no place is sent (a call naming one is
   // refused). ``points``: {coords, labels} in photo pixels; ``box``: [x1, y1, x2, y2] in photo pixels, for Box to outline.

@@ -15,7 +15,8 @@ const body = {
 };
 
 test('the page is read defensively: a missing list is empty', () => {
-  assert.deepEqual(pageOf(null), { apps: [], workflows: [], grants: [], infer: { path: '', note: '' } });
+  assert.deepEqual(pageOf(null), { apps: [], workflows: [], grants: [], infer: { path: '', note: '' },
+    video: { path: '', note: '' }, stream: { path: '', note: '' } });
   const page = pageOf({ ...body, grants: [null, ...body.grants] });
   assert.equal(page.grants.length, 1);
   assert.equal(page.infer.note, 'Send one image.');
@@ -41,7 +42,9 @@ test('why Give access is off, in the order a person fixes it', () => {
   assert.equal(giveProblem(page, { app: '', workflow: '12' }), 'Choose the app.');
   assert.equal(giveProblem(page, { app: '99', workflow: '12' }), 'Choose the app.');
   assert.equal(giveProblem(page, { app: '3', workflow: '' }), 'Choose the workflow.');
-  assert.equal(giveProblem(page, { app: '3', workflow: '12' }), 'Yard server may already call Desk check.');
+  // A grant made before scopes existed has pictures alone (ADM-1448 Phase 5): the same again is refused, more is a change.
+  assert.equal(giveProblem(page, { app: '3', workflow: '12' }), 'Yard server may already call Desk check with pictures.');
+  assert.equal(giveProblem(page, { app: '3', workflow: '12', scopes: ['image', 'video'] }), '');
   assert.equal(giveProblem(page, { app: '3', workflow: '14' }), '');
   assert.equal(giveProblem(page, { app: 4, workflow: 12 }), '');
   assert.equal(giveProblem(pageOf({ ...body, apps: [] }), { app: '3', workflow: '12' }), NO_APPS);

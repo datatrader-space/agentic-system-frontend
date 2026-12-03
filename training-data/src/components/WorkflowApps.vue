@@ -2,7 +2,9 @@
 // "Workflows apps can call" (VISION_WORKFLOWS_PLAN.md 5.3, ADM-1351 phase 3): the access the workspace's connected apps
 // have to its workflows' endpoint, a form to give an app access to a workflow, and how an app calls it. Taking access
 // away is confirmed first. Backend: workflow_apps_api.py (api/workflowApps.js). An app's key is never fetched or shown.
-import { computed, ref } from 'vue';
+// ADM-1448 Phase 5: each access has its scopes (Pictures, Videos, Live streams), chosen in the form and shown on each
+// access; "How to call it" has the video and stream routes too, each with copyable examples.
+import { computed, ref, watch } from 'vue';
 import { Ban, Check, Copy, ExternalLink, KeyRound, LoaderCircle, Plus, RefreshCw, Workflow } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
@@ -10,6 +12,7 @@ import UiDialog from './UiDialog.vue';
 import { WORKFLOW_BUILDER } from '../api/workspace.js';
 import {
   workflowAppsApi, pageOf, workflowLabel, appLabel, emptyReason, giveProblem, inferPathOf, curlExample, grantedText,
+  SCOPES, scopesOf, scopesText, grantOf, routePath, routeExamples,
 } from '../api/workflowApps.js';
 
 const page = ref(null); const error = ref(''); const loading = ref(false); const said = ref('');
@@ -30,7 +33,10 @@ function take(body) {
 }
 
 // ── give an app access ──────────────────────────────────────────────────────────────────────────────
-const form = ref({ app: '', workflow: '' });
+const form = ref({ app: '', workflow: '', scopes: ['image'] });
+// The access the chosen app already has to the chosen workflow: the form starts from its scopes, and changes them.
+const given = computed(() => (page.value ? grantOf(view.value, form.value) : null));
+watch(() => [form.value.app, form.value.workflow, given.value?.id], () => { form.value.scopes = given.value ? scopesOf(given.value) : ['image']; });
 const giving = ref(false); const fieldErrors = ref({}); const formError = ref('');
 const why = computed(() => (page.value ? giveProblem(view.value, form.value) : ''));
 const chosenWorkflow = computed(() => view.value.workflows.find(w => String(w.id) === form.value.workflow) || null);
@@ -42,7 +48,7 @@ async function give() {
     const body = await workflowAppsApi.give(form.value);
     take(body); said.value = body?.said || 'The app may call the workflow.';
   } catch (e) {
-    if (e.field === 'app' || e.field === 'workflow') fieldErrors.value = { [e.field]: e.message };
+    if (e.field === 'app' || e.field === 'workflow' || e.field === 'scopes') fieldErrors.value = { [e.field]: e.message };
     else formError.value = e.message;
     if (e.code === 'timeout' || e.code === 'network') load();
   } finally { giving.value = false; }
@@ -70,10 +76,15 @@ const exampleWorkflow = computed(() => chosenWorkflow.value?.id ?? view.value.gr
 const examplePath = computed(() => inferPathOf(view.value, exampleWorkflow.value));
 const origin = typeof location !== 'undefined' ? location.origin : '';
 const example = computed(() => curlExample(origin, examplePath.value));
-const copied = ref(false); const copyError = ref('');
-async function copy() {
+// The video and stream routes (ADM-1448 Phase 5), for the same workflow, each needing its own scope.
+const routes = computed(() => [
+  { kind: 'video', title: 'Videos', scope: 'Videos', route: view.value.video },
+  { kind: 'stream', title: 'Live streams', scope: 'Live streams', route: view.value.stream },
+].filter(r => r.route.path).map(r => ({ ...r, examples: routeExamples(r.kind, origin, routePath(r.route.path, exampleWorkflow.value)) })));
+const copied = ref(''); const copyError = ref('');
+async function copy(text = example.value, key = 'image') {
   copyError.value = '';
-  try { await navigator.clipboard.writeText(example.value); copied.value = true; setTimeout(() => { copied.value = false; }, 2000); }
+  try { await navigator.clipboard.writeText(text); copied.value = key; setTimeout(() => { if (copied.value === key) copied.value = ''; }, 2000); }
   catch { copyError.value = 'The example could not be copied here. Select it in the box and copy it.'; }
 }
 load();
@@ -105,6 +116,7 @@ load();
         <li v-for="g in view.grants" :key="g.id" class="wa-row" data-test="wa-grant">
           <div class="wa-what">
             <strong>{{ g.app?.name }} <span class="wa-arrow" aria-hidden="true">→</span><span class="sr-only"> may call </span> {{ g.workflow?.name }}</strong>
+            <small data-test="wa-grant-scopes">May send: {{ scopesText(scopesOf(g)) }}</small>
             <small>Given {{ grantedText(g) }}</small>
             <small v-if="g.app?.disabled" class="wa-off"><UiBadge tone="amber">Turned off</UiBadge> Every key of this app is refused until it is turned on again.</small>
           </div>
@@ -136,24 +148,44 @@ load();
           <p id="wa-workflow-help" class="wa-help">{{ chosenWorkflow && !chosenWorkflow.published_version ? 'Its calls are refused until a version of it is published.' : 'The published version answers each call.' }}</p>
           <p id="wa-workflow-error" class="field-error" aria-live="polite">{{ fieldErrors.workflow }}</p>
         </div>
+        <fieldset class="wa-field wa-scopes" aria-describedby="wa-scopes-error">
+          <legend>What the app may send</legend>
+          <label v-for="s in SCOPES" :key="s.key" class="wa-scope" :class="{ chosen: form.scopes.includes(s.key) }">
+            <input v-model="form.scopes" type="checkbox" :value="s.key" :aria-describedby="`wa-scope-${s.key}`" :data-test="`wa-scope-${s.key}`">
+            <span><strong>{{ s.label }}</strong><small :id="`wa-scope-${s.key}`">{{ s.help }}</small></span>
+          </label>
+          <p v-if="given" class="wa-help">{{ given.app?.name }} may already send {{ scopesText(scopesOf(given)).toLowerCase() }}. What you tick here replaces that.</p>
+          <p id="wa-scopes-error" class="field-error" aria-live="polite">{{ fieldErrors.scopes }}</p>
+        </fieldset>
         <div class="wa-actions">
           <p v-if="why" id="wa-why" class="wa-why">{{ why }}</p>
           <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
           <UiButton type="submit" variant="primary" :disabled="!!why || giving" :aria-describedby="why ? 'wa-why' : undefined" data-test="wa-give">
-            <LoaderCircle v-if="giving" class="wa-spin" :size="14" aria-hidden="true"/><Plus v-else :size="14" aria-hidden="true"/> {{ giving ? 'Giving access…' : 'Give access' }}
+            <LoaderCircle v-if="giving" class="wa-spin" :size="14" aria-hidden="true"/><Plus v-else :size="14" aria-hidden="true"/> {{ giving ? 'Saving…' : given ? 'Change access' : 'Give access' }}
           </UiButton>
         </div>
       </form>
 
       <!-- how to call it -->
       <h3 class="wa-sub">How to call it</h3>
+      <h4 class="wa-sub2">Pictures</h4>
       <p v-if="view.infer.note" class="wa-note">{{ view.infer.note }}</p>
       <p class="wa-muted">Address: <code translate="no">{{ examplePath }}</code></p>
       <pre class="wa-code" tabindex="0" aria-label="Example call with curl" data-test="wa-curl"><code translate="no">{{ example }}</code></pre>
       <div class="wa-copy">
-        <UiButton data-test="wa-copy" @click="copy"><Check v-if="copied" :size="14" aria-hidden="true"/><Copy v-else :size="14" aria-hidden="true"/> {{ copied ? 'Copied' : 'Copy the example' }}</UiButton>
+        <UiButton data-test="wa-copy" @click="copy(example, 'image')"><Check v-if="copied === 'image'" :size="14" aria-hidden="true"/><Copy v-else :size="14" aria-hidden="true"/> {{ copied === 'image' ? 'Copied' : 'Copy the example' }}</UiButton>
         <small>Put the app's own key where it says aadml_app_…: a key is shown only once, when it is made.</small>
       </div>
+      <template v-for="r in routes" :key="r.kind">
+        <h4 class="wa-sub2">{{ r.title }}</h4>
+        <p v-if="r.route.note" class="wa-note" :data-test="`wa-${r.kind}-note`">{{ r.route.note }}</p>
+        <p class="wa-muted">The access needs “{{ r.scope }}” ticked.</p>
+        <div v-for="(x, i) in r.examples" :key="i" class="wa-example">
+          <p class="wa-muted">{{ x.what }}</p>
+          <pre class="wa-code" tabindex="0" :aria-label="`${x.what}, with curl`" :data-test="`wa-${r.kind}-curl`"><code translate="no">{{ x.command }}</code></pre>
+          <UiButton class="wa-copy-one" :aria-label="`Copy: ${x.what}`" @click="copy(x.command, `${r.kind}-${i}`)"><Check v-if="copied === `${r.kind}-${i}`" :size="14" aria-hidden="true"/><Copy v-else :size="14" aria-hidden="true"/> {{ copied === `${r.kind}-${i}` ? 'Copied' : 'Copy' }}</UiButton>
+        </div>
+      </template>
       <p v-if="copyError" class="field-error" role="alert">{{ copyError }}</p>
       <p class="sr-only" aria-live="polite">{{ copied ? 'The example is copied.' : '' }}</p>
     </template>
@@ -206,6 +238,21 @@ load();
 .wa-note{margin:0 0 8px!important;max-width:760px;font-size:13px!important;line-height:1.55!important;color:#33415a!important}
 .wa-code{margin:8px 0 0;padding:12px 14px;border-radius:9px;background:#0f1729;color:#e6ebf5;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-code:focus-visible{outline:3px solid var(--aadml-outline);outline-offset:2px}
+.wa-sub2{margin:16px 0 6px;font-size:13px;color:#1d2a42}
+.wa-example{margin-top:10px}
+.wa-example .wa-code{margin-top:4px}
+.wa-copy-one{margin-top:6px}
+.wa-scopes{grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 0;padding:0;border:0;min-width:0}
+.wa-scopes legend{grid-column:1 / -1;padding:0;margin:0 0 8px;font-size:13px;font-weight:600;color:#1d2a42}
+.wa-scopes .wa-help,.wa-scopes .field-error{grid-column:1 / -1}
+.wa-scope{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:12px 14px;border:1px solid #dce0e8;border-radius:9px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
+.wa-scope:hover{border-color:var(--aadml-focus)}
+.wa-scope:focus-within{outline:2px solid var(--aadml-focus);outline-offset:2px}
+.wa-scope.chosen{border-color:var(--aadml-focus);background:var(--aadml-tint)}
+.wa-scope input{margin-top:3px;width:16px;height:16px}
+.wa-scope span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wa-scope strong{font-size:14px;color:#162139}
+.wa-scope small{font-size:12px;line-height:1.5;color:#4c5d74}
 .wa-copy{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
 .wa-copy small{font-size:12px;color:#5f6d82}
 .wa-spin{animation:wa-spin 1.1s linear infinite}
@@ -219,5 +266,5 @@ load();
   .wa-actions .button,.wa-row .button{flex:1 1 auto}
   .wa-why{flex-basis:100%}
 }
-@media(prefers-reduced-motion:reduce){.wa-spin{animation:none}}
+@media(prefers-reduced-motion:reduce){.wa-spin{animation:none}.wa-scope{transition:none}}
 </style>

@@ -22,8 +22,16 @@ export function reasonOnly(text) {
     .trim();
 }
 
+// A published frame workflow (ADM-1448 Phase 5, backend workflow_label.sources: id ``wf<id>``, tab ``workflows``,
+// ``workflow: {id, name, version}``, ``price_usd``). Each workflow is its own row: its ``family`` ("Workflows") names the
+// group, so it is not the row's name (two workflows would otherwise be one row).
+export function isWorkflowSource(source) {
+  return !!source?.workflow && /^wf\d+$/.test(String(source?.id || ''));
+}
+
 export function familyOf(source) {
   if (!source) return '';
+  if (isWorkflowSource(source)) return source.name || `Workflow ${source.workflow.id}`;
   if (source.family) return source.family;
   return `${source.mode ? `${source.mode}: ` : ''}${source.name}`;
 }
@@ -104,8 +112,28 @@ export function isHosted(source) {
 // (``platform``) and a hosted one ("$X an image") say their price; a model of this project or one AADML runs as
 // published says where it comes from instead (editor.detect_sources: "As AADML published it, ..."), which is not a
 // price (live, 2026-11-17: "Each photo is charged to you:" was followed by those words).
+// A workflow's ``detail`` says its price a photo ("..., $0.0040 a photo"), so it is a price too.
 export function costOf(source) {
-  return source && (source.platform || isHosted(source)) ? source.detail || '' : '';
+  return source && (source.platform || isHosted(source) || isWorkflowSource(source)) ? source.detail || '' : '';
+}
+
+// A dollar amount as the pages say it: four places under a dollar, two from a dollar up ("$0.0040", "$1.20").
+export function usdText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return `$${n === 0 || n >= 1 ? n.toFixed(2) : n.toFixed(4)}`;
+}
+
+// What labelling the chosen photos with a workflow costs, from GET projects/<ref>/detect-estimate/ (backend
+// workflow_label.estimate: {source, workflow, photos, price_usd, estimate_usd, note}): one sentence, and the note.
+export function workflowEstimateWords(body) {
+  if (!body || typeof body !== 'object') return { text: '', note: '' };
+  const photos = Number(body.photos) || 0;
+  const price = Number(body.price_usd);
+  const name = body.workflow?.name ? `${body.workflow.name} (version ${body.workflow.version})` : 'This workflow';
+  const each = price > 0 ? `${usdText(price)} a photo` : 'no model charge a photo';
+  const all = price > 0 ? `, so at least ${usdText(body.estimate_usd)} for ${photos} photo${photos === 1 ? '' : 's'}` : '';
+  return { text: `${name} costs at least ${each}${all}, paid from your balance.`, note: String(body.note || '') };
 }
 
 // What a source does and where it runs, as sentences: its ``what``, then its ``detail``, each ending in a full stop and

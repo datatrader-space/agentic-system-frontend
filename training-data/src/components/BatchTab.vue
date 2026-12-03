@@ -6,11 +6,15 @@
 // A project's Deploy page shows it with ``projectRef``: that project's batches, and a start for that project only.
 // "A workflow" (VISION_WORKFLOWS_PLAN.md 5.3): a published workflow that starts with "Each camera frame" answers each
 // photo instead of a model (options.workflows lists the ones this person may run); it is sent without a model.
+// "Evaluate a workflow" (ADM-1448 Phase 5, purpose ``evaluate``): a workflow over the labelled photos of a dataset
+// version, measured when it ends; its row shows precision, recall and mAP@0.5 (BatchEvaluation). A workflow batch says
+// what it costs before it starts (batchApi.estimate, the server's figures and words).
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Activity, Ban, Check, Download, ExternalLink, Images, Info, Layers, LoaderCircle, Plus, RefreshCw } from 'lucide-vue-next';
 import DeploymentHeader from './DeploymentHeader.vue';
 import DeploymentMetrics from './DeploymentMetrics.vue';
 import DeploymentToolbar from './DeploymentToolbar.vue';
+import BatchEvaluation from './BatchEvaluation.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -18,7 +22,7 @@ import { timeAgo } from '../api/workspace.js';
 import {
   batchApi, DEFAULT_LIMIT, photoChoices, sourceOf, photosText, limitProblem, startProblem, modelLabel, batchSummary,
   batchState, isActive, anyActive, progressParts, progressText, changeNotes, POLL_MS, batchesOfProject, batchProjectProblem,
-  batchWorkflows, batchWhat, NO_BATCH_WORKFLOW,
+  batchWorkflows, batchWhat, NO_BATCH_WORKFLOW, EVALUATE, evaluationChoices, NO_LABELLED_VERSION, estimateText, isEvaluation,
 } from '../api/batch.js';
 import { WORKFLOW_BUILDER_PATH } from '../api/streaming.js';
 
@@ -66,26 +70,51 @@ onUnmounted(() => { gone = true; stopPolling(); });
 
 // ── "New batch" ────────────────────────────────────────────────────────────────────────────────────
 const creating = ref(false); const starting = ref(false); const formError = ref(''); const fieldErrors = ref({});
-const form = ref({ project: '', by: 'model', model: '', workflow: '', photos: 'all' });
-const byWorkflow = computed(() => form.value.by === 'workflow');
+const form = ref({ project: '', purpose: 'answer', by: 'model', model: '', workflow: '', photos: 'all' });
+const evaluating = computed(() => form.value.purpose === EVALUATE);
+const byWorkflow = computed(() => evaluating.value || form.value.by === 'workflow');
 const chosenWorkflow = computed(() => workflows.value.find(w => w.id === String(form.value.workflow)) || null);
 const chosenProject = computed(() => projects.value.find(p => p.ref === form.value.project) || null);
 const models = computed(() => chosenProject.value?.models || []);
 const chosenModel = computed(() => models.value.find(m => String(m.number) === String(form.value.model)) || null);
-const choices = computed(() => photoChoices(chosenProject.value));
+const choices = computed(() => (evaluating.value ? evaluationChoices(chosenProject.value) : photoChoices(chosenProject.value)));
 const chosenPhotos = computed(() => choices.value.find(c => c.value === form.value.photos) || null);
 const projectProblem = computed(() => batchProjectProblem(page.value?.options, props.projectRef));
 const why = computed(() => projectProblem.value || startProblem({ may: may.value, project: chosenProject.value, by: form.value.by, model: chosenModel.value,
-  workflow: chosenWorkflow.value, workflows: workflows.value, choice: chosenPhotos.value, limit: limit.value }));
+  workflow: chosenWorkflow.value, workflows: workflows.value, choice: chosenPhotos.value, limit: limit.value, purpose: form.value.purpose }));
 const summary = computed(() => (why.value ? '' : batchSummary(chosenProject.value, byWorkflow.value ? chosenWorkflow.value : chosenModel.value,
-  chosenPhotos.value, { byWorkflow: byWorkflow.value })));
+  chosenPhotos.value, { byWorkflow: byWorkflow.value, purpose: form.value.purpose })));
+
+// What a workflow batch or an evaluation costs, read from the server whenever its choices change while the dialog is
+// open (nothing is run or charged). A refusal is the server's words and keeps Start off; a lost answer only says so.
+const estimate = ref({ loading: false, text: '', error: '', refused: false });
+let estimateAsked = 0;
+async function readEstimate() {
+  const mine = ++estimateAsked;
+  if (!creating.value || !byWorkflow.value || !chosenWorkflow.value || !chosenPhotos.value || why.value) { estimate.value = { loading: false, text: '', error: '', refused: false }; return; }
+  estimate.value = { loading: true, text: '', error: '', refused: false };
+  const { source, version } = sourceOf(form.value.photos);
+  try {
+    const body = await batchApi.estimate({ project: form.value.project, workflow: form.value.workflow, source, version, purpose: form.value.purpose });
+    if (mine === estimateAsked) estimate.value = { loading: false, text: estimateText(body), error: '', refused: false };
+  } catch (e) {
+    if (mine === estimateAsked) estimate.value = { loading: false, text: '', error: e.message, refused: !(e.code === 'network' || e.code === 'timeout') };
+  }
+}
+watch(() => [creating.value, form.value.purpose, form.value.by, form.value.project, String(form.value.workflow), form.value.photos, why.value], readEstimate);
 
 // A changed project keeps the model and the photos only while they are still its own.
 watch(() => form.value.project, () => {
   if (!models.value.some(m => String(m.number) === String(form.value.model))) form.value.model = models.value[0] ? String(models.value[0].number) : '';
-  if (!choices.value.some(c => c.value === form.value.photos)) form.value.photos = 'all';
+  keepPhotos();
   fieldErrors.value = {};
 });
+// An evaluation measures a workflow against a labelled version only: its choices are those versions.
+watch(() => form.value.purpose, () => { keepPhotos(); fieldErrors.value = {}; });
+function keepPhotos() {
+  if (choices.value.some(c => c.value === form.value.photos)) return;
+  form.value.photos = evaluating.value ? (choices.value[0]?.value || '') : 'all';
+}
 
 function openCreate() {
   const first = props.projectRef ? projects.value.find(p => p.ref === props.projectRef)
@@ -93,7 +122,7 @@ function openCreate() {
   // A project without a trained model, or a server where model batches are off, starts on "A workflow" when there
   // is one to choose.
   const by = (!first?.models?.length || may.value.models === false) && workflows.value.length ? 'workflow' : 'model';
-  form.value = { project: first?.ref || '', by, model: first?.models?.[0] ? String(first.models[0].number) : '', workflow: workflows.value[0]?.id || '', photos: 'all' };
+  form.value = { project: first?.ref || '', purpose: 'answer', by, model: first?.models?.[0] ? String(first.models[0].number) : '', workflow: workflows.value[0]?.id || '', photos: 'all' };
   const fits = photoChoices(first).find(c => !limitProblem(c.photos, limit.value));
   if (fits) form.value.photos = fits.value;
   formError.value = ''; fieldErrors.value = {}; said.value = '';
@@ -106,7 +135,7 @@ async function startBatch() {
   starting.value = true;
   try {
     const { source, version } = sourceOf(form.value.photos);
-    const body = await batchApi.start({ project: form.value.project, source, version,
+    const body = await batchApi.start({ project: form.value.project, source, version, purpose: form.value.purpose,
       ...(byWorkflow.value ? { workflow: form.value.workflow } : { model: Number(form.value.model) }) });
     take(body);
     said.value = body?.said || 'The batch has started.';
@@ -181,7 +210,7 @@ function whenText(b) {
       <li v-for="b in visibleBatches" :key="b.id" class="bt-row" :class="b.state">
         <div class="bt-what">
           <strong>{{ b.project.name }}</strong>
-          <span>{{ batchWhat(b) }}</span>
+          <span>{{ batchWhat(b) }} <UiBadge v-if="isEvaluation(b)" tone="purple">Evaluation</UiBadge></span>
           <small><Images :size="13" aria-hidden="true"/> {{ sourceLabel(b) }}</small>
           <small>{{ whenText(b) }}<template v-if="b.by">, by {{ b.by }}</template></small>
         </div>
@@ -193,7 +222,9 @@ function whenText(b) {
             <span class="bt-failed" :style="{ width: `${progressParts(b).failed}%` }"></span>
           </div>
           <p class="bt-count"><span>{{ progressText(b) }}</span><span class="bt-pct" aria-hidden="true">{{ progressParts(b).percent }}%</span></p>
-          <p v-if="b.state === 'failed' && b.error" class="bt-why">{{ b.error }}</p>
+          <p v-if="(b.state === 'failed' || isEvaluation(b)) && b.error" class="bt-why">{{ b.error }}</p>
+          <p v-if="isEvaluation(b) && isActive(b)" class="bt-help">Its precision, recall and mAP@0.5 are shown here when it ends.</p>
+          <p v-else-if="isEvaluation(b) && b.state !== 'done' && !b.error" class="bt-help">An evaluation that does not finish measures nothing: part of a version is no measure of it.</p>
           <p v-if="downloadError[b.id]" class="field-error" role="alert">{{ downloadError[b.id] }}</p>
         </div>
 
@@ -201,6 +232,8 @@ function whenText(b) {
           <UiBadge :tone="batchState(b)[0]"><LoaderCircle v-if="isActive(b)" class="bt-spin" :size="12" aria-hidden="true"/>{{ batchState(b)[1] }}</UiBadge>
           <small v-if="isActive(b) && b.stage_label">{{ b.stage_label }}</small>
         </div>
+
+        <BatchEvaluation v-if="isEvaluation(b) && b.metrics" class="bt-eval" :metrics="b.metrics" :name="batchWhat(b)"/>
 
         <div class="bt-acts">
           <UiButton v-if="b.may.download" :disabled="downloading === b.id" :aria-label="`Download results of the batch of ${b.project.name}`" @click="download(b)">
@@ -217,6 +250,20 @@ function whenText(b) {
         <p class="dialog-description">Choose what answers each photo and the photos it should look at. Nothing starts until you press Start batch.</p>
 
         <fieldset class="bt-field">
+          <legend>What the batch is for</legend>
+          <div class="bt-choices">
+            <label class="bt-choice" :class="{ chosen: !evaluating }">
+              <input v-model="form.purpose" type="radio" name="bt-purpose" value="answer" aria-describedby="bt-purpose-run-help" data-test="bt-purpose-run">
+              <span><strong>Run</strong><small id="bt-purpose-run-help">Look at each photo and save what is found, in one file to download.</small></span>
+            </label>
+            <label class="bt-choice" :class="{ chosen: evaluating, off: !workflows.length }">
+              <input v-model="form.purpose" type="radio" name="bt-purpose" value="evaluate" :disabled="!workflows.length" aria-describedby="bt-purpose-eval-help" data-test="bt-purpose-evaluate">
+              <span><strong>Evaluate against a labelled dataset version</strong><small id="bt-purpose-eval-help">A workflow looks at a version's labelled photos, and what it found is measured against the labels: precision, recall and mAP@0.5.</small></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset v-if="!evaluating" class="bt-field">
           <legend>Answer each photo with</legend>
           <div class="bt-choices">
             <label class="bt-choice" :class="{ chosen: form.by === 'model', off: may.models === false }">
@@ -266,27 +313,30 @@ function whenText(b) {
         </div>
 
         <fieldset class="bt-field">
-          <legend>Photos</legend>
+          <legend>{{ evaluating ? 'Labelled dataset version' : 'Photos' }}</legend>
           <div class="bt-choices">
             <label v-for="c in choices" :key="c.value" class="bt-choice" :class="{ chosen: form.photos === c.value, over: !!limitProblem(c.photos, limit) }">
               <input v-model="form.photos" type="radio" name="bt-photos" :value="c.value" :aria-describedby="limitProblem(c.photos, limit) ? `bt-over-${c.value}` : undefined">
               <span><strong>{{ c.label }}</strong>
-                <small>{{ photosText(c.photos) }}</small>
+                <small>{{ evaluating ? `${photosText(c.photos)} labelled, of ${c.all}` : photosText(c.photos) }}</small>
                 <small v-if="limitProblem(c.photos, limit)" :id="`bt-over-${c.value}`" class="bt-over">{{ c.photos ? `More than ${limit} photos` : 'No photos' }}</small></span>
             </label>
           </div>
-          <p v-if="!choices.length" class="bt-help">Choose a project first.</p>
+          <p v-if="!choices.length" class="bt-help" :data-test="evaluating ? 'bt-no-labelled' : undefined">{{ !chosenProject ? 'Choose a project first.' : evaluating ? NO_LABELLED_VERSION : 'Choose a project first.' }}</p>
           <p class="bt-help">{{ limitNote }}</p>
           <p v-if="fieldErrors.photos" class="field-error" role="alert">{{ fieldErrors.photos }}</p>
         </fieldset>
 
         <p v-if="summary" class="bt-summary" aria-live="polite">{{ summary }}<template v-if="!byWorkflow"> If another model of this project is open on its Try page, it stops there.</template></p>
+        <p v-if="estimate.loading" class="bt-estimate" role="status">Working out what this costs…</p>
+        <p v-else-if="estimate.text" class="bt-estimate" aria-live="polite" data-test="bt-estimate">{{ estimate.text }}</p>
+        <p v-else-if="estimate.error" class="field-error" role="alert" data-test="bt-estimate-error">{{ estimate.error }}</p>
         <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
         <div class="bt-actions">
           <p v-if="why" id="bt-why" class="bt-whynot">{{ why }}</p>
           <UiButton @click="creating=false">Cancel</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!why || starting" :aria-describedby="why ? 'bt-why' : undefined">
-            <LoaderCircle v-if="starting" class="bt-spin" :size="15" aria-hidden="true"/> {{ starting ? 'Starting…' : 'Start batch' }}
+          <UiButton type="submit" variant="primary" :disabled="!!why || starting || estimate.refused" :aria-describedby="why ? 'bt-why' : undefined">
+            <LoaderCircle v-if="starting" class="bt-spin" :size="15" aria-hidden="true"/> {{ starting ? 'Starting…' : evaluating ? 'Start evaluation' : 'Start batch' }}
           </UiButton>
         </div>
       </form>
@@ -372,6 +422,8 @@ function whenText(b) {
 .bt-link{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--aadml-primary);font-weight:600;text-decoration:underline}
 .bt-link:hover{color:var(--aadml-primary-dark)}
 .bt-help{margin:8px 0 0!important;font-size:12px!important;line-height:1.5!important;color:#5f6d82!important}
+.bt-estimate{margin:10px 0 0!important;padding:10px 14px;border:1px solid var(--aadml-soft);border-radius:9px;background:var(--aadml-tint);color:#22304a!important;font-size:13px;line-height:1.55}
+.bt-eval{grid-column:1 / -1}
 .bt-summary{margin:20px 0 0!important;padding:10px 14px;border-radius:9px;background:#f4f6fa;color:#22304a!important;font-size:13px;line-height:1.55}
 .bt-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
 .bt-actions .button,.dialog-actions .button{min-height:44px}

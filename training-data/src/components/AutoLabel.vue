@@ -17,7 +17,8 @@ import { ArrowLeft, ArrowRight, ChevronRight, Image as ImageIcon, Plus, Zap, Che
 import AutoLabelAgent from './AutoLabelAgent.vue';
 import LabelingWorkflow from './LabelingWorkflow.vue';
 import ModelSourcePicker from './ModelSourcePicker.vue';
-import { costOf, fillOpacityOf, reasonOnly, sameAnswer, sentence, startsServer } from '../sourceFamilies.js';
+import WorkflowEstimate from './WorkflowEstimate.vue';
+import { costOf, fillOpacityOf, isWorkflowSource, reasonOnly, sameAnswer, sentence, startsServer } from '../sourceFamilies.js';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -39,7 +40,11 @@ const previews = ref([]);                      // [{image, state: 'asking'|'wait
 let timers = []; let stopped = false;
 
 const current = computed(() => sources.value.find(s => s.id === chosen.value) || null);
-const blocked = computed(() => !current.value || !!current.value.unavailable);
+// A published workflow (ADM-1448 Phase 5) says what the chosen photos cost before it runs (WorkflowEstimate, the
+// server's estimate); a refusal there is the reason it cannot run, in the server's words.
+const isWorkflow = computed(() => isWorkflowSource(current.value));
+const estimateRefused = ref('');
+const blocked = computed(() => !current.value || !!current.value.unavailable || (isWorkflow.value && !!estimateRefused.value));
 const detail = computed(() => current.value?.detail || '');
 const cost = computed(() => costOf(current.value));
 const shown = computed(() => previews.value[Math.min(focus.value, previews.value.length - 1)] || null);
@@ -50,6 +55,7 @@ const stateWords = computed(() => {
   if (!current.value) return ['Choose a model', 'Pick the model that draws the head start.'];
   if (!asked.value.length) return ['Add your classes', 'Add a class or use a saved workflow before previewing.'];
   if (current.value.unavailable) return ['This model cannot be used now', reasonOnly(current.value.unavailable)];
+  if (isWorkflow.value && estimateRefused.value) return ['This workflow cannot be used now', estimateRefused.value];
   if (generating.value) return ['Generating the preview', 'The model is looking at the preview photos.'];
   // The reason itself, not a pointer to it (live, 2026-11-16: the refusal sat below the photo, out of view).
   if (previews.value.some(p => p.state === 'refused')) return ['Preview needs attention', (shown.value?.state === 'refused' && shown.value.error) || previews.value.find(p => p.state === 'refused').error];
@@ -214,6 +220,7 @@ function start() { confirmOpen.value = false; emit('autolabel', chosen.value); }
         <h3 class="auto-step-heading">Model</h3>
         <ModelSourcePicker v-model="chosen" :sources="sources" :loading="loading" :disabled="generating||busy" :empty="error ? 'The models could not be loaded' : 'No model is ready here yet'"/>
         <p v-if="error" class="field-error" role="alert">{{ error }} <UiButton @click="loadSources">Try again</UiButton></p>
+        <WorkflowEstimate v-if="isWorkflow" :project-ref="state.ref" :source="current" :photos="previews.length || picked.length" @refused="estimateRefused=$event"/>
 
 
         <h3 class="auto-gap auto-step-heading">Classes <UiBadge>{{ asked.length }} / {{ state.classes.length }}</UiBadge></h3>
@@ -301,7 +308,9 @@ function start() { confirmOpen.value = false; emit('autolabel', chosen.value); }
     <UiDialog :open="confirmOpen" title="Label this batch" @close="confirmOpen=false">
       <p class="dialog-description">The {{ media.length }} photo{{ media.length===1?'':'s' }} of this batch are given to you to label. Each photo opens in the editor as it is. To start from what <strong>{{ current ? label(current) : '' }}</strong> finds, press “Find Objects with AI” (M), then Find objects; you check every shape it drew and send the photo to review.</p>
       <p class="dialog-description">{{ current ? label(current) : '' }} becomes the model “Find Objects with AI” offers you first in this project. You can change it there.</p>
-      <p v-if="cost" class="dialog-description">A model runs only when you ask it. Each photo you ask it about is charged to you: {{ sentence(cost) }}</p>
+      <WorkflowEstimate v-if="isWorkflow&&confirmOpen" :project-ref="state.ref" :source="current" :photos="media.length"/>
+      <p v-if="isWorkflow" class="dialog-description">The workflow runs only when you ask it, one photo at a time; each photo is charged then.</p>
+      <p v-else-if="cost" class="dialog-description">A model runs only when you ask it. Each photo you ask it about is charged to you: {{ sentence(cost) }}</p>
       <p v-else-if="current&&detail" class="dialog-description">A model runs only when you ask it. {{ label(current) }}: {{ detail }}.</p>
       <p v-if="current?.research_only" class="dialog-description">This model is for research or evaluation use only. A label started from its answer says so, so that it can be left out later.</p>
       <div class="dialog-actions"><UiButton @click="confirmOpen=false">Cancel</UiButton><UiButton variant="primary" :disabled="busy" @click="start"><Check :size="15"/> Start labelling</UiButton></div>

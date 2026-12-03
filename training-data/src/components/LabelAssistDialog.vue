@@ -1,7 +1,9 @@
 <script setup>
 // Label Assist (agentic-docs/LABEL_EDITOR_TOOLS_PLAN.md 2.3): a dialog over the photo. The models are in three tabs by
 // their ``tab`` (contract C6: 'ai' foundation models and vision + SAM 3 pairs, 'yours' trained in this project,
-// 'published' AADML's and the workspace's open models); a source without ``tab`` is in none (nothing is guessed).
+// 'published' AADML's and the workspace's open models, 'workflows' the published frame workflows of the workspace this
+// person may run, ADM-1448 Phase 5); a source without ``tab`` is in none (nothing is guessed). A workflow says what this
+// photo costs before it runs (WorkflowEstimate, the server's estimate); a refusal there keeps Label with AI off.
 // One model is chosen with the same picker as Auto Label (ModelSourcePicker, with its Polygons / Masks switch); the
 // project's classes are chips, ticked as Auto Label left them (askedClasses), untick one to skip it; "+ Add class"
 // follows the editor's own rules (only a person who may change classes, never while they are locked). A description
@@ -12,8 +14,9 @@ import { Check, ExternalLink, Plus, Search, WandSparkles } from 'lucide-vue-next
 import UiButton from './UiButton.vue';
 import UiDialog from './UiDialog.vue';
 import ModelSourcePicker from './ModelSourcePicker.vue';
+import WorkflowEstimate from './WorkflowEstimate.vue';
 import { askedClasses } from '../api/annotate.js';
-import { costOf, groupSources, sentence } from '../sourceFamilies.js';
+import { costOf, groupSources, isWorkflowSource, sentence } from '../sourceFamilies.js';
 import { helpArticle, MASKS_POLYGONS_SLUG } from '../editorTools.js';
 
 const props = defineProps({
@@ -31,9 +34,14 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'run', 'find']);
 
-const ASSIST_TABS = [{ id: 'ai', name: 'AI models' }, { id: 'yours', name: 'Your models' }, { id: 'published', name: 'Published models' }];
+const ASSIST_TABS = [{ id: 'ai', name: 'AI models' }, { id: 'yours', name: 'Your models' }, { id: 'published', name: 'Published models' },
+  { id: 'workflows', name: 'Workflows' }];
+const EMPTY = {
+  yours: 'No model is trained in this project yet. Train one on its labelled photos, or choose another tab.',
+  workflows: 'No published workflow you may run is here. In the Workflow Builder, publish one that starts with "Each camera frame": the objects of its Outputs step become shapes of the classes of this project.',
+};
 const tab = ref('ai'); const pick = ref(''); const ticked = ref([]); const described = ref({});
-const describing = ref(false);
+const describing = ref(false); const estimateRefused = ref('');
 const adding = ref(false); const newName = ref(''); const addError = ref(''); const addBusy = ref(false); const nameBox = ref(null);
 const tabSources = computed(() => props.sources.filter(s => s.tab === tab.value));
 // The models a tab offers, counted as the picker shows them: one row per model or pair (its Polygons and Masks are one).
@@ -69,13 +77,15 @@ async function saveAdd() {
   catch (e) { addError.value = e.message; } finally { addBusy.value = false; }
 }
 // What one photo costs with the chosen model, in words ('' when its words name no price: a model of this project).
+const isWorkflow = computed(() => isWorkflowSource(current.value));
 const price = computed(() => {
-  const s = current.value; if (!s) return '';
+  const s = current.value; if (!s || isWorkflowSource(s)) return '';      // a workflow: WorkflowEstimate says it
   if (s.hosted?.price) return `${s.hosted.price}, paid from your balance.`;
   const cost = costOf(s);
   return cost ? `${sentence(cost)} Paid from your balance.` : '';
 });
 const blocked = computed(() => !current.value ? 'Choose a model.' : current.value.unavailable ? current.value.unavailable
+  : isWorkflow.value && estimateRefused.value ? estimateRefused.value
   : !ticked.value.length ? 'Tick at least one class for the model to look for.' : '');
 const shownTicked = computed(() => props.classes.filter(c => ticked.value.includes(c.name)));
 function run() {
@@ -95,8 +105,9 @@ function run() {
     </div>
     <div id="assist-panel" class="assist-panel" role="tabpanel" :aria-labelledby="`assist-tab-${tab}`">
       <ModelSourcePicker v-if="tabSources.length" v-model="pick" :sources="tabSources" inline :disabled="busy"/>
-      <p v-else class="assist-empty">{{ tab==='yours' ? 'No model is trained in this project yet. Train one on its labelled photos, or choose another tab.' : 'No model is offered here yet. Choose another tab.' }}</p>
-      <a v-if="tabSources.length" class="assist-link" :href="helpArticle(MASKS_POLYGONS_SLUG)" target="_blank" rel="noopener">Masks or polygons: what changes <ExternalLink :size="12" aria-hidden="true"/></a>
+      <p v-else class="assist-empty">{{ EMPTY[tab] || 'No model is offered here yet. Choose another tab.' }}</p>
+      <WorkflowEstimate v-if="isWorkflow" :project-ref="projectRef" :source="current" :photos="1" @refused="estimateRefused=$event"/>
+      <a v-if="tabSources.length&&!isWorkflow" class="assist-link" :href="helpArticle(MASKS_POLYGONS_SLUG)" target="_blank" rel="noopener">Masks or polygons: what changes <ExternalLink :size="12" aria-hidden="true"/></a>
     </div>
     <fieldset class="assist-classes">
       <legend>Classes to label</legend>

@@ -1,9 +1,12 @@
 // Batch Processing on the workspace Deployments page: one model of a project, or a published workflow that starts with
 // "Each camera frame" (VISION_WORKFLOWS_PLAN.md 5.3), run over that project's own photos, followed while it runs, and
 // its results downloaded as one JSON Lines file.
-// Backend: training_models_data/batch_api.py (workspace/batches/, .../<id>/cancel/, .../<id>/results/).
+// Backend: training_models_data/batch_api.py (workspace/batches/, .../estimate/, .../<id>/cancel/, .../<id>/results/).
+// Evaluate a workflow (ADM-1448 Phase 5, purpose ``evaluate``): a workflow over the LABELLED photos of a dataset
+// version, measured when it ends (workflow_evaluation.report on the row's ``metrics``: precision, recall, mAP@0.5).
 import { apiFetch, activeWorkspace, ApiError } from './client.js';
 import { workflowChoices } from './streaming.js';
+import { usdText as usd } from '../sourceFamilies.js';
 
 const APP = '/training-data/app';
 const enc = encodeURIComponent;
@@ -13,17 +16,23 @@ const SLOW = 30000;
 export const batchApi = {
   list: () => apiFetch(`${APP}/workspace/batches/`),
   // One of `model` (its number) and `workflow` (its id): a workflow batch is sent without a model.
-  start: ({ project, model, workflow, source, version }) => apiFetch(`${APP}/workspace/batches/`, {
-    method: 'POST', body: startBody({ project, model, workflow, source, version }), timeoutMs: SLOW,
+  start: ({ project, model, workflow, source, version, purpose }) => apiFetch(`${APP}/workspace/batches/`, {
+    method: 'POST', body: startBody({ project, model, workflow, source, version, purpose }), timeoutMs: SLOW,
+  }),
+  // What a WORKFLOW batch or an evaluation costs before it starts: {purpose, photos, price_usd, estimate_usd, too_many,
+  // limit, note}. Refused in the server's words (the same checks as a start); nothing is run or charged.
+  estimate: ({ project, workflow, source, version, purpose }) => apiFetch(`${APP}/workspace/batches/estimate/`, {
+    method: 'POST', body: startBody({ project, workflow, source, version, purpose }), timeoutMs: SLOW,
   }),
   cancel: id => apiFetch(`${APP}/workspace/batches/${enc(id)}/cancel/`, { method: 'POST', body: {} }),
   download: id => downloadResults(id),
 };
 
-export function startBody({ project, model, workflow, source, version }) {
+export const EVALUATE = 'evaluate';
+export function startBody({ project, model, workflow, source, version, purpose }) {
   const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
   const head = byWorkflow ? { project, workflow: Number(workflow) } : { project, model };
-  return { ...head, source, ...(source === 'version' ? { version } : {}) };
+  return { ...head, source, ...(source === 'version' ? { version } : {}), ...(purpose === EVALUATE ? { purpose: EVALUATE } : {}) };
 }
 
 // The results are a file, not JSON: asked for with the person's own session and the selected workspace, as every
@@ -74,7 +83,7 @@ export function photoChoices(project) {
   if (!project) return [];
   const all = { value: 'all', label: 'All photos', photos: Number(project.photos) || 0 };
   const versions = (project.versions || []).map(v => ({
-    value: `version:${v.name}`, version: v.name, photos: Number(v.photos) || 0,
+    value: `version:${v.name}`, version: v.name, photos: Number(v.photos) || 0, labelled: Number(v.labelled) || 0,
     label: v.title ? `${v.title} (${v.name})` : `${v.kind_label || 'Dataset version'} ${v.name}`,
   }));
   return [all, ...versions];
@@ -85,6 +94,14 @@ export function sourceOf(value) {
   const text = String(value || '');
   return text.startsWith('version:') ? { source: 'version', version: text.slice('version:'.length) } : { source: 'all', version: '' };
 }
+
+// The choices an evaluation may measure against: the dataset versions that have labelled photos, each counted by them
+// (the server measures only a version's photos that carry a label).
+export function evaluationChoices(project) {
+  return photoChoices(project).filter(c => c.version && c.labelled > 0)
+    .map(c => ({ ...c, photos: c.labelled, all: c.photos }));
+}
+export const NO_LABELLED_VERSION = 'No dataset version of this project has labelled photos yet. Publish a version of labelled photos, then evaluate a workflow against it.';
 
 export const photosText = n => `${Number(n || 0).toLocaleString('en-US')} photo${Number(n) === 1 ? '' : 's'}`;
 
@@ -102,10 +119,17 @@ export const batchWorkflows = options => workflowChoices(options);
 export const NO_BATCH_WORKFLOW = 'No workflow can answer photos yet. In the Workflow Builder, make one that starts with "Each camera frame", then publish it.';
 
 // Why the start button is off, in the order a person fixes it; '' when it can start. `by`: 'model' or 'workflow'.
-export function startProblem({ may, project, by = 'model', model, workflow, workflows = [], choice, limit = DEFAULT_LIMIT }) {
+export function startProblem({ may, project, by = 'model', model, workflow, workflows = [], choice, limit = DEFAULT_LIMIT, purpose = '' }) {
   if (may && may.start === false) return may.reason || 'Batches cannot start here right now.';
   if (!project) return 'Choose a project.';
   if (project.running) return `${project.name} already has a batch running. Wait for it to end, or cancel it.`;
+  if (purpose === EVALUATE) {
+    if (!(workflows || []).length) return NO_BATCH_WORKFLOW;
+    if (!workflow) return 'Choose the workflow to evaluate.';
+    if (!evaluationChoices(project).length) return NO_LABELLED_VERSION;
+    if (!choice || !choice.version) return 'Choose the labelled dataset version to measure against.';
+    return limitProblem(choice.photos, limit);
+  }
   if (by === 'workflow') {
     if (!(workflows || []).length) return NO_BATCH_WORKFLOW;
     if (!workflow) return 'Choose the workflow that answers each photo.';
@@ -138,14 +162,62 @@ export function batchWhat(b) {
 
 // The line shown above Start: what will happen, in one sentence. `answerer` is the model, or a workflow choice
 // ({ id, label }) with `byWorkflow`.
-export function batchSummary(project, answerer, choice, { byWorkflow = false } = {}) {
+export function batchSummary(project, answerer, choice, { byWorkflow = false, purpose = '' } = {}) {
   if (!project || !answerer || !choice) return '';
+  if (purpose === EVALUATE) {
+    return `The workflow ${answerer.label} will look at the ${photosText(choice.photos)} of ${choice.version} that carry a label. When it ends, what it found is measured against those labels: precision, recall and mAP@0.5, overall and for each class.`;
+  }
   const which = choice.value === 'all' ? `all ${photosText(choice.photos)} of ${project.name}` : `the ${photosText(choice.photos)} of ${choice.version}`;
   if (byWorkflow) {
     return `The workflow ${answerer.label} will look at ${which}, one at a time, and save the objects it finds in each. Each of its Find objects steps is charged on each photo, as one photo call is, from your balance.`;
   }
   return `${modelLabel(answerer)} will look at ${which}, one at a time, and save what it finds in each.`;
 }
+
+// What a WORKFLOW batch costs before it starts, from the estimate (batchApi.estimate), in words; '' with no estimate.
+export function estimateText(body) {
+  if (!body || typeof body !== 'object') return '';
+  const photos = Number(body.photos) || 0;
+  const price = Number(body.price_usd) || 0;
+  const head = price > 0
+    ? `At least ${usd(body.estimate_usd)} for ${photosText(photos)}: ${usd(price)} a photo, paid from your balance.`
+    : `No model of this workflow is charged a photo, for ${photosText(photos)}.`;
+  const over = body.too_many ? ` That is more than the ${Number(body.limit) || DEFAULT_LIMIT} photos a batch takes.` : '';
+  return `${head}${over}${body.note ? ` ${body.note}` : ''}`;
+}
+
+// An evaluation's report (the row's ``metrics``, backend workflow_evaluation.report) as the row shows it. Shares are
+// 0..1, or null when they cannot be measured (no labelled object, nothing found): said as a percent or "Not measured".
+export const shareText = v => (v === null || v === undefined || Number.isNaN(Number(v)) ? 'Not measured' : `${Math.round(Number(v) * 1000) / 10}%`);
+export function evaluationView(metrics) {
+  const test = metrics?.candidate?.test;
+  if (!test || typeof test !== 'object') return null;
+  const n = v => Number(v) || 0;
+  const perClass = Object.entries(test.per_class || {}).map(([name, row]) => ({
+    name, labelled: n(row?.true), found: n(row?.predicted), matched: n(row?.matched),
+    precision: shareText(row?.precision), recall: shareText(row?.recall), ap50: shareText(row?.ap50),
+  }));
+  const unscored = Object.entries(test.unscored || {}).map(([name, count]) => `${n(count)} ${name}`);
+  const counts = [
+    `${photosText(test.photos)} scored`,
+    n(test.photos_failed) ? `${photosText(test.photos_failed)} failed, not scored` : '',
+    n(test.labels_changed) ? `${n(test.labels_changed)} label${n(test.labels_changed) === 1 ? '' : 's'} changed since the version, not scored` : '',
+    n(test.photos_missing) ? `${photosText(test.photos_missing)} no longer in the version, not scored` : '',
+  ].filter(Boolean);
+  return {
+    overall: [
+      { key: 'precision', label: 'Precision', value: shareText(test.precision), help: 'Of the objects the workflow found, the share that match a label.' },
+      { key: 'recall', label: 'Recall', value: shareText(test.recall), help: 'Of the labelled objects, the share the workflow found.' },
+      { key: 'map50', label: 'mAP@0.5', value: shareText(test.map50), help: 'The mean over the classes of each class\'s average precision, a found box matching a label when they overlap by half (IoU 0.5).' },
+    ],
+    objects: `${n(test.matched_objects)} of ${n(test.true_objects)} labelled objects found, ${n(test.predicted_objects)} objects found in all.`,
+    perClass, counts,
+    unscored: unscored.length ? `Not scored, as no label has their class: ${unscored.join(', ')}.` : '',
+    version: String(metrics?.dataset_version || ''),
+    notMeasured: (metrics?.not_measured || []).map(String),
+  };
+}
+export const isEvaluation = b => b?.purpose === EVALUATE;
 
 // A batch's state chip: [tone, label].
 const TONES = { queued: 'neutral', running: 'purple', done: 'green', failed: 'red', cancelled: 'neutral' };
