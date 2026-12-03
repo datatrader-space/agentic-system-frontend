@@ -27,6 +27,20 @@ async function typeInto(el, value) { el.element.value = value; await el.trigger(
 describe('RouterSettings (logic.router)', () => {
   const router = (data) => [{ id: 'r', type: 'logic.router', data }]
 
+  it('a route kept from an old Condition shows its test and keeps it on an edit; Use filters instead switches it', async () => {
+    const condition = { expression: '{{trigger.n}} > 5' }
+    const ctx = mountEditor(RouterSettings, { nodeId: 'r', nodes: router({ routes: [{ id: 'true', label: '', match: 'all', filters: [], condition }], fallback: true, fallback_id: 'false' }) })
+    expect(wrapper.text()).toContain('From the old Condition step')
+    expect(wrapper.get('code.rt-kept__test').text()).toBe('{{trigger.n}} > 5')
+    expect(wrapper.text()).not.toContain('No filters: this route always runs.')
+    await typeInto(wrapper.get('input[id$="-l0"]'), 'Big')
+    expect(draft(ctx).routes[0]).toMatchObject({ label: 'Big', condition })
+    await wrapper.findAll('button').find((b) => b.text() === 'Use filters instead').trigger('click')
+    expect(draft(ctx).routes[0]).not.toHaveProperty('condition')
+    expect(draft(ctx).routes[0].filters).toEqual([{ left: '', op: 'eq', right: '' }])
+    expect(wrapper.find('code.rt-kept__test').exists()).toBe(false)
+  })
+
   it('adds, edits and reorders routes; Save writes exactly the §9.1 shape as one entry', async () => {
     const ctx = mountEditor(RouterSettings, { nodeId: 'r', nodes: router({ routes: [], fallback: true }) })
     const add = () => wrapper.findAll('button').find((b) => b.text() === 'Add route')

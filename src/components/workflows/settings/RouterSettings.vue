@@ -32,6 +32,17 @@
         >
       </FieldShell>
 
+      <!-- A route converted from a retired Condition (§5.4) runs that Condition's own test, kept as it was. -->
+      <div v-if="r.condition" class="rt-kept">
+        <p class="rt-note">From the old Condition step. This route runs when:</p>
+        <code class="rt-kept__test" translate="no">{{ conditionText(r.condition) || '(empty)' }}</code>
+        <p class="rt-help">It runs exactly as before. To change it, switch the route to filters.</p>
+        <button type="button" class="rt-add" :disabled="ro" @click="write(conditionToFilters(routes, ri))">
+          <Icon icon="lucide:list-filter" aria-hidden="true" />Use filters instead
+        </button>
+      </div>
+
+      <template v-else>
       <FieldShell v-if="r.filters.length > 1" :id="`${uid}-m${ri}`" title="Runs when">
         <select :id="`${uid}-m${ri}`" class="rt-in" :value="r.match" :disabled="ro" @change="write(updateRoute(routes, ri, { match: $event.target.value }))">
           <option value="all">All filters match</option>
@@ -63,6 +74,7 @@
       </div>
       <p v-if="!r.filters.length" class="rt-help">No filters: this route always runs.</p>
       <button type="button" class="rt-add" :disabled="ro" @click="addFilter(ri)"><Icon icon="lucide:plus" aria-hidden="true" />Add filter</button>
+      </template>
     </fieldset>
 
     <button type="button" class="rt-add" :disabled="ro" @click="write(addRoute(routes))"><Icon icon="lucide:plus" aria-hidden="true" />Add route</button>
@@ -82,7 +94,8 @@ import WfVarField from '../WfVarField.vue'
 import FieldShell from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
 import {
-  ROUTER_OPERATORS, addRoute, isUnaryOperator, moveRoute, newFilter, removeRoute, routerRoutes, updateFilter, updateRoute,
+  ROUTER_OPERATORS, addRoute, conditionText, conditionToFilters, isUnaryOperator, moveRoute, newFilter, removeRoute,
+  routerRoutes, updateFilter, updateRoute,
 } from './flowSteps'
 
 const editor = useNodeEditor()
@@ -128,5 +141,10 @@ function removeFilter(ri, fi) { write(updateRoute(routes.value, ri, { filters: r
 .rt-switch input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--vm-primary); }
 .rt-note, .rt-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
 .rt-note { color: var(--vm-ink-soft); }
+.rt-kept { display: grid; gap: 6px; min-width: 0; }
+.rt-kept__test {
+  display: block; padding: 7px 9px; border-radius: 6px; background: var(--vm-surface-soft); color: var(--vm-ink);
+  font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap;
+}
 @media (pointer: coarse) { .rt-icon, .rt-add { min-width: 44px; min-height: 44px; } }
 </style>

@@ -137,6 +137,10 @@
       <p v-if="frameWorkflow && !locked && can.run" id="wfb-frame-note" class="wfb-stage__note" role="note">
         <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }} Test asks for a photo.</span>
       </p>
+      <!-- ADM-1413 plan §5.4: an old draft's Condition / For-each opened converted; saving stores the new form. -->
+      <p v-else-if="convertedNoteText && can.edit && !locked" class="wfb-stage__note" role="note">
+        <Icon icon="lucide:refresh-cw" aria-hidden="true" /><span>{{ convertedNoteText }}</span>
+      </p>
 
       <div v-if="steps.error" class="wfb-overlay" role="alert">
         <div class="wfb-card">
@@ -362,6 +366,7 @@ import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
 import { FRAME_RUN_NOTE, isFrameWorkflow, runInputs } from '@/components/workflows/wfFrame'
+import { convertedNote } from '@/components/workflows/settings/flowSteps'
 import { copyText, parseClip, pasteOps } from '@/components/workflows/wfClipboard'
 import { activeState, explainErrorText, keepSecrets, newNoteId, readWorkflowJson, triggerChip, workflowJson } from '@/components/workflows/wfFrameBar'
 import { useTheme } from '@/composables/useTheme'
@@ -687,6 +692,7 @@ const IMAGE_MAX_BYTES = 15 * 1024 * 1024
 const clear = (o) => { for (const k of Object.keys(o)) delete o[k] }
 // "Each camera frame" (wfFrame.js): only a stream runs it; a test takes a photo for the frame.
 const frameWorkflow = computed(() => isFrameWorkflow(doc.nodes.value))
+const convertedNoteText = computed(() => convertedNote(doc.meta.converted))
 const inputsTitle = computed(() => (frameWorkflow.value ? 'Test on a photo' : 'Run with inputs'))
 const inputsDescription = computed(() => (frameWorkflow.value
   ? 'The photo stands in for one camera frame, {{trigger.image}}. A test calls no model, so Find objects finds nothing; Filter, Crop and Draw run.'

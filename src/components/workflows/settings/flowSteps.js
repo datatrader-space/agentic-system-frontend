@@ -26,7 +26,9 @@ export const isUnaryOperator = (op) => !!ROUTER_OPERATORS.find((o) => o.value ==
 
 export const newFilter = () => ({ left: '', op: 'eq', right: '' })
 
-/** The routes as saved, each in the exact §9.1 shape (a route missing a key reads as its default). */
+/** The routes as saved, each in the exact §9.1 shape (a route missing a key reads as its default). A route converted
+ *  from a retired Condition (ADM-1413 §5.4) keeps its `condition`: the engine evaluates it, as the Condition did, in
+ *  place of filters, so dropping it on an edit would turn the route into one that always runs. */
 export function routerRoutes(data) {
   const routes = Array.isArray(data?.routes) ? data.routes : []
   return routes.filter((r) => r && typeof r === 'object').map((r) => ({
@@ -34,7 +36,41 @@ export function routerRoutes(data) {
     label: r.label ?? '',
     match: r.match === 'any' ? 'any' : 'all',
     filters: (Array.isArray(r.filters) ? r.filters : []).map((f) => ({ left: f?.left ?? '', op: f?.op || 'eq', right: f?.right ?? '' })),
+    ...(r.condition && typeof r.condition === 'object' ? { condition: r.condition } : {}),
   }))
+}
+
+const _conditionRows = (c) => (Array.isArray(c?.conditions) ? c.conditions.filter((x) => x && typeof x === 'object') : [])
+
+/** A converted Condition's test in words, as it runs: its rows joined by AND / OR, or its expression. */
+export function conditionText(condition) {
+  const rows = _conditionRows(condition)
+  if (rows.length) {
+    const join = String(condition.join || 'AND').toUpperCase() === 'OR' ? ' OR ' : ' AND '
+    return rows.map((x) => [x.field, x.operator, x.value].map((p) => String(p ?? '').trim()).filter(Boolean).join(' ')).join(join)
+  }
+  return String(condition?.expression ?? '').trim()
+}
+
+// A Condition row's operator → the Router's (the engine compares both through the same comparator).
+const _CONDITION_OPS = Object.freeze({
+  '=': 'eq', '==': 'eq', '!=': 'ne', '<>': 'ne', '>': 'gt', '>=': 'gte', '<': 'lt', '<=': 'lte',
+  contains: 'contains', startswith: 'starts_with', endswith: 'ends_with', matches: 'matches',
+})
+
+/** The routes with route `index` changed from its kept Condition to filters, the person's choice. Rows whose operators
+ *  all have a Router operator start as those filters (OR becomes Any); otherwise (an expression, `in`, a bare value)
+ *  the route starts with one empty filter. */
+export function conditionToFilters(routes, index) {
+  const c = routes[index]?.condition
+  const rows = _conditionRows(c)
+  const mapped = rows.map((x) => ({ left: String(x.field ?? ''), op: _CONDITION_OPS[String(x.operator ?? '').trim()], right: String(x.value ?? '') }))
+  const exact = rows.length > 0 && mapped.every((f) => f.op)
+  return routes.map((r, i) => {
+    if (i !== index) return r
+    const { condition, ...rest } = r // eslint-disable-line no-unused-vars
+    return { ...rest, match: exact && String(c.join || 'AND').toUpperCase() === 'OR' ? 'any' : 'all', filters: exact ? mapped : [newFilter()] }
+  })
 }
 
 /** A route id not taken yet: route_<n>, one more than the highest number in use. */
@@ -119,3 +155,19 @@ export function headerDenied(name) {
   return !!n && (DENIED.has(n) || n.startsWith('proxy-'))
 }
 export const WEBHOOK_BODY_LIMIT = 1024 * 1024
+
+// ── Retired steps opened in their new form (§5.4) ──────────────────────────────────────────────────────────
+const _NEW_FORM = Object.freeze({
+  'logic.condition': 'each Condition is now a Router',
+  'logic.foreach': 'each For-each is now an Iterator, its step and an Array aggregator',
+})
+
+/** The builder's note for a draft that opened with retired steps converted (`converted_steps`: [{ id, from }]);
+ *  empty when there were none. */
+export function convertedNote(converted) {
+  const list = Array.isArray(converted) ? converted.filter((c) => c && _NEW_FORM[c.from]) : []
+  if (!list.length) return ''
+  const kinds = [...new Set(list.map((c) => c.from))].map((t) => _NEW_FORM[t])
+  const steps = list.length === 1 ? '1 old step was' : `${list.length} old steps were`
+  return `${steps} opened in the new form: ${kinds.join('; ')}. They run exactly as before. Save to keep the new form.`
+}

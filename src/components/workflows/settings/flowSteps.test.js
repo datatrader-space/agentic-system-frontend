@@ -2,8 +2,9 @@
 // connection changes a save makes when a step's named outputs change (nodeEditor branchEdgeOps).
 import { describe, expect, it } from 'vitest'
 import {
-  ROUTER_OPERATORS, addRoute, enclosingIterator, headerDenied, isUnaryOperator, moveRoute, nextRouteId, removeRoute,
-  routerRoutes, setVariables, updateFilter, upstreamIterators, varNameProblem,
+  ROUTER_OPERATORS, addRoute, conditionText, conditionToFilters, convertedNote, enclosingIterator, headerDenied,
+  isUnaryOperator, moveRoute, nextRouteId, removeRoute, routerRoutes, setVariables, updateFilter,
+  upstreamIterators, varNameProblem,
 } from './flowSteps'
 import { branchEdgeOps, mergeDraft } from './nodeEditor'
 
@@ -103,5 +104,40 @@ describe('the draft and the connection changes a save makes', () => {
     ]
     expect(branchEdgeOps(node, before, after, edges)).toEqual([{ op: 'remove_edge', id: 'a' }])
     expect(branchEdgeOps(node, before, { ...after, fallback: false }, edges)).toEqual([{ op: 'remove_edge', id: 'a' }, { op: 'remove_edge', id: 'c' }])
+  })
+})
+
+describe('a Router converted from a retired Condition (§5.4)', () => {
+  const kept = { conditions: [{ field: '{{trigger.n}}', operator: '>', value: '5' }, { field: '{{trigger.who}}', operator: '=', value: 'ok' }], join: 'OR' }
+  const data = { routes: [{ id: 'true', label: '', match: 'all', filters: [], condition: kept }], fallback: true, fallback_id: 'false' }
+
+  it('keeps the condition through an edit, so the route never turns into one that always runs', () => {
+    const routes = routerRoutes(data)
+    expect(routes[0].condition).toEqual(kept)
+    expect(moveRoute(addRoute(routes), 1, -1)[1].condition).toEqual(kept)
+    expect(routerRoutes({ routes: [{ id: 'route_1' }] })[0]).not.toHaveProperty('condition')
+  })
+
+  it('says the test as it runs: rows joined by their join, or the expression', () => {
+    expect(conditionText(kept)).toBe('{{trigger.n}} > 5 OR {{trigger.who}} = ok')
+    expect(conditionText({ expression: ' {{trigger.n}} > 5 ' })).toBe('{{trigger.n}} > 5')
+  })
+
+  it('switches to filters only when asked: rows with a Router operator become its filters, anything else starts empty', () => {
+    const next = conditionToFilters(routerRoutes(data), 0)[0]
+    expect(next).not.toHaveProperty('condition')
+    expect(next.match).toBe('any')
+    expect(next.filters).toEqual([{ left: '{{trigger.n}}', op: 'gt', right: '5' }, { left: '{{trigger.who}}', op: 'eq', right: 'ok' }])
+    const expr = conditionToFilters(routerRoutes({ routes: [{ id: 'true', condition: { expression: 'x in y' } }] }), 0)[0]
+    expect(expr.filters).toEqual([{ left: '', op: 'eq', right: '' }])
+    expect(expr.match).toBe('all')
+  })
+
+  it('names what was converted in the builder note, and is empty when nothing was', () => {
+    expect(convertedNote([])).toBe('')
+    expect(convertedNote(undefined)).toBe('')
+    expect(convertedNote([{ id: 'c', from: 'logic.condition' }])).toBe(
+      '1 old step was opened in the new form: each Condition is now a Router. They run exactly as before. Save to keep the new form.')
+    expect(convertedNote([{ id: 'c', from: 'logic.condition' }, { id: 'f', from: 'logic.foreach' }])).toContain('2 old steps were')
   })
 })

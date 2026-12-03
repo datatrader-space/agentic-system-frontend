@@ -165,6 +165,24 @@ describe('useWorkflowDoc', () => {
     expect(doc.dirty.value).toBe(false)
   })
 
+  // ADM-1413 plan §5.4: an old draft opens with its Condition / For-each converted; that is not what is stored yet.
+  it('a draft opened converted is unsaved for an editor until the save stores it, and never for a viewer', async () => {
+    const opened = (role) => makeApi({ getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: {
+      graph: { ...structuredClone(GRAPH), my_role: role, converted_steps: [{ id: 'c', from: 'logic.condition' }] },
+      agents: [], all_graphs: [], scripts: [] } }),
+    saveWorkflowGraph: vi.fn().mockResolvedValue({ data: { version: 4, etag: 'etag-2', status: 'draft', converted_steps: [] } }) })
+    const editor = setup(opened('editor')).doc
+    await editor.load()
+    expect(editor.meta.converted).toEqual([{ id: 'c', from: 'logic.condition' }])
+    expect(editor.dirty.value).toBe(true)
+    expect(await editor.save()).toBe(true)
+    expect(editor.meta.converted).toEqual([])
+    expect(editor.dirty.value).toBe(false)
+    const viewer = setup(opened('viewer')).doc
+    await viewer.load()
+    expect(viewer.dirty.value).toBe(false)
+  })
+
   it('a failed load says so and does not try other endpoints', async () => {
     const api = makeApi({ getWorkflowGraphBundle: vi.fn().mockRejectedValue(new Error('down')) })
     const { doc } = setup(api)

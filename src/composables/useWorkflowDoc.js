@@ -32,7 +32,7 @@ import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { WorkflowInputError } from '@/utils/workflowInput'
 import { isValidNodeId, newEdgeId } from '@/utils/wfVarExpr'
 import { fetchAllAgents } from '@/utils/workflowRunPolling'
-import { workflowRole } from '@/utils/workflowAccess'
+import { workflowCan, workflowRole } from '@/utils/workflowAccess'
 
 export const WORKFLOW_LEAVE_QUESTION = {
   title: 'Leave with unsaved changes?',
@@ -256,6 +256,8 @@ export function useWorkflowDoc(graphId, {
     // Workflow settings (ADM-1413 plan §10.2), saved with PATCH by updateSettings, never with the draft.
     settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null },
     folder: null, labels: [],
+    // The retired steps this draft opened converted (ADM-1413 plan §5.4: [{ id, from }]); empty once it is saved.
+    converted: [],
   })
   const agents = shallowRef([])
   const agentsError = ref('')
@@ -268,7 +270,10 @@ export function useWorkflowDoc(graphId, {
   const signature = () => JSON.stringify({ name: name.value, nodes: nodes.value, edges: edges.value, vars: vars.value, notes: notes.value })
   const saved = shallowRef(null)         // the edited state as last loaded or saved, for dirty and discard
   const savedSignature = ref('')
-  const dirty = computed(() => !!saved.value && signature() !== savedSignature.value)
+  // A draft that opened with retired steps converted (§5.4) differs from what is stored until it is saved, so an editor
+  // can save it at once (meta.converted is emptied by the save's answer).
+  const dirty = computed(() => !!saved.value && (signature() !== savedSignature.value
+    || (meta.converted.length > 0 && workflowCan(meta.myRole, 'edit'))))
 
   const resetListeners = new Set()
   function onReset(fn) { resetListeners.add(fn); return () => resetListeners.delete(fn) }
@@ -328,6 +333,7 @@ export function useWorkflowDoc(graphId, {
     if ('published_version_id' in data) meta.publishedVersionId = data.published_version_id
     if ('my_role' in data) meta.myRole = workflowRole(data.my_role)
     if (data.owner) meta.owner = data.owner
+    if (Array.isArray(data.converted_steps)) meta.converted = data.converted_steps
     absorbSettings(data)
   }
   function absorbSettings(g) {
@@ -355,6 +361,7 @@ export function useWorkflowDoc(graphId, {
       meta.myRole = workflowRole(g.my_role)
       meta.owner = g.owner || null
       meta.workspace = workspaceIdOf(g.workspace)
+      meta.converted = Array.isArray(g.converted_steps) ? g.converted_steps : []
       absorbSettings(g)
       allGraphs.value = data.all_graphs?.results || data.all_graphs || []
       scripts.value = data.scripts?.results || data.scripts || []
