@@ -2,7 +2,7 @@
   <div class="admin-panel admin-page">
     <div class="admin-header admin-page-header">
       <h1 class="gradient-text admin-page-title">Platform &amp; Users</h1>
-      <p class="subtitle admin-muted">Review users, access signals, and website activity.</p>
+      <p class="subtitle admin-muted">Manage user accounts, review sign-ins, and see website activity.</p>
     </div>
 
     <div v-if="!isStaff" class="access-denied">
@@ -84,7 +84,10 @@
           <label><span>Search users</span><input v-model="userSearch" type="search" placeholder="Name or email…" @input="searchUsers" /></label>
           <label><span>Sort</span><select v-model="userSort" @change="resetUsers"><option value="-date">Newest first</option><option value="date">Oldest first</option><option value="name">Name A–Z</option><option value="-name">Name Z–A</option><option value="cost">Highest cost</option></select></label>
           <label><span>Rows per page</span><select v-model.number="userPageSize" @change="resetUsers"><option :value="20">20</option><option :value="50">50</option><option :value="100">100</option></select></label>
+          <label><span>Status</span><select v-model="userStatus" name="user-status" @change="resetUsers"><option value="">All accounts</option><option value="active">Active</option><option value="disabled">Disabled</option><option value="unverified">Not verified</option><option value="staff">Staff</option></select></label>
+          <div class="users-create"><button type="button" class="btn btn-primary" data-act="create-user" @click="createOpen = true">Create user</button></div>
         </div>
+        <p v-if="userNotice" class="users-notice" role="status">{{ userNotice }}</p>
         <div v-if="userLoading" class="panel-loading">Loading...</div>
         <div v-else-if="userError" class="admin-data-error" role="alert"><span>{{ userError }}</span><button type="button" class="btn" @click="loadUsers">Retry users</button></div>
         <div v-else class="users-table-wrap admin-table-scroll">
@@ -93,21 +96,27 @@
               <tr>
                 <th>Username</th>
                 <th>Email</th>
+                <th>Status</th>
+                <th>Verified</th>
                 <th>Agents</th>
                 <th>Cost (USD)</th>
                 <th>Joined</th>
                 <th>Last Login</th>
+                <th><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!users.length"><td colspan="6" class="admin-muted">No user records match these filters.</td></tr>
+              <tr v-if="!users.length"><td colspan="9" class="admin-muted">No user records match these filters.</td></tr>
               <tr v-for="u in users" :key="u.id">
-                <td><strong>{{ u.username }}</strong></td>
+                <td><strong>{{ u.username }}</strong><small v-if="u.name" class="user-name">{{ u.name }}</small><small v-if="u.is_superuser || u.is_staff" class="user-role">{{ u.is_superuser ? 'Superuser' : 'Staff' }}</small></td>
                 <td>{{ u.email }}</td>
+                <td><span class="pill" :class="u.is_active ? 'ok' : 'bad'">{{ u.is_active ? 'Active' : 'Disabled' }}</span></td>
+                <td><span class="pill" :class="u.email_verified ? 'ok' : 'warn'">{{ u.email_verified ? 'Verified' : 'Not verified' }}</span></td>
                 <td>{{ u.agent_count }}</td>
                 <td>${{ u.total_cost_usd?.toFixed(2) }}</td>
                 <td>{{ formatDate(u.date_joined) }}</td>
                 <td>{{ u.last_login ? formatDate(u.last_login) : 'Never' }}</td>
+                <td><button type="button" class="btn btn-sm" :aria-label="`Manage ${u.username}`" @click="openManage(u)">Manage</button></td>
               </tr>
             </tbody>
           </table>
@@ -117,7 +126,15 @@
           <div class="user-page-actions"><button type="button" class="btn" :disabled="userPage <= 1" aria-label="Previous user page" @click="userPage--; loadUsers()">Previous</button><span>Page {{ userPage }} of {{ userPages }}</span><button type="button" class="btn" :disabled="userPage >= userPages" aria-label="Next user page" @click="userPage++; loadUsers()">Next</button></div>
         </div>
       </div>
+
+      <!-- Sign-in report: every attempt with its result and reason (ADM-1451) -->
+      <div ref="reportPanel" class="panel full-width admin-surface">
+        <AdminLoginReport ref="loginReport" />
+      </div>
     </div>
+
+    <AdminUserCreateDialog v-model:open="createOpen" @created="onCreated" />
+    <AdminUserManageDialog v-model:open="manageOpen" :user="managed" @changed="onChanged" @deleted="onDeleted" @show-signins="showSignins" />
   </div>
 </template>
 
@@ -126,6 +143,9 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useMeta } from '../composables/useMeta'
 import api from '../services/api'
 import AnalyticsPanel from '../components/admin/AnalyticsPanel.vue'
+import AdminLoginReport from '../components/admin/AdminLoginReport.vue'
+import AdminUserCreateDialog from '../components/admin/AdminUserCreateDialog.vue'
+import AdminUserManageDialog from '../components/admin/AdminUserManageDialog.vue'
 
 useMeta({ title: 'Platform & Users — AADML' })
 
@@ -140,7 +160,14 @@ const users = ref([])
 const userTotal = ref(0)
 const userLoading = ref(false)
 const userError = ref('')
-const userSearch = ref(''), userSort = ref('-date'), userPage = ref(1), userPageSize = ref(20)
+const userSearch = ref(''), userSort = ref('-date'), userPage = ref(1), userPageSize = ref(20), userStatus = ref('')
+const createOpen = ref(false), manageOpen = ref(false), managed = ref(null), userNotice = ref('')
+const loginReport = ref(null), reportPanel = ref(null)
+function openManage(u) { managed.value = u; manageOpen.value = true }
+function onCreated(data) { userNotice.value = `Created ${data.user.username}.${data.verification_sent ? ' A verification email was sent.' : ''}`; resetUsers() }
+function onChanged(u) { managed.value = u; users.value = users.value.map(x => (x.id === u.id ? { ...x, ...u } : x)) }
+function onDeleted(u) { userNotice.value = `Deleted ${u.username}.`; managed.value = null; loadUsers() }
+function showSignins(username) { manageOpen.value = false; loginReport.value?.showFor(username); reportPanel.value?.scrollIntoView?.({ block: 'start' }) }
 const userPages = computed(() => Math.max(1, Math.ceil(userTotal.value / userPageSize.value)))
 let userSearchTimer, userRequest = 0, userDisposed = false
 function resetUsers() { clearTimeout(userSearchTimer); userPage.value = 1; loadUsers() }
@@ -191,6 +218,7 @@ async function loadUsers() {
   try {
     const params = { sort: userSort.value, limit: userPageSize.value, offset: (userPage.value - 1) * userPageSize.value }
     if (userSearch.value.trim()) params.search = userSearch.value.trim()
+    if (userStatus.value) params.status = userStatus.value
     const { data } = await api.get('/admin/users/', { params, noCache: true })
     if (request !== userRequest) return
     users.value = data.users || []
@@ -340,6 +368,14 @@ function formatDate(d) {
 .alert-item { font-size: 0.85rem; padding: 0.25rem 0; color: var(--text-muted); }
 
 .users-table-wrap { overflow-x: auto; }
+.users-create { display: flex; align-items: flex-end; flex: 0 0 auto; }
+.users-notice { margin: 0 0 12px; font-size: 12px; color: var(--vm-green-ink); }
+.user-name, .user-role { display: block; color: var(--text-muted); font-size: 11px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pill.ok { color: var(--vm-green-ink); background: color-mix(in srgb, var(--vm-green-ink) 12%, transparent); }
+.pill.bad { color: var(--vm-red-ink); background: color-mix(in srgb, var(--vm-red-ink) 12%, transparent); }
+.pill.warn { color: var(--vm-amber-ink, #b45309); background: color-mix(in srgb, var(--vm-amber-ink, #b45309) 12%, transparent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .users-table {
   width: 100%;
   border-collapse: collapse;

@@ -6,7 +6,7 @@ const api=vi.hoisted(()=>({get:vi.fn()}))
 vi.mock('../services/api',()=>({default:api}))
 let wrapper
 afterEach(()=>{wrapper?.unmount();vi.useRealTimers()})
-function render(){return mount(AdminPanel,{global:{stubs:{AnalyticsPanel:true}}})}
+function render(){return mount(AdminPanel,{global:{stubs:{AnalyticsPanel:true,AdminLoginReport:true,AdminUserCreateDialog:true,AdminUserManageDialog:true}}})}
 describe('Platform & Users service states',()=>{
   it('uses the documented server paging, sorting, page-size, and debounced search parameters',async()=>{
     vi.useFakeTimers()
@@ -71,5 +71,25 @@ describe('Platform & Users service states',()=>{
     expect(api.get).toHaveBeenCalledExactlyOnceWith('/auth/check')
     expect(wrapper.text()).toContain('Access Restricted')
     expect(wrapper.find('.admin-grid').exists()).toBe(false)
+  })
+  it('shows each account status and verification, filters by status, and opens Manage and Create (ADM-1451)',async()=>{
+    api.get.mockReset().mockImplementation(path=>{
+      if(path==='/auth/check')return Promise.resolve({data:{user:{is_staff:true}}})
+      if(path==='/admin/users/')return Promise.resolve({data:{total:2,users:[
+        {id:1,username:'on',email:'on@example.test',is_active:true,email_verified:true,total_cost_usd:0},
+        {id:2,username:'off',email:'off@example.test',is_active:false,email_verified:false,is_staff:true,total_cost_usd:0}]}})
+      return Promise.resolve({data:{}})
+    })
+    wrapper=render();await flushPromises()
+    const rows=wrapper.findAll('.users-table tbody tr')
+    expect(rows[0].text()).toContain('Active');expect(rows[0].text()).toContain('Verified')
+    expect(rows[1].text()).toContain('Disabled');expect(rows[1].text()).toContain('Not verified');expect(rows[1].text()).toContain('Staff')
+    await wrapper.get('select[name=user-status]').setValue('disabled');await flushPromises()
+    expect(api.get).toHaveBeenLastCalledWith('/admin/users/',{params:{sort:'-date',limit:20,offset:0,status:'disabled'},noCache:true})
+    await wrapper.get('[aria-label="Manage off"]').trigger('click')
+    const manage=wrapper.findComponent({name:'AdminUserManageDialog'})
+    expect(manage.props('open')).toBe(true);expect(manage.props('user').username).toBe('off')
+    await wrapper.get('[data-act=create-user]').trigger('click')
+    expect(wrapper.findComponent({name:'AdminUserCreateDialog'}).props('open')).toBe(true)
   })
 })
