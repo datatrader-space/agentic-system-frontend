@@ -29,7 +29,7 @@ import UiButton from './UiButton.vue';
 import RecordingThumb from './RecordingThumb.vue';
 import AnnotatedVideo from './AnnotatedVideo.vue';
 import { modelName, timeAgo } from '../api/workspace.js';
-import { helpHref } from '../api/help.js';
+import { helpHref } from '@/help/guides.js';
 import {
   streamingApi, POLL_MS, isActive, streamState, classNames, countOf, recentBars, clockText, endedText,
   sourceState, sourceKindLabel, sourceShown, isPublic, thumbnailOf, lastFrameText, canWatch,

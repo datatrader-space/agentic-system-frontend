@@ -9,7 +9,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { ImageOff, Plus, Trash2, Undo2 } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { cameraZones, thumbnailOf, ZONE_KINDS, zonePoint, zoneProblems, zoneSvgPoints } from '../api/streaming.js';
-import { helpHref } from '../api/help.js';
+import { helpHref } from '@/help/guides.js';
 
 const props = defineProps({ source: { type: Object, required: true } });
 const emit = defineEmits(['changed']);
