@@ -10,12 +10,13 @@ import UiDialog from './UiDialog.vue';
 import ApprovalDialog from './ApprovalDialog.vue';
 import ModelEvaluations from './ModelEvaluations.vue';
 import MachinePicker from './MachinePicker.vue';
-import { modelsApi, catalogue, measureText, meets, msText, unanswered, newestEvaluation } from '../api/models.js';
+import RunFigures from './RunFigures.vue';
+import { modelsApi, catalogue, measureText, meets, msText, unanswered, newestEvaluation, modelsTabs, mayEvaluate } from '../api/models.js';
 import { startKey } from '../api/train.js';
 
 const props = defineProps({ projectRef: { type: String, required: true } });
 const emit = defineEmits(['navigate']);
-const TABS = ['My models', 'Open source models', 'Compare', 'Model monitoring'];
+const TABS = computed(() => modelsTabs(data.value));
 const tab = ref('My models');
 const data = ref(null); const loading = ref(true); const error = ref(''); const notice = ref(''); const busy = ref(false);
 const files = ref(null);
@@ -128,7 +129,8 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
         <UiButton variant="primary" @click="emit('navigate','train')">Train a model</UiButton>
         <UiButton disabled title="Coming soon"><Upload :size="15"/> Upload weights</UiButton><UiBadge tone="purple">Coming soon</UiBadge>
       </div>
-      <p v-if="!data.criteria_approved" class="models-note">The thresholds (shown on the Compare tab) are proposed targets. They are not approved for this project yet, so an evaluation measures a model but does not pass or fail it.</p>
+      <p v-if="data.evaluated===false" class="models-note">{{ data.judged_by }}</p>
+      <p v-else-if="!data.criteria_approved" class="models-note">The thresholds (shown on the Compare tab) are proposed targets. They are not approved for this project yet, so an evaluation measures a model but does not pass or fail it.</p>
       <div v-if="!data.models.length" class="model-empty">
         <Box :size="42"/><h2>No trained models yet</h2>
         <p>A model appears here when a training run of this project finishes and registers it.</p>
@@ -151,7 +153,20 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
         <p v-if="m.state==='rejected'&&m.rejected_reason" class="model-reason">Rejected: {{ m.rejected_reason }}</p>
         <p v-if="m.started_from?.changed" class="model-reason">The published weights it started from ({{ m.started_from.name }}) are not the bytes an earlier model of this kind started from. Look at this before trusting it.</p>
 
-        <section class="model-section">
+        <section v-if="m.figures||data.evaluated===false" class="model-section">
+          <h4>What its run measured</h4>
+          <RunFigures v-if="m.figures" :figures="m.figures" :caption="`What run ${m.run} measured`"/>
+          <p v-else class="model-meta">Its run left no figures to show. Open run {{ m.run }} on the Train page for its log.</p>
+          <div v-if="m.figures?.samples?.length" class="model-samples">
+            <template v-for="s in m.figures.samples" :key="s.name">
+              <video v-if="s.kind==='video'&&s.url" :src="s.url" controls muted preload="metadata" :aria-label="`Sample ${s.name}`"></video>
+              <img v-else-if="s.url" :src="s.url" :alt="`Sample ${s.name}`" loading="lazy">
+            </template>
+          </div>
+          <p v-if="m.evaluate_refusal" class="model-meta">{{ m.evaluate_refusal }}</p>
+        </section>
+
+        <section v-else class="model-section">
           <h4>Evaluation</h4>
           <p v-if="m.evaluating" class="model-running"><Gauge :size="14"/> Evaluation {{ m.evaluating.number }} is {{ m.evaluating.state_label }}…</p>
           <p v-else-if="m.ended" class="model-reason">Evaluation {{ m.ended.number }}: {{ m.ended.state_label.toLowerCase() }}<template v-if="m.ended.reason"> — {{ m.ended.reason }}</template></p>
@@ -195,7 +210,7 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
         <footer class="model-actions">
           <template v-if="m.may.act">
             <UiButton :disabled="busy" @click="act(m,'check')"><FileCheck2 :size="14"/> Check files</UiButton>
-            <UiButton v-if="m.state!=='rejected'" :disabled="busy||!!m.evaluating" @click="openEvaluate(m)"><Gauge :size="14"/> Evaluate</UiButton>
+            <UiButton v-if="mayEvaluate(m, data)" :disabled="busy||!!m.evaluating" @click="openEvaluate(m)"><Gauge :size="14"/> Evaluate</UiButton>
             <UiButton v-if="m.state!=='rejected'" :disabled="busy" @click="approving={type:'approve', model:m}"><ShieldCheck :size="14"/> Approve</UiButton>
             <UiButton v-if="m.state!=='rejected'" class="danger" :disabled="busy" @click="ask('reject', m)">Reject</UiButton>
             <UiButton v-else :disabled="busy" @click="ask('restore', m)"><RotateCcw :size="14"/> Register again</UiButton>
@@ -321,6 +336,8 @@ const share = (part, whole) => (whole ? `${Math.round((part / whole) * 1000) / 1
 .model-reason{font-size:12px;color:#b42318!important;margin:10px 0 0}
 .model-section{border-top:1px solid #eef0f4;margin-top:16px;padding-top:12px}
 .model-section h4{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#6d7c92;margin:0 0 6px;font-weight:600}
+.model-samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:8px 0}
+.model-samples img,.model-samples video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid #eef0f4;background:#f6f7f9}
 .model-running{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--aadml-primary)!important}
 .measure-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:10px 0 0}
 .measure-list>div{border:1px solid #e6e8ee;border-radius:7px;padding:8px 10px}

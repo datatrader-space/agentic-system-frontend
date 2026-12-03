@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { anySnippet, callCostText, catalogue, measureText, meets, msText, pythonLiteral, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../src/api/models.js';
+import { anySnippet, callCostText, catalogue, mayEvaluate, measureText, meets, modelsTabs, MODELS_TABS, msText, pythonLiteral, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../src/api/models.js';
 
 test('a share reads as a percentage and a corner error as a share of the diagonal', () => {
   assert.equal(measureText('wall_recall', 0.9234), '92.3%');
@@ -223,4 +223,15 @@ test("one call for every model: the SDK run(model, inputs) with the model's own 
     how: { address: '/api/training-data/v1/models/sam3/predict', send: 'form', file: 'image', files: [], answer: 'now' } };
   assert.ok(anySnippet('cURL', 'https://aadml.com', photo).includes(`-F 'payload={"classes":["wall"]}'`));
   assert.equal(pythonLiteral({ a: true, b: null, c: [1, false] }), '{\n    "a": True,\n    "b": None,\n    "c": [1, False],\n}');
+});
+
+test('ADM-1455: a kind no evaluation job measures has no Compare or Open source models tab, and no Evaluate', () => {
+  assert.deepEqual(modelsTabs(null), MODELS_TABS);                                   // before the page loads
+  assert.deepEqual(modelsTabs({ evaluated: true }), MODELS_TABS);                    // walls, Find objects: unchanged
+  assert.deepEqual(modelsTabs({ evaluated: false }), ['My models', 'Model monitoring']);
+  const registered = { state: 'registered', evaluate_refusal: '' };
+  assert.equal(mayEvaluate(registered, { evaluated: true }), true);
+  assert.equal(mayEvaluate({ state: 'rejected', evaluate_refusal: '' }, { evaluated: true }), false);
+  assert.equal(mayEvaluate(registered, { evaluated: false }), false);                // image to image, tabular…
+  assert.equal(mayEvaluate({ state: 'registered', evaluate_refusal: 'is a LoRA of a generation model' }, { evaluated: true }), false);
 });

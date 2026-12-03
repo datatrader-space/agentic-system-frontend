@@ -68,6 +68,20 @@ export function catalogue(rows, words = '', kind = '', family = '') {
     && (!wanted || `${row.name} ${row.publisher} ${row.description}`.toLowerCase().includes(wanted)));
 }
 
+// The Models page's tabs. A project whose models no evaluation job measures (``evaluated`` false: image or video
+// generation, image to image, transformers, embeddings, tabular, forecast) has no photo catalogue and no measures to
+// compare, so it has no Open source models or Compare tab (ADM-1455). Before the page loads, every tab is offered.
+export const MODELS_TABS = ['My models', 'Open source models', 'Compare', 'Model monitoring'];
+export function modelsTabs(data) {
+  return data?.evaluated === false ? MODELS_TABS.filter(t => t === 'My models' || t === 'Model monitoring') : MODELS_TABS;
+}
+
+// Whether a model's card offers Evaluate: never for a rejected model, a model whose kind no evaluation job measures,
+// or one the backend refuses to evaluate (a LoRA, a transformers pipeline: ``evaluate_refusal``).
+export function mayEvaluate(model, data) {
+  return model?.state !== 'rejected' && data?.evaluated !== false && !model?.evaluate_refusal;
+}
+
 // How an app calls one of AADML's ready-to-use models ("Use model"). Python uses AADML's SDK (aadml-training on
 // pypi.org); JavaScript and cURL call the address. The key is never filled in.
 export const USE_LANGUAGES = ['Python SDK', 'JavaScript', 'cURL'];
