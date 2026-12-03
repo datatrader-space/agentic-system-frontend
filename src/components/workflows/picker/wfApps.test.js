@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { RAW_APPS } from '@/test/wfAppsFixture'
 import {
-  APPROVAL_NOTE, NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
+  NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
   itemsById, matchingActions, mcpServerItem, quickSteps, readApps, recentItems, searchPicker, sectionApps,
   starredActions, stepItem, triggerSteps,
 } from './wfApps'
@@ -18,7 +18,8 @@ describe('readApps', () => {
     const gh = list[0]
     expect(gh).toMatchObject({ name: 'GitHub', icon: 'simple-icons:github', connected: true, popularity: 12, actionCount: 6 })
     expect(gh.sections.map((s) => s.title)).toEqual(['Repositories', 'Issues'])
-    expect(gh.sections[1].actions[4]).toMatchObject({ tool: 'GITHUB_DELETE_REPO', approvalRequired: true, kind: 'tool', enabled: true })
+    expect(gh.sections[1].actions[4]).toMatchObject({ tool: 'GITHUB_DELETE_REPO', kind: 'tool', enabled: true })
+    expect('approvalRequired' in gh.sections[1].actions[4]).toBe(false)
     expect(gh.sections[1].actions[3]).toMatchObject({ tool: 'GITHUB_LOCK_ISSUE', enabled: false })
     expect(list[2].sections[0].actions[0]).toMatchObject({ kind: 'mcp', tool: 'MCP_FIXTURE_FIXTURE_READ', serverId: 7, toolName: 'fixture_read' })
     expect(readApps(null)).toEqual([])
@@ -30,12 +31,13 @@ describe('readApps', () => {
 })
 
 describe('items', () => {
-  it('a tool action is a tool step item; an MCP action an MCP tool item; approval-required is a step that says it asks', () => {
+  it('a tool action is a tool step item; an MCP action an MCP tool item; a destructive one is a plain step', () => {
     const [gh, , mcp] = apps()
     expect(actionItem(gh, gh.sections[1].actions[0])).toMatchObject({ id: 'tool:GITHUB_CREATE_ISSUE', kind: 'tool', toolName: 'GITHUB_CREATE_ISSUE', label: 'Create an issue', star: 'GITHUB_CREATE_ISSUE' })
-    // Owner, 2026-12-02 (as n8n, Zapier and Make): a run waits at it for the person's approval, so it can be added.
+    // Owner, 2026-12-03 (as n8n, Make and Zapier): every step runs on the workflow's authorization, so even a
+    // destructive action is a plain step with no approval note.
     const gated = actionItem(gh, gh.sections[1].actions[4])
-    expect(gated).toMatchObject({ approval: APPROVAL_NOTE })
+    expect('approval' in gated).toBe(false)
     expect(gated.disabled).toBeFalsy()
     expect(actionItem(gh, gh.sections[1].actions[3])).toMatchObject({ disabled: true, reason: SWITCHED_OFF_REASON })
     // The step names the MCP tool by its full name (the one the executor keys on), and keeps the server's own name.

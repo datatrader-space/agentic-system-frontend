@@ -107,7 +107,7 @@
                 <ul class="wfp-list wfp-card__actions">
                   <WfPickerRow
                     v-for="it in bestItems" :key="it.id"
-                    :label="it.label" :description="withApproval(it)" :icon="it.icon" :color="it.color || ''" :disabled="!!it.disabled" :reason="it.reason || ''"
+                    :label="it.label" :description="it.description" :icon="it.icon" :color="it.color || ''" :disabled="!!it.disabled" :reason="it.reason || ''"
                     :star-label="`Star ${it.label}`" :starred="starredActions.has(it.star)"
                     @activate="choose(it)" @star="toggleStar(results.best.app, it.star)"
                   />
@@ -173,7 +173,7 @@
                 <h4 class="wfp-group">Starred actions</h4>
                 <ul class="wfp-list">
                   <WfPickerRow
-                    v-for="r in starredRows" :key="r.item.id" :label="r.item.label" :description="`${r.app.name}: ${withApproval(r.item) || 'an action'}`"
+                    v-for="r in starredRows" :key="r.item.id" :label="r.item.label" :description="`${r.app.name}: ${r.item.description || 'an action'}`"
                     :icon="r.app.icon" :logo="r.app.logoUrl" :color="r.app.color" :disabled="!!r.item.disabled" :reason="r.item.reason || ''"
                     :star-label="`Star ${r.item.label}`" starred @activate="choose(r.item)" @star="toggleStar(r.app, r.item.star)"
                   />
@@ -229,7 +229,7 @@ import { WF_CATEGORIES } from '@/config/wfNodeDefinitions'
 import WfPickerRow from './WfPickerRow.vue'
 import WfPickerAppPage from './WfPickerAppPage.vue'
 import {
-  CARD_ACTIONS, NAV_SECTIONS, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, describeItem,
+  CARD_ACTIONS, NAV_SECTIONS, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState,
   isTriggerMode,
   matchingActions, quickSteps, readApps, recentItems, searchPicker, sectionApps, starredActions as starredActionRows,
   triggerSteps,
@@ -312,8 +312,6 @@ const toneStyle = (it) => {
   const token = WF_CATEGORIES[it.category]?.token
   return token ? { '--wfp-tone': `var(${token})`, '--wfp-tone-soft': `var(${token}-soft)` } : null
 }
-// An action that asks for approval each run says so under its name (wfApps.describeItem).
-const withApproval = describeItem
 function stepProps(it) {
   return {
     label: it.label, description: it.description, icon: it.icon, disabled: !!it.disabled, reason: it.reason || '',

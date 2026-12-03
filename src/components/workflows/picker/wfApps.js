@@ -46,17 +46,9 @@ export const AI_STEP_TYPES = Object.freeze(['llm.call', 'agent.run', 'media.gene
 // Model call is listed as the text prompt it is (plan §5.7).
 const AI_LABELS = { 'llm.call': 'Text prompt (Model call)' }
 
-// An action that needs approval is a step like any other: a run that reaches it waits for the person to approve it
-// (owner, 2026-12-02: as n8n, Zapier and Make do). The row says so.
-export const APPROVAL_NOTE = 'Asks for your approval each run'
+// No action asks for approval in a workflow: every step runs on the workflow's own authorization, as in n8n, Make and
+// Zapier (owner, 2026-12-03); a person who wants to decide adds an Approval step. So no row carries an approval note.
 export const SWITCHED_OFF_REASON = 'Switched off on the Tools page'
-
-/** The line under an item's name: its description, and for an action that asks for approval, that it does. */
-export function describeItem(item) {
-  if (!item?.approval) return item?.description || ''
-  const text = String(item.description || '').replace(/[.\s]+$/, '')
-  return text ? `${text}. ${item.approval}` : item.approval
-}
 export const CARD_ACTIONS = 3
 
 const isTrigger = (type) => String(type || '').startsWith('trigger.')
@@ -75,7 +67,6 @@ export function readApps(list) {
         tool: str(x.tool),
         label: str(x.label) || str(x.tool) || str(x.tool_name),
         description: str(x.description),
-        approvalRequired: !!x.approval_required,
         // Switched off for the person on the Tools page (plan §9.2): listed, never added.
         enabled: x.enabled !== false,
         kind: x.kind === 'mcp' ? 'mcp' : 'tool',
@@ -122,7 +113,6 @@ export function actionItem(app, action, { frame = false } = {}) {
     label: action.label, description: action.description, icon: app.icon || wfIcon(mcp ? 'action.mcp_tool' : 'action.tool'),
     color: app.color, appKey: app.key, appName: app.name, star: action.tool || action.toolName,
   })
-  if (action.approvalRequired) item.approval = APPROVAL_NOTE
   const why = !action.enabled ? SWITCHED_OFF_REASON : (frame ? frameRefusal(mcp ? 'action.mcp_tool' : 'action.tool') : '')
   return why ? { ...item, disabled: true, reason: why } : item
 }

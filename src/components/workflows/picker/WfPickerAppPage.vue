@@ -1,7 +1,7 @@
 <!--
   An app's page inside the step picker (ADM-1413, plan §3.3): Back, the app's header (icon, name, connection state with
   Connect for a sign-in app or "Add a key" for a key app, its star), a search over its actions, and EVERY action grouped by its section, each with its own star. An
-  action that needs approval says so: a run that reaches it waits for the person to approve it. An MCP server's page also offers the server as
+  MCP server's page also offers the server as
   a whole (an agent step that decides which of its tools to call).
 -->
 <template>
@@ -70,7 +70,7 @@
         <ul class="wfp-list">
           <WfPickerRow
             v-for="it in g.items" :key="it.id"
-            :label="it.label" :description="describeItem(it)" :icon="it.icon" :color="it.color || ''"
+            :label="it.label" :description="it.description" :icon="it.icon" :color="it.color || ''"
             :disabled="!!it.disabled" :reason="it.reason || ''"
             :star-label="`Star ${it.label}`" :starred="starredActions.has(it.star)"
             @activate="emit('choose', it)" @star="emit('star', it.star)"
@@ -88,7 +88,7 @@
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfPickerRow from './WfPickerRow.vue'
-import { actionItem, describeItem, matchingActions, mcpServerItem } from './wfApps'
+import { actionItem, matchingActions, mcpServerItem } from './wfApps'
 import { CONNECTORS_PATH, connectMode } from './wfAppConnect'
 
 const props = defineProps({

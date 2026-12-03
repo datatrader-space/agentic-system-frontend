@@ -14,7 +14,6 @@ const connectApp = vi.hoisted(() => vi.fn())
 vi.mock('./wfAppConnect', async (orig) => ({ ...(await orig()), connectApp }))
 
 const { default: WfPickerPanel } = await import('./WfPickerPanel.vue')
-const { APPROVAL_NOTE } = await import('./wfApps')
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -168,16 +167,16 @@ describe('an app page', () => {
     await flushPromises()
   }
 
-  it('shows Back, the header, a search, every action grouped by section with its own star; an approval one says it asks, a switched-off one is disabled', async () => {
+  it('shows Back, the header, a search, every action grouped by section with its own star; a destructive one is a plain step, a switched-off one is disabled', async () => {
     const { w, catalog } = panel()
     await open(w, 'GitHub')
     expect(w.find('.wfp-app__name').text()).toBe('GitHub')
     expect(w.find('.wfp-app__meta').text()).toContain('Connected')
     expect(w.findAll('.wfp-group').map((g) => g.text())).toEqual(['Repositories', 'Issues'])
-    // Owner, 2026-12-02: a run waits at it for the person's approval, so it is added like any other action.
+    // Owner, 2026-12-03: every step runs on the workflow's authorization, so no row says it asks for approval.
     const del = rowBtn(w, 'Delete a repository')
     expect(del.attributes('aria-disabled')).toBeUndefined()
-    expect(del.text()).toContain(APPROVAL_NOTE)
+    expect(del.text()).not.toContain('approval')
     await del.trigger('click')
     expect(w.emitted('choose')[0][0].item).toMatchObject({ kind: 'tool', toolName: 'GITHUB_DELETE_REPO' })
     expect(rowBtn(w, 'Lock an issue').text()).toContain('Switched off on the Tools page')

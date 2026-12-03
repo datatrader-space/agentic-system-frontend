@@ -52,7 +52,7 @@
     </div>
     <p v-if="operation === 'delete_all'" class="dts-warn" role="note">
       <Icon icon="lucide:shield-alert" aria-hidden="true" />
-      <span>Deleting every row always asks first: the run waits on an approval card that says how many rows it would delete.</span>
+      <span>Every run that reaches this step empties the table, with no card first. To decide each time, put an Approval step before it.</span>
     </p>
 
     <RouterLink class="dts-link" :to="{ name: 'dashboard-workflow-tables' }">
