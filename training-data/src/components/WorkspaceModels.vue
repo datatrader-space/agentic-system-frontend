@@ -20,7 +20,7 @@ import PredictionResult from './PredictionResult.vue';
 import OpenModels from './OpenModels.vue';
 import { anySnippet, callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../api/models.js';
 import { PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
-import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed,
+import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed, whenStarted, startingLine,
   mediaKindName, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS, generateBody,
   isTryOn, tryOnBody, TRY_ON_CATEGORIES, GARMENT_PHOTO_TYPES, IMAGE_GUIDANCE } from '../api/workspace.js';
 
@@ -158,7 +158,8 @@ const taskTry = computed(() => (isOpen.value || readyPipeline.value) && takesTas
 async function taskCall(input) {
   if (!(await wakeFirst())) return null;
   try {
-    const body = await publishedApi.call(trying.value.key, input);
+    const key = trying.value.key;
+    const body = await sendWhenStarted(() => publishedApi.call(key, input));
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
     return body;
   } catch (e) {
@@ -172,7 +173,7 @@ async function askAudio(input) {
   const key = trying.value.key;
   asking.value = true;
   try {
-    const body = await publishedApi.call(key, input);
+    const body = await sendWhenStarted(() => publishedApi.call(key, input));
     if (trying.value?.key === key) audioAnswer.value = body;
   } catch (e) {
     if (trying.value?.key === key) { tryError.value = e.message; await loadState(); }
@@ -275,7 +276,8 @@ async function generate() {
   generating.value = true; genSeconds.value = 0; clearInterval(genTimer);
   genTimer = setInterval(() => { genSeconds.value += 1; }, 1000);
   try {
-    const body = await publishedApi.generate(key, made.body);
+    genSaid.value = '';
+    const body = await sendWhenStarted(() => publishedApi.generate(key, made.body, { onState: (_status, said) => { genSaid.value = said; } }));
     if (trying.value?.key !== key) return;
     genResult.value = body; genPrompt.value = made.body.prompt || 'the person and the garment you chose';
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
@@ -288,7 +290,9 @@ async function generate() {
     await loadState();
   } finally { clearInterval(genTimer); if (trying.value?.key === key) generating.value = false; }
 }
-const genWaiting = computed(() => (isVideo.value
+// While its model starts (it was idle), how far the start is, in the server's words (followGeneration's ``said``).
+const genSaid = ref('');
+const genWaiting = computed(() => (genSaid.value ? `${startingLine(genSaid.value)} (${genSeconds.value} s so far)` : isVideo.value
   ? `Generating the video… this can take a few minutes (${genSeconds.value} s so far).`
   : tryingOn.value ? `Dressing the person in the garment… (${genSeconds.value} s so far)`
     : `Generating the image… (${genSeconds.value} s so far)`));
@@ -378,7 +382,8 @@ async function ask(picked) {
   if (classText.value.trim()) addClass();               // a name typed and not yet added counts
   if (findsByName.value && !classes.value.length) { tryError.value = 'Name at least one thing to find.'; asking.value = false; return; }
   try {
-    answer.value = await publishedApi.predict(trying.value.key, picked, findsByName.value ? classes.value : []);
+    const key = trying.value.key; const named = findsByName.value ? classes.value : [];
+    answer.value = await sendWhenStarted(() => publishedApi.predict(key, picked, named));
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(answer.value, state.value.free_left) };
   } catch (e) {
     // Today's free tries used: the server's words, beside the photo the person just chose.
@@ -418,6 +423,19 @@ async function wakeFirst() {
   } catch (e) {
     tryError.value = e.message; await loadState(); return false;
   } finally { waking.value = ''; }
+}
+// A try of a model that is starting (owner, 2026-12-03): a hosted model that was idle is started by the try itself,
+// and one being started answers 503 ``starting``. The panel says how far the start is on the waking line and sends the
+// try again once the model runs (whenStarted), never "Could not complete".
+async function sendWhenStarted(send) {
+  const key = trying.value?.key;
+  try {
+    return await whenStarted(send, {
+      onStarting: words => { if (trying.value?.key === key) waking.value = words; },
+      readState: async () => { await loadState(); return state.value; },
+      stillWanted: () => alive && trying.value?.key === key,
+    });
+  } finally { if (trying.value?.key === key) waking.value = ''; }
 }
 // What one call of an open model is, in its words: a message, a photo, an image or a video.
 const openUnit = computed(() => (openChat.value ? 'message' : readyMedia.value ? (isVideo.value ? 'video' : tryingOn.value ? 'try-on' : 'image')
@@ -494,7 +512,8 @@ async function sendChat() {
   if (!(await wakeFirst())) return;
   chatLines.value.push({ role: 'user', content: text }); chatText.value = ''; chatting.value = true; tryError.value = '';
   try {
-    const body = await publishedApi.chat(trying.value.key, { messages: chatLines.value.map(({ role, content }) => ({ role, content })) });
+    const key = trying.value.key; const messages = chatLines.value.map(({ role, content }) => ({ role, content }));
+    const body = await sendWhenStarted(() => publishedApi.chat(key, { messages }));
     chatLines.value.push({ role: 'assistant', content: body.choices?.[0]?.message?.content || '' });
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
   } catch (e) {
@@ -513,7 +532,8 @@ async function chooseOpen(event) {
   openAnswer.value = null; openPhotoUrl.value = URL.createObjectURL(picked);
   asking.value = true;
   try {
-    openAnswer.value = await publishedApi.predict(trying.value.key, picked);
+    const key = trying.value.key;
+    openAnswer.value = await sendWhenStarted(() => publishedApi.predict(key, picked));
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(openAnswer.value, state.value.free_left) };
   } catch (e) {
     if (hosted.value && freeTriesUsed(e)) { freeUsed.value = e.message; state.value = { ...state.value, free_left: 0 }; }
@@ -693,6 +713,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           <p v-if="!state" class="muted">Looking at where it stands…</p>
           <template v-else-if="hosted">
             <p :class="['hosted-phase', { on: hosted.on }]" role="status"><span class="hosted-dot" aria-hidden="true"></span><strong>{{ hosted.phase }}</strong></p>
+            <p v-if="waking" class="waiting" role="status" data-test="waking"><span class="spinner" aria-hidden="true"></span>{{ waking }}</p>
             <p class="muted"><strong>{{ hosted.free }}.</strong> {{ hosted.price }}</p>
             <p v-if="freeUsed" class="field-error" role="alert">{{ freeUsed }}</p>
           </template>

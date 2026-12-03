@@ -331,6 +331,50 @@ export const freeLeftAfter = (answer, before) => (Number.isInteger(answer?.free_
 // Whether a Try was refused because today's free tries are used (429 ``free_tries_used``): its words are the server's.
 export const freeTriesUsed = error => error?.status === 429 && error?.serverCode === 'free_tries_used';
 
+// ── a try of a model that is starting (owner, 2026-12-03: "when a model is on idle state we show progress the model
+// is starting instead of showing error") ──
+// The server starts an idle model on the try and answers 503 ``starting`` with how far the start is, and the model's
+// state says it too while it starts (``starting``). The panel shows that line and sends the try again once it runs.
+export const START_POLL_MS = 3000;
+export const START_MOST_MS = 20 * 60 * 1000;
+// The server's words of a start as the waiting line says them: without "try again" or "nothing was charged" (the
+// panel tries again by itself), and the seconds waited so far.
+export function startingLine(words, seconds = 0) {
+  const base = String(words || '')
+    .replace(/[.;]\s*(It answers|try again)[\s\S]*$/i, '')
+    .replace(/\.?\s*Nothing was charged\.?\s*$/i, '')
+    .trim().replace(/[.…]+$/, '') || 'Starting the model';
+  return seconds >= 1 ? `${base}… ${seconds} s` : `${base}…`;
+}
+// ``send()`` (a try), sent again while the model starts: each 503 ``starting`` is said (``onStarting``), the model's
+// state read every ``pollMs`` (``readState``) until it is no longer starting, then the try is sent again. A start that
+// failed is thrown with the state's reason; a wait past ``mostMs``, or a try the person left (``stillWanted``), throws
+// the last refusal. Nothing is charged while it waits (the server counts a try only once it answers).
+export async function whenStarted(send, { onStarting = () => {}, readState = null, stillWanted = () => true,
+  wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), pollMs = START_POLL_MS,
+  mostMs = START_MOST_MS } = {}) {
+  const began = now();
+  for (;;) {
+    try {
+      return await send();
+    } catch (error) {
+      if (error?.serverCode !== 'starting' || !stillWanted() || now() - began > mostMs) throw error;
+      let words = error.message;
+      for (;;) {
+        onStarting(startingLine(words, Math.round((now() - began) / 1000)));
+        await wait(pollMs);
+        if (!stillWanted() || now() - began > mostMs) throw error;
+        const state = readState ? await readState() : null;
+        if (state?.phase !== 'starting') {
+          if (state && state.phase !== 'ready' && state.refused) throw new Error(state.refused, { cause: error });
+          break;                                       // it runs (or cannot be read): the try is sent again
+        }
+        words = state.starting || words;
+      }
+    }
+  }
+}
+
 export const publishedApi = {
   state: key => apiFetch(`${APP}/published/${enc(key)}/`, { timeoutMs: SLOW }),
   // ``machine``: the GPU and location chosen (MachinePicker); the server reads it again before starting. Never called
@@ -393,7 +437,8 @@ export async function followGeneration(asked, { onState, wait = ms => new Promis
       throw error;
     }
     if (now() > until) throw new Error('The generation did not finish in time. Try again.');
-    if (onState) onState(seen.status);
+    // ``said``: while its model starts (it was idle), how far the start is, in the server's words.
+    if (onState) onState(seen.status, typeof seen.said === 'string' ? seen.said : '');
     await wait(GENERATION_POLL_MS);
     seen = await ask(id);
   }

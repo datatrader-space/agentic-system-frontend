@@ -92,7 +92,8 @@ test('the image or the video is shown with its download, the free tries and the 
   assert.match(vue, /<figure v-for="\(img, i\) in genResult\.images \|\| \[\]"/);
   assert.match(vue, /\{\{ genResult\.charged \}\}/);
   const call = vue.slice(vue.indexOf('async function generate'), vue.indexOf('const genWaiting'));
-  assert.match(call, /publishedApi\.generate\(key, made\.body\)/);
+  // Sent again while its model starts (whenStarted, owner 2026-12-03), saying how far the start is.
+  assert.match(call, /sendWhenStarted\(\(\) => publishedApi\.generate\(key, made\.body, \{ onState: \(_status, said\) => \{ genSaid\.value = said; \} \}\)\)/);
   assert.match(call, /freeLeftAfter\(body, state\.value\.free_left\)/);
   assert.match(call, /freeTriesUsed\(e\)/);
   assert.match(call, /showGenError\(e\.message, e\.field\)/);

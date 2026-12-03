@@ -32,7 +32,8 @@ test('the person names what SAM 3 finds, and those names are sent with the photo
   assert.match(page, /Name at least one thing to find\./);
   assert.match(page, /const MAX_CLASSES = 8;/);
   assert.match(page, /findsByName = computed\(\(\) => onPlatform\.value && state\.value\?\.call === 'segment'\)/);
-  assert.match(page, /publishedApi\.predict\(trying\.value\.key, picked, findsByName\.value \? classes\.value : \[\]\)/);
+  assert.match(page, /const named = findsByName\.value \? classes\.value : \[\];/);
+  assert.match(page, /sendWhenStarted\(\(\) => publishedApi\.predict\(key, picked, named\)\)/);
   assert.match(page, /Find these in the same photo/);
   // A comma would split one name into two on the server.
   assert.match(page, /classText\.value\.replace\(\/,\/g, ' '\)/);
