@@ -76,19 +76,26 @@
                 :session-usd="chat && chat.usage ? chat.usage.sessionUsd : null" :balance-usd="chat && chat.usage ? chat.usage.balanceUsd : null"
                 :context-used="chat && chat.context ? chat.context.used : null" :context-limit="chat && chat.context ? chat.context.limit : null"
                 :models="pickerModels" :model="currentModel" :models-error="modelsError" :can-set-effort="false"
+                :commands="REMOTE_MENU_COMMANDS"
                 @update:text="draft = $event" @send="onSend" @stop="stop" @set-mode="setMode" @set-model="setModel" @cancel-queued="cancelQueued" @edit-queued="editQueued" />
     </div>
+
+    <!-- /bug, /feedback and /export: run here on aadml.com, never sent to the PC (ADM-1433). -->
+    <RemoteCommandDialog v-model:open="pageCommand.open" :kind="pageCommand.kind" :args="pageCommand.args"
+                         :device-id="deviceId" :session-id="sessionId" :chat="chat" :partial="!!(s && s.hasMore)" />
   </section>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, reactive, ref, watch } from 'vue'
 import { ArrowLeft, CircleAlert, Folder, LoaderCircle, Monitor, RefreshCw, Square, WifiOff } from 'lucide-vue-next'
 import { CHAT_UI_OPTIONS, Composer, Transcript, openableUrl } from '@aadml/chat-ui'
 import { joinDraft } from '@aadml/chat-core'
 import '@aadml/chat-ui/style.css'
 import '../letscode/lcChatTokens.css'
 import { REMOTE_MODES, STATE_LABELS, sessionKey } from '@/composables/useCodeRemote'
+import RemoteCommandDialog from './RemoteCommandDialog.vue'
+import { REMOTE_MENU_COMMANDS, pageCommandOf } from './remoteCommands'
 
 const props = defineProps({
   remote: { type: Object, required: true },
@@ -168,10 +175,20 @@ onBeforeUnmount(() => props.remote.leave(props.deviceId, props.sessionId))
 function reopen() { props.remote.open(props.deviceId, props.sessionId) }
 function loadOlder() { props.remote.loadOlder(props.deviceId, props.sessionId) }
 
+// The page's own commands (/bug, /feedback, /export) open their dialog here; every other line, a command too, goes
+// to the PC, which answers or refuses it with the reason.
+const pageCommand = reactive({ open: false, kind: 'bug', args: '' })
 function onSend(req) {
   if (!canAct.value) return
+  const own = pageCommandOf(req.text)
+  if (own) {
+    Object.assign(pageCommand, { open: true, kind: own.name, args: own.args })
+    draft.value = ''
+    return
+  }
   if (props.remote.sendMessage(props.deviceId, props.sessionId, req.text)) draft.value = ''
 }
+watch(key, () => { pageCommand.open = false })
 function stop() { if (canAct.value) props.remote.stop(props.deviceId, props.sessionId) }
 function setMode(m) { if (canAct.value) props.remote.setMode(props.deviceId, props.sessionId, m) }
 function setModel(id) { if (canAct.value) props.remote.setModel(props.deviceId, props.sessionId, id) }
@@ -202,6 +219,9 @@ defineExpose({ focus: () => composerEl.value?.focus() })
 </script>
 
 <style scoped>
+/* A command's answer from the PC (e.g. /diff) keeps its lines: the published chat UI shows notices as one centred
+   italic line (live pass 2026-12-03). Left-aligned, readable, scrolls when long. */
+.rsv-tx :deep(.tx-notice) { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; font-style: normal; max-height: 24em; overflow: auto; }
 .rsv { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--vm-surface); }
 .rsv-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--vm-line); min-width: 0; }
 .rsv-head-text { flex: 1; min-width: 0; }

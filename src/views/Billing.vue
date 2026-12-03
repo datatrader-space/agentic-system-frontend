@@ -68,6 +68,89 @@
         </form>
       </section>
 
+      <!-- Automatic top-up (ADM-1436). The card is saved on Stripe's page; it turns on only when Stripe confirms it.
+           Not offered on this server (`available` false, as in production for now): shown only to someone who has it
+           on, so they can turn it off. -->
+      <section v-if="(auto && (auto.available !== false || auto.auto_topup?.enabled)) || autoLoadFailed" id="auto-topup" class="card auto" aria-labelledby="auto-h">
+        <div class="row between wrap auto-head">
+          <h2 id="auto-h">Automatic top-up</h2>
+          <span v-if="auto" class="pill" :class="{ on: at.enabled }">{{ at.enabled ? 'On' : 'Off' }}</span>
+        </div>
+
+        <template v-if="!auto">
+          <p class="muted">Could not load automatic top-up.</p>
+          <button class="btn more" type="button" @click="loadAuto">Try again</button>
+        </template>
+        <template v-else>
+          <template v-if="at.enabled">
+            <p class="auto-line">On: {{ autoOnText }}</p>
+            <p class="muted">
+              This month: ${{ at.spent_this_month_usd }} of your ${{ at.monthly_cap_usd }} cap<template
+                v-if="Number(at.pending_usd) > 0">, including ${{ at.pending_usd }} that Stripe is still confirming</template>.
+            </p>
+          </template>
+          <template v-else>
+            <p class="muted">When your balance falls below an amount you choose, AADML adds a fixed amount from a card you
+              save with Stripe. You set a monthly cap; it never charges more than that, and you can turn it off any time,
+              here, from the link in every receipt e-mail, or with /balance in AADML Code.</p>
+            <p v-if="at.card" class="auto-line">Saved card: {{ cardText }}.</p>
+          </template>
+
+          <div v-if="!at.enabled && at.last_failure" class="state-note fail" role="alert">
+            <AlertTriangle :size="18" aria-hidden="true" />
+            <span>Automatic top-up turned itself off: {{ at.last_failure.message }} Your balance was not topped up; add
+              to it by hand above.</span>
+          </div>
+
+          <p v-if="!auto.can_manage" class="muted">Only the person who manages this balance can change automatic top-up.</p>
+          <template v-else>
+            <p v-if="!auto.payments_configured" class="muted">Payments are not configured yet. A platform administrator
+              has to connect Stripe before you can top up.</p>
+            <form class="auto-form" novalidate @submit.prevent="at.enabled ? saveAuto() : setupAuto()">
+              <fieldset class="auto-fields" :disabled="!auto.payments_configured || !!autoBusy">
+                <legend class="sr-only">Automatic top-up limits</legend>
+                <div v-for="f in AUTO_FIELDS" :key="f.key" class="custom">
+                  <label :for="`at-${f.key}`">{{ f.label }}</label>
+                  <div class="money-input" :class="{ invalid: !!autoErr(f.key) }">
+                    <span v-if="f.money" aria-hidden="true">$</span>
+                    <input :id="`at-${f.key}`" v-model="autoForm[f.key]" :inputmode="f.money ? 'decimal' : 'numeric'"
+                           autocomplete="off" required :aria-invalid="!!autoErr(f.key)"
+                           :aria-describedby="`at-${f.key}-help`" :placeholder="f.money ? '0.00' : ''"
+                           @input="autoServerErr[f.key] = ''" @blur="autoTouched[f.key] = true" />
+                  </div>
+                  <div :id="`at-${f.key}-help`" class="help" :class="{ err: !!autoErr(f.key) }">
+                    {{ autoErr(f.key) || autoHelp(f.key) }}
+                  </div>
+                </div>
+              </fieldset>
+              <p class="consent">{{ at.enabled
+                ? 'By saving these changes you allow AADML to charge your saved card the amount above each time your balance falls below the threshold, up to your monthly cap.'
+                : 'By turning this on you allow AADML to charge your saved card the amount above each time your balance falls below the threshold, up to your monthly cap.' }}</p>
+              <div class="auto-actions">
+                <button class="btn primary" type="submit" :disabled="!auto.payments_configured || !!autoBusy"
+                        :aria-busy="autoBusy === 'setup' || autoBusy === 'save'">
+                  <Loader2 v-if="autoBusy === 'setup' || autoBusy === 'save'" :size="16" class="spin" aria-hidden="true" />
+                  <CreditCard v-else-if="!at.enabled" :size="16" aria-hidden="true" />
+                  <template v-if="at.enabled">{{ autoBusy === 'save' ? 'Saving…' : 'Save changes' }}</template>
+                  <template v-else>{{ autoBusy === 'setup' ? 'Opening Stripe…' : 'Save a card and turn on' }}</template>
+                </button>
+                <button v-if="at.enabled" class="btn" type="button" :disabled="!!autoBusy" :aria-busy="autoBusy === 'off'"
+                        @click="turnAutoOff">
+                  <Loader2 v-if="autoBusy === 'off'" :size="16" class="spin" aria-hidden="true" />
+                  {{ autoBusy === 'off' ? 'Turning off…' : 'Turn off' }}
+                </button>
+                <button v-if="at.card" class="btn ghost danger" type="button" :disabled="!!autoBusy"
+                        :aria-busy="autoBusy === 'remove'" @click="removeAutoCard">
+                  <Loader2 v-if="autoBusy === 'remove'" :size="16" class="spin" aria-hidden="true" />
+                  {{ autoBusy === 'remove' ? 'Removing…' : 'Remove card' }}
+                </button>
+              </div>
+            </form>
+          </template>
+          <div class="auto-status" :class="autoStatus?.kind" role="status" aria-live="polite">{{ autoStatus?.text }}</div>
+        </template>
+      </section>
+
       <!-- History -->
       <section class="card" aria-labelledby="history-h">
         <div class="row between wrap">
@@ -105,7 +188,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AlertTriangle, CheckCircle2, CreditCard, Loader2, Info, Bot, Image, Video, AudioLines, Search, Box,
@@ -113,6 +196,7 @@ import {
 } from 'lucide-vue-next'
 import api from '../services/api'
 import { notify } from '../composables/useNotify'
+import { confirm } from '../composables/useConfirm'
 import { balanceText } from '../utils/money'
 
 const FILTERS = [
@@ -266,8 +350,249 @@ async function followReturn() {
   tick()
 }
 
-onMounted(async () => { await load(); followReturn() })
-onBeforeUnmount(() => clearTimeout(pollTimer))
+// ---- Automatic top-up (ADM-1436; backend agentic-docs/AADML_AUTO_TOPUP_PLAN.md) ----
+// The server is the authority on every limit and on who may change it; the checks here only save a round trip, and
+// its messages are the final word. AADML never sees a card number: the card is entered on Stripe's own page.
+const AUTO_FIELDS = [
+  { key: 'threshold_usd', label: 'Top up when the balance falls below', money: true },
+  { key: 'amount_usd', label: 'Add', money: true },
+  { key: 'monthly_cap_usd', label: 'Monthly cap', money: true },
+  { key: 'max_per_day', label: 'At most this many top-ups a day', money: false },
+]
+const AUTO_KEYS = AUTO_FIELDS.map((f) => f.key)
+const CARD_BRAND = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', discover: 'Discover',
+  jcb: 'JCB', diners: 'Diners Club', unionpay: 'UnionPay' }
+const MONEY = /^\d+(\.\d{1,2})?$/
+const AUTO_POLL_TRIES = 15   // every 2s, so about 30s before saying Stripe is still confirming
+
+const auto = ref(null)              // the GET payload: { auto_topup, can_manage, limits, payments_configured }
+const autoLoadFailed = ref(false)
+const autoBusy = ref('')            // '' | 'setup' | 'save' | 'off' | 'remove'
+const autoStatus = ref(null)        // { kind: 'ok' | 'warn', text } for the last action, read out by aria-live
+const autoTried = ref(false)
+const autoForm = reactive({ threshold_usd: '', amount_usd: '', monthly_cap_usd: '', max_per_day: '' })
+const autoTouched = reactive({})
+const autoServerErr = reactive({})
+let autoPollTimer = null
+
+const at = computed(() => auto.value?.auto_topup || {})
+const autoLimits = computed(() => auto.value?.limits || {})
+const cardText = computed(() => {
+  const c = at.value.card
+  if (!c) return 'your saved card'
+  const brand = CARD_BRAND[c.brand] || (c.brand ? c.brand.charAt(0).toUpperCase() + c.brand.slice(1) : 'Card')
+  return `${brand} ending ${c.last4}`
+})
+const autoOnText = computed(() =>
+  `when your balance falls below $${at.value.threshold_usd}, $${at.value.amount_usd} is added from ${cardText.value}.`)
+
+function applyAuto(data) {
+  auto.value = data
+  autoLoadFailed.value = false
+  const s = data.auto_topup || {}, L = data.limits || {}
+  // The monthly cap is never filled in for the person: they type it (only their own saved value comes back).
+  autoForm.threshold_usd = s.threshold_usd || L.min_threshold_usd || ''
+  autoForm.amount_usd = s.amount_usd || L.min_amount_usd || ''
+  autoForm.monthly_cap_usd = s.monthly_cap_usd || ''
+  autoForm.max_per_day = String(s.max_per_day || L.default_max_per_day || '')
+  AUTO_KEYS.forEach((k) => { autoTouched[k] = false; autoServerErr[k] = '' })
+  autoTried.value = false
+}
+
+async function loadAuto() {
+  try {
+    const { data } = await api.billingAutoTopUp()
+    applyAuto(data)
+  } catch (e) {
+    if (!auto.value) autoLoadFailed.value = true
+  }
+}
+
+function autoCheck(key) {
+  const v = String(autoForm[key] ?? '').trim(), L = autoLimits.value
+  if (key === 'max_per_day') {
+    if (!v) return 'Enter how many top-ups a day at most.'
+    const n = Number(v)
+    if (!/^\d+$/.test(v) || n < 1 || n > Number(L.max_per_day_max)) return `Enter a whole number from 1 to ${L.max_per_day_max}.`
+    return ''
+  }
+  if (!v) {
+    return { threshold_usd: 'Enter the balance that starts a top-up.', amount_usd: 'Enter the amount to add each time.',
+      monthly_cap_usd: 'Enter a monthly cap. It is required.' }[key]
+  }
+  if (!MONEY.test(v)) return 'Enter dollars, for example 15 or 12.50.'
+  const n = Number(v)
+  if (key === 'threshold_usd') {
+    if (n < Number(L.min_threshold_usd)) return `The lowest it can be is $${L.min_threshold_usd}.`
+    if (n > Number(L.max_threshold_usd)) return `The highest it can be is $${L.max_threshold_usd}.`
+  } else if (key === 'amount_usd') {
+    if (n < Number(L.min_amount_usd)) return `The smallest automatic top-up is $${L.min_amount_usd}.`
+    if (n > Number(L.max_amount_usd)) return `The largest automatic top-up is $${L.max_amount_usd}.`
+  } else if (key === 'monthly_cap_usd') {
+    const amount = String(autoForm.amount_usd ?? '').trim()
+    if (MONEY.test(amount) && n < Number(amount)) return 'The monthly cap has to be at least the amount added each time.'
+    if (n > Number(L.max_monthly_cap_usd)) return `The highest monthly cap is $${L.max_monthly_cap_usd}.`
+  }
+  return ''
+}
+function autoErr(key) {
+  return autoServerErr[key] || (autoTouched[key] || autoTried.value ? autoCheck(key) : '')
+}
+function autoHelp(key) {
+  const L = autoLimits.value
+  return {
+    threshold_usd: `From $${L.min_threshold_usd} to $${L.max_threshold_usd}.`,
+    amount_usd: `From $${L.min_amount_usd} to $${L.max_amount_usd} each time.`,
+    monthly_cap_usd: `Required. It never charges more than this in a month; at most $${L.max_monthly_cap_usd}.`,
+    max_per_day: `From 1 to ${L.max_per_day_max}.`,
+  }[key]
+}
+function autoPayload() {
+  return { threshold_usd: autoForm.threshold_usd.trim(), amount_usd: autoForm.amount_usd.trim(),
+    monthly_cap_usd: autoForm.monthly_cap_usd.trim(), max_per_day: Number(String(autoForm.max_per_day).trim()) }
+}
+function autoValid() {
+  autoTried.value = true
+  return AUTO_KEYS.every((k) => !autoCheck(k))
+}
+function autoFail(e, fallback) {
+  const d = e.response?.data || {}
+  if (d.error === 'invalid_value' && AUTO_KEYS.includes(d.field)) {
+    autoServerErr[d.field] = d.detail || 'Check this value.'
+    return
+  }
+  autoStatus.value = { kind: 'warn', text: d.detail || fallback }
+}
+
+async function setupAuto() {
+  autoStatus.value = null
+  if (!autoValid() || autoBusy.value) return
+  autoBusy.value = 'setup'
+  try {
+    const { data } = await api.billingAutoTopUpSetup(autoPayload())
+    if (data.url) window.location.assign(data.url)   // Stripe's page; the busy state stays until the page leaves
+    else autoBusy.value = ''
+  } catch (e) {
+    autoFail(e, 'Could not open Stripe. Please try again.')
+    autoBusy.value = ''
+  }
+}
+async function saveAuto() {
+  autoStatus.value = null
+  if (!autoValid() || autoBusy.value) return
+  autoBusy.value = 'save'
+  try {
+    const { data } = await api.billingAutoTopUpSave(autoPayload())
+    applyAuto(data)
+    autoStatus.value = { kind: 'ok', text: 'Saved. The new limits apply from the next top-up.' }
+  } catch (e) {
+    autoFail(e, 'Could not save the changes. Please try again.')
+  } finally {
+    autoBusy.value = ''
+  }
+}
+// Turning off is always safe, so it asks nothing.
+async function turnAutoOff() {
+  if (autoBusy.value) return
+  autoStatus.value = null
+  autoBusy.value = 'off'
+  try {
+    const { data } = await api.billingAutoTopUpOff()
+    applyAuto(data)
+    autoStatus.value = { kind: 'ok', text: 'Automatic top-up is off.' }
+  } catch (e) {
+    autoFail(e, 'Could not turn automatic top-up off. Please try again.')
+  } finally {
+    autoBusy.value = ''
+  }
+}
+async function removeAutoCard() {
+  if (autoBusy.value) return
+  const ok = await confirm({
+    title: 'Remove the saved card?',
+    message: `${cardText.value.charAt(0).toUpperCase() + cardText.value.slice(1)} is removed and automatic top-up turns `
+      + 'off. To turn it on again you save a card again.',
+    confirmText: 'Remove card',
+    danger: true,
+  })
+  if (!ok) return
+  autoStatus.value = null
+  autoBusy.value = 'remove'
+  try {
+    const { data } = await api.billingAutoTopUpRemoveCard()
+    applyAuto(data)
+    autoStatus.value = { kind: 'ok', text: 'The card was removed and automatic top-up is off.' }
+  } catch (e) {
+    autoFail(e, 'Could not remove the card. Please try again.')
+  } finally {
+    autoBusy.value = ''
+  }
+}
+
+function queryWithout(...keys) {
+  const q = { ...route.query }
+  keys.forEach((k) => delete q[k])
+  return q
+}
+// The receipt and failure e-mails link here with ?auto_topup_off=<token>: that click IS the one click, so the
+// token goes to the server at once.
+async function followAutoOffLink() {
+  const token = route.query.auto_topup_off
+  if (!token) return
+  try {
+    await api.billingAutoTopUpOffLink(String(token))
+    banner.value = { kind: 'ok', icon: CheckCircle2, text: 'Automatic top-up is off.' }
+  } catch (e) {
+    banner.value = { kind: 'warn', icon: AlertTriangle,
+      text: e.response?.data?.detail || 'This link did not work. You can turn automatic top-up off on this page.' }
+  }
+  router.replace({ query: queryWithout('auto_topup_off'), hash: route.hash })
+}
+// Back from Stripe's card page: it turns on only when Stripe's signed webhook confirms the card, so ask until then.
+function followAutoSetupReturn() {
+  if (route.query.auto_topup !== 'setup') return false
+  const done = () => router.replace({ query: queryWithout('auto_topup', 'status'), hash: route.hash })
+  if (route.query.status !== 'success') {
+    if (route.query.status === 'cancel') {
+      banner.value = { kind: 'warn', icon: Info, text: 'Card setup cancelled. Nothing was saved and automatic top-up was not turned on.' }
+    }
+    done()
+    return true
+  }
+  banner.value = { kind: 'info', icon: Loader2, text: 'Saving your card. Automatic top-up turns on as soon as Stripe confirms it.' }
+  let tries = 0
+  const tick = () => {
+    if (at.value.enabled) {
+      banner.value = { kind: 'ok', icon: CheckCircle2, text: `Automatic top-up is on: ${autoOnText.value}` }
+      done()
+      return
+    }
+    tries += 1
+    if (tries > AUTO_POLL_TRIES) {
+      banner.value = { kind: 'info', icon: Info,
+        text: 'Stripe is still confirming your card. Automatic top-up turns on as soon as it does; reload this page in a minute to see it.' }
+      done()
+      return
+    }
+    autoPollTimer = setTimeout(async () => { await loadAuto(); tick() }, 2000)
+  }
+  tick()
+  return true
+}
+async function scrollToAuto() {
+  if (route.hash !== '#auto-topup') return
+  await nextTick()
+  document.getElementById('auto-topup')?.scrollIntoView?.({ block: 'start' })
+}
+
+onMounted(async () => {
+  const autoReady = followAutoOffLink().then(loadAuto)   // the e-mail's off link is sent before anything else waits
+  await load()
+  await autoReady
+  if (!followAutoSetupReturn()) followReturn()
+  scrollToAuto()
+})
+onBeforeUnmount(() => { clearTimeout(pollTimer); clearTimeout(autoPollTimer) })
 </script>
 
 <style scoped>
@@ -323,6 +648,25 @@ onBeforeUnmount(() => clearTimeout(pollTimer))
 .btn.primary:hover:not(:disabled) { opacity: .92; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn.more { margin-top: 12px; }
+
+.auto { display: flex; flex-direction: column; gap: 12px; }
+.auto-head h2 { margin: 0; }
+.pill { padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: var(--vm-ink-soft);
+  background: var(--vm-surface-soft); border: 1px solid var(--vm-border); }
+.pill.on { color: var(--vm-green-ink); background: rgba(18,183,106,.1); border-color: rgba(18,183,106,.3); }
+.auto-line { margin: 0; color: var(--vm-ink); font-size: .95rem; font-weight: 600; line-height: 1.5; }
+.auto .muted { line-height: 1.55; max-width: 68ch; }
+.state-note.fail { color: var(--vm-red-ink); background: rgba(240,68,56,.08); }
+.auto-form { display: flex; flex-direction: column; gap: 14px; }
+.auto-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.auto-fields:disabled .money-input { opacity: .6; }
+.consent { margin: 0; font-size: .86rem; color: var(--vm-ink-soft); line-height: 1.5; max-width: 68ch; }
+.auto-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn.danger { color: var(--vm-danger); }
+.auto-status { font-size: .88rem; }
+.auto-status:empty { margin-top: -12px; }   /* stays in the page so a screen reader hears the next status */
+.auto-status.ok { color: var(--vm-green-ink); }
+.auto-status.warn { color: var(--vm-red-ink); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -352,6 +696,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer))
   .balance { font-size: 2.1rem; }
   .money-input { max-width: none; }
   .btn { align-self: stretch; }
+  .auto-actions { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }

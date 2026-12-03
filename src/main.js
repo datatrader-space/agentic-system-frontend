@@ -393,6 +393,8 @@ const router = createRouter({
         { path: 'guided-tours', name: 'admin-guided-tours', component: () => import('./views/admin/AdminGuidedTours.vue') },
         { path: 'builtin-agents', name: 'admin-builtin-agents', component: () => import('./views/admin/AdminBuiltinAgents.vue') },
         { path: 'builtin-skills', name: 'admin-builtin-skills', component: () => import('./views/admin/AdminBuiltinSkills.vue') },
+        // AADML's plugin blocklist (backend ADM-1429, code_api/plugin_blocklist.py): every AADML Code reads it hourly.
+        { path: 'plugin-blocklist', name: 'admin-plugin-blocklist', component: () => import('./views/admin/AdminPluginBlocklist.vue') },
         { path: 'issues', name: 'admin-issues', component: () => import('./views/admin/AdminIssues.vue') },
         // Agent builder inside the ADMIN shell. Same AgentEditor component as /dashboard (ONE editor,
         // no fork) — admins editing a system/built-in agent stay on the admin side instead of being

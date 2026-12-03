@@ -6,6 +6,8 @@
         <p>Curated playbooks every user can assign to their agents — read-only outside this page, and
           <strong>auto-assigned to the Platform Super Agent</strong> so it can load any of them on demand.
           User-authored skills are separate: private to their owner, never listed here.</p>
+        <p class="sync-hint">Only skills you switch on here are synced into AADML Code, with an AADML LICENSE (and the
+          original licence as NOTICE for a skill from outside).</p>
       </div>
       <button class="btn primary" @click="openCreate"><Icon icon="lucide:plus" /> New built-in skill</button>
     </header>
@@ -50,12 +52,13 @@
       <div class="toolbar admin-toolbar">
         <input aria-label="Search" v-model="query" class="search" placeholder="Search built-in skills…" />
         <span class="count">{{ filtered.length }} of {{ rows.length }}</span>
+        <span class="count sync-count" aria-live="polite">{{ syncingCount }} of {{ rows.length }} sync to <span translate="no">AADML Code</span></span>
       </div>
       <div v-if="loading" class="state">Loading…</div>
       <div v-else-if="error" class="state err">Couldn’t load. <button class="link" @click="load">Retry</button></div>
       <div v-else-if="!rows.length" class="state">No built-in skills yet. <button class="link" @click="openCreate">Create one</button>.</div>
       <div class="admin-table-scroll" v-else><table  class="tbl admin-table">
-        <thead><tr><th>Skill</th><th>Category</th><th>Bundle</th><th>Trust</th><th>Updated</th><th class="r">Actions</th></tr></thead>
+        <thead><tr><th>Skill</th><th>Category</th><th>Bundle</th><th>Trust</th><th>AADML Code</th><th>Updated</th><th class="r">Actions</th></tr></thead>
         <tbody>
           <tr v-for="s in paged" :key="s.id">
             <td>
@@ -71,12 +74,22 @@
                 v-if="scriptCount(s)"> · {{ scriptCount(s) }} script{{ scriptCount(s) === 1 ? '' : 's' }}</template>
             </td>
             <td><span :class="['trust', s.trust_status === 'trusted' ? 'on' : 'off']">{{ s.trust_status }}</span></td>
+            <td>
+              <span :class="['sync', syncs(s) ? 'on' : 'off']"
+                    :title="s.sync_to_aadml_code && !syncs(s) ? 'Switched on, but it syncs only once the skill is trusted' : undefined">
+                {{ syncs(s) ? 'Syncs' : 'Off' }}</span>
+            </td>
             <td class="muted admin-muted">{{ shortDate(s.updated_at) }}</td>
             <td class="actions">
               <button class="ic" title="Edit" @click="openEdit(s)"><Icon icon="lucide:pencil" /></button>
               <button class="ic" :title="s.trust_status === 'trusted' ? 'Untrust (locks bundled scripts)' : 'Trust (unlocks bundled scripts)'"
                       @click="toggleTrust(s)">
                 <Icon :icon="s.trust_status === 'trusted' ? 'lucide:shield-off' : 'lucide:shield-check'" />
+              </button>
+              <button class="ic" type="button" :aria-pressed="s.sync_to_aadml_code ? 'true' : 'false'"
+                      :aria-label="`Sync ${s.name} to AADML Code`" :title="syncTitle(s)"
+                      :disabled="syncBlocked(s) || syncBusy.has(s.id)" @click="toggleSync(s)">
+                <Icon :icon="s.sync_to_aadml_code ? 'lucide:refresh-cw-off' : 'lucide:refresh-cw'" />
               </button>
               <button class="ic danger" title="Delete" @click="confirmRow = s"><Icon icon="lucide:trash-2" /></button>
             </td>
@@ -278,6 +291,37 @@ async function toggleTrust(s) {
   }
 }
 
+// AADML Code sync (ADM-1429): only a skill an admin switches on here is synced into AADML Code, and the Code API
+// syncs only TRUSTED ones, so a skill "Syncs" when it is both. Turning it on needs trust; turning it off never does.
+const syncBusy = ref(new Set())
+const syncs = (s) => !!s.sync_to_aadml_code && s.trust_status === 'trusted'
+const syncingCount = computed(() => rows.value.filter(syncs).length)
+const syncBlocked = (s) => !s.sync_to_aadml_code && s.trust_status !== 'trusted'
+function syncTitle(s) {
+  if (syncBlocked(s)) return 'Trust the skill first'
+  return s.sync_to_aadml_code ? 'Stop syncing to AADML Code' : 'Sync to AADML Code'
+}
+function syncError(e) {
+  const m = e?.response?.data?.sync
+  return (Array.isArray(m) ? m[0] : m) || e?.response?.data?.detail || 'Could not update AADML Code sync.'
+}
+
+async function toggleSync(s) {
+  if (syncBlocked(s) || syncBusy.value.has(s.id)) return
+  syncBusy.value = new Set(syncBusy.value).add(s.id)
+  try {
+    const { data } = await api.post(`/skills/${s.id}/aadml-code-sync/`, { sync: !s.sync_to_aadml_code })
+    rows.value = rows.value.map(x => x.id === data.id ? { ...x, ...data } : x)
+    notify.success(data.sync_to_aadml_code ? `${data.name} now syncs to AADML Code` : `${data.name} no longer syncs to AADML Code`)
+  } catch (e) {
+    notify.error(syncError(e))
+  } finally {
+    const next = new Set(syncBusy.value)
+    next.delete(s.id)
+    syncBusy.value = next
+  }
+}
+
 async function remove() {
   const s = confirmRow.value
   confirmRow.value = null
@@ -330,13 +374,18 @@ onMounted(load)
 .cat { border-radius: 6px; padding: 3px 9px; font-size: 10.5px; font-weight: 850; text-transform: capitalize; background: var(--admin-soft, #f1f5f9); color: var(--admin-muted, #64748b); }
 .trust { border-radius: 6px; padding: 3px 9px; font-size: 10.5px; font-weight: 850; }
 .trust.on { background: #dcfce7; color: #16a34a; } .trust.off { background: #fef3c7; color: #b45309; }
+.sync { border-radius: 6px; padding: 3px 9px; font-size: 10.5px; font-weight: 850; }
+.sync.on { background: #dcfce7; color: #16a34a; } .sync.off { background: var(--admin-soft, #f1f5f9); color: var(--admin-muted, #64748b); }
+.bs-head p.sync-hint { margin-top: 4px; font-size: 12px; }
+.sync-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .actions { text-align: right; white-space: nowrap; }
 .ic { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; background: transparent; border-radius: 8px; color: var(--admin-muted, #64748b); cursor: pointer; }
-.ic:hover { background: #eef2f7; color: var(--admin-ink, #0f172a); } .ic.danger:hover { background: #fee2e2; color: #dc2626; } .ic svg { width: 16px; height: 16px; }
+.ic:hover:not(:disabled) { background: #eef2f7; color: var(--admin-ink, #0f172a); }
+.ic:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; } .ic:disabled { opacity: .45; cursor: not-allowed; } .ic.danger:hover { background: #fee2e2; color: #dc2626; } .ic svg { width: 16px; height: 16px; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
 .backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; z-index: 60; }
 .backdrop.center { align-items: center; justify-content: center; padding: 20px; }
 .modal { background: var(--admin-surface, #fff); border-radius: 14px; padding: 24px; width: 420px; max-width: 92vw; } .modal h2 { margin: 0 0 8px; font-size: 17px; } .modal p { color: var(--admin-muted, #64748b); font-size: 13px; }
 .m-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
-@media (max-width: 680px) { .bs { padding: 20px 16px; } }
+@media (max-width: 680px) { .bs { padding: 20px 16px; } .toolbar { flex-wrap: wrap; } }
 </style>

@@ -87,6 +87,7 @@ export default {
   'admin-oauth-providers': { label: 'OAuth providers', parent: 'admin-overview' },
   'admin-oauth-provider-new': { label: 'Add OAuth provider', parent: 'admin-oauth-providers' },
   'admin-builtin-skills': { label: 'Built-in skills', parent: 'admin-overview' },
+  'admin-plugin-blocklist': { label: 'Plugin blocklist', parent: 'admin-overview' },
   'admin-issues': { label: 'Issues', parent: 'admin-overview' },
   'admin-learning-monitor': { label: 'Learning monitor', parent: 'admin-overview' },
 

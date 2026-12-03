@@ -1080,6 +1080,14 @@ export default {
   billingEntries: (params = {}) => api.get('/billing/wallet/entries/', { params, noCache: true }),
   billingTopUp: (amountUsd) => api.post('/billing/topups/', { amount_usd: amountUsd }),
   billingTopUpStatus: (id) => api.get(`/billing/topups/${id}/`, { noCache: true }),
+  // Automatic top-up (ADM-1436, backend agentic-docs/AADML_AUTO_TOPUP_PLAN.md). The card is saved on Stripe's page
+  // (setup returns its url) and it turns on only when Stripe's signed webhook confirms the card.
+  billingAutoTopUp: () => api.get('/billing/auto-topup/', { noCache: true }),
+  billingAutoTopUpSetup: (limits) => api.post('/billing/auto-topup/setup/', limits),
+  billingAutoTopUpSave: (limits) => api.put('/billing/auto-topup/', limits),
+  billingAutoTopUpOff: () => api.post('/billing/auto-topup/off/'),
+  billingAutoTopUpRemoveCard: () => api.post('/billing/auto-topup/card/remove/'),
+  billingAutoTopUpOffLink: (token) => api.post('/billing/auto-topup/off-link/', { token }),
   // Platform administrators only.
   billingAdminSettings: () => api.get('/billing/admin/settings/', { noCache: true }),
   billingAdminSaveSettings: (data) => api.put('/billing/admin/settings/', data),

@@ -205,6 +205,14 @@ export default defineConfig(({ mode, isSsrBuild }) => {
           changeOrigin: false,
           ws: true
         },
+        // AADML Code's sign-in callback page (code_api/callback.py): Django serves it, as nginx sends `/code/` to the
+        // backend in production. Without this entry a sign-in from AADML Code against a local server ended on the SPA's
+        // "Page not found" (live pass, 2026-12-02). `changeOrigin: false` for the same reason as `/api`.
+        '/code/auth/callback': {
+          target: env.VITE_API_TARGET || 'http://localhost:8001',
+          changeOrigin: false,
+          secure: false
+        },
         // Django's own static files (the admin site's; in prod nginx serves /static). Without this entry they fell
         // through to the SPA shell (`200 text/html`) and those pages came out unstyled.
         '/static': {
@@ -212,9 +220,11 @@ export default defineConfig(({ mode, isSsrBuild }) => {
           changeOrigin: false,
           secure: false
         },
+        // `changeOrigin: false` as for `/api` (and as nginx's `Host $host`): AADML Code's Remote Control socket is
+        // signed (DPoP) for THIS origin; a rewritten Host made every device refused locally (live pass 2026-12-03).
         '/ws': {
           target: env.VITE_API_TARGET ? env.VITE_API_TARGET.replace(/^http/, 'ws') : 'ws://localhost:8001',
-          changeOrigin: true,
+          changeOrigin: false,
           ws: true
         }
       }

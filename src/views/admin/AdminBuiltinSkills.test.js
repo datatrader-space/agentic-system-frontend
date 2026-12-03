@@ -62,3 +62,77 @@ describe('AdminBuiltinSkills — Edit', () => {
     expect(api.patch).not.toHaveBeenCalled()
   })
 })
+
+// ADM-1429: only a built-in skill an admin switches on is synced into AADML Code, and only while it is trusted.
+describe('AdminBuiltinSkills — Sync to AADML Code', () => {
+  const OFF = { ...ROW, id: 11, name: 'Deploy Guide', sync_to_aadml_code: false }
+  const ON = { ...ROW, id: 12, name: 'Review Guide', sync_to_aadml_code: true }
+  const UNTRUSTED = { ...ROW, id: 13, name: 'Imported Skill', trust_status: 'untrusted', sync_to_aadml_code: false }
+
+  async function mountList(list) {
+    api.get.mockImplementation(() => Promise.resolve({ data: { results: list, next: null } }))
+    const w = mount(AdminBuiltinSkills, { global: { stubs: { Icon: true } } })
+    await flushPromises()
+    return w
+  }
+  const toggle = (w, name) => w.find(`button[aria-label="Sync ${name} to AADML Code"]`)
+  const rowOf = (w, name) => w.findAll('tbody tr').find(r => r.text().includes(name))
+  const pill = (w, name) => rowOf(w, name).find('.sync')
+
+  it('shows the column, the pills and the count line', async () => {
+    const w = await mountList([OFF, ON, UNTRUSTED])
+    expect(w.find('thead').text()).toContain('AADML Code')
+    expect(pill(w, 'Deploy Guide').text()).toBe('Off')
+    expect(pill(w, 'Review Guide').text()).toBe('Syncs')
+    expect(w.find('.sync-count').text()).toBe('1 of 3 sync to AADML Code')
+    expect(w.text()).toContain('Only skills you switch on here are synced into AADML Code')
+    expect(toggle(w, 'Deploy Guide').attributes('aria-pressed')).toBe('false')
+    expect(toggle(w, 'Review Guide').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('turns sync on and updates the row from the response', async () => {
+    const w = await mountList([OFF])
+    api.post.mockResolvedValue({ data: { ...OFF, sync_to_aadml_code: true } })
+    await toggle(w, 'Deploy Guide').trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/skills/11/aadml-code-sync/', { sync: true })
+    expect(pill(w, 'Deploy Guide').text()).toBe('Syncs')
+    expect(toggle(w, 'Deploy Guide').attributes('aria-pressed')).toBe('true')
+    expect(w.find('.sync-count').text()).toBe('1 of 1 sync to AADML Code')
+    expect(notify.success).toHaveBeenCalled()
+  })
+
+  it('turns sync off', async () => {
+    const w = await mountList([ON])
+    api.post.mockResolvedValue({ data: { ...ON, sync_to_aadml_code: false } })
+    await toggle(w, 'Review Guide').trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/skills/12/aadml-code-sync/', { sync: false })
+    expect(pill(w, 'Review Guide').text()).toBe('Off')
+    expect(toggle(w, 'Review Guide').attributes('aria-pressed')).toBe('false')
+    expect(w.find('.sync-count').text()).toBe('0 of 1 sync to AADML Code')
+  })
+
+  it("a 400 shows the server's message and leaves the row unchanged", async () => {
+    const why = 'This skill came from https://github.com/x/y without its licence, so it cannot be passed on to AADML Code. Add the original LICENSE file to the skill first.'
+    const w = await mountList([OFF])
+    api.post.mockRejectedValue({ response: { status: 400, data: { sync: [why] } } })
+    await toggle(w, 'Deploy Guide').trigger('click')
+    await flushPromises()
+    expect(notify.error).toHaveBeenCalledWith(why)
+    expect(pill(w, 'Deploy Guide').text()).toBe('Off')
+    expect(toggle(w, 'Deploy Guide').attributes('aria-pressed')).toBe('false')
+    expect(toggle(w, 'Deploy Guide').attributes('disabled')).toBeUndefined()   // usable again after the failure
+  })
+
+  it('is disabled for an untrusted skill, titled "Trust the skill first", and never calls the server', async () => {
+    const w = await mountList([UNTRUSTED])
+    const b = toggle(w, 'Imported Skill')
+    expect(b.attributes('disabled')).toBeDefined()
+    expect(b.attributes('title')).toBe('Trust the skill first')
+    await w.vm.toggleSync?.(UNTRUSTED)
+    await b.trigger('click')
+    await flushPromises()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+})
