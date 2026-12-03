@@ -68,15 +68,21 @@ describe('the registry taken from the server', () => {
     // ADM-1363: a Data table or SQL database step may follow a frame trigger (its Insert rows are buffered per stream).
     // ADM-1413: Router, Iterator, the two aggregators and Set variable have no side effects, so they may too; the retired
     // Condition and For-each still may (an old frame workflow keeps running).
+    // ADM-1448: a camera's program (Track, In zone, Time in zone, Line counter, Count, Stays, Only every, Schedule window,
+    // Raise event, Outputs) runs on each frame; Alert people and Camera device run only in the event workflow.
     expect(frame).toEqual(['data.set_variable', 'data.sql', 'data.table', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
-      'logic.iterator', 'logic.router', 'logic.text_aggregator', 'trigger.frame', 'vision.crop', 'vision.draw', 'vision.filter', 'vision.model'])
+      'logic.iterator', 'logic.only_every', 'logic.router', 'logic.schedule_window', 'logic.stays', 'logic.text_aggregator', 'output.frame',
+      'trigger.frame', 'vision.count', 'vision.crop', 'vision.draw', 'vision.event', 'vision.filter', 'vision.line_counter', 'vision.model',
+      'vision.time_in_zone', 'vision.track', 'vision.zone'])
+    expect(wfDef('action.alert').frameMode).toBe(false)
+    expect(wfDef('action.camera_device').frameMode).toBe(false)
     const json = fresh()
     delete json.steps.find((s) => s.type === 'vision.draw').frame_mode
     setStepRegistry(json)
     expect(wfDef('vision.draw').frameMode).toBe(false)
   })
 
-  it('keeps the For-each inner-step rule in one place: the five actions and every vision step; a frame only its own', () => {
+  it('keeps the For-each inner-step rule in one place: the five actions and the four vision steps it knew; a frame only its own', () => {
     expect(wfForeachInnerTypes().map((t) => t.value).sort()).toEqual(['action.channel', 'action.http', 'action.subworkflow', 'action.tool',
       'agent.run', 'vision.crop', 'vision.draw', 'vision.filter', 'vision.model'])
     expect(wfForeachInnerTypes({ frame: true }).map((t) => t.value)).toEqual(['vision.model', 'vision.filter', 'vision.crop', 'vision.draw'])
@@ -84,11 +90,8 @@ describe('the registry taken from the server', () => {
     expect(wfForeachInner('llm.call')).toBe(false)
     expect(wfForeachInner('logic.condition', { frame: true })).toBe(false)
     expect(wfForeachInner('no.such_step')).toBe(false)
-    // A vision step the server adds is offered with no change here.
-    const json = fresh()
-    json.steps.push({ ...json.steps.find((s) => s.type === 'vision.draw'), type: 'vision.blur', label: 'Blur objects' })
-    setStepRegistry(json)
-    expect(wfForeachInner('vision.blur', { frame: true })).toBe(true)
+    // The engine's list is fixed (compile.py LEGACY_FOREACH_INNER): a vision step added since is never offered (ADM-1448).
+    for (const t of ['vision.track', 'vision.zone', 'vision.event', 'output.frame']) expect(wfForeachInner(t, { frame: true }), t).toBe(false)
   })
 
   it('every step type of the server has its own Lucide icon written here, so the icon is bundled (ADM-1342)', () => {

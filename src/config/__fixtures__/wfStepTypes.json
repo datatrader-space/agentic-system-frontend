@@ -578,7 +578,7 @@
    "type": "trigger.training.stream_event",
    "category": "trigger",
    "label": "Camera event",
-   "sub": "A camera rule matched",
+   "sub": "A camera workflow raised an event",
    "order": 6,
    "trigger": true,
    "executable": true,
@@ -590,32 +590,37 @@
    "custom_tail": "",
    "defaults": {
     "source": null,
-    "rule": null,
+    "event_name": "",
     "source_name": ""
    },
    "fields": [
     {
      "type": "note",
-     "text": "Starts when a rule on this camera matches what a model finds, at most once in the rule's cooldown. Read the event as {{trigger.source.name}}, {{trigger.matched}} and {{trigger.frame_time}}. {{trigger.image}} is the frame, for a vision step. A step opens the frame with {{trigger.snapshot_url}} (it works for 15 minutes after the run starts); {{trigger.snapshot_link}} is for a signed-in person."
+     "text": "Starts when a camera workflow's Raise event step raises an event, on a camera of this workflow's workspace. Read it as {{trigger.name}}, {{trigger.source.name}}, {{trigger.workflow.name}}, {{trigger.matched}} and {{trigger.frame_time}}. {{trigger.image}} is the snapshot, for a vision step. A step opens it with {{trigger.snapshot_url}} (it works for 15 minutes after the run starts); {{trigger.snapshot_link}} is for a signed-in person."
     },
     {
      "key": "source",
      "type": "number",
      "min": 1,
-     "title": "Camera id",
-     "placeholder": "from the camera's page in Training Data"
+     "title": "Camera id (optional)",
+     "placeholder": "any camera of the workspace"
     },
     {
-     "key": "rule",
-     "type": "number",
-     "min": 1,
-     "title": "Rule id (optional)",
-     "placeholder": "any rule of the camera"
+     "key": "event_name",
+     "type": "string",
+     "title": "Event name (optional)",
+     "placeholder": "any event",
+     "help": "The name a Raise event step gives, for example intrusion."
     }
    ],
    "hint": "Publish the workflow to have it start. It starts only for a camera of this workflow's workspace.",
    "output_sample": {
     "event": 0,
+    "name": "intrusion",
+    "workflow": {
+     "id": 0,
+     "name": "Restricted area"
+    },
     "source": {
      "id": 0,
      "name": "Camera"
@@ -638,7 +643,7 @@
     },
     "trigger": {
      "kind": "object",
-     "description": "the camera event (event, source {id, name}, rule, frame_time, matched, answer, image, snapshot_link, snapshot_url)"
+     "description": "the camera event (event, name, workflow {id, name}, source {id, name}, frame_time, matched, image, snapshot_link, snapshot_url)"
     }
    },
    "inputs": {},
@@ -3915,6 +3920,890 @@
     "trigger": {
      "kind": "object",
      "description": "one run per row: {row, cursor}; one run per check: {rows, count}"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "vision.track",
+   "category": "vision",
+   "label": "Track objects",
+   "sub": "Give each object an id that stays the same across frames",
+   "order": 36,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "max_gap_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step found on this frame."
+    },
+    {
+     "key": "max_gap_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 600,
+     "title": "Forget an object after (seconds)",
+     "help": "An object not seen for this long gets a new id when it comes back."
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "new_tracks": [],
+    "count": 0
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with its track id"
+    },
+    "new_tracks": {
+     "kind": "list",
+     "description": "the ids first seen on this frame"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are tracked on this frame"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.zone",
+   "category": "vision",
+   "label": "In zone",
+   "sub": "Keep or mark the objects inside a zone you draw",
+   "order": 37,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "zone": {
+     "name": "",
+     "points": [],
+     "anchor": "bottom"
+    },
+    "keep": "inside"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a step after it) found."
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Zone",
+     "help": "Draw it on a still of a camera or a test photo, or use a camera's saved zone."
+    },
+    {
+     "key": "keep",
+     "type": "enum",
+     "title": "Keep",
+     "options": [
+      [
+       "inside",
+       "The objects inside the zone"
+      ],
+      [
+       "outside",
+       "The objects outside the zone"
+      ],
+      [
+       "all",
+       "Every object, marking the ones inside"
+      ]
+     ]
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0,
+    "classes": {}
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects kept (each inside names the zone in zones)"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are inside"
+    },
+    "classes": {
+     "kind": "object",
+     "description": "how many of each class are inside"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.time_in_zone",
+   "category": "vision",
+   "label": "Time in zone",
+   "sub": "How long each tracked object has been in a zone",
+   "order": 38,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "zone": {
+     "name": "",
+     "points": [],
+     "anchor": "bottom"
+    },
+    "min_seconds": 0
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Tracked detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Track objects step gave."
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Zone"
+    },
+    {
+     "key": "min_seconds",
+     "type": "number",
+     "min": 0,
+     "title": "At least (seconds)",
+     "help": "An object in the zone this long or longer is listed in over."
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "longest_seconds": 0,
+    "count": 0,
+    "over": []
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with its seconds in the zone"
+    },
+    "longest_seconds": {
+     "kind": "number",
+     "description": "the longest stay in the zone now"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are in the zone"
+    },
+    "over": {
+     "kind": "list",
+     "description": "the objects in the zone at least the time set"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.line_counter",
+   "category": "vision",
+   "label": "Line counter",
+   "sub": "Count tracked objects crossing a line, in and out",
+   "order": 39,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "line": {
+     "name": "",
+     "points": []
+    },
+    "classes": ""
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Tracked detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Track objects step gave."
+    },
+    {
+     "key": "line",
+     "type": "line",
+     "title": "Line",
+     "help": "Its in side is on the left of the line from point 1 to point 2."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes to count (optional)",
+     "placeholder": "person, car",
+     "help": "Comma separated. Empty counts every class."
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "in": 0,
+    "out": 0,
+    "total": 0,
+    "crossed": []
+   },
+   "outputs": {
+    "in": {
+     "kind": "number",
+     "description": "crossings in since the stream started"
+    },
+    "out": {
+     "kind": "number",
+     "description": "crossings out since the stream started"
+    },
+    "total": {
+     "kind": "number",
+     "description": "in and out together"
+    },
+    "crossed": {
+     "kind": "list",
+     "description": "this frame's crossings: [{track, class, direction}]"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.count",
+   "category": "vision",
+   "label": "Count",
+   "sub": "Objects per class on this frame",
+   "order": 40,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": ""
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a step after it) found."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes to count (optional)",
+     "placeholder": "person, car",
+     "help": "Comma separated. Empty counts every class."
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "count": 0,
+    "classes": {}
+   },
+   "outputs": {
+    "count": {
+     "kind": "number",
+     "description": "how many objects"
+    },
+    "classes": {
+     "kind": "object",
+     "description": "how many of each class"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "logic.stays",
+   "category": "logic",
+   "label": "Stays / absent",
+   "sub": "True once a condition has held (or not) for a time",
+   "order": 41,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "condition": {
+     "match": "all",
+     "filters": [
+      {
+       "left": "",
+       "op": "eq",
+       "right": ""
+      }
+     ]
+    },
+    "seconds": 10,
+    "mode": "stays"
+   },
+   "fields": [
+    {
+     "key": "condition",
+     "type": "filters",
+     "title": "Condition"
+    },
+    {
+     "key": "mode",
+     "type": "enum",
+     "title": "Becomes true when",
+     "options": [
+      [
+       "stays",
+       "The condition has held for the time (stays)"
+      ],
+      [
+       "absent",
+       "The condition has not held for the time (absent)"
+      ]
+     ]
+    },
+    {
+     "key": "seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "For (seconds)"
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "active": false,
+    "since_seconds": 0
+   },
+   "outputs": {
+    "active": {
+     "kind": "boolean",
+     "description": "whether it is true now (the true / false outputs)"
+    },
+    "since_seconds": {
+     "kind": "number",
+     "description": "how long the condition has held, or not held"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "true",
+    "false"
+   ]
+  },
+  {
+   "type": "logic.only_every",
+   "category": "logic",
+   "label": "Only every",
+   "sub": "Let a branch through at most once per N seconds",
+   "order": 42,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "seconds": 10,
+    "per_track": false,
+    "detections": ""
+   },
+   "fields": [
+    {
+     "key": "seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "At most once every (seconds)"
+    },
+    {
+     "key": "per_track",
+     "type": "boolean",
+     "title": "Once per tracked object, not once in all"
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Tracked detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Track objects step gave.",
+     "showIf": {
+      "per_track": true
+     }
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "passed": true
+   },
+   "outputs": {
+    "passed": {
+     "kind": "any",
+     "description": "what passed: true, or the tracked objects let through"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "pass",
+    "wait"
+   ]
+  },
+  {
+   "type": "logic.schedule_window",
+   "category": "logic",
+   "label": "Schedule window",
+   "sub": "Pass only on these days and hours",
+   "order": 43,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "start": "09:00",
+    "end": "18:00",
+    "tz": ""
+   },
+   "fields": [
+    {
+     "key": "days",
+     "type": "days",
+     "title": "Days"
+    },
+    {
+     "key": "start",
+     "type": "string",
+     "title": "From",
+     "placeholder": "09:00"
+    },
+    {
+     "key": "end",
+     "type": "string",
+     "title": "To",
+     "placeholder": "18:00"
+    },
+    {
+     "key": "tz",
+     "type": "string",
+     "title": "Timezone"
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "inside": true
+   },
+   "outputs": {
+    "inside": {
+     "kind": "boolean",
+     "description": "whether now is inside the window (the inside / outside outputs)"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "inside",
+    "outside"
+   ]
+  },
+  {
+   "type": "vision.event",
+   "category": "vision",
+   "label": "Raise event",
+   "sub": "Write a camera event and start its event workflows",
+   "order": 44,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "name": "",
+    "detections": "",
+    "picture": "{{trigger.image}}",
+    "cooldown_seconds": 60,
+    "once_per_track": false
+   },
+   "fields": [
+    {
+     "key": "name",
+     "type": "string",
+     "title": "Event name",
+     "placeholder": "intrusion",
+     "help": "1 to 60 characters. Event workflows listen for this name."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "What matched (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The objects the event is about."
+    },
+    {
+     "key": "picture",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Snapshot",
+     "placeholder": "{{trigger.image}}",
+     "help": "The frame, or the picture of a Draw step."
+    },
+    {
+     "key": "cooldown_seconds",
+     "type": "number",
+     "min": 10,
+     "max": 86400,
+     "title": "Cooldown (seconds)",
+     "help": "At most one event in this time."
+    },
+    {
+     "key": "once_per_track",
+     "type": "boolean",
+     "title": "Once per tracked object"
+    }
+   ],
+   "hint": "Outside a stream (a Run on a photo, a batch, the endpoint) no event is written.",
+   "output_sample": {
+    "raised": false,
+    "event": null,
+    "why": "not a stream"
+   },
+   "outputs": {
+    "raised": {
+     "kind": "boolean",
+     "description": "whether an event was written"
+    },
+    "event": {
+     "kind": "number",
+     "description": "the event's id, or null"
+    },
+    "why": {
+     "kind": "text",
+     "description": "when not raised: cooldown, once per track, or not a stream"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "picture": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "output.frame",
+   "category": "vision",
+   "label": "Outputs",
+   "sub": "Name what the workflow answers for each frame",
+   "order": 45,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "picture": "{{trigger.image}}",
+    "detections": "",
+    "values": []
+   },
+   "fields": [
+    {
+     "key": "picture",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture",
+     "placeholder": "{{trigger.image}}",
+     "help": "The picture to show and record: the frame or a drawn one."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The objects the Camera events page and the endpoint read."
+    },
+    {
+     "key": "values",
+     "type": "kv",
+     "title": "Values",
+     "addLabel": "+ Add value",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "{{nodes.count.output.count}}"
+      }
+     ]
+    }
+   ],
+   "hint": "A frame workflow needs one Outputs step to be published.",
+   "output_sample": {
+    "picture": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "values": {}
+   },
+   "outputs": {
+    "picture": {
+     "kind": "image",
+     "description": "the picture"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "the detections"
+    },
+    "values": {
+     "kind": "object",
+     "description": "the named values"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "picture": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "action.alert",
+   "category": "action",
+   "label": "Alert people",
+   "sub": "Tell workspace members in the bell and by e-mail",
+   "order": 46,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "who": "managers",
+    "critical": false,
+    "message": ""
+   },
+   "fields": [
+    {
+     "key": "who",
+     "type": "enum",
+     "title": "Who",
+     "options": [
+      [
+       "managers",
+       "The camera managers"
+      ],
+      [
+       "everyone",
+       "Everyone who sees the cameras"
+      ],
+      [
+       "me",
+       "Only me"
+      ]
+     ]
+    },
+    {
+     "key": "critical",
+     "type": "boolean",
+     "title": "Critical: e-mail even in quiet hours"
+    },
+    {
+     "key": "message",
+     "type": "textarea",
+     "insertable": true,
+     "title": "Message",
+     "placeholder": "{{trigger.name}} on {{trigger.source.name}}"
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "sent": 0,
+    "text": ""
+   },
+   "outputs": {
+    "sent": {
+     "kind": "number",
+     "description": "how many people were told"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what was sent"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.camera_device",
+   "category": "action",
+   "label": "Camera device",
+   "sub": "Call a device: siren, light, relay or gate",
+   "order": 47,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "endpoint": null,
+    "payload": ""
+   },
+   "fields": [
+    {
+     "key": "endpoint",
+     "type": "number",
+     "min": 1,
+     "title": "Device"
+    },
+    {
+     "key": "payload",
+     "type": "textarea",
+     "insertable": true,
+     "mono": true,
+     "title": "Payload (optional)",
+     "placeholder": "{\"action\": \"on\"}"
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "status": "",
+    "text": ""
+   },
+   "outputs": {
+    "status": {
+     "kind": "text",
+     "description": "the device's answer"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what happened"
     }
    },
    "inputs": {},

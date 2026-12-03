@@ -1516,6 +1516,16 @@ export default {
     return api.post(`/workflow-graphs/${id}/images/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
   getWorkflowImage: (imageId) => api.get(`/workflow-graphs/images/${encodeURIComponent(imageId)}/`),
+  // Camera workflows (ADM-1448): what the camera steps' windows pick from, read from the Training Data API of the
+  // page's ACTIVE workspace (the X-Workspace-ID header; the builder refuses to read them for a workflow of another
+  // workspace). The workspace's cameras ({ sources: [{ id, name, thumbnail, ... }] }: `thumbnail` is the newest still,
+  // a signed link), a camera's saved zones and lines ({ zones: [{ id, name, kind, points, anchor }] }), its devices
+  // ({ endpoints: [{ id, kind, name, ... }] }) and its people ({ people: [{ id, name, email, you }] }). Never cached: a
+  // still's link expires and a camera's zones change on its page.
+  getWorkspaceCameras: () => api.get('/training-data/app/workspace/video-sources/', { noCache: true }),
+  getCameraZones: (sourceId) => api.get(`/training-data/app/workspace/video-sources/${encodeURIComponent(sourceId)}/zones/`, { noCache: true }),
+  getCameraEndpoints: () => api.get('/training-data/app/workspace/camera-endpoints/', { noCache: true }),
+  getWorkspacePeople: () => api.get('/training-data/app/members/', { noCache: true }),
   createWorkflowGraphFromTemplate: (key, name) =>
     api.post('/workflow-graph-templates/create/', name ? { key, name } : { key }),
   // Sharing a workflow with named people (ADM-1339). Owner only; the server refuses anyone else (403) and decides

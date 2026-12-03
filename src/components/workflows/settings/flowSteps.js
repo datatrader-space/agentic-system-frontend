@@ -97,9 +97,6 @@ export function moveRoute(routes, index, by) {
   return next
 }
 export function updateRoute(routes, index, values) { return routes.map((r, i) => (i === index ? { ...r, ...values } : r)) }
-export function updateFilter(routes, ri, fi, values) {
-  return updateRoute(routes, ri, { filters: routes[ri].filters.map((f, i) => (i === fi ? { ...f, ...values } : f)) })
-}
 
 // ── Iterator scope (logic.iterator, logic.array_aggregator, logic.text_aggregator) ──────────────────────────
 export const AGGREGATOR_TYPES = Object.freeze(['logic.array_aggregator', 'logic.text_aggregator'])

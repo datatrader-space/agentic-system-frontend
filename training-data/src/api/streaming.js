@@ -625,6 +625,8 @@ export function sourceKindLabel(source) {
     if (/^rtsps?:/i.test(shown)) return 'RTSP camera';
     if (/^https:/i.test(shown)) return 'HLS stream';
   }
+  // A webcam is a phone camera sent from a computer's browser (ADM-1448, §10.7): the phone kind with device "webcam".
+  if (source?.kind === 'phone' && source?.device === 'webcam') return 'Webcam';
   return SOURCE_KINDS[source?.kind] || source?.kind_label || 'Camera URL';
 }
 
@@ -645,11 +647,9 @@ export function runningText(source) {
   return n ? `${n} stream${n === 1 ? '' : 's'} running` : '—';
 }
 
-// A thumbnail link is used only when it is an https address (the API's signed link) or a path of this site.
-export function thumbnailOf(source) {
-  const link = String(source?.thumbnail_url || source?.thumbnail || '');
-  return /^(https:\/\/|\/(?!\/))/i.test(link) ? link : '';
-}
+// A thumbnail link is used only when it is an https address (the API's signed link) or a path of this site (one rule,
+// shared with the Workflow Builder's shape editor: src/utils/frameShapes.js).
+export { frameStill as thumbnailOf } from '../../../src/utils/frameShapes.js';
 
 export function lastFrameText(source, now = Date.now()) {
   return source?.last_frame_at ? `Last frame ${timeAgo(source.last_frame_at, now)}` : 'No frame yet';
@@ -924,18 +924,11 @@ export function connectorLine(row) {
   return [`${n} camera${n === 1 ? '' : 's'}`, row?.agent ? `agent ${row.agent}` : ''].filter(Boolean).join(' · ');
 }
 
-// ── a camera's rules and events (stream_events_api.py; CLOUD_STREAMING_PLAN.md §3.5, phase 6) ─────────────────────
-// Rules are listed by anyone who may see the workspace's cameras and changed by its camera managers; only the
-// workspace's own cameras have them. Events are newest first, each with a 15-minute link to its snapshot.
-export const streamRules = {
-  list: source => apiFetch(`${SOURCES}${enc(source)}/rules/`),
-  add: (source, body) => apiFetch(`${SOURCES}${enc(source)}/rules/`, { method: 'POST', body, timeoutMs: SLOW }),
-  update: (source, rule, body) => apiFetch(`${SOURCES}${enc(source)}/rules/${enc(rule)}/`, { method: 'PATCH', body, timeoutMs: SLOW }),
-  remove: (source, rule) => apiFetch(`${SOURCES}${enc(source)}/rules/${enc(rule)}/`, { method: 'DELETE', timeoutMs: SLOW }),
-  // Ready-made rules (Phase G): fire or smoke, a package left, no hard hat, a person fallen, an empty desk...
-  presets: source => apiFetch(`${SOURCES}${enc(source)}/presets/`),
-  applyPreset: (source, preset, zone) => apiFetch(`${SOURCES}${enc(source)}/presets/`, { method: 'POST', body: { preset, ...(zone ? { zone: Number(zone) } : {}) }, timeoutMs: SLOW }),
-};
+// ── a camera's events (stream_events_api.py; CLOUD_STREAMING_PLAN.md §3.5; CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.4) ─
+// An event is raised by a Raise event step of a camera workflow (ADM-1448): it has a name ("intrusion") and names the
+// workflow that raised it. Camera rules are gone: what a rule did (tracking, zones, lines, time in zone, alerts, a
+// device) is a step on the workflow canvas now. Only the workspace's own cameras have events; they are newest first,
+// each with a 15-minute link to its snapshot.
 export const streamEvents = {
   list: (source, { page = 1, limit = 20 } = {}) => {
     const query = new URLSearchParams({ page: String(Math.max(1, Number(page) || 1)), limit: String(Math.max(1, Number(limit) || 20)) });
@@ -947,136 +940,33 @@ export const streamEvents = {
   actions: (event, approve) => apiFetch(`${APP}/stream-events/${enc(event)}/actions/`, { method: 'POST', body: { approve: !!approve }, timeoutMs: SLOW }),
 };
 
-// The server's own limits, as it says them when it is not asked (stream_events.py).
-export const COOLDOWN_MIN = 10;
-export const COOLDOWN_DEFAULT = 60;
-export const RULE_CLASS_LIMIT = 64;
-
-// "person seen", "person at least 3": how a rule reads.
-export function ruleText(rule) {
-  const count = Math.max(1, Math.floor(Number(rule?.min_count) || 1));
-  const name = String(rule?.class_name || '').trim();
-  if (rule?.kind === 'dwell') return `each ${name} stays in a zone at least ${cooldownText(rule.seconds)}`;
-  return count === 1 ? `${name} seen` : `${name} at least ${count}`;
-}
-
-// "1 minute", "45 seconds", "2 hours": a cooldown in words.
-export function cooldownText(seconds) {
-  const s = Math.max(0, Math.round(Number(seconds) || 0));
-  const [n, unit] = s % 3600 === 0 && s >= 3600 ? [s / 3600, 'hour'] : s % 60 === 0 && s >= 60 ? [s / 60, 'minute'] : [s, 'second'];
-  return `${n} ${unit}${n === 1 ? '' : 's'}`;
-}
-
-// A new rule's form, and what is wrong with it before it is sent (the server decides; this only says it early).
-export const RULE_KINDS = [
-  { key: 'seen', label: 'Seen', help: 'At least this many in one frame.' },
-  { key: 'stays', label: 'Stays', help: 'Seen without a break for a time: loitering, a bag left behind, a car parked too long.' },
-  { key: 'absent', label: 'Not there', help: 'Fewer than this many for a time: an empty desk, nobody at reception.' },
-  { key: 'cross', label: 'Crosses a line', help: 'An object crosses one of the camera\'s lines, in or out. Each crossing is also counted.' },
-  { key: 'dwell', label: 'Time in a zone', help: 'Each object that stays in the zone at least this long, followed from frame to frame: one event for each object (time in zone).' },
-];
-// The kinds the editor offers: the server's list (GET rules/ `kinds`: [{key, label}]) in its order, each with the
-// short label and the help written here when this page knows the kind, else the server's label. Without a list from
-// the server, the kinds written here.
-export function ruleKinds(serverKinds) {
-  if (!Array.isArray(serverKinds) || !serverKinds.length) return RULE_KINDS;
-  return serverKinds.filter(k => k && typeof k.key === 'string' && k.key).map(k => {
-    const own = RULE_KINDS.find(r => r.key === k.key);
-    return { key: k.key, label: own?.label || String(k.label || k.key), help: own?.help || String(k.label || '') };
-  });
-}
-// How long a dwell rule's object stays in its zone, in seconds (stream_events.TIMED_MIN and TIMED_MAX).
-export const DWELL_MIN = 10;
-export const DWELL_MAX = 86400;
-export const DWELL_DEFAULT = 30;
-export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-// Whom a rule's events alert (camera_alerts.py, Phase C): a bell entry and an e-mail, grouped within 5 minutes.
-export const RULE_AI = [
-  { key: '', label: 'Off' },
-  { key: 'describe', label: 'Describe each event' },
-  { key: 'verify', label: 'Check each event (drop false alarms)' },
-];
-export const RULE_ALERTS = [
-  { key: 'managers', label: 'The camera managers' }, { key: 'everyone', label: 'Everyone who sees the cameras' },
-  { key: 'me', label: 'Only me' }, { key: '', label: 'Nobody (keep the event only)' },
-];
-// A person's own camera-alert settings: quiet hours (Pakistan time) and whether alerts e-mail them.
+// A person's own camera-alert settings: quiet hours (Pakistan time) and whether alerts e-mail them. An Alert people step
+// of a camera workflow reaches each person by these (a critical alert e-mails even in quiet hours).
 export const myCameraAlerts = {
   get: () => apiFetch(`${APP}/workspace/camera-alerts/me/`),
   save: body => apiFetch(`${APP}/workspace/camera-alerts/me/`, { method: 'POST', body, timeoutMs: SLOW }),
 };
-export function ruleForm(classes = []) {
-  return { class_name: classes[0] || '', min_count: 1, cooldown_seconds: COOLDOWN_DEFAULT, zone: '', kind: 'seen',
-    minutes: 10, seconds: DWELL_DEFAULT, line: '', direction: 'any', once_per_object: false, scheduled: false, days: [0, 1, 2, 3, 4],
-    start: '09:00', end: '18:00', alert: 'managers', critical: false, ai: '', ai_question: '', ai_model: '',
-    approve_actions: false, device: '', share: false };
+
+// An event's name, as its Raise event step named it ("intrusion"). An event kept from before camera workflows has the
+// words of the rule it came from (`rule_text`, or an older answer's `rule.text`, or the timeline's `rule`).
+export function eventName(event) {
+  const name = [event?.name, event?.rule_text, event?.rule?.text, event?.rule].find(v => typeof v === 'string' && v.trim());
+  return name ? name.trim() : 'Camera event';
 }
-export function ruleProblems(form, limits = {}) {
-  const problems = {};
-  const name = String(form?.class_name || '').trim();
-  if (!name) problems.class_name = 'Choose the class the rule looks for.';
-  else if (name.length > RULE_CLASS_LIMIT) problems.class_name = `A class name is at most ${RULE_CLASS_LIMIT} characters.`;
-  const count = Number(form?.min_count);
-  const most = Number(limits.count_max) || 1000;
-  if (!Number.isInteger(count) || count < 1 || count > most) problems.min_count = `The count is a whole number from 1 to ${most}.`;
-  const low = Number(limits.cooldown_min) || COOLDOWN_MIN;
-  const high = Number(limits.cooldown_max) || 86400;
-  const cooldown = Number(form?.cooldown_seconds);
-  if (!Number.isInteger(cooldown) || cooldown < low || cooldown > high) problems.cooldown_seconds = `The cooldown is ${low} to ${high} seconds.`;
-  const kind = form?.kind || 'seen';
-  if (kind === 'stays' || kind === 'absent') {
-    const minutes = Number(form?.minutes);
-    if (!Number.isFinite(minutes) || minutes * 60 < 10 || minutes > 1440) problems.minutes = 'How long is from 10 seconds (0.2 minutes) to 1440 minutes.';
-  }
-  if (kind === 'cross' && !form?.line) problems.line = 'Choose the line it crosses. Draw one in the Zones tab first.';
-  if (kind === 'dwell') {
-    const low = Number(limits.timed_min) || DWELL_MIN;
-    const high = Number(limits.timed_max) || DWELL_MAX;
-    const seconds = Number(form?.seconds);
-    if (!Number.isInteger(seconds) || seconds < low || seconds > high) problems.seconds = `How long is a whole number of seconds from ${low} to ${high}.`;
-    if (!form?.zone) problems.zone = 'Choose the zone each object stays in. Draw one in the Zones tab first.';
-  }
-  if (form?.scheduled) {
-    if (!/^\d{1,2}:\d{2}$/.test(String(form.start || '')) || !/^\d{1,2}:\d{2}$/.test(String(form.end || ''))) problems.schedule = 'The start and the end are times like 09:00.';
-    else if (form.start === form.end) problems.schedule = 'The start and the end are different times.';
-    else if (!(form.days || []).length) problems.schedule = 'Choose at least one day.';
-  }
-  return problems;
+// The workflow that raised an event ({ id, name }), or null for an event kept from before camera workflows.
+export function eventWorkflow(event) {
+  const w = event?.workflow;
+  if (!w || typeof w !== 'object') return null;
+  const name = typeof w.name === 'string' && w.name.trim() ? w.name.trim() : (w.id !== undefined && w.id !== null ? `Workflow ${w.id}` : '');
+  return name ? { id: w.id ?? null, name } : null;
 }
-export function ruleBody(form) {
-  const kind = form.kind || 'seen';
-  // A dwell rule follows each object on its own: it has no count.
-  const body = kind === 'dwell'
-    ? { class_name: String(form.class_name || '').trim(), cooldown_seconds: Number(form.cooldown_seconds) }
-    : { class_name: String(form.class_name || '').trim(), min_count: Number(form.min_count), cooldown_seconds: Number(form.cooldown_seconds) };
-  if (form.zone) body.zone = Number(form.zone);
-  if (kind !== 'seen') body.kind = kind;
-  if (kind === 'dwell') body.seconds = Number(form.seconds);
-  if (kind === 'stays' || kind === 'absent') body.seconds = Math.round(Number(form.minutes) * 60);
-  if (kind === 'cross') { body.line = Number(form.line); body.direction = form.direction || 'any'; }
-  if ((kind === 'seen' || kind === 'cross') && form.once_per_object) body.once_per_object = true;
-  if (form.scheduled) body.schedule = { days: [...(form.days || [])].sort((a, b) => a - b), start: form.start, end: form.end, tz: 'Asia/Karachi' };
-  body.alert = form.alert ?? 'managers';
-  if (form.critical) body.critical = true;
-  if (form.ai) {
-    body.ai = form.ai;
-    if (String(form.ai_question || '').trim()) body.ai_question = String(form.ai_question).trim();
-    if (form.ai_model) body.ai_model = form.ai_model;
-  }
-  if (form.approve_actions) body.approve_actions = true;
-  if (form.device) body.device = Number(form.device);
-  if (form.share) body.share = true;
-  return body;
+// The Workflow Builder's address of a workflow, to open the one that raised an event ('' when it is not known).
+export function workflowLinkOf(workflow) {
+  const id = workflow?.id;
+  return /^[1-9][0-9]{0,11}$/.test(String(id ?? '')) ? `/dashboard/workflow-builder/${id}` : '';
 }
 
-// The classes a rule may look for: the ones the camera's stream showed, then the ones the server saw, each once.
-export function ruleClasses(stream, seen = [], detector = []) {
-  const names = classNames(stream, 50);
-  for (const name of [...(seen || []), ...(detector || [])]) if (name && !names.includes(name)) names.push(name);
-  return names;
-}
-
-// What an event found: "wall 2" (what made its rule match), and when, in UTC.
+// What an event found: "wall 2" (what the step that raised it matched), and when, in UTC.
 export function matchedText(event) {
   const matched = event?.matched || {};
   const skip = ['zone', 'line', 'direction', 'track', 'tracks', 'seconds'];
@@ -1094,22 +984,23 @@ export function eventTime(event) {
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} UTC`;
 }
 
-// The Workflow Builder, opened with a camera-event trigger of this camera (and rule) already on the canvas
-// (WorkflowsList.vue reads these; src/utils/cameraWorkflow.js makes the canvas). The link carries the camera's own
-// workspace (``source.workspace``, as the server says it), so the workflow is made there and nowhere else.
+// The Workflow Builder, opened with a camera-event trigger of this camera already on the canvas (WorkflowsList.vue
+// reads these; src/utils/cameraWorkflow.js makes the canvas). The link carries the camera's own workspace
+// (``source.workspace``, as the server says it), so the workflow is made there and nowhere else.
 export const CAMERA_TRIGGER = 'training.stream_event';
-export function workflowFromCamera(source, rule = null) {
+export function workflowFromCamera(source) {
   const query = new URLSearchParams({ trigger: CAMERA_TRIGGER, source: String(source?.id ?? '') });
   if (source?.name) query.set('camera', String(source.name).slice(0, 80));
   const workspace = source?.workspace?.id;
   if (workspace != null && /^[1-9][0-9]{0,11}$/.test(String(workspace))) query.set('workspace', String(workspace));
-  if (rule?.id) query.set('rule', String(rule.id));
   return `/dashboard/workflow-builder?${query.toString()}`;
 }
 
 // ── a camera's zones, privacy masks and lines (camera_zones_api.py; SMART_CAMERA_AI_PLAN.md Phase A) ───────────────
 // Points are fractions of the picture (0..1). Listed by anyone who may see the workspace's cameras, changed by its
-// camera managers; only the workspace's own cameras have them.
+// camera managers; only the workspace's own cameras have them. A saved zone or line is picked in a camera workflow's
+// In zone, Time in zone or Line counter step, which copies its points in. The shape rules are shared with the Workflow
+// Builder's shape editor (src/utils/frameShapes.js), one copy.
 export const cameraZones = {
   list: source => apiFetch(`${SOURCES}${enc(source)}/zones/`),
   add: (source, body) => apiFetch(`${SOURCES}${enc(source)}/zones/`, { method: 'POST', body, timeoutMs: SLOW }),
@@ -1117,32 +1008,11 @@ export const cameraZones = {
   remove: (source, zone) => apiFetch(`${SOURCES}${enc(source)}/zones/${enc(zone)}/`, { method: 'DELETE', timeoutMs: SLOW }),
 };
 export const ZONE_KINDS = [
-  { key: 'zone', label: 'Zone', help: 'An area, such as a desk or a door. A rule can count only what is inside it.' },
-  { key: 'mask', label: 'Privacy mask', help: 'Painted black on every frame before any model, the detector or a snapshot sees it.' },
-  { key: 'line', label: 'Line', help: 'Two points. Counting people crossing in and out comes with the next update.' },
+  { key: 'zone', label: 'Zone', help: 'An area, such as a desk or a door. A camera workflow\'s In zone or Time in zone step can use it.' },
+  { key: 'mask', label: 'Privacy mask', help: 'Painted black on every frame before any model, the detector, a workflow or a snapshot sees it.' },
+  { key: 'line', label: 'Line', help: 'Two points. A camera workflow\'s Line counter step can count what crosses it, in and out.' },
 ];
-export const ZONE_POINTS_MAX = 50;
-// A point clicked on the picture, as fractions rounded to 4 places and kept inside it.
-export function zonePoint(x, y, width, height) {
-  const clamp = v => Math.min(1, Math.max(0, v));
-  return [Math.round(clamp(x / (width || 1)) * 10000) / 10000, Math.round(clamp(y / (height || 1)) * 10000) / 10000];
-}
-// The points as an SVG "points" attribute on a 1000 x 1000 view box (the picture is stretched to it).
-export function zoneSvgPoints(points) {
-  return (Array.isArray(points) ? points : []).map(([x, y]) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`).join(' ');
-}
-// What is wrong with a shape before it is saved, as the server checks it.
-export function zoneProblems({ name, kind, points }) {
-  const problems = {};
-  const clean = String(name || '').trim();
-  if (!clean) problems.name = 'Name the shape.';
-  else if (clean.length > 60) problems.name = 'A name is at most 60 characters.';
-  const count = Array.isArray(points) ? points.length : 0;
-  if (kind === 'line') { if (count !== 2) problems.points = 'Click two points on the picture for a line.'; }
-  else if (count < 3) problems.points = 'Click at least three points on the picture.';
-  else if (count > ZONE_POINTS_MAX) problems.points = `A shape has at most ${ZONE_POINTS_MAX} points.`;
-  return problems;
-}
+export { ZONE_POINTS_MAX, zonePoint, zoneSvgPoints, zoneProblems } from '../../../src/utils/frameShapes.js';
 
 // ── searching the workspace's camera events (camera_search.py; SMART_CAMERA_AI_PLAN.md Phase E) ─────────────────────
 // A time from a datetime-local field has no zone: the server reads it as Pakistan time.
@@ -1175,7 +1045,7 @@ export function timelineDots(line) {
   const start = Date.parse(line.since); const end = Date.parse(line.until);
   const span = Math.max(1, end - start);
   return line.cameras.map(c => ({ id: c.id, name: c.name, dots: (c.events || []).map(e => ({
-    id: e.id, rule: e.rule, unusual: !!e.unusual,
+    id: e.id, name: eventName(e), unusual: !!e.unusual,
     left: Math.min(100, Math.max(0, ((Date.parse(e.at) - start) / span) * 100)),
     when: new Date(e.at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
   })) }));

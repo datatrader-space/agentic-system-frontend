@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cameraConstraints, codecOrder, preferCodecs, sessionUrlOf, whipUrlOk, publish, retryDelay, PublishError, REFUSED_TEXT,
+  cameraConstraints, webcamConstraints, videoInputs, codecOrder, preferCodecs, sessionUrlOf, whipUrlOk, publish, retryDelay, PublishError, REFUSED_TEXT,
   swapCamera, shapeOf, canHoldLandscape, holdLandscape, releaseLandscape, hasMicrophone, soundWhipUrlOk, SOUND_CONSTRAINTS,
 } from '../src/api/phoneCamera.js';
 import { phoneCamSecret, phoneCameraApi, recordingOf, elapsedText } from '../src/api/phone.js';
@@ -16,6 +16,18 @@ test('the camera is asked for the back camera at 720p and 25 frames a second, an
   assert.deepEqual(cameraConstraints(), { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } }, audio: false });
   assert.equal(cameraConstraints('user').video.facingMode.ideal, 'user');
   assert.equal(cameraConstraints('anything').video.facingMode.ideal, 'environment');
+});
+
+test('a webcam (ADM-1448, §10.7) is asked for by the camera picked, at the same quality, with no sound', async () => {
+  assert.deepEqual(webcamConstraints('cam-b'), { video: { deviceId: { exact: 'cam-b' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } }, audio: false });
+  assert.deepEqual(webcamConstraints(), { video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } }, audio: false });
+  assert.equal(webcamConstraints('', { width: 1920, height: 1080, fps: 30 }).video.frameRate.ideal, 30);
+  const devices = { enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'a', label: '' }, { kind: 'audioinput', deviceId: 'm' }, { kind: 'videoinput', deviceId: 'b', label: 'USB camera' }] };
+  assert.deepEqual(await videoInputs(devices), [{ id: 'a', label: 'Camera 1' }, { id: 'b', label: 'USB camera' }]);
+  assert.deepEqual(await videoInputs({ enumerateDevices: async () => { throw new Error('no'); } }), []);
+  assert.deepEqual(await videoInputs(undefined), []);
+  assert.equal(sourceKindLabel({ kind: 'phone', device: 'webcam' }), 'Webcam');
+  assert.equal(sourceKindLabel({ kind: 'phone' }), 'Phone camera');
 });
 
 test('H.264 goes first (packetization-mode 1 before 0), then VP9 and AV1, never VP8 ahead of them', () => {

@@ -41,8 +41,14 @@ describe('a frame workflow', () => {
   it('names the steps that may follow the frame, in the registry order, by their labels', () => {
     const labels = frameStepLabels()
     // The four vision steps, Data table and SQL database (ADM-1363), and Router, Iterator, the two aggregators and Set
-    // variable (ADM-1413). Condition and For-each are retired: they still run on a frame but are never offered.
-    expect(labels).toHaveLength(11)
+    // variable (ADM-1413), and a camera's program (ADM-1448: Track objects, In zone, Time in zone, Line counter, Count,
+    // Stays / absent, Only every, Schedule window, Raise event, Outputs). Condition and For-each are retired: they still
+    // run on a frame but are never offered. Alert people and Camera device run only in an event workflow.
+    expect(labels).toHaveLength(21)
+    expect(labels).toEqual(expect.arrayContaining(['Track objects', 'In zone', 'Time in zone', 'Line counter', 'Count', 'Stays / absent',
+      'Only every', 'Schedule window', 'Raise event', 'Outputs']))
+    expect(labels).not.toContain('Alert people')
+    expect(labels).not.toContain('Camera device')
     expect(labels).toContain('Data table')
     expect(labels).toEqual(expect.arrayContaining(['Router', 'Iterator', 'Array aggregator', 'Text aggregator', 'Set variable']))
     expect(labels).not.toContain('Condition')
@@ -51,6 +57,6 @@ describe('a frame workflow', () => {
     const json = JSON.parse(JSON.stringify(fixture))
     json.steps.find((s) => s.type === 'logic.delay').frame_mode = true
     setStepRegistry(json)
-    expect(frameStepLabels()).toHaveLength(12)
+    expect(frameStepLabels()).toHaveLength(22)
   })
 })

@@ -17,8 +17,9 @@ const CONFIGURED = {
   // the event type and the filters are optional: the binding's own URL receives deliveries, no event type means every
   // event, no filters mean every resource. Same rule as the server's Validate (compile.py, ADM-1399).
   'trigger.connector': (d) => !!String(d.provider ?? '').trim(),
-  // A camera event knows which camera; a rule is optional (no rule = any rule of the camera).
-  'trigger.training.stream_event': (d) => Number(d.source) > 0,
+  // A camera event's camera and event name are both optional (blank = any camera of the workspace, any event; plan
+  // §10.4, ADM-1448): the trigger is ready as it is dropped.
+  'trigger.training.stream_event': () => true,
   'agent.run': (d) => !!(d.agent_id && (d.prompt || '').trim()),
   'action.tool': (d) => !!d.tool,
   'action.mcp_tool': (d) => !!(d.agent_id && d.server_id && d.tool_name),
@@ -39,6 +40,20 @@ const CONFIGURED = {
   'vision.filter': (d) => !!String(d.detections ?? '').trim(),
   'vision.crop': (d) => !!String(d.detections ?? '').trim(),
   'vision.draw': (d) => !!String(d.detections ?? '').trim(),
+  // A camera's program (ADM-1448, plan §10.3, §10.4): the detections each step works on, its zone or line drawn (3 or
+  // more points, or 2), and what each event-workflow step needs.
+  'vision.track': (d) => isSet(d.detections),
+  'vision.zone': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
+  'vision.time_in_zone': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
+  'vision.line_counter': (d) => isSet(d.detections) && shapeDrawn(d.line, 2, 2),
+  'vision.count': (d) => isSet(d.detections),
+  'logic.stays': (d) => Number(d.seconds) > 0 && Array.isArray(d.condition?.filters) && d.condition.filters.some((f) => isSet(f?.left)),
+  'logic.only_every': (d) => Number(d.seconds) > 0 && (!d.per_track || isSet(d.detections)),
+  'logic.schedule_window': (d) => Array.isArray(d.days) && d.days.length > 0 && isSet(d.start) && isSet(d.end) && d.start !== d.end,
+  'vision.event': (d) => isSet(d.name),
+  'output.frame': (d) => isSet(d.picture) || isSet(d.detections),
+  'action.alert': (d) => (Array.isArray(d.who) ? d.who.length > 0 : ['managers', 'everyone', 'me'].includes(d.who)),
+  'action.camera_device': (d) => isSet(d.endpoint),
   // Data (ADM-1363): a table, or a connection and what it reads (the server's check says the rest on Validate).
   'data.table': (d) => isSet(d.table),
   'trigger.table': (d) => isSet(d.table),
@@ -49,6 +64,11 @@ const CONFIGURED = {
 }
 
 const isSet = (v) => v !== null && v !== undefined && String(v).trim() !== ''
+// A step's drawn zone or line: at least `least` points (and at most `most`).
+const shapeDrawn = (shape, least, most = 50) => {
+  const n = Array.isArray(shape?.points) ? shape.points.length : 0
+  return n >= least && n <= most
+}
 
 // A condition's rules that name something to test.
 function conditionRules(d) {
@@ -109,7 +129,8 @@ export function nodeConfigPreview(type, data) {
     if (type === 'trigger.channel') return [d.platform, d.channel].filter(Boolean).join(' · ')
     if (type === 'trigger.webhook') return 'inbound HTTP'
     if (type === 'trigger.training.stream_event') {
-      return [d.source_name || (d.source ? `camera ${d.source}` : ''), d.rule ? `rule ${d.rule}` : ''].filter(Boolean).join(' · ')
+      const name = String(d.event_name ?? '').trim()
+      return [d.source_name || (d.source ? `camera ${d.source}` : 'any camera'), name ? `"${name}"` : 'any event'].join(' · ')
     }
     if (type === 'trigger.connector') {
       const n = Object.keys(d.filters || {}).length
@@ -146,6 +167,23 @@ export function nodeConfigPreview(type, data) {
     }
     if (type === 'vision.crop') return isSet(d.max) ? `up to ${d.max} crops${Number(d.padding) > 0 ? ` · ${d.padding}% padding` : ''}` : ''
     if (type === 'vision.draw') return d.labels === false ? 'boxes only' : 'boxes and labels'
+    if (type === 'vision.zone' || type === 'vision.time_in_zone') {
+      const zone = String(d.zone?.name ?? '').trim()
+      const extra = type === 'vision.time_in_zone' ? (Number(d.min_seconds) > 0 ? `at least ${d.min_seconds}s` : '') : optionLabel(type, 'keep', d.keep || 'inside')
+      return [zone ? `in ${zone}` : '', extra].filter(Boolean).join(' · ')
+    }
+    if (type === 'vision.line_counter') return String(d.line?.name ?? '').trim() ? `across ${String(d.line.name).trim()}` : ''
+    if (type === 'vision.count') return isSet(d.classes) ? `count ${String(d.classes).trim()}` : 'every class'
+    if (type === 'vision.track') return Number(d.max_gap_seconds) > 0 ? `forget after ${d.max_gap_seconds}s` : ''
+    if (type === 'logic.stays') return `${d.mode === 'absent' ? 'absent' : 'stays'} ${Number(d.seconds) || 0}s`
+    if (type === 'logic.only_every') return `once every ${Number(d.seconds) || 0}s${d.per_track ? ' per object' : ''}`
+    if (type === 'logic.schedule_window') return isSet(d.start) && isSet(d.end) ? `${d.start}–${d.end}${isSet(d.tz) ? ` ${d.tz}` : ''}` : ''
+    if (type === 'vision.event') return isSet(d.name) ? `"${String(d.name).trim()}"` : ''
+    if (type === 'action.alert') {
+      const who = Array.isArray(d.who) ? `${d.who.length} ${d.who.length === 1 ? 'person' : 'people'}` : optionLabel(type, 'who', d.who || 'managers')
+      return [who, d.critical ? 'critical' : ''].filter(Boolean).join(' · ')
+    }
+    if (type === 'action.camera_device') return isSet(d.endpoint) ? `device #${d.endpoint}` : ''
     if (type === 'data.table') return d.operation === 'exists' ? 'exists / missing' : optionLabel(type, 'operation', d.operation || 'insert')
     if (type === 'trigger.table') return optionLabel(type, 'on', d.on || 'added')
     if (type === 'data.sql') {

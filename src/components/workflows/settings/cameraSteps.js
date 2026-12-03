@@ -1,0 +1,64 @@
+// The pure rules of a camera workflow's step windows (ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.3, §10.4):
+// each reads a step's data in the exact shape the engine reads and writes it back in that shape. No Vue, so the editors
+// and their tests share one copy.
+
+// ── Stays / absent (logic.stays): condition { match, filters: [{ left, op, right }] }, as a Router's route has ──
+export function staysCondition(condition) {
+  const c = condition && typeof condition === 'object' ? condition : {}
+  return {
+    match: c.match === 'any' ? 'any' : 'all',
+    filters: (Array.isArray(c.filters) ? c.filters : []).filter((f) => f && typeof f === 'object')
+      .map((f) => ({ left: f.left ?? '', op: f.op || 'eq', right: f.right ?? '' })),
+  }
+}
+
+// ── Schedule window (logic.schedule_window): days [0..6] with Monday 0, start and end "HH:MM", tz ──
+export const WINDOW_DAYS = Object.freeze([
+  { value: 0, short: 'Mon', long: 'Monday' }, { value: 1, short: 'Tue', long: 'Tuesday' },
+  { value: 2, short: 'Wed', long: 'Wednesday' }, { value: 3, short: 'Thu', long: 'Thursday' },
+  { value: 4, short: 'Fri', long: 'Friday' }, { value: 5, short: 'Sat', long: 'Saturday' },
+  { value: 6, short: 'Sun', long: 'Sunday' },
+])
+const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
+
+/** The days as saved: whole numbers 0..6, each once, in order. */
+export function windowDays(days) {
+  return [...new Set((Array.isArray(days) ? days : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
+}
+/** The days with `day` turned on or off. */
+export function toggleWindowDay(days, day) {
+  const now = windowDays(days)
+  return now.includes(day) ? now.filter((d) => d !== day) : windowDays([...now, day])
+}
+/** What is wrong with a window before it is saved (the server checks again), or ''. */
+export function windowProblem({ days, start, end } = {}) {
+  if (!windowDays(days).length) return 'Choose at least one day.'
+  if (!HHMM.test(String(start || '')) || !HHMM.test(String(end || ''))) return 'The start and the end are times like 09:00.'
+  if (start === end) return 'The start and the end are different times.'
+  return ''
+}
+/** A window that ends before it starts runs over midnight: "22:00 to 06:00" is the night. */
+export function overMidnight({ start, end } = {}) {
+  return HHMM.test(String(start || '')) && HHMM.test(String(end || '')) && end < start
+}
+
+// ── Alert people (action.alert): who is 'managers' | 'everyone' | 'me', or a list of member ids ──
+export const ALERT_GROUPS = Object.freeze([
+  { value: 'managers', label: 'The camera managers' },
+  { value: 'everyone', label: 'Everyone who sees the cameras' },
+  { value: 'me', label: 'Only me' },
+])
+/** The choice the window shows: a group's value, or 'members' for named people. */
+export function alertChoice(who) {
+  if (Array.isArray(who)) return 'members'
+  return ALERT_GROUPS.some((g) => g.value === who) ? who : 'managers'
+}
+/** The named members (ids), or [] when a group is chosen. */
+export function alertMembers(who) {
+  return Array.isArray(who) ? [...new Set(who.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : []
+}
+/** The members with `id` ticked or not, in the order they were ticked. */
+export function toggleMember(who, id, on) {
+  const now = alertMembers(who).filter((x) => x !== id)
+  return on ? [...now, id] : now
+}

@@ -17,6 +17,24 @@ export function cameraConstraints(facing = 'environment', ask = DEFAULT_ASK) {
     audio: false,
   };
 }
+// A computer's own camera (the Webcam source, ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.7): the one the person
+// picked (`deviceId`), else the browser's own choice, at the same asked quality, no sound. It is sent by the same
+// publish() as a phone's camera.
+export function webcamConstraints(deviceId = '', ask = DEFAULT_ASK) {
+  const a = { ...DEFAULT_ASK, ...(ask || {}) };
+  return {
+    video: { ...(deviceId ? { deviceId: { exact: String(deviceId) } } : {}), width: { ideal: a.width }, height: { ideal: a.height }, frameRate: { ideal: a.fps } },
+    audio: false,
+  };
+}
+// The computer's cameras, as the browser lists them: [{ id, label }]. Their names stay hidden until the person allows a
+// camera once ("Camera 1", "Camera 2" until then). [] where the browser cannot tell.
+export async function videoInputs(devices = globalThis.navigator?.mediaDevices) {
+  try {
+    const list = ((await devices?.enumerateDevices?.()) || []).filter(d => d?.kind === 'videoinput');
+    return list.map((d, i) => ({ id: String(d.deviceId || ''), label: String(d.label || '').trim() || `Camera ${i + 1}` }));
+  } catch { return []; }
+}
 // The asked quality as one value, to tell when it changed.
 export const askKey = ask => (ask ? `${ask.width}x${ask.height}@${ask.fps}/${ask.max_kbps || ''}` : '');
 

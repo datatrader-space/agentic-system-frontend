@@ -629,10 +629,11 @@ test('the pairing calls use the contract\'s paths, with the workspace', async ()
   for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], '7');
 });
 
-// ── a camera's rules and events, and a recording used in a project (CLOUD_STREAMING_PLAN.md §3.5, phase 6) ──────────
+// ── a camera's events, and a recording used in a project (CLOUD_STREAMING_PLAN.md §3.5, phase 6; ADM-1448) ──────────
+import * as streamingModule from '../src/api/streaming.js';
 import {
-  streamRules, streamEvents, ruleText, cooldownText, ruleForm, ruleProblems, ruleBody, ruleClasses, matchedText, eventTime,
-  workflowFromCamera, CAMERA_TRIGGER, COOLDOWN_MIN, COOLDOWN_DEFAULT, readCalls, readPriceText, callsAFrame, chargeText,
+  streamEvents, matchedText, eventTime, eventName, eventWorkflow, workflowLinkOf,
+  workflowFromCamera, CAMERA_TRIGGER, readCalls, readPriceText, callsAFrame, chargeText,
 } from '../src/api/streaming.js';
 
 async function asked(call) {
@@ -648,33 +649,26 @@ async function asked(call) {
   return seen;
 }
 
-test('a rule reads as its class and count, and its cooldown in words', () => {
-  assert.equal(ruleText({ class_name: 'person', min_count: 1 }), 'person seen');
-  assert.equal(ruleText({ class_name: 'person', min_count: 3 }), 'person at least 3');
-  assert.equal(cooldownText(60), '1 minute');
-  assert.equal(cooldownText(45), '45 seconds');
-  assert.equal(cooldownText(7200), '2 hours');
-  assert.equal(cooldownText(90), '90 seconds');
+test('camera rules are gone: the page has no rules API, rule form, kinds or ready-made rules (ADM-1448)', () => {
+  for (const name of ['streamRules', 'ruleText', 'cooldownText', 'ruleForm', 'ruleProblems', 'ruleBody', 'ruleClasses', 'ruleKinds',
+    'RULE_KINDS', 'RULE_ALERTS', 'RULE_AI', 'COOLDOWN_MIN', 'COOLDOWN_DEFAULT', 'DWELL_MIN', 'DWELL_MAX', 'WEEKDAYS']) {
+    assert.equal(streamingModule[name], undefined, name);
+  }
 });
 
-test('a new rule is a class, a count of at least 1 and a cooldown of at least ten seconds', () => {
-  assert.deepEqual(ruleForm(['person', 'car']), { class_name: 'person', min_count: 1, cooldown_seconds: COOLDOWN_DEFAULT, zone: '',
-    kind: 'seen', minutes: 10, seconds: 30, line: '', direction: 'any', once_per_object: false, scheduled: false, days: [0, 1, 2, 3, 4],
-    start: '09:00', end: '18:00', alert: 'managers', critical: false, ai: '', ai_question: '', ai_model: '',
-    approve_actions: false, device: '', share: false });   // zone, kind, timer, line, schedule, alert, AI, approval, device, share (A to I)
-  assert.equal(COOLDOWN_MIN, 10);
-  assert.deepEqual(ruleProblems({ class_name: 'person', min_count: 1, cooldown_seconds: 60 }), {});
-  const bad = ruleProblems({ class_name: ' ', min_count: 0, cooldown_seconds: 9 });
-  assert.deepEqual(Object.keys(bad).sort(), ['class_name', 'cooldown_seconds', 'min_count']);
-  assert.ok(ruleProblems({ class_name: 'x'.repeat(65), min_count: 1, cooldown_seconds: 60 }).class_name);
-  assert.ok(ruleProblems({ class_name: 'car', min_count: 1.5, cooldown_seconds: 60 }).min_count);
-  assert.deepEqual(ruleBody({ class_name: ' person ', min_count: '2', cooldown_seconds: '30' }), { class_name: 'person', min_count: 2, cooldown_seconds: 30, alert: 'managers' });   // a new rule alerts the camera managers (Phase C)
-});
-
-test('a rule offers the classes the camera\'s stream found, then the ones the server saw, each once', () => {
-  const stream = { recent: [{ classes: { person: 1 } }], last: { classes: { person: 2, car: 1 } } };
-  assert.deepEqual(ruleClasses(stream, ['car', 'dog']), ['person', 'car', 'dog']);
-  assert.deepEqual(ruleClasses(null, []), []);
+test('an event is named by its Raise event step and names the workflow that raised it; an old one keeps the words of its rule', () => {
+  const event = { name: 'intrusion', workflow: { id: 12, name: 'Restricted area' } };
+  assert.equal(eventName(event), 'intrusion');
+  assert.deepEqual(eventWorkflow(event), { id: 12, name: 'Restricted area' });
+  assert.equal(workflowLinkOf(eventWorkflow(event)), '/dashboard/workflow-builder/12');
+  assert.equal(eventName({ rule_text: 'person seen' }), 'person seen');
+  assert.equal(eventName({ rule: { id: 2, text: 'person at least 3' } }), 'person at least 3');
+  assert.equal(eventName({ rule: 'person seen' }), 'person seen');                 // the timeline's word
+  assert.equal(eventName({ name: '  ' }), 'Camera event');
+  assert.equal(eventWorkflow({ rule: { id: 2 } }), null);
+  assert.deepEqual(eventWorkflow({ workflow: { id: 5 } }), { id: 5, name: 'Workflow 5' });
+  assert.equal(workflowLinkOf({ id: '5/../x' }), '');
+  assert.equal(workflowLinkOf(null), '');
 });
 
 test('an event says what matched and when, in UTC', () => {
@@ -689,7 +683,8 @@ test('Build a workflow opens the builder with this camera\'s event trigger', () 
   // The camera's own workspace goes with it, so the workflow is made there (the owner's decision, 2026-11-18).
   const gate = { id: 12, name: 'Gate camera', workspace: { id: 7, name: 'Site' } };
   assert.equal(workflowFromCamera(gate), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate+camera&workspace=7');
-  assert.equal(workflowFromCamera({ ...gate, name: 'Gate' }, { id: 3 }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate&workspace=7&rule=3');
+  // Rules are gone (ADM-1448): no rule is named, even when one is passed.
+  assert.equal(workflowFromCamera({ ...gate, name: 'Gate' }, { id: 3 }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate&workspace=7');
   // A camera the server names no workspace for (another workspace's), or a workspace id that is not one: none is sent.
   assert.equal(workflowFromCamera({ id: 12, name: 'Gate', workspace: null }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate');
   assert.equal(workflowFromCamera({ id: 12, name: 'Gate', workspace: { id: '7&x=1' } }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate');
@@ -710,18 +705,9 @@ test('a barcode read costs the server\'s share of a photo call, a tenth by defau
   assert.equal(chargeText({ useModel: true, readCodes: true, codes, fps: 1 }), 'Each frame is charged for the model and for reading its barcodes (a tenth of a photo call) from your balance: at 1 a second, 3,960 photo calls an hour.');
 });
 
-test('rules and events are asked for on the camera\'s own paths, with the workspace', async () => {
-  let seen = await asked(() => streamRules.list(4));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/4/rules/');
+test('events are asked for on the camera own path, with the workspace', async () => {
+  const seen = await asked(() => streamEvents.list(4, { page: 2 }));
   assert.equal(seen.init.headers['X-Workspace-ID'], '7');
-  seen = await asked(() => streamRules.add(4, { class_name: 'person' }));
-  assert.equal(seen.init.method, 'POST');
-  seen = await asked(() => streamRules.update(4, 9, { enabled: false }));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/4/rules/9/');
-  assert.equal(seen.init.method, 'PATCH');
-  seen = await asked(() => streamRules.remove(4, 9));
-  assert.equal(seen.init.method, 'DELETE');
-  seen = await asked(() => streamEvents.list(4, { page: 2 }));
   assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/4/events/?page=2&limit=20');
 });
 
@@ -822,9 +808,9 @@ test('a recording scheduled for deletion says when and why (the 14-day recovery 
   assert.deepEqual(RECORDING_STATES.map(([v]) => v), ['', 'kept', 'scheduled']);
 });
 
-// ── a workflow answers the frames, and time in a zone (VISION_WORKFLOWS_PLAN.md 5.2, ADM-1351 phase 2) ─────────────
+// ── a workflow answers the frames (VISION_WORKFLOWS_PLAN.md 5.2, ADM-1351 phase 2) ─────────────
 import {
-  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, ruleKinds, RULE_KINDS, DWELL_MIN, DWELL_MAX,
+  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW,
 } from '../src/api/streaming.js';
 
 test('a stream answered by a workflow posts the workflow and the project, never a model, detector or find', async () => {
@@ -871,35 +857,6 @@ test('the dialog lists the published frame workflows as the server gives them, a
   assert.equal(WORKFLOW_BUILDER_PATH, '/dashboard/workflow-builder');
   assert.match(NO_FRAME_WORKFLOW, /starts with "Each camera frame", then publish it/);
   assert.match(chargeText({ workflow: true, fps: 2 }), /^Each Find objects step of the workflow is charged on each frame.*7,200 frames an hour/);
-});
-
-test('a time-in-zone rule needs its zone and 10 to 86400 seconds, and sends no count', () => {
-  const kinds = ruleKinds([{ key: 'seen', label: 'Seen' }, { key: 'dwell', label: 'Each one stays in a zone (time in zone, one event per object)' }, { key: 'new', label: 'Something new' }]);
-  assert.deepEqual(kinds.map(k => [k.key, k.label]), [['seen', 'Seen'], ['dwell', 'Time in a zone'], ['new', 'Something new']]);
-  assert.equal(kinds[2].help, 'Something new');
-  assert.equal(ruleKinds(undefined), RULE_KINDS);
-  assert.ok(RULE_KINDS.some(k => k.key === 'dwell'));
-  assert.equal(DWELL_MIN, 10);
-  assert.equal(DWELL_MAX, 86400);
-  const form = { ...ruleForm(['person']), kind: 'dwell', zone: '', seconds: 5 };
-  assert.deepEqual(Object.keys(ruleProblems(form)).sort(), ['seconds', 'zone']);
-  assert.ok(ruleProblems({ ...form, zone: '3', seconds: 86401 }).seconds);
-  assert.ok(ruleProblems({ ...form, zone: '3', seconds: 30.5 }).seconds);
-  assert.ok(ruleProblems({ ...form, zone: '3', seconds: 20 }, { timed_min: 30 }).seconds);
-  assert.deepEqual(ruleProblems({ ...form, zone: '3', seconds: 30 }), {});
-  assert.deepEqual(ruleBody({ ...form, zone: '3', seconds: 30, cooldown_seconds: 60 }),
-    { class_name: 'person', cooldown_seconds: 60, zone: 3, kind: 'dwell', seconds: 30, alert: 'managers' });
-  // The other kinds are as they were: a count, and a Stays rule's minutes in seconds.
-  assert.deepEqual(ruleBody({ ...ruleForm(['person']), kind: 'stays', minutes: 2 }),
-    { class_name: 'person', min_count: 1, cooldown_seconds: 60, kind: 'stays', seconds: 120, alert: 'managers' });
-  assert.equal(ruleText({ class_name: 'person', kind: 'dwell', seconds: 30 }), 'each person stays in a zone at least 30 seconds');
-});
-
-test('the rules page posts a dwell rule to the camera rules as the contract has it', async () => {
-  const seen = await asked(() => streamRules.add(4, ruleBody({ ...ruleForm(['person']), kind: 'dwell', zone: '9', seconds: 45 })));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/4/rules/');
-  assert.equal(seen.init.method, 'POST');
-  assert.deepEqual(JSON.parse(seen.init.body), { class_name: 'person', cooldown_seconds: 60, zone: 9, kind: 'dwell', seconds: 45, alert: 'managers' });
 });
 
 // ── the annotated video (VISION_WORKFLOWS_PLAN.md 5.3, ADM-1351 phase 3) ─────────────────────────────────────────

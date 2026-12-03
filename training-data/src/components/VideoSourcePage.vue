@@ -5,18 +5,20 @@
 // it (a stream: "Run a model" starts one; "Build a workflow" opens the Workflow Builder with this camera's event as
 // its trigger). Right, the results: the newest answers of the stream on this camera, as the model's own classes, and
 // its newest frames; with "Read barcodes", the barcodes and QR codes it read, newest first, each with its type, its
-// value (shown as text only) and its frame time; its Events (what its rules matched, with a snapshot) and Rules
-// (CLOUD_STREAMING_PLAN.md §3.5, phase 6); its Recordings, each of which can be used in a project. An RTMP stream (§14)
+// value (shown as text only) and its frame time; its Events (what a camera workflow's Raise event step raised, by its
+// name and workflow, with a snapshot; CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.4); its Zones (privacy masks, and the
+// zones and lines a camera workflow can pick); its Recordings, each of which can be used in a project. Camera rules are
+// gone (ADM-1448): what a rule did is a step of a camera workflow, built in the Workflow Builder. An RTMP stream (§14)
 // shows where its camera sends ("Send to AADML": the server; the stream key only right after "Rotate key", an Admin's,
 // confirmed first: the old key stops at once and the camera sending with it is disconnected). A phone camera (§16)
 // shows when its phone link ends, and "New phone link" (an Admin's, confirmed first: the old link stops at once and a
 // phone sending with it is disconnected) shows the new link once, as a QR code. AADML's own words throughout.
 // Backend: streaming_api.py workspace/video-sources/<id>/ (the source and its streams), workspace/streams/<id>/;
-// stream_events_api.py workspace/video-sources/<id>/rules/ and events/.
+// stream_events_api.py workspace/video-sources/<id>/events/.
 import { computed, onUnmounted, ref, watch } from 'vue';
 import {
   ArrowDown, ArrowLeft, Bell, ChartLine, Circle, CircleQuestionMark, Disc, Download, FolderInput, History, ImageOff,
-  KeyRound, ListChecks, LoaderCircle, Maximize, Pencil, Play, Plus, RadioTower, RefreshCw, RotateCcw, Smartphone, Square, Trash2, Tv, Wallet, Workflow,
+  KeyRound, LoaderCircle, Maximize, Pencil, Play, RadioTower, RefreshCw, RotateCcw, Smartphone, Square, Trash2, Tv, Wallet, Workflow,
 } from 'lucide-vue-next';
 import CameraZones from './CameraZones.vue';
 import LiveView from './LiveView.vue';
@@ -26,15 +28,16 @@ import UiBadge from './UiBadge.vue';
 import UiButton from './UiButton.vue';
 import RecordingThumb from './RecordingThumb.vue';
 import AnnotatedVideo from './AnnotatedVideo.vue';
-import { timeAgo } from '../api/workspace.js';
+import { modelName, timeAgo } from '../api/workspace.js';
+import { helpHref } from '../api/help.js';
 import {
   streamingApi, POLL_MS, isActive, streamState, classNames, countOf, recentBars, clockText, endedText,
   sourceState, sourceKindLabel, sourceShown, isPublic, thumbnailOf, lastFrameText, canWatch,
   videoSources, recordingsApi, dayRange, windowText, sizeText, dayPriceText, historyRows, spendItems, monthText,
   streamWhat, codesRead, frameCodesText, pushDetails, phoneLinkDetails, phoneLinkUntil,
-  streamRules, streamEvents, ruleForm, ruleProblems, ruleBody, ruleClasses, cooldownText, matchedText, eventTime,
-  workflowFromCamera, COOLDOWN_MIN, linksFresh, refreshAfter, deletionText, deletionWhy, ruleKinds, WEEKDAYS, RULE_ALERTS, RULE_AI, myCameraAlerts,
-  answersFrames, DWELL_MIN, DWELL_MAX,
+  streamEvents, matchedText, eventTime, eventName, eventWorkflow, workflowLinkOf,
+  workflowFromCamera, linksFresh, refreshAfter, deletionText, deletionWhy, myCameraAlerts,
+  answersFrames,
 } from '../api/streaming.js';
 
 const props = defineProps({
@@ -209,7 +212,7 @@ async function newPhoneLink() {
   finally { relinkBusy.value = false; }
 }
 
-const tab = ref('results');                                            // results | events | rules | zones | recordings
+const tab = ref('results');                                            // results | events | zones | recordings
 const today = new Date().toISOString().slice(0, 10);
 const recDay = ref(today);
 const recRows = ref([]); const recLoading = ref(false); const recListError = ref(''); const mayDelete = ref(false);
@@ -272,8 +275,10 @@ async function restoreRecording(row) {
 // "Use in project": a project's model runs over the recording, read in place (the tab's start dialog, as Run a model).
 const mayUse = computed(() => props.may.stream !== false && props.mayStart);
 
-// ── events and rules (CLOUD_STREAMING_PLAN.md §3.5): only the workspace's own cameras have them ──────────────────
+// ── events (CLOUD_STREAMING_PLAN.md §3.5; ADM-1448): only the workspace's own cameras have them ──────────────────
 const own = computed(() => props.source.shared !== true && !isPublic(props.source));
+// The help guide that says how to build a camera workflow (its id is the old zones-and-rules guide's, kept).
+const CAMERA_WORKFLOW_GUIDE = 'td-zones-rules';
 const workflowLink = computed(() => (own.value ? workflowFromCamera(props.source) : ''));
 const events = ref([]); const evPage = ref(1); const evPages = ref(1); const evCount = ref(0);
 const evLoading = ref(false); const evError = ref('');
@@ -284,24 +289,6 @@ async function loadEvents(page = evPage.value) {
     events.value = answer?.events || []; evPage.value = answer?.page || 1; evPages.value = answer?.pages || 1; evCount.value = answer?.count || 0;
   } catch (e) { evError.value = e.message; }
   finally { evLoading.value = false; }
-}
-const rulesPage = ref(null); const rulesLoading = ref(false); const rulesError = ref(''); const rulesSaid = ref('');
-const rules = computed(() => rulesPage.value?.rules || []);
-// The server's limits; a timed rule's (Stays, Not there, Time in a zone) are its `timed` {min, max} seconds.
-const ruleLimits = computed(() => ({ ...(rulesPage.value?.limits || {}),
-  ...(rulesPage.value?.timed ? { timed_min: rulesPage.value.timed.min, timed_max: rulesPage.value.timed.max } : {}) }));
-const mayRule = computed(() => !!rulesPage.value?.may?.change);
-const classChoices = computed(() => ruleClasses(stream.value, rulesPage.value?.classes, rulesPage.value?.detector_classes));
-// The camera's zones (CameraZones.vue): a rule may count only what is inside one.
-const ruleZones = computed(() => rulesPage.value?.zones || []);
-const ruleLines = computed(() => rulesPage.value?.lines || []);
-// The kinds the server offers (GET rules/ `kinds`), with this page's short labels (streaming.js ruleKinds).
-const kindChoices = computed(() => ruleKinds(rulesPage.value?.kinds));
-const kindHelp = computed(() => kindChoices.value.find(k => k.key === draft.value.kind)?.help || '');
-function toggleDay(day) {
-  const days = new Set(draft.value.days || []);
-  if (days.has(day)) days.delete(day); else days.add(day);
-  draft.value.days = [...days].sort((a, b) => a - b);
 }
 // "Wrong? Fix it" (Phase B): a camera manager marks an event; the list shows the mark.
 const verdictBusy = ref(0);
@@ -317,6 +304,7 @@ function openRecordingOf(e) {
   if (iso) recDay.value = String(iso).slice(0, 10);
   tab.value = 'recordings';
 }
+// What a stream counted across lines, when the server says it (`line_counts`: [{ line, name, in, out }]).
 const lineCounts = computed(() => stream.value?.line_counts || []);
 // My alerts (Phase C): each person's own quiet hours and e-mail switch for camera alerts.
 const mine = ref(null); const mineOpen = ref(false); const mineBusy = ref(false); const mineSaid = ref(''); const mineError = ref('');
@@ -336,15 +324,6 @@ async function saveMine() {
   } catch (e) { mineError.value = e.message; }
   finally { mineBusy.value = false; }
 }
-const alertLabel = key => RULE_ALERTS.find(a => a.key === (key || ''))?.label || '';
-const visionModels = computed(() => rulesPage.value?.vision_models || []);
-// Ready-made rules (Phase G): one press makes the rule (or two), with the AI check where it keeps false alarms down.
-const presets = ref([]); const presetZone = ref('');
-async function loadPresets() { try { presets.value = (await streamRules.presets(props.source.id))?.presets || []; } catch { presets.value = []; } }
-async function applyPreset(p) {
-  if (p.needs_zone && !presetZone.value) { rulesError.value = 'Choose the zone for this rule first (draw it in the Zones tab).'; return; }
-  await ruleCall(() => streamRules.applyPreset(props.source.id, p.key, p.needs_zone ? presetZone.value : ''));
-}
 async function decideActions(e, approve) {
   verdictBusy.value = e.id; evError.value = '';
   try { const answer = await streamEvents.actions(e.id, approve); Object.assign(e, answer?.event || {}); }
@@ -352,39 +331,7 @@ async function decideActions(e, approve) {
   finally { verdictBusy.value = 0; }
 }
 const answers = computed(() => answersFrames(stream.value));
-const adding = ref(false); const draft = ref(ruleForm()); const draftErrors = ref({}); const ruleBusy = ref(false);
-async function loadRules() {
-  rulesLoading.value = true; rulesError.value = '';
-  try { rulesPage.value = await streamRules.list(props.source.id); }
-  catch (e) { rulesError.value = e.message; }
-  finally { rulesLoading.value = false; }
-}
-function startRule() {
-  draft.value = { ...ruleForm(classChoices.value), cooldown_seconds: ruleLimits.value.cooldown_default || ruleForm().cooldown_seconds };
-  draftErrors.value = {}; rulesSaid.value = ''; adding.value = true;
-}
-async function ruleCall(call) {
-  ruleBusy.value = true; rulesError.value = '';
-  try { const answer = await call(); rulesPage.value = answer; rulesSaid.value = answer?.said || ''; return true; }
-  catch (e) {
-    if (e.field && ['class_name', 'min_count', 'cooldown_seconds', 'zone', 'line', 'direction', 'schedule'].includes(e.field)) draftErrors.value = { ...draftErrors.value, [e.field]: e.message };
-    // A dwell rule's time is in seconds; a Stays or Not there rule's is asked in minutes.
-    else if (e.field === 'seconds') draftErrors.value = { ...draftErrors.value, [draft.value.kind === 'dwell' ? 'seconds' : 'minutes']: e.message };
-    else rulesError.value = e.message;
-    return false;
-  } finally { ruleBusy.value = false; }
-}
-async function saveRule() {
-  draftErrors.value = ruleProblems(draft.value, ruleLimits.value);
-  if (Object.keys(draftErrors.value).length || ruleBusy.value) return;
-  if (await ruleCall(() => streamRules.add(props.source.id, ruleBody(draft.value)))) adding.value = false;
-}
-const toggleRule = rule => ruleCall(() => streamRules.update(props.source.id, rule.id, { enabled: !rule.enabled }));
-const removeRule = rule => ruleCall(() => streamRules.remove(props.source.id, rule.id));
-watch(tab, now => {
-  if (now === 'events') loadEvents(1);
-  if (now === 'rules') { loadRules(); if (!presets.value.length) loadPresets(); }
-});
+watch(tab, now => { if (now === 'events') loadEvents(1); });
 </script>
 
 <template>
@@ -498,7 +445,7 @@ watch(tab, now => {
                 <label class="sp-rec-days">Stop after
                   <input v-model.number="recQuiet" type="number" class="text-input sp-rec-quiet" :min="motion.quiet_min" :max="motion.quiet_max" step="5" data-test="sp-rec-quiet"> seconds without motion
                 </label>
-                <p class="sp-muted">Each burst of motion is kept as one recording, from {{ motion.pre_roll }} seconds before it starts. A "motion seen" rule is added in Rules (no alert) so each motion is also an event; change its alerts there. Motion under a privacy mask never counts.</p>
+                <p class="sp-muted">Each burst of motion is kept as one recording, from {{ motion.pre_roll }} seconds before it starts. Motion under a privacy mask never counts.</p>
               </template>
               <template v-if="quality && quality.choosable && quality.qualities">
                 <label class="sp-rec-days">Quality
@@ -598,63 +545,17 @@ watch(tab, now => {
           <div class="sp-tabs" role="tablist" aria-label="What this camera gave">
             <button id="sp-results-h" type="button" role="tab" :aria-selected="tab === 'results'" :class="{ on: tab === 'results' }" @click="tab = 'results'">Results</button>
             <button v-if="own" type="button" role="tab" :aria-selected="tab === 'events'" :class="{ on: tab === 'events' }" @click="tab = 'events'">Events</button>
-            <button v-if="own" type="button" role="tab" :aria-selected="tab === 'rules'" :class="{ on: tab === 'rules' }" @click="tab = 'rules'">Rules</button>
             <button v-if="own" type="button" role="tab" :aria-selected="tab === 'zones'" :class="{ on: tab === 'zones' }" @click="tab = 'zones'">Zones</button>
             <button v-if="rec" type="button" role="tab" :aria-selected="tab === 'recordings'" :class="{ on: tab === 'recordings' }" @click="tab = 'recordings'">Recordings</button>
           </div>
           <UiButton v-if="tab === 'results' && stream && stream.has_results" class="small" @click="emit('download', stream)"><Download :size="14" aria-hidden="true"/> Download results</UiButton>
           <label v-if="tab === 'recordings'" class="sp-day">Day (UTC) <input v-model="recDay" type="date" class="text-input" :max="today"></label>
           <UiButton v-if="tab === 'events'" class="small" :disabled="evLoading" @click="loadEvents()"><RefreshCw :size="14" aria-hidden="true"/> Refresh</UiButton>
-          <UiButton v-if="tab === 'rules' && mayRule && !adding" class="small" :disabled="rules.length >= (ruleLimits.rules || 20)" @click="startRule"><Plus :size="14" aria-hidden="true"/> Add a rule</UiButton>
         </div>
         <!-- Events -->
         <div v-if="tab === 'events'" class="sp-recs">
-          <p v-if="evError" class="field-error" role="alert">{{ evError }}</p>
-          <p v-else-if="evLoading && !events.length" class="sp-muted" role="status">Loading the events…</p>
-          <div v-else-if="!events.length" class="sp-results-empty" role="status">
-            <span class="sp-empty-icon"><Bell :size="20" aria-hidden="true"/></span>
-            <h4>No events yet</h4>
-            <p>An event is kept when a rule matches what a model finds on this camera. Add a rule, then run a model.</p>
-          </div>
-          <template v-else>
-            <ul class="sp-ev-list" aria-label="Events, newest first">
-              <li v-for="e in events" :key="e.id">
-                <img v-if="e.snapshot_url" :src="e.snapshot_url" :alt="`Frame of ${source.name} when ${e.rule.text}`" referrerpolicy="no-referrer" loading="lazy">
-                <span v-else class="sp-ev-none"><ImageOff :size="18" aria-hidden="true"/></span>
-                <span class="sp-ev-text"><strong>{{ e.rule.text }}<span v-if="e.unusual" class="sp-tag">Unusual</span><span v-if="e.actions === 'waiting'" class="sp-tag warn">Waiting for approval</span></strong><small>{{ eventTime(e) }}<template v-if="matchedText(e)"> · {{ matchedText(e) }}</template></small>
-                  <small v-if="e.ai && e.ai.text" class="sp-ai">AI: {{ e.ai.text }}<template v-if="e.ai.importance !== null && e.ai.importance !== undefined"> · importance {{ e.ai.importance }} of 100</template></small>
-                  <small v-if="e.model">{{ modelName(e.model) }}<template v-if="e.project"> · {{ e.project.name }}</template><template v-if="e.workflows_started"> · {{ e.workflows_started }} workflow{{ e.workflows_started === 1 ? '' : 's' }} started</template></small></span>
-                <span class="sp-ev-acts">
-                  <UiButton v-if="e.recording && rec" class="small" :aria-label="`Open the recording of ${e.rule.text}`" @click="openRecordingOf(e)"><Disc :size="13" aria-hidden="true"/></UiButton>
-                  <template v-if="(rulesPage ? mayRule : may.change !== false) && e.actions === 'waiting'">
-                    <UiButton variant="primary" class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, true)">Approve</UiButton>
-                    <UiButton class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, false)">Decline</UiButton>
-                  </template>
-                  <template v-if="rulesPage ? mayRule : may.change !== false">
-                    <UiButton class="small" :class="{ 'sp-on': e.verdict === 'right' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'right'" @click="markEvent(e, 'right')">Right</UiButton>
-                    <UiButton class="small" :class="{ 'sp-on': e.verdict === 'wrong' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'wrong'" @click="markEvent(e, 'wrong')">Wrong</UiButton>
-                  </template>
-                </span>
-              </li>
-            </ul>
-            <div v-if="evPages > 1" class="sp-pager">
-              <UiButton class="small" :disabled="evLoading || evPage <= 1" @click="loadEvents(evPage - 1)">Newer</UiButton>
-              <span class="sp-muted">Page {{ evPage }} of {{ evPages }} · {{ evCount }} events</span>
-              <UiButton class="small" :disabled="evLoading || evPage >= evPages" @click="loadEvents(evPage + 1)">Older</UiButton>
-            </div>
-          </template>
-        </div>
-        <!-- Rules -->
-        <div v-else-if="tab === 'rules'" class="sp-recs">
-          <p class="sp-muted">A rule keeps an event when a model running on this camera finds a class in a frame, at most once in its cooldown, and alerts the people it names in the bell and by e-mail (one alert for a burst). A workflow with this camera's events as its trigger starts on each event.
+          <p class="sp-muted">An event is raised by a Raise event step of a camera workflow running on this camera, and starts the workflows that listen for its name. <a class="sp-linkish" :href="helpHref(CAMERA_WORKFLOW_GUIDE)">Build a camera workflow</a>
             <button type="button" class="sp-linkish" :aria-expanded="mineOpen" @click="openMine">My alerts</button></p>
-          <div v-if="mayRule && presets.length && !adding" class="sp-presets" aria-label="Ready-made rules">
-            <strong>Ready-made</strong>
-            <UiButton v-for="p in presets" :key="p.key" class="small" :disabled="ruleBusy" :title="p.help" @click="applyPreset(p)">{{ p.name }}</UiButton>
-            <label v-if="presets.some(p => p.needs_zone) && ruleZones.length" class="sp-preset-zone">Zone for an empty desk
-              <select v-model="presetZone" class="text-input"><option value="">Choose</option><option v-for="z in ruleZones" :key="z.id" :value="String(z.id)">{{ z.name }}</option></select>
-            </label>
-          </div>
           <div v-if="mineOpen" class="sp-rule-form" aria-label="My camera alerts">
             <p v-if="mineError" class="field-error" role="alert">{{ mineError }}</p>
             <template v-if="mine">
@@ -669,126 +570,45 @@ watch(tab, now => {
               <p v-if="mineSaid" class="sp-muted" role="status">{{ mineSaid }}</p>
             </template>
           </div>
-          <form v-if="adding" class="sp-rule-form" @submit.prevent="saveRule">
-            <div class="sp-rule-fields">
-              <label>What
-                <select v-model="draft.kind" class="text-input">
-                  <option v-for="k in kindChoices" :key="k.key" :value="k.key">{{ k.label }}</option>
-                </select>
-              </label>
-              <label>Class
-                <input v-model="draft.class_name" class="text-input" list="sp-rule-classes" maxlength="64" autocomplete="off" :aria-invalid="!!draftErrors.class_name">
-                <datalist id="sp-rule-classes"><option v-for="c in classChoices" :key="c" :value="c"></option></datalist>
-                <small v-if="draftErrors.class_name" class="field-error">{{ draftErrors.class_name }}</small>
-              </label>
-              <label v-if="draft.kind !== 'cross' && draft.kind !== 'dwell'">{{ draft.kind === 'absent' ? 'Fewer than' : 'At least' }}
-                <input v-model.number="draft.min_count" class="text-input" type="number" min="1" :max="ruleLimits.count_max || 1000" step="1" :aria-invalid="!!draftErrors.min_count">
-                <small v-if="draftErrors.min_count" class="field-error">{{ draftErrors.min_count }}</small>
-              </label>
-              <label v-if="draft.kind === 'stays' || draft.kind === 'absent'">For (minutes)
-                <input v-model.number="draft.minutes" class="text-input" type="number" min="0.2" max="1440" step="any" :aria-invalid="!!draftErrors.minutes">
-                <small v-if="draftErrors.minutes" class="field-error">{{ draftErrors.minutes }}</small>
-              </label>
-              <label v-if="draft.kind === 'dwell'">At least (seconds)
-                <input v-model.number="draft.seconds" class="text-input" type="number" :min="ruleLimits.timed_min || DWELL_MIN" :max="ruleLimits.timed_max || DWELL_MAX" step="1" aria-required="true" :aria-invalid="!!draftErrors.seconds">
-                <small v-if="draftErrors.seconds" class="field-error">{{ draftErrors.seconds }}</small>
-              </label>
-              <label v-if="draft.kind === 'cross'">Line
-                <select v-model="draft.line" class="text-input" :aria-invalid="!!draftErrors.line">
-                  <option value="">Choose a line</option>
-                  <option v-for="l in ruleLines" :key="l.id" :value="String(l.id)">{{ l.name }}</option>
-                </select>
-                <small v-if="draftErrors.line" class="field-error">{{ draftErrors.line }}</small>
-              </label>
-              <label v-if="draft.kind === 'cross'">Direction
-                <select v-model="draft.direction" class="text-input">
-                  <option value="any">In or out</option><option value="in">In</option><option value="out">Out</option>
-                </select>
-              </label>
-              <label v-if="draft.kind !== 'cross'">{{ draft.kind === 'dwell' ? 'Zone' : 'Where' }}
-                <select v-model="draft.zone" class="text-input" :aria-required="draft.kind === 'dwell' ? 'true' : undefined" :aria-invalid="!!draftErrors.zone">
-                  <option v-if="draft.kind === 'dwell'" value="" disabled>{{ ruleZones.length ? 'Choose a zone' : 'No zone yet: draw one in the Zones tab' }}</option>
-                  <option v-else value="">The whole picture</option>
-                  <option v-for="z in ruleZones" :key="z.id" :value="String(z.id)">In {{ z.name }}</option>
-                </select>
-                <small v-if="draftErrors.zone" class="field-error">{{ draftErrors.zone }}</small>
-              </label>
-              <label>Cooldown (seconds)
-                <input v-model.number="draft.cooldown_seconds" class="text-input" type="number" :min="ruleLimits.cooldown_min || COOLDOWN_MIN" step="1" :aria-invalid="!!draftErrors.cooldown_seconds">
-                <small v-if="draftErrors.cooldown_seconds" class="field-error">{{ draftErrors.cooldown_seconds }}</small>
-              </label>
-            </div>
-            <p class="sp-muted">{{ kindHelp }}<template v-if="draft.kind === 'cross'"> "In" is crossing towards the right of the line, walking from its first point to its second.</template></p>
-            <label v-if="draft.kind === 'seen' || draft.kind === 'cross'" class="sp-rule-check"><input v-model="draft.once_per_object" type="checkbox"> One event for each {{ draft.class_name || 'object' }} (tracked from frame to frame), not one per cooldown</label>
-            <div class="sp-rule-fields">
-              <label>Alert
-                <select v-model="draft.alert" class="text-input">
-                  <option v-for="a in RULE_ALERTS" :key="a.key" :value="a.key">{{ a.label }}</option>
-                </select>
-              </label>
-            </div>
-            <label v-if="draft.alert" class="sp-rule-check"><input v-model="draft.critical" type="checkbox"> Critical: e-mail even in quiet hours</label>
-            <div class="sp-rule-fields">
-              <label>AI on each event's picture
-                <select v-model="draft.ai" class="text-input">
-                  <option v-for="a in RULE_AI" :key="a.key" :value="a.key">{{ a.label }}</option>
-                </select>
-              </label>
-              <label v-if="draft.ai && visionModels.length">Model
-                <select v-model="draft.ai_model" class="text-input">
-                  <option value="">The default</option>
-                  <option v-for="m in visionModels" :key="m.id" :value="m.id">{{ m.name }}{{ m.price ? ` · ${m.price}` : '' }}</option>
-                </select>
-              </label>
-            </div>
-            <label v-if="draft.ai" class="sp-rule-question">The rule in words (optional)
-              <input v-model="draft.ai_question" class="text-input" maxlength="300" placeholder="Is someone at the desk without a visible badge?">
-              <small class="sp-muted">The AI sees only the event's picture, with the privacy masks black. It runs where AADML hosts it, on its own GPU machines or RunPod: the picture goes to no outside AI provider. Each look is charged to the person running the stream at the model's price an image.</small>
-            </label>
-            <label class="sp-rule-check"><input v-model="draft.approve_actions" type="checkbox"> Its workflows and device action wait for a camera manager's approval</label>
-            <div v-if="(rulesPage?.devices || []).length" class="sp-rule-fields">
-              <label>Device action
-                <select v-model="draft.device" class="text-input"><option value="">None</option><option v-for="d in rulesPage.devices" :key="d.id" :value="String(d.id)">{{ d.name }}</option></select>
-              </label>
-            </div>
-            <label class="sp-rule-check"><input v-model="draft.share" type="checkbox"> Share its alerts with the workspaces of our sharing agreements</label>
-            <label class="sp-rule-check"><input v-model="draft.scheduled" type="checkbox"> Only at these times (Pakistan time)</label>
-            <div v-if="draft.scheduled" class="sp-rule-schedule">
-              <span class="sp-days" role="group" aria-label="Days">
-                <button v-for="(d, i) in WEEKDAYS" :key="d" type="button" :class="{ on: (draft.days || []).includes(i) }" :aria-pressed="(draft.days || []).includes(i)" @click="toggleDay(i)">{{ d }}</button>
-              </span>
-              <label>From <input v-model="draft.start" class="text-input" type="time"></label>
-              <label>To <input v-model="draft.end" class="text-input" type="time"></label>
-              <small v-if="draftErrors.schedule" class="field-error">{{ draftErrors.schedule }}</small>
-            </div>
-            <p v-if="!classChoices.length" class="sp-muted">Run a model or the ready detector on this camera to choose from the classes it finds, or type a class name.</p>
-            <span class="sp-rec-acts">
-              <UiButton type="submit" variant="primary" class="small" :disabled="ruleBusy">Save rule</UiButton>
-              <UiButton type="button" class="small" :disabled="ruleBusy" @click="adding = false">Cancel</UiButton>
-            </span>
-          </form>
-          <p v-if="rulesError" class="field-error" role="alert">{{ rulesError }}</p>
-          <p v-else-if="rulesSaid" class="sp-muted" role="status">{{ rulesSaid }}</p>
-          <p v-if="rulesLoading && !rulesPage" class="sp-muted" role="status">Loading the rules…</p>
-          <div v-else-if="rulesPage && !rules.length && !adding" class="sp-results-empty" role="status">
-            <span class="sp-empty-icon"><ListChecks :size="20" aria-hidden="true"/></span>
-            <h4>No rules yet</h4>
-            <p>{{ mayRule ? 'Add a rule, for example "person seen", to keep an event when a model finds it.' : 'A camera manager of this workspace adds the rules.' }}</p>
+          <p v-if="evError" class="field-error" role="alert">{{ evError }}</p>
+          <p v-else-if="evLoading && !events.length" class="sp-muted" role="status">Loading the events…</p>
+          <div v-else-if="!events.length" class="sp-results-empty" role="status">
+            <span class="sp-empty-icon"><Bell :size="20" aria-hidden="true"/></span>
+            <h4>No events yet</h4>
+            <p>A camera workflow raises an event with its Raise event step, for example "intrusion" when a person is in a zone. Build one, then run it on this camera.</p>
           </div>
-          <ul v-else-if="rules.length" class="sp-rec-list" aria-label="Rules">
-            <li v-for="r in rules" :key="r.id" :class="{ off: !r.enabled }">
-              <span><strong>{{ r.text }}</strong><small><template v-if="r.once_per_object">One event for each one</template><template v-else>At most once every {{ cooldownText(r.cooldown_seconds) }}</template><template v-if="r.project"> · only {{ r.project.name }}</template><template v-if="r.alert"> · alerts {{ alertLabel(r.alert).toLowerCase() }}<template v-if="r.critical"> (critical)</template></template><template v-if="!r.enabled"> · Off</template><template v-if="r.last_fired_at"> · last event {{ timeAgo(r.last_fired_at) }}</template></small></span>
-              <span class="sp-rec-acts">
-                <a v-if="r.enabled" class="button small" :href="workflowFromCamera(source, r)" :aria-label="`Build a workflow on the rule ${r.text}`"><Workflow :size="13" aria-hidden="true"/></a>
-                <UiButton v-if="mayRule" class="small" :disabled="ruleBusy" @click="toggleRule(r)">{{ r.enabled ? 'Turn off' : 'Turn on' }}</UiButton>
-                <UiButton v-if="mayRule" class="small sp-danger" :disabled="ruleBusy" :aria-label="`Remove the rule ${r.text}`" @click="removeRule(r)"><Trash2 :size="13" aria-hidden="true"/></UiButton>
-              </span>
-            </li>
-          </ul>
+          <template v-else>
+            <ul class="sp-ev-list" aria-label="Events, newest first">
+              <li v-for="e in events" :key="e.id">
+                <img v-if="e.snapshot_url" :src="e.snapshot_url" :alt="`Frame of ${source.name} at the event ${eventName(e)}`" referrerpolicy="no-referrer" loading="lazy">
+                <span v-else class="sp-ev-none"><ImageOff :size="18" aria-hidden="true"/></span>
+                <span class="sp-ev-text"><strong>{{ eventName(e) }}<span v-if="e.unusual" class="sp-tag">Unusual</span><span v-if="e.actions === 'waiting'" class="sp-tag warn">Waiting for approval</span></strong><small>{{ eventTime(e) }}<template v-if="matchedText(e)"> · {{ matchedText(e) }}</template></small>
+                  <small v-if="eventWorkflow(e)" class="sp-ev-wf">Raised by <a v-if="workflowLinkOf(eventWorkflow(e))" :href="workflowLinkOf(eventWorkflow(e))">{{ eventWorkflow(e).name }}</a><template v-else>{{ eventWorkflow(e).name }}</template></small>
+                  <small v-if="e.ai && e.ai.text" class="sp-ai">AI: {{ e.ai.text }}<template v-if="e.ai.importance !== null && e.ai.importance !== undefined"> · importance {{ e.ai.importance }} of 100</template></small>
+                  <small v-if="e.model">{{ modelName(e.model) }}<template v-if="e.project"> · {{ e.project.name }}</template><template v-if="e.workflows_started"> · {{ e.workflows_started }} workflow{{ e.workflows_started === 1 ? '' : 's' }} started</template></small></span>
+                <span class="sp-ev-acts">
+                  <UiButton v-if="e.recording && rec" class="small" :aria-label="`Open the recording of ${eventName(e)}`" @click="openRecordingOf(e)"><Disc :size="13" aria-hidden="true"/></UiButton>
+                  <template v-if="may.change !== false && e.actions === 'waiting'">
+                    <UiButton variant="primary" class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, true)">Approve</UiButton>
+                    <UiButton class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, false)">Decline</UiButton>
+                  </template>
+                  <template v-if="may.change !== false">
+                    <UiButton class="small" :class="{ 'sp-on': e.verdict === 'right' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'right'" @click="markEvent(e, 'right')">Right</UiButton>
+                    <UiButton class="small" :class="{ 'sp-on': e.verdict === 'wrong' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'wrong'" @click="markEvent(e, 'wrong')">Wrong</UiButton>
+                  </template>
+                </span>
+              </li>
+            </ul>
+            <div v-if="evPages > 1" class="sp-pager">
+              <UiButton class="small" :disabled="evLoading || evPage <= 1" @click="loadEvents(evPage - 1)">Newer</UiButton>
+              <span class="sp-muted">Page {{ evPage }} of {{ evPages }} · {{ evCount }} events</span>
+              <UiButton class="small" :disabled="evLoading || evPage >= evPages" @click="loadEvents(evPage + 1)">Older</UiButton>
+            </div>
+          </template>
         </div>
         <!-- Zones -->
         <div v-else-if="tab === 'zones'" class="sp-recs">
-          <CameraZones :source="source" @changed="rulesPage = null"/>
+          <CameraZones :source="source"/>
         </div>
         <!-- Recordings -->
         <div v-else-if="tab === 'recordings'" class="sp-recs">
@@ -1001,10 +821,10 @@ watch(tab, now => {
 .sp-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:600;vertical-align:middle}
 .sp-tag.warn{background:#fef3c7;color:#92400e}
 .sp-ai{color:#334155!important}
-.sp-rule-question{display:grid;gap:4px;font-size:13px;font-weight:600;color:#33415a}
-.sp-presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
-.sp-preset-zone{display:flex;gap:6px;align-items:center;font-size:13px}
 .sp-linkish{border:0;background:none;padding:0;color:var(--aadml-primary);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.sp-linkish + .sp-linkish{margin-left:10px}
+.sp-linkish:focus-visible,.sp-ev-wf a:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
+.sp-ev-wf a{color:var(--aadml-primary);font-weight:600}
 .sp-rule-check{display:flex;gap:8px;align-items:center;font-size:13px;color:#33415a}
 .sp-rule-schedule{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .sp-days{display:flex;gap:4px;flex-wrap:wrap}
@@ -1015,9 +835,6 @@ watch(tab, now => {
 .sp-line-counts{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}
 .sp-line-counts li{display:flex;gap:12px;flex-wrap:wrap}
 .sp-rule-form{display:grid;gap:10px;padding:12px;border:1px solid #eef1f5;border-radius:10px;background:#f8fafc}
-.sp-rule-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.sp-rule-fields label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#33415a}
-.sp-rule-fields input{min-height:36px}
 .spin{animation:sp-spin 1.1s linear infinite}
 @keyframes sp-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}

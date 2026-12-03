@@ -42,39 +42,12 @@
         </button>
       </div>
 
-      <template v-else>
-      <FieldShell v-if="r.filters.length > 1" :id="`${uid}-m${ri}`" title="Runs when">
-        <select :id="`${uid}-m${ri}`" class="rt-in" :value="r.match" :disabled="ro" @change="write(updateRoute(routes, ri, { match: $event.target.value }))">
-          <option value="all">All filters match</option>
-          <option value="any">Any filter matches</option>
-        </select>
-      </FieldShell>
-
-      <div v-for="(f, fi) in r.filters" :key="fi" class="rt-filter" role="group" :aria-label="`Route ${ri + 1} filter ${fi + 1}`">
-        <WfVarField
-          :id="`${uid}-f${ri}-${fi}-left`" :label="`Route ${ri + 1} filter ${fi + 1} value`" mono placeholder="{{nodes.<id>.output.status}}"
-          :model-value="f.left" :disabled="ro" @update:model-value="(v) => write(updateFilter(routes, ri, fi, { left: v }))"
-        />
-        <div class="rt-op-row">
-          <select
-            class="rt-in rt-op" :value="f.op" :disabled="ro" :aria-label="`Route ${ri + 1} filter ${fi + 1} operator`"
-            @change="write(updateFilter(routes, ri, fi, { op: $event.target.value }))"
-          >
-            <option v-for="o in ROUTER_OPERATORS" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
-          <button type="button" class="rt-icon" :disabled="ro" :aria-label="`Remove route ${ri + 1} filter ${fi + 1}`" @click="removeFilter(ri, fi)">
-            <Icon icon="lucide:x" aria-hidden="true" />
-          </button>
-        </div>
-        <WfVarField
-          v-if="!isUnaryOperator(f.op)"
-          :id="`${uid}-f${ri}-${fi}-right`" :label="`Route ${ri + 1} filter ${fi + 1} compare with`" placeholder="done"
-          :model-value="f.right" :disabled="ro" @update:model-value="(v) => write(updateFilter(routes, ri, fi, { right: v }))"
-        />
-      </div>
-      <p v-if="!r.filters.length" class="rt-help">No filters: this route always runs.</p>
-      <button type="button" class="rt-add" :disabled="ro" @click="addFilter(ri)"><Icon icon="lucide:plus" aria-hidden="true" />Add filter</button>
-      </template>
+      <FilterRows
+        v-else
+        :filters="r.filters" :match="r.match" :name="`Route ${ri + 1}`" :id-base="`${uid}-f${ri}`" :match-id="`${uid}-m${ri}`"
+        empty-text="No filters: this route always runs." :disabled="ro"
+        @update:filters="(next) => write(updateRoute(routes, ri, { filters: next }))" @update:match="(m) => write(updateRoute(routes, ri, { match: m }))"
+      />
     </fieldset>
 
     <button type="button" class="rt-add" :disabled="ro" @click="write(addRoute(routes))"><Icon icon="lucide:plus" aria-hidden="true" />Add route</button>
@@ -90,13 +63,10 @@
 <script setup>
 import { computed, useId } from 'vue'
 import { Icon } from '@iconify/vue'
-import WfVarField from '../WfVarField.vue'
 import FieldShell from './FieldShell.vue'
+import FilterRows from './FilterRows.vue'
 import { useNodeEditor } from './nodeEditor'
-import {
-  ROUTER_OPERATORS, addRoute, conditionText, conditionToFilters, isUnaryOperator, moveRoute, newFilter, removeRoute,
-  routerRoutes, updateFilter, updateRoute,
-} from './flowSteps'
+import { addRoute, conditionText, conditionToFilters, moveRoute, removeRoute, routerRoutes, updateRoute } from './flowSteps'
 
 const editor = useNodeEditor()
 const uid = `rt-${useId()}`
@@ -105,8 +75,6 @@ const routes = computed(() => routerRoutes(editor.data.value))
 const fallback = computed(() => editor.data.value.fallback === true)
 
 const write = (next) => editor.set('routes', next)
-function addFilter(ri) { write(updateRoute(routes.value, ri, { filters: [...routes.value[ri].filters, newFilter()] })) }
-function removeFilter(ri, fi) { write(updateRoute(routes.value, ri, { filters: routes.value[ri].filters.filter((_, i) => i !== fi) })) }
 </script>
 
 <style scoped>
@@ -115,9 +83,6 @@ function removeFilter(ri, fi) { write(updateRoute(routes.value, ri, { filters: r
 .rt-legend { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 12.5px; font-weight: 600; color: var(--vm-ink); }
 .rt-id { font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 11px; font-weight: 400; color: var(--vm-ink-faint); }
 .rt-tools { position: absolute; top: -4px; right: 6px; display: flex; gap: 2px; background: var(--vm-surface); }
-.rt-filter { display: grid; gap: 6px; padding: 8px; border-radius: 6px; background: var(--vm-surface-soft); }
-.rt-op-row { display: flex; gap: 6px; align-items: center; }
-.rt-op { flex: 1; }
 .rt-in {
   width: 100%; min-height: 34px; padding: 7px 9px; border: 1px solid var(--vm-line-2); border-radius: 6px;
   background-color: var(--vm-surface); color: var(--vm-ink); font: inherit; font-size: 13px;

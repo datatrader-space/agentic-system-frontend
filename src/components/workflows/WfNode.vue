@@ -116,13 +116,14 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
 })
 
-// Two branches sit at 30% and 70% of the card's height (a condition's true / false, exists / missing). More are
+// Two branches sit at 30% and 70% of the card's height (a condition's true / false, exists / missing, a camera
+// workflow's pass / wait and inside / outside). More are
 // spread evenly, and the card grows so each keeps 28 px. A Router's routes keep 44 px each (ADM-1413): the label of a
 // connected route is drawn at the start of its connection, so neighbouring routes' lines and labels never meet.
 const BRANCH_TOPS = ['30%', '70%']
 const BRANCH_PITCH = 28
 const ROUTE_PITCH = 44
-const NAMED = new Set(['true', 'false', 'exists', 'missing', 'fallback'])
+const NAMED = new Set(['true', 'false', 'exists', 'missing', 'fallback', 'pass', 'wait', 'inside', 'outside'])
 const MARK_SIGN = { add: '+', change: '~', remove: '−' }
 const MARK_WORD = { add: 'addition', change: 'change', remove: 'removal' }
 

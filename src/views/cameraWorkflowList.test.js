@@ -32,7 +32,8 @@ describe('WorkflowsList from a camera', () => {
     const body = api.createWorkflowGraph.mock.calls[0][0]
     expect(body.name).toBe('Gate camera events')
     expect(body.workspace).toBe(7)
-    expect(body.graph.nodes.map((n) => [n.type, n.data.source, n.data.rule])).toEqual([['trigger.training.stream_event', 12, 3]])
+    // An old link's rule is ignored: rules are gone (ADM-1448); the trigger listens for an event name instead.
+    expect(body.graph.nodes.map((n) => [n.type, n.data])).toEqual([['trigger.training.stream_event', { source: 12, source_name: 'Gate camera', event_name: '' }]])
     expect(router.push).toHaveBeenCalledWith('/dashboard/workflow-builder/41')
   })
 

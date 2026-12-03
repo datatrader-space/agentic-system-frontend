@@ -322,7 +322,7 @@ const stateTone = s => ({ live: 'green', failed: 'red', retired: 'neutral', star
             <UiButton class="small" @click="emit('navigate','models')">View Models <ArrowRight :size="13"/></UiButton></header>
           <div class="dependent-empty">
             <span class="soon-icon"><GitBranch :size="20"/></span>
-            <p>A workflow can start from what a model finds on a camera: a rule on the camera's page, and a published workflow whose trigger is "Camera event". This page does not list those workflows, and no workflow starts on an answer of the Cloud API.</p>
+            <p>A workflow can start from what a camera sees: a camera workflow raises an event with its Raise event step, and a published workflow whose trigger is "Camera event" starts on it. This page does not list those workflows, and no workflow starts on an answer of the Cloud API.</p>
             <UiButton @click="emit('navigate','workflows')"><GitBranch :size="14"/> Open Workflows</UiButton>
           </div>
         </section>

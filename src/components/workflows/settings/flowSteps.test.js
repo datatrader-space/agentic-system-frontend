@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ROUTER_OPERATORS, addRoute, conditionText, conditionToFilters, convertedNote, enclosingIterator, headerDenied,
-  isUnaryOperator, moveRoute, nextRouteId, removeRoute, routerRoutes, setVariables, updateFilter,
+  isUnaryOperator, moveRoute, nextRouteId, removeRoute, routerRoutes, setVariables,
   upstreamIterators, varNameProblem,
 } from './flowSteps'
 import { branchEdgeOps, mergeDraft } from './nodeEditor'
@@ -30,7 +30,6 @@ describe('Router routes (§9.1)', () => {
     expect(moveRoute(routes, 1, -1).map((r) => r.id)).toEqual(['route_2', 'route_1'])
     expect(moveRoute(routes, 0, -1)).toBe(routes)
     expect(removeRoute(routes, 0).map((r) => r.id)).toEqual(['route_2'])
-    expect(updateFilter(routes, 0, 0, { op: 'gt', right: '5' })[0].filters).toEqual([{ left: 'a', op: 'gt', right: '5' }])
     expect(routes[0].filters[0].op).toBe('eq')
   })
 })

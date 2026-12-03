@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Phase A of the smart camera (SMART_CAMERA_AI_PLAN.md; backend camera_zones_api.py, ready_detector.py): drawing a
-// camera's zones and privacy masks, a rule of one zone, and what a stream of the ready detector or of SAM 3 sends.
+// camera's zones and privacy masks, what an event matched, and what a stream of the ready detector or of SAM 3 sends.
+// Camera rules are gone (ADM-1448): what a rule did is a step of a camera workflow; the Zones tab stays.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,7 +21,8 @@ vi.mock('../../../training-data/src/api/client.js', async (real) => {
   }) };
 });
 import CameraZones from '../../../training-data/src/components/CameraZones.vue';
-import { chargeText, matchedText, ruleBody, ruleForm, ruleProblems, streamingApi, streamWhat, zonePoint, zoneProblems, zoneSvgPoints } from '../../../training-data/src/api/streaming.js';
+import * as streaming from '../../../training-data/src/api/streaming.js';
+import { chargeText, matchedText, streamingApi, streamWhat, zonePoint, zoneProblems, zoneSvgPoints } from '../../../training-data/src/api/streaming.js';
 
 const SOURCE = { id: 7, name: 'Office', thumbnail_url: '' };
 
@@ -35,9 +37,7 @@ describe('the zone helpers', () => {
     expect(zoneProblems({ name: 'Door', kind: 'line', points: [[0, 0]] }).points).toMatch(/two points/);
     expect(zoneProblems({ name: 'Desk', kind: 'zone', points: [[0, 0], [1, 0], [1, 1]] })).toEqual({});
   });
-  it('send a rule of one zone and say where an event matched', () => {
-    expect(ruleBody({ class_name: ' person ', min_count: 1, cooldown_seconds: 60, zone: '4' })).toEqual({ class_name: 'person', min_count: 1, cooldown_seconds: 60, zone: 4, alert: 'managers' });
-    expect(ruleBody({ class_name: 'person', min_count: 1, cooldown_seconds: 60, zone: '' })).not.toHaveProperty('zone');
+  it('say where an event matched', () => {
     expect(matchedText({ matched: { person: 1, zone: 'Desk 1' } })).toBe('person 1 in Desk 1');
     expect(matchedText({ matched: { wall: 2 } })).toBe('wall 2');
   });
@@ -92,44 +92,25 @@ describe('the Zones tab', () => {
   });
 });
 
-describe('the Phase B rule form', () => {
-  it('sends an empty-desk rule with its minutes and its office hours in Pakistan time', () => {
-    const form = { ...ruleForm(['person']), kind: 'absent', minutes: 15, zone: '4', scheduled: true, days: [4, 0, 1, 2, 3] };
-    expect(ruleProblems(form, {})).toEqual({});
-    expect(ruleBody(form)).toEqual({ class_name: 'person', min_count: 1, cooldown_seconds: 60, zone: 4, kind: 'absent', seconds: 900,
-      schedule: { days: [0, 1, 2, 3, 4], start: '09:00', end: '18:00', tz: 'Asia/Karachi' }, alert: 'managers' });
-    expect(ruleBody({ ...form, alert: '', critical: false }).alert).toBe('');
-    expect(ruleBody({ ...form, alert: 'everyone', critical: true })).toMatchObject({ alert: 'everyone', critical: true });
-  });
-  it('sends a line rule, one event for each person, and refuses one without its line', () => {
-    const form = { ...ruleForm(['person']), kind: 'cross', line: '9', direction: 'in', once_per_object: true };
-    expect(ruleBody(form)).toEqual({ class_name: 'person', min_count: 1, cooldown_seconds: 60, kind: 'cross', line: 9, direction: 'in', once_per_object: true, alert: 'managers' });
-    expect(ruleProblems({ ...form, line: '' }, {}).line).toMatch(/Choose the line/);
-    expect(ruleProblems({ ...ruleForm(['person']), kind: 'stays', minutes: 0 }, {}).minutes).toBeTruthy();
-    expect(ruleProblems({ ...ruleForm(['person']), scheduled: true, start: '09:00', end: '09:00' }, {}).schedule).toMatch(/different/);
-  });
+describe('what an event matched', () => {
   it('says what a timed or a line event matched', () => {
     expect(matchedText({ matched: { person: 0, zone: 'Desk 1', seconds: 600 } })).toBe('person 0 in Desk 1 for 10 min');
     expect(matchedText({ matched: { person: 1, line: 'Door', direction: 'in', track: 3 } })).toBe('person 1 across Door (in)');
   });
 });
 
-describe('the rule form lets the browser submit what it offers', () => {
-  it('takes any number of minutes (found live 2026-11-20: step 0.5 from 0.2 made 15 minutes invalid, so Save did nothing)', async () => {
-    const { readFileSync } = await import('node:fs');
-    const page = readFileSync('training-data/src/components/VideoSourcePage.vue', 'utf8');   // vitest runs at the repo root
-    const minutes = page.match(/<input v-model\.number="draft\.minutes"[^>]*>/)[0];
-    expect(minutes).toContain('step="any"');
+describe('camera rules are gone (ADM-1448)', () => {
+  it('the page has no rules API, rule form or ready-made rules left', () => {
+    for (const name of ['streamRules', 'ruleForm', 'ruleBody', 'ruleProblems', 'ruleKinds', 'ruleText', 'ruleClasses', 'RULE_KINDS', 'RULE_ALERTS', 'RULE_AI']) {
+      expect(streaming[name], name).toBeUndefined();
+    }
   });
-});
-
-describe('the Phase D rule form', () => {
-  it('sends the AI, the rule in words, the model and the approval only when chosen', () => {
-    const base = { ...ruleForm(['person']) };
-    expect(ruleBody(base)).not.toHaveProperty('ai');
-    expect(ruleBody({ ...base, ai: 'verify', ai_question: '  Is the door open? ', ai_model: 'google/gemini-4-argon', approve_actions: true }))
-      .toMatchObject({ ai: 'verify', ai_question: 'Is the door open?', ai_model: 'google/gemini-4-argon', approve_actions: true });
-    expect(ruleBody({ ...base, ai: 'describe', ai_question: ' ' })).not.toHaveProperty('ai_question');
+  it('the Zones tab says a saved zone or line is picked in a camera workflow step', async () => {
+    const w = mount(CameraZones, { props: { source: SOURCE }, global: { stubs: { UiButton: { template: '<button v-bind="$attrs"><slot/></button>' } } } });
+    await flushPromises();
+    expect(w.text()).toContain("can be picked in a camera workflow's In zone, Time in zone or Line counter step");
+    expect(w.text()).not.toMatch(/\brules?\b/i);
+    expect(w.findAll('a').find(a => a.text() === 'Build a camera workflow').attributes('href')).toBe('#help/td-zones-rules');
   });
 });
 
@@ -139,8 +120,11 @@ describe('searching the camera events (Phase E)', () => {
     expect(eventQuery({ q: ' empty desk ', camera: '3', unusual: true, page: 2 })).toBe('q=empty+desk&camera=3&unusual=1&page=2');
     expect(eventQuery({})).toBe('');
     const dots = timelineDots({ since: '2026-11-20T00:00:00Z', until: '2026-11-21T00:00:00Z',
-      cameras: [{ id: 3, name: 'Office', events: [{ id: 9, at: '2026-11-20T12:00:00Z', rule: 'person seen', unusual: true }] }] });
-    expect(dots).toEqual([{ id: 3, name: 'Office', dots: [expect.objectContaining({ id: 9, left: 50, unusual: true, rule: 'person seen' })] }]);
+      cameras: [{ id: 3, name: 'Office', events: [{ id: 9, at: '2026-11-20T12:00:00Z', name: 'intrusion', unusual: true },
+        { id: 8, at: '2026-11-20T06:00:00Z', rule: 'person seen' }] }] });
+    // Each dot says its event's name (an event kept from before camera workflows: its rule's words).
+    expect(dots).toEqual([{ id: 3, name: 'Office', dots: [expect.objectContaining({ id: 9, left: 50, unusual: true, name: 'intrusion' }),
+      expect.objectContaining({ id: 8, left: 25, unusual: false, name: 'person seen' })] }]);
   });
   it('the Events view searches and shows Find similar', async () => {
     const { default: CameraEvents } = await import('../../../training-data/src/components/CameraEvents.vue');
@@ -151,21 +135,17 @@ describe('searching the camera events (Phase E)', () => {
   });
 });
 
-describe('Phase G: ready-made rules and listening', () => {
+describe('Phase G: listening', () => {
   beforeEach(() => { calls.length = 0; });
-  it('applies a preset with its zone, and sends listening only with the consent', async () => {
-    const { streamRules } = await import('../../../training-data/src/api/streaming.js');
-    await streamRules.applyPreset(7, 'empty_desk', '4');
-    expect(calls[0]).toMatchObject({ method: 'POST', body: { preset: 'empty_desk', zone: 4 } });
-    expect(calls[0].url).toMatch(/video-sources\/7\/presets\/$/);
+  it('sends listening only with the consent', async () => {
     await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-nano', listen: true });
-    expect(calls[1].body).toMatchObject({ listen: true, listen_consent: true, detector: 'rfdetr-nano' });
+    expect(calls[0].body).toMatchObject({ listen: true, listen_consent: true, detector: 'rfdetr-nano' });
     // The hosted sound model chosen goes with it (backend camera_models.py), and only when listening.
     await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-small', listen: true,
       soundModel: 'ast-audioset' });
-    expect(calls[2].body).toMatchObject({ detector: 'rfdetr-small', listen: true, sound_model: 'ast-audioset' });
+    expect(calls[1].body).toMatchObject({ detector: 'rfdetr-small', listen: true, sound_model: 'ast-audioset' });
     await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-nano', listen: false,
       soundModel: 'ast-audioset' });
-    expect(calls[3].body.sound_model).toBeUndefined();
+    expect(calls[2].body.sound_model).toBeUndefined();
   });
 });

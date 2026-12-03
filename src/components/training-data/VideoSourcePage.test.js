@@ -17,12 +17,10 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
       recording: vi.fn(async (id, body) => { calls.push(['recording', id, body]); return { said: 'ok' }; }),
       rotateKey: vi.fn(async id => { calls.push(['rotate', id]); return { said: 'Drone has a new stream key.', source: { id, push: { ...PUSH, stream_key: NEW_KEY, url: `${PUSH.server}${NEW_KEY}` } } }; }),
     },
-    // The camera's rules (ADM-1351 phase 2: the "time in a zone" kind).
-    streamRules: {
-      ...actual.streamRules,
-      list: vi.fn(async () => RULES_PAGE),
-      presets: vi.fn(async () => ({ presets: [] })),
-      add: vi.fn(async (id, body) => { calls.push(['addRule', id, body]); return { ...RULES_PAGE, said: 'Rule added.' }; }),
+    // The camera's events (ADM-1448: raised by a camera workflow's Raise event step, by name and workflow).
+    streamEvents: {
+      ...actual.streamEvents,
+      list: vi.fn(async (id, query) => { calls.push(['events', id, query]); return EVENTS_PAGE; }),
     },
     recordingsApi: {
       list: vi.fn(async query => { calls.push(['list', query]); return { recordings: [REC], may: { delete: true }, live: making ? [making] : [], recording_cameras: making ? 1 : 0 }; }),
@@ -38,10 +36,12 @@ const REC = { id: 5, source: { id: 1, name: 'Gate' }, started_at: '2026-11-17T10
   seconds: 300, motion: true, thumbnail_url: 'https://bucket.example/r.jpg?sig=3' };
 const RECORDING_OFF = { on: false, days: 30, max_days: 30, unpaid: false, stored_bytes: 0, day_price_usd: '0',
   per_gb_month_usd: '0.0312', consent_text: 'I may record this camera.', rtsp_only: true };
-const RULES_PAGE = { rules: [], classes: ['person'], detector_classes: [], zones: [{ id: 4, name: 'Desk 1' }], lines: [],
-  kinds: [{ key: 'seen', label: 'Seen' }, { key: 'dwell', label: 'Each one stays in a zone (time in zone, one event per object)' }],
-  timed: { min: 10, max: 86400 }, alerts: [], vision_models: [], devices: [],
-  limits: { rules: 20, cooldown_min: 10, cooldown_default: 60, cooldown_max: 86400, count_max: 1000 }, may: { change: true } };
+const EVENTS_PAGE = { page: 1, pages: 1, count: 2, events: [
+  { id: 31, name: 'intrusion', workflow: { id: 12, name: 'Restricted area' }, at: '2026-12-03T09:00:00+00:00', matched: { person: 1, zone: 'Gate' },
+    snapshot_url: 'https://bucket.example/e31.jpg?sig=1', model: { name: 'people', version: '1' } },
+  // An event kept from before camera workflows: its rule's words, no workflow.
+  { id: 30, rule: { id: 2, text: 'person seen' }, at: '2026-11-20T09:00:00+00:00', matched: { person: 1 } },
+] };
 import VideoSourcePage from '../../../training-data/src/components/VideoSourcePage.vue';
 
 const HLS = { id: 1, name: 'Test stream (Mux)', kind: 'url', state: 'online', shown_address: 'https://test-streams.mux.dev',
@@ -62,8 +62,9 @@ describe('a video source page', () => {
     expect(w.find('h2').text()).toBe('Test stream (Mux)');
     expect(w.find('.sp-kind').text()).toContain('HLS stream');
     expect(w.findAll('.sp-card-title').map(h => h.text())).toEqual(['Source', 'Model']);
-    // Events, Rules and Zones on the camera's own page (phase 6, SMART_CAMERA_AI_PLAN Phase A); Recordings only where it can record
-    expect(w.findAll('[role="tab"]').map(t => t.text())).toEqual(['Results', 'Events', 'Rules', 'Zones']);
+    // Events and Zones on the camera's own page (phase 6, SMART_CAMERA_AI_PLAN Phase A); Recordings only where it can
+    // record. Rules are gone (ADM-1448): what a rule did is a step of a camera workflow.
+    expect(w.findAll('[role="tab"]').map(t => t.text())).toEqual(['Results', 'Events', 'Zones']);
     expect(w.text()).toContain('Choose a model to run on this camera, or read its barcodes.');
     expect(w.text()).toContain('Results appear here');
     expect(w.text()).not.toMatch(/Roboflow|Workflow to run/);
@@ -241,32 +242,26 @@ describe('a video source page', () => {
     w.unmount();
   });
 
-  it('adds a "time in a zone" rule: seconds and a zone, no count; the zone is asked for first (ADM-1351)', async () => {
+  it('has no rules editor; its events show their name and the workflow that raised them (ADM-1448)', async () => {
     calls.length = 0;
-    const w = page();
-    await w.findAll('[role="tab"]').find(t => t.text() === 'Rules').trigger('click');
+    const w = page({ may: { change: true } });
+    expect(w.findAll('[role="tab"]').some(t => /rule/i.test(t.text()))).toBe(false);
+    expect(w.findAll('button').some(b => /Add a rule/.test(b.text()))).toBe(false);
+    await w.findAll('[role="tab"]').find(t => t.text() === 'Events').trigger('click');
     await flushPromises();
-    await w.findAll('button').find(b => b.text().includes('Add a rule')).trigger('click');
-    const form = w.find('form.sp-rule-form');
-    const kind = form.find('select');
-    expect(kind.findAll('option').map(o => o.text())).toEqual(['Seen', 'Time in a zone']);
-    await kind.setValue('dwell');
-    const labels = form.findAll('.sp-rule-fields label').map(l => l.text());
-    expect(labels.some(t => t.startsWith('At least (seconds)'))).toBe(true);
-    // No count: a dwell rule follows each object on its own.
-    expect(form.find('input[type="number"][min="1"]').exists()).toBe(false);
-    const zone = form.findAll('select').find(sel => sel.findAll('option').some(o => o.text() === 'In Desk 1'));
-    expect(zone.findAll('option').map(o => o.text())).toEqual(['Choose a zone', 'In Desk 1']);
-    expect(zone.attributes('aria-required')).toBe('true');
-    await form.trigger('submit');
-    await flushPromises();
-    expect(form.text()).toContain('Choose the zone each object stays in.');
-    expect(calls.filter(c => c[0] === 'addRule')).toHaveLength(0);
-    await zone.setValue('4');
-    await form.find('input[type="number"][max="86400"]').setValue('45');
-    await form.trigger('submit');
-    await flushPromises();
-    expect(calls.find(c => c[0] === 'addRule')).toEqual(['addRule', 1, { class_name: 'person', cooldown_seconds: 60, zone: 4, kind: 'dwell', seconds: 45, alert: 'managers' }]);
+    expect(calls.find(c => c[0] === 'events')).toEqual(['events', 1, { page: 1, limit: 20 }]);
+    const items = w.findAll('.sp-ev-list li');
+    expect(items[0].find('strong').text()).toBe('intrusion');
+    expect(items[0].find('.sp-ev-wf').text()).toBe('Raised by Restricted area');
+    expect(items[0].find('.sp-ev-wf a').attributes('href')).toBe('/dashboard/workflow-builder/12');
+    expect(items[0].find('img').attributes('alt')).toBe('Frame of Test stream (Mux) at the event intrusion');
+    expect(items[0].text()).toContain('people');                             // the model that ran (modelName)
+    expect(items[1].find('strong').text()).toBe('person seen');              // kept from before: its rule's words
+    expect(items[1].find('.sp-ev-wf').exists()).toBe(false);
+    // Where the page explained rules, it points to building a camera workflow (the help guide td-zones-rules).
+    const guide = w.findAll('a').find(a => a.text() === 'Build a camera workflow');
+    expect(guide.attributes('href')).toBe('#help/td-zones-rules');
+    expect(w.text()).not.toMatch(/\brules?\b/i);
     w.unmount();
   });
 

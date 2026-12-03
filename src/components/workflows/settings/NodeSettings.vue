@@ -70,6 +70,14 @@
         <!-- Data (ADM-1363): the column pickers, the Exists outputs, the connection's access and the query's parameters -->
         <DataTableSettings v-else-if="type === 'data.table'" />
         <DatabaseStepSettings v-else-if="DATABASE_STEPS.includes(type)" />
+        <!-- A camera's program (ADM-1448): shapes drawn on a frame, a Router-style condition, a weekly window, and the
+             event workflow's Alert people and Camera device -->
+        <ShapeStepSettings v-else-if="type === 'vision.zone' || type === 'vision.time_in_zone'" shape-key="zone" />
+        <ShapeStepSettings v-else-if="type === 'vision.line_counter'" shape-key="line" />
+        <StaysSettings v-else-if="type === 'logic.stays'" />
+        <ScheduleWindowSettings v-else-if="type === 'logic.schedule_window'" />
+        <AlertSettings v-else-if="type === 'action.alert'" />
+        <CameraDeviceSettings v-else-if="type === 'action.camera_device'" />
 
         <SchemaForm v-else-if="type === 'llm.call'" :fields="fields" :exclude="['model_id']" />
 
@@ -129,6 +137,11 @@ import ApprovalDecision from './ApprovalDecision.vue'
 import ApproversField from './ApproversField.vue'
 import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
+import ShapeStepSettings from './ShapeStepSettings.vue'
+import StaysSettings from './StaysSettings.vue'
+import ScheduleWindowSettings from './ScheduleWindowSettings.vue'
+import AlertSettings from './AlertSettings.vue'
+import CameraDeviceSettings from './CameraDeviceSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 

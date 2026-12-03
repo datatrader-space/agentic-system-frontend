@@ -2,11 +2,13 @@
 // Every camera event of the workspace, searched (SMART_CAMERA_AI_PLAN.md Phase E; backend camera_search.py): plain
 // words ("empty desk", "forklift at the gate"), matched by meaning when AADML's embedder runs and as text always;
 // filters (camera, class, a time range in Pakistan time, unusual only); Find similar; the timeline of every camera.
-// A snapshot is shown through its 15-minute link; nothing here changes an event.
+// Each event shows its name and the camera workflow that raised it (a Raise event step, ADM-1448; an event kept from
+// before camera workflows shows its rule's words). A snapshot is shown through its 15-minute link; nothing here
+// changes an event.
 import { computed, onMounted, ref } from 'vue';
 import { ImageOff, RefreshCw, Search, Sparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
-import { cameraEvents, eventTime, matchedText, timelineDots } from '../api/streaming.js';
+import { cameraEvents, eventName, eventTime, eventWorkflow, matchedText, timelineDots, workflowLinkOf } from '../api/streaming.js';
 
 const q = ref(''); const camera = ref(''); const klass = ref(''); const since = ref(''); const until = ref('');
 const unusual = ref(false);
@@ -57,20 +59,21 @@ const dots = computed(() => timelineDots(line.value));
     <div v-if="dots.length" class="ce-line" aria-label="Timeline of every camera">
       <div v-for="c in dots" :key="c.id" class="ce-row">
         <span class="ce-row-name">{{ c.name }}</span>
-        <span class="ce-strip"><span v-for="d in c.dots" :key="d.id" class="ce-dot" :class="{ unusual: d.unusual }" :style="{ left: `${d.left}%` }" :title="`${d.rule} · ${d.when}`"></span></span>
+        <span class="ce-strip"><span v-for="d in c.dots" :key="d.id" class="ce-dot" :class="{ unusual: d.unusual }" :style="{ left: `${d.left}%` }" :title="`${d.name} · ${d.when}`"></span></span>
       </div>
     </div>
 
-    <p v-if="similarOf" class="ce-muted" role="status"><Sparkles :size="13" aria-hidden="true"/> Events like "{{ similarOf.rule.text }}" on {{ similarOf.camera?.name }}. <button type="button" class="ce-link" @click="run(1)">Back to the search</button></p>
+    <p v-if="similarOf" class="ce-muted" role="status"><Sparkles :size="13" aria-hidden="true"/> Events like "{{ eventName(similarOf) }}" on {{ similarOf.camera?.name }}. <button type="button" class="ce-link" @click="run(1)">Back to the search</button></p>
     <p v-if="error" class="field-error" role="alert">{{ error }}</p>
     <p v-else-if="loading && !events.length" class="ce-muted" role="status">Searching…</p>
     <p v-else-if="page && !events.length" class="ce-muted" role="status">No event matches.</p>
     <ul v-if="events.length" class="ce-list" aria-label="Events">
       <li v-for="e in events" :key="e.id">
-        <img v-if="e.snapshot_url" :src="e.snapshot_url" :alt="`Frame of ${e.camera?.name} when ${e.rule.text}`" referrerpolicy="no-referrer" loading="lazy">
+        <img v-if="e.snapshot_url" :src="e.snapshot_url" :alt="`Frame of ${e.camera?.name} at the event ${eventName(e)}`" referrerpolicy="no-referrer" loading="lazy">
         <span v-else class="ce-none"><ImageOff :size="18" aria-hidden="true"/></span>
-        <span class="ce-text"><strong>{{ e.rule.text }}<span v-if="e.unusual" class="ce-tag">Unusual</span></strong>
+        <span class="ce-text"><strong>{{ eventName(e) }}<span v-if="e.unusual" class="ce-tag">Unusual</span></strong>
           <small>{{ e.camera?.name }} · {{ eventTime(e) }}<template v-if="matchedText(e)"> · {{ matchedText(e) }}</template></small>
+          <small v-if="eventWorkflow(e)" class="ce-wf">Raised by <a v-if="workflowLinkOf(eventWorkflow(e))" :href="workflowLinkOf(eventWorkflow(e))">{{ eventWorkflow(e).name }}</a><template v-else>{{ eventWorkflow(e).name }}</template></small>
           <small v-if="e.ai && e.ai.text">AI: {{ e.ai.text }}</small></span>
         <UiButton class="small" :disabled="loading" @click="similar(e)">Find similar</UiButton>
       </li>
@@ -84,6 +87,8 @@ const dots = computed(() => timelineDots(line.value));
 </template>
 
 <style scoped>
+.ce-wf a{color:var(--aadml-primary);font-weight:600}
+.ce-wf a:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
 .ce{display:grid;gap:12px;margin-top:12px}
 .ce-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ce-q{display:flex;align-items:center;gap:6px;flex:1 1 280px}

@@ -275,6 +275,9 @@
 .wfb-root .wf-h--false{border-color:var(--wf-danger-ink)}
 .wfb-root .wf-h--exists{border-color:var(--wf-success-ink)}
 .wfb-root .wf-h--missing{border-color:var(--wf-warn-ink)}
+/* a camera workflow's deciding steps (ADM-1448): Only every pass / wait, Schedule window inside / outside */
+.wfb-root .wf-h--pass,.wfb-root .wf-h--inside{border-color:var(--wf-success-ink)}
+.wfb-root .wf-h--wait,.wfb-root .wf-h--outside{border-color:var(--wf-warn-ink)}
 .wfb-root .wf-h--error{border-color:var(--wf-warn-ink)}
 /* A branch's word sits where its edge leaves the card: an opaque pill so the line passes behind it, never through it. */
 .wf-h-label{position:absolute;z-index:1;left:calc(100% + 10px);transform:translateY(-50%);padding:0 4px;border-radius:4px;background:var(--wf-canvas);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;pointer-events:none}
@@ -282,6 +285,8 @@
 .wf-h-label--false{color:var(--wf-danger-ink)}
 .wf-h-label--exists{color:var(--wf-success-ink)}
 .wf-h-label--missing{color:var(--wf-warn-ink)}
+.wf-h-label--pass,.wf-h-label--inside{color:var(--wf-success-ink)}
+.wf-h-label--wait,.wf-h-label--outside{color:var(--wf-warn-ink)}
 .wf-h-label--error{left:calc(50% + 10px);bottom:-20px;transform:none;color:var(--wf-warn-ink)}
 .wf-plus{position:absolute;top:50%;right:-48px;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:none;color:var(--wf-accent-ink);transform:translateY(-50%);opacity:.85}
 .wf-plus::before{content:'';position:absolute;inset:5px;border:1.5px solid var(--wf-accent-line);border-radius:50%;background:var(--wf-surface)}
@@ -293,6 +298,10 @@
 .wf-plus--true::after,.wf-plus--false::after{width:40px}
 .wf-plus--exists,.wf-plus--missing{right:-96px}
 .wf-plus--exists::after,.wf-plus--missing::after{width:56px}
+.wf-plus--pass,.wf-plus--wait{right:-80px}
+.wf-plus--pass::after,.wf-plus--wait::after{width:40px}
+.wf-plus--inside,.wf-plus--outside{right:-96px}
+.wf-plus--inside::after,.wf-plus--outside::after{width:56px}
 .wfb-root .wf-h--route{border-color:var(--wf-node-cat)}
 .wfb-root .wf-h--fallback{border-color:var(--wf-muted)}
 /* a router's routes (ADM-1413): the route's own label, cut to one short line (its full text is the title) */

@@ -2,12 +2,14 @@
 // A camera's zones, privacy masks and lines (SMART_CAMERA_AI_PLAN.md Phase A; backend camera_zones_api.py), the Zones
 // tab of the camera's page. Drawn by clicking points on the camera's newest frame: a zone or a mask takes 3 or more, a
 // line 2. A privacy mask is painted black on every frame before any model, the ready detector or an event's snapshot
-// sees it; a zone lets a rule count only what is inside it ("person seen in Desk 1"). Listed to anyone who may see the
-// workspace's cameras, changed by its camera managers (the server checks; the page only offers).
+// sees it; a zone or a line is picked in a camera workflow's In zone, Time in zone or Line counter step (ADM-1448), which
+// copies its points in. Listed to anyone who may see the workspace's cameras, changed by its camera managers (the
+// server checks; the page only offers). The shape rules are shared with the Workflow Builder (src/utils/frameShapes.js).
 import { computed, onMounted, ref, watch } from 'vue';
 import { ImageOff, Plus, Trash2, Undo2 } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { cameraZones, thumbnailOf, ZONE_KINDS, zonePoint, zoneProblems, zoneSvgPoints } from '../api/streaming.js';
+import { helpHref } from '../api/help.js';
 
 const props = defineProps({ source: { type: Object, required: true } });
 const emit = defineEmits(['changed']);
@@ -70,7 +72,7 @@ const kindHelp = key => ZONE_KINDS.find(k => k.key === key)?.help || '';
 
 <template>
   <div class="cz">
-    <p class="cz-muted">Draw on the camera's picture. A <strong>privacy mask</strong> is painted black before anything reads the frame, so what is under it never leaves AADML's server. A <strong>zone</strong> lets a rule count only what is inside it, for example "person seen in Desk 1".</p>
+    <p class="cz-muted">Draw on the camera's picture. A <strong>privacy mask</strong> is painted black before anything reads the frame, so what is under it never leaves AADML's server. A <strong>zone</strong> or a <strong>line</strong> saved here can be picked in a camera workflow's In zone, Time in zone or Line counter step. <a class="cz-link" :href="helpHref('td-zones-rules')">Build a camera workflow</a></p>
     <div class="cz-board-wrap">
       <div ref="board" class="cz-board" :class="{ drawing: !!drawing }" @click="addPoint">
         <img v-if="picture && !broken" :src="picture" :alt="`Newest frame from ${source.name}`" referrerpolicy="no-referrer" draggable="false" @error="broken = true">
@@ -134,6 +136,8 @@ const kindHelp = key => ZONE_KINDS.find(k => k.key === key)?.help || '';
 </template>
 
 <style scoped>
+.cz-link{color:var(--aadml-primary);font-weight:600}
+.cz-link:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
 .cz{display:grid;gap:10px}
 .cz-muted{margin:0;font-size:13px;color:#5f6d82}
 .cz-board-wrap{width:100%}

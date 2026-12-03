@@ -114,6 +114,9 @@ export function schemaColumns(tables, name) {
   return (t.columns || []).map((c) => ({ key: c.name, label: c.name, type: c.type, nullable: c.nullable }))
 }
 
+// The loader and the reader of one list, for the other lists the step windows read (cameraLists.js): one copy.
+export { load as loadList, peek as peekList }
+
 /** For tests: forget every list. */
 export function resetDataLists() {
   for (const store of [tablesBy, connectionsBy, schemaBy]) for (const k of Object.keys(store)) delete store[k]

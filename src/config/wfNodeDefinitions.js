@@ -37,7 +37,9 @@
 //   customTail    marker the inspector uses to append extra UI after the schema form (server `custom_tail`)
 //   outputSample  design-time sample for the Data Picker (server `output_sample`)
 //   branches      the named outputs a deciding step routes by (server `branches`, ADM-1363): a Data table step's
-//                 ["exists", "missing"], drawn while its operation is Exists (see wfBranchHandles)
+//                 ["exists", "missing"], drawn while its operation is Exists (see wfBranchHandles); a camera
+//                 workflow's Stays ["true", "false"], Only every ["pass", "wait"] and Schedule window
+//                 ["inside", "outside"] (ADM-1448), always drawn
 //   branchesFrom  'routes' when the server sends `"branches": "routes"` (a Router, ADM-1413 plan §9.1): the outputs are
 //                 read from the step's own data.routes, plus `fallback` while data.fallback is true
 //   frameMode     the step may run on a camera frame, in a workflow that starts with "Each camera frame" (server
@@ -85,6 +87,19 @@ export const WF_ICONS = Object.freeze({
   'logic.text_aggregator': 'lucide:text-quote',
   'data.set_variable': 'lucide:variable',
   'action.webhook_response': 'lucide:reply',
+  // ADM-1448 (CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.3, §10.4): a camera's program on the canvas.
+  'vision.track': 'lucide:locate-fixed',
+  'vision.zone': 'lucide:square-dashed',
+  'vision.time_in_zone': 'lucide:hourglass',
+  'vision.line_counter': 'lucide:arrow-left-right',
+  'vision.count': 'lucide:hash',
+  'logic.stays': 'lucide:timer-reset',
+  'logic.only_every': 'lucide:repeat-1',
+  'logic.schedule_window': 'lucide:calendar-clock',
+  'vision.event': 'lucide:siren',
+  'output.frame': 'lucide:file-output',
+  'action.alert': 'lucide:bell-ring',
+  'action.camera_device': 'lucide:power',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the
@@ -169,18 +184,23 @@ export function wfDef(type) { return WF_NODE_DEFS[type] || null }
 // A condition's two outputs: the engine routes it by true / false (executor `_BRANCH_HANDLES`).
 const CONDITION_BRANCHES = Object.freeze(['true', 'false'])
 
+// The step whose `branches` are drawn only while its operation is the deciding one (executor `_branch_handle`).
+const OPERATION_BRANCHES = Object.freeze({ 'data.table': 'exists' })
+
 /**
  * The named outputs a step routes by, for its data ([] for a step with one plain output). A condition always has
- * true / false. A step whose registry entry declares `branches` (a Data table step: exists / missing, ADM-1363) has
- * them only while its operation is the deciding one, Exists: every other operation has one plain output, as the
- * engine routes it (executor `_branch_handle`).
+ * true / false. A step whose registry entry declares `branches` has them: always (a camera workflow's Stays, Only
+ * every and Schedule window, ADM-1448), except a Data table step (exists / missing, ADM-1363), which has them only
+ * while its operation is the deciding one, Exists: every other operation has one plain output, as the engine routes it
+ * (executor `_branch_handle`).
  */
 export function wfBranchHandles(type, data) {
   if (type === 'logic.condition') return CONDITION_BRANCHES
   if (type === 'logic.router' || WF_NODE_DEFS[type]?.branchesFrom === 'routes') return routerHandles(data)
   const branches = WF_NODE_DEFS[type]?.branches || []
   if (!branches.length) return []
-  return (data || {}).operation === 'exists' ? branches : []
+  const deciding = OPERATION_BRANCHES[type]
+  return !deciding || (data || {}).operation === deciding ? branches : []
 }
 
 /** A Router's outputs (plan §9.1): each route's id in order, then `fallback` while the fallback is on. A route with no
@@ -216,6 +236,8 @@ export function wfDefaultData(type) {
   // A new schedule runs in the person's own timezone (ADM-1354): "every day at 08:00" means their 08:00. The server
   // cannot know it, so it is filled here, where the step is made.
   if (type === 'trigger.schedule' && !data.timezone) data.timezone = browserTimeZone()
+  // A camera workflow's Schedule window (ADM-1448) is in the person's own timezone too, for the same reason.
+  if (type === 'logic.schedule_window' && !data.tz) data.tz = browserTimeZone()
   return data
 }
 
@@ -241,14 +263,17 @@ export function wfFieldShown(field, data) {
   return Object.entries(cond).every(([k, want]) => (Array.isArray(want) ? want.includes(d[k]) : d[k] === want))
 }
 
-// The steps a For-each may run for each item: the engine's rule (executor `_FOREACH_INNER`): these five actions and
-// every vision step. Kept here, in one place; their order and names come from the server's registry.
-const FOREACH_INNER_ACTIONS = ['action.channel', 'action.tool', 'action.http', 'agent.run', 'action.subworkflow']
+// The steps a For-each may run for each item: the engine's fixed rule (compile.py `LEGACY_FOREACH_INNER`; For-each is
+// retired, ADM-1413): these five actions and the four vision steps it knew. A vision step added since (a camera
+// workflow's Track objects, In zone, Raise event, ADM-1448) is never one: the engine would refuse it. Kept here, in one
+// place; their order and names come from the server's registry.
+const FOREACH_INNER = Object.freeze(['action.channel', 'action.tool', 'action.http', 'agent.run', 'action.subworkflow',
+  'vision.model', 'vision.filter', 'vision.crop', 'vision.draw'])
 
 /** Whether a For-each may run `type` for each item (in a frame workflow, only a step a frame can run: `frameMode`). */
 export function wfForeachInner(type, { frame = false } = {}) {
   const def = WF_NODE_DEFS[type]
-  if (!def || !(FOREACH_INNER_ACTIONS.includes(type) || def.category === 'vision')) return false
+  if (!def || !FOREACH_INNER.includes(type)) return false
   return !frame || def.frameMode
 }
 

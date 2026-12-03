@@ -10,17 +10,20 @@
 // model on it (the tab's own dialog, through the `start` event), see its results, edit or remove it. Public cameras
 // AADML publishes are read-only. "Scan from phone" (CLOUD_STREAMING_PLAN.md 3.2 item 5): a one-time pairing code shown
 // as a QR code; the phone scans the camera's label and what it read fills the Camera URL form here (backend
-// camera_pairing.py). Nothing is added until the person checks the form and presses Add camera.
+// camera_pairing.py). Nothing is added until the person checks the form and presses Add camera. "Webcam" (ADM-1448,
+// CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.7): this computer's own camera, sent from this browser as a phone camera
+// sends, while the tab stays open (WebcamSend.vue).
 // Backend: streaming_api.py workspace/video-sources/ (list, add), <id>/ (one, change, remove), <id>/check/,
 // <id>/live/. Seeing and watching need Overview in the workspace; every change needs Manage, and the server decides.
 import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue';
 import {
   Activity, ArrowRight, Camera, Cctv, Check, CircleQuestionMark, Cloud, Copy, Film, ImageOff, LayoutGrid, Link, List,
-  LoaderCircle, Lock, Pencil, Play, Plug, RadioTower, RefreshCw, Smartphone, Trash2, TriangleAlert, Tv, Wallet, Webcam, Wifi,
+  LoaderCircle, Lock, Pencil, Play, Plug, RadioTower, RefreshCw, Smartphone, Trash2, TriangleAlert, Tv, Video, Wallet, Webcam, Wifi,
 } from 'lucide-vue-next';
 import LiveView from './LiveView.vue';
 import PushDetails from './PushDetails.vue';
 import PhoneLinkDetails from './PhoneLinkDetails.vue';
+import WebcamSend from './WebcamSend.vue';
 import VideoSourcePage from './VideoSourcePage.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
@@ -176,6 +179,7 @@ const WAYS = [
   { id: 'connector', name: 'Connect a camera', icon: Webcam },
   { id: 'url', name: 'Camera URL', icon: Link },
   { id: 'phonecam', name: 'Phone camera', icon: Camera },
+  { id: 'webcam', name: 'Webcam', icon: Video },
   { id: 'phone', name: 'Scan from phone', icon: Smartphone },
   { id: 'verkada', name: 'Verkada', icon: Cloud },
   { id: 'rtmp', name: 'RTMP stream', icon: RadioTower },
@@ -409,6 +413,11 @@ async function save() {
     else formError.value = e.message;
     if (e.code === 'timeout' || e.code === 'network') load();
   } finally { saving.value = false; }
+}
+// A webcam was added from the Webcam tab: the list shows it (it goes on sending from the tab).
+function webcamAdded(answer) {
+  tell(answer?.said || `${answer?.source?.name || 'The webcam'} is added.`);
+  load(); emit('changed');
 }
 function tabKeys(event, index, list, pick, prefix) {
   const keys = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: list.length - 1 };
@@ -671,6 +680,9 @@ onUnmounted(() => { gone = true; clearTimeout(timer); stopPairing(); });
           </div>
           <p v-if="pairError" class="field-error" role="alert">{{ pairError }}</p>
         </div>
+
+        <!-- Webcam: this computer's own camera, sent from this tab (closing the window stops it) -->
+        <WebcamSend v-else-if="!editing && way==='webcam'" :consent-text="page?.consent_text || CONSENT_TEXT" :projects="projectChoices" @added="webcamAdded"/>
 
         <!-- Verkada: the form it will have, switched off -->
         <div v-else-if="!editing && way==='verkada'">
