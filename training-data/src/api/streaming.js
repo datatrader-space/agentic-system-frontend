@@ -24,14 +24,16 @@ export const streamingApi = {
   // answered is not sent (SMART_CAMERA_AI_PLAN.md Phase A). `workflow`: the id of a published frame workflow (one that
   // starts with "Each camera frame", VISION_WORKFLOWS_PLAN.md 5.2) that answers each frame instead of a model; the
   // project is still sent. One of model, detector, find and workflow at most. `soundModel`: the hosted sound model it
-  // is listened with.
+  // is listened with. `listenConsent` alone (ADM-1448 Phase 2): the chosen workflow has a Sounds heard step, which
+  // listens with its own sound model; the stream sends only the consent, never a sound model of its own.
   start: ({ project, model, fps, address, file, source, continuous, readCodes, recording, detector, find, skipStill, listen,
-    soundModel, workflow }) => {
+    soundModel, workflow, listenConsent }) => {
     const noModel = model === null || model === undefined || model === '';
     const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
     const extra = { ...(byWorkflow ? { workflow: Number(workflow) } : {}), ...(readCodes ? { read_codes: true } : {}), ...(detector ? { detector } : {}),
       ...(find ? { find } : {}), ...(skipStill ? { skip_still: true } : {}),
-      ...(listen ? { listen: true, listen_consent: true, ...(soundModel ? { sound_model: soundModel } : {}) } : {}) };
+      ...(listen ? { listen: true, listen_consent: true, ...(soundModel ? { sound_model: soundModel } : {}) } : {}),
+      ...(!listen && listenConsent ? { listen_consent: true } : {}) };
     const head = noModel ? { project } : { project, model };
     // A kept recording ("Use in project", CLOUD_STREAMING_PLAN.md §3.5): read in place, never continuous.
     if (recording !== undefined && recording !== null && recording !== '') {
@@ -51,7 +53,7 @@ export const streamingApi = {
       if (listen) {
         body.append('listen', 'true'); body.append('listen_consent', 'true');
         if (soundModel) body.append('sound_model', soundModel);
-      }
+      } else if (listenConsent) body.append('listen_consent', 'true');
       body.append('file', file, file.name);
       return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body, timeoutMs: UPLOAD_MS });
     }
@@ -480,10 +482,13 @@ export function answersFrames(stream) {
 export function workflowChoices(options) {
   const rows = Array.isArray(options?.workflows) ? options.workflows : [];
   return rows.filter(w => w && w.id !== undefined && w.id !== null)
-    .map(w => ({ id: String(w.id), label: `${String(w.name || `Workflow ${w.id}`)} v${w.version}` }));
+    .map(w => ({ id: String(w.id), label: `${String(w.name || `Workflow ${w.id}`)} v${w.version}`, listens: w.listens === true }));
 }
 // Where a frame workflow is made: the Workflow Builder of AADML (another app of the same site).
 export const WORKFLOW_BUILDER_PATH = '/dashboard/workflow-builder';
+// A workflow with a Sounds heard step listens to the camera (ADM-1448 Phase 2): its stream asks the listening consent.
+export const WORKFLOW_LISTENS = "This workflow has a Sounds heard step: the stream listens to the camera with that step's sound model. Nothing of the sound is kept, only what was heard.";
+export const LISTEN_CONSENT = 'The people near this camera are told that its sound is analysed.';
 export const NO_FRAME_WORKFLOW = 'No workflow can answer frames yet. In the Workflow Builder, make one that starts with "Each camera frame", then publish it.';
 
 // The codes a stream read, newest first, as the page lists them: [{ key, type, value, frame, t }]. The server gives
@@ -1037,6 +1042,23 @@ export const cameraEvents = {
   },
 };
 export { eventQuery };
+// The workspace's camera event list (ADM-1448 Phase 2; backend camera_event_types_api.py): the standard events, its
+// custom ones and the names its published workflows use, each with where it is used ({ events, limits, may: {
+// change } }). A camera manager adds, renames, describes and deletes custom events; every answer carries the list
+// again. 409 `exists` (the name is taken) and `in_use` (a published workflow raises it) come with the server's words.
+export const cameraEventTypes = {
+  list: () => apiFetch(`${APP}/workspace/camera-event-types/`),
+  add: ({ name, description = '' }) => apiFetch(`${APP}/workspace/camera-event-types/`, { method: 'POST', body: { name, description } }),
+  change: (id, changes) => apiFetch(`${APP}/workspace/camera-event-types/${enc(id)}/`, { method: 'PATCH', body: changes }),
+  remove: id => apiFetch(`${APP}/workspace/camera-event-types/${enc(id)}/`, { method: 'DELETE' }),
+};
+// Where an event name is used, in words: "Raised by Gate watch; waited for by Alert the guard".
+export function eventUsesText(event) {
+  const uses = Array.isArray(event?.used_by) ? event.used_by : [];
+  const names = as => [...new Set(uses.filter(u => u?.as === as).map(u => String(u?.workflow?.name || '').trim()).filter(Boolean))];
+  const raised = names('raise'); const waited = names('trigger');
+  return [raised.length ? `Raised by ${raised.join(', ')}` : '', waited.length ? `Starts ${waited.join(', ')}` : ''].filter(Boolean).join('; ');
+}
 // Where each event sits on its camera's strip (0..100 % of the time range), with its words for a tooltip.
 export function timelineDots(line) {
   if (!line?.cameras) return [];

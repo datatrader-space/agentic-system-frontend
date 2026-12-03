@@ -4,7 +4,7 @@
    "type": "media.generate",
    "category": "media",
    "label": "Generate media",
-   "sub": "Review a Studio estimate before spending",
+   "sub": "Make an image, video or sound with a Studio model",
    "order": 0,
    "trigger": false,
    "executable": true,
@@ -77,7 +77,7 @@
      }
     }
    ],
-   "hint": "The run waits on a job approval card. Generate authorizes only that job; Decline stops the run.",
+   "hint": "The step starts the job itself, paid from your balance, and continues when it is ready. To decide first, put an Approval step before it.",
    "output_sample": {
     "attachment_id": "(attachment)",
     "url": "(url)",
@@ -601,9 +601,11 @@
     {
      "key": "event_name",
      "type": "string",
+     "optionsKey": "cameraEvents",
+     "allowNew": true,
      "title": "Event name (optional)",
      "placeholder": "intrusion",
-     "help": "The name a Raise event step gives its events. Empty: every event."
+     "help": "The name a Raise event step gives its events: one of the event list (the standard events, this workspace's own, and the names its workflows raise), or a name typed in. Empty: every event."
     },
     {
      "key": "source",
@@ -670,17 +672,17 @@
    "fields": [
     {
      "type": "note",
-     "text": "Runs on every frame of a stream that uses this workflow. {{trigger.image}} is the frame (its privacy masks already applied), {{trigger.frame}} its number, {{trigger.t}} its time in the video (seconds) and {{trigger.source.name}} the camera. Only Find, Filter, Crop and Draw objects, Router, Iterator, the aggregators, Set variable and a Data table Insert can follow it: the objects of the last Find or Filter step that ran are the frame's answer, which the camera's zones, lines and rules then read."
+     "text": "Runs on every frame of a stream that uses this workflow. {{trigger.image}} is the frame (its privacy masks already applied), {{trigger.frame}} its number, {{trigger.t}} its time in the video (seconds) and {{trigger.source.name}} the camera. Only the vision, tracking and zone steps, Raise event, Outputs, Router, Iterator, the aggregators, Set variable, Stays, Only every, Schedule window and a Data table Insert can follow it. The Outputs step names the frame's answer: its objects and its picture."
     }
    ],
-   "hint": "Publish the workflow, then choose it when you start a stream in Training Data (Cloud Streaming). Each Find objects call of each frame is paid from the balance of the person who started the stream.",
+   "hint": "Add an Outputs step, publish the workflow, then choose it when you start a stream in Training Data (Cloud Streaming). Each Find objects call of each frame is paid from the balance of the person who started the stream.",
    "output_sample": {
     "image": {
      "kind": "image",
      "id": "(frame)"
     },
     "frame": 0,
-    "t": 0.0,
+    "t": 0,
     "stream": 0,
     "source": {
      "id": 0,
@@ -1215,7 +1217,7 @@
      "placeholder": "{ \"owner\": \"me\" }"
     }
    ],
-   "hint": "A tool that only reads runs at once. A tool that needs approval waits for your approval each time a run reaches it, then runs.",
+   "hint": "The tool runs when the run reaches it, with no approval card, like every step. To decide first, put an Approval step before it.",
    "output_sample": {
     "text": "tool result text",
     "result": "(the tool result)",
@@ -2197,7 +2199,7 @@
      }
     }
    ],
-   "hint": "Update and Delete need a filter; Delete all rows asks on an approval card first. Exists has two outputs: exists and missing. A Test run reads for real and writes nothing. After Each camera frame only Insert can run: the rows are written together every 30 seconds or 500 rows.",
+   "hint": "Update and Delete need a filter; Delete all rows empties the table. Exists has two outputs: exists and missing. A Test run reads for real and writes nothing. After Each camera frame only Insert can run: the rows are written together every 30 seconds or 500 rows.",
    "output_sample": {
     "operation": "get_rows",
     "table": {
@@ -2867,1147 +2869,6 @@
    "branches": []
   },
   {
-   "type": "data.sql",
-   "category": "data",
-   "label": "SQL database",
-   "sub": "Postgres, MySQL / MariaDB, SQL Server",
-   "order": 32,
-   "trigger": false,
-   "executable": true,
-   "billable": false,
-   "frame_mode": true,
-   "custom": false,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "connection": "",
-    "operation": "select",
-    "table": "",
-    "columns": "",
-    "filters": [],
-    "match": "all",
-    "order_by": [],
-    "limit": "",
-    "cursor": "",
-    "values": [],
-    "items": "",
-    "batch_mode": "transaction",
-    "match_columns": "",
-    "query": "",
-    "params": []
-   },
-   "fields": [
-    {
-     "key": "connection",
-     "type": "enum",
-     "optionsKey": "databaseConnections",
-     "title": "Connection",
-     "placeholder": "Select a database connection…",
-     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
-    },
-    {
-     "key": "operation",
-     "type": "enum",
-     "title": "Operation",
-     "options": [
-      [
-       "select",
-       "Select rows"
-      ],
-      [
-       "insert",
-       "Insert"
-      ],
-      [
-       "update",
-       "Update"
-      ],
-      [
-       "upsert",
-       "Insert or update (upsert)"
-      ],
-      [
-       "delete",
-       "Delete"
-      ],
-      [
-       "query",
-       "Run a query"
-      ]
-     ]
-    },
-    {
-     "key": "table",
-     "type": "enum",
-     "optionsKey": "databaseTables",
-     "title": "Table",
-     "showIf": {
-      "operation": [
-       "select",
-       "insert",
-       "update",
-       "upsert",
-       "delete"
-      ]
-     },
-     "help": "Read from the connection. A name that is not in the database is refused."
-    },
-    {
-     "key": "columns",
-     "type": "string",
-     "title": "Columns (optional)",
-     "placeholder": "id, email",
-     "showIf": {
-      "operation": "select"
-     },
-     "help": "Comma separated. Empty: every column."
-    },
-    {
-     "key": "filters",
-     "type": "kv",
-     "title": "Filters",
-     "addLabel": "+ Add filter",
-     "showIf": {
-      "operation": [
-       "select",
-       "update",
-       "delete"
-      ]
-     },
-     "cols": [
-      {
-       "key": "column",
-       "ph": "column",
-       "mono": true
-      },
-      {
-       "key": "op",
-       "ph": "op",
-       "options": [
-        [
-         "eq",
-         "equals"
-        ],
-        [
-         "ne",
-         "does not equal"
-        ],
-        [
-         "gt",
-         ">"
-        ],
-        [
-         "gte",
-         ">="
-        ],
-        [
-         "lt",
-         "<"
-        ],
-        [
-         "lte",
-         "<="
-        ],
-        [
-         "contains",
-         "contains"
-        ],
-        [
-         "starts_with",
-         "starts with"
-        ],
-        [
-         "ends_with",
-         "ends with"
-        ],
-        [
-         "in",
-         "is one of"
-        ],
-        [
-         "not_in",
-         "is not one of"
-        ],
-        [
-         "is_null",
-         "is empty"
-        ],
-        [
-         "is_not_null",
-         "is not empty"
-        ]
-       ]
-      },
-      {
-       "key": "value",
-       "ph": "value",
-       "insertable": true
-      }
-     ],
-     "help": "Each value is sent as a bound parameter, never written into the SQL. Update and delete need at least one filter."
-    },
-    {
-     "key": "match",
-     "type": "enum",
-     "title": "Rows must match",
-     "options": [
-      [
-       "all",
-       "All filters"
-      ],
-      [
-       "any",
-       "Any filter"
-      ]
-     ],
-     "showIf": {
-      "operation": [
-       "select",
-       "update",
-       "delete"
-      ]
-     }
-    },
-    {
-     "key": "order_by",
-     "type": "kv",
-     "title": "Order by",
-     "addLabel": "+ Add order",
-     "showIf": {
-      "operation": "select"
-     },
-     "cols": [
-      {
-       "key": "column",
-       "ph": "column",
-       "mono": true
-      },
-      {
-       "key": "direction",
-       "ph": "direction",
-       "options": [
-        [
-         "asc",
-         "Ascending"
-        ],
-        [
-         "desc",
-         "Descending"
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "key": "limit",
-     "type": "number",
-     "min": 1,
-     "title": "Limit (optional)",
-     "showIf": {
-      "operation": "select"
-     },
-     "help": "Empty returns every row (a large result is stored as an artifact, never cut). With a limit the output has next_cursor for the next page."
-    },
-    {
-     "key": "cursor",
-     "type": "string",
-     "insertable": true,
-     "mono": true,
-     "title": "Cursor (optional)",
-     "placeholder": "{{nodes.<id>.output.next_cursor}}",
-     "showIf": {
-      "operation": "select"
-     }
-    },
-    {
-     "key": "values",
-     "type": "kv",
-     "title": "Values",
-     "addLabel": "+ Add column",
-     "showIf": {
-      "operation": [
-       "insert",
-       "update",
-       "upsert"
-      ]
-     },
-     "cols": [
-      {
-       "key": "column",
-       "ph": "column",
-       "mono": true
-      },
-      {
-       "key": "value",
-       "ph": "value or {{template}}",
-       "insertable": true
-      }
-     ],
-     "help": "Each value is a bound parameter. With a list of items, use {{item.<field>}}."
-    },
-    {
-     "key": "match_columns",
-     "type": "string",
-     "title": "Match on (unique columns)",
-     "placeholder": "email",
-     "showIf": {
-      "operation": "upsert"
-     },
-     "help": "The column(s) of a unique key: a row with the same value is updated, else one is inserted."
-    },
-    {
-     "key": "items",
-     "type": "string",
-     "insertable": true,
-     "mono": true,
-     "title": "For each item (optional)",
-     "placeholder": "{{nodes.<id>.output.items}}",
-     "showIf": {
-      "operation": [
-       "insert",
-       "update",
-       "upsert",
-       "delete"
-      ]
-     },
-     "help": "A list: the values (and filters) are filled in once per item, from {{item}}."
-    },
-    {
-     "key": "batch_mode",
-     "type": "enum",
-     "title": "With a list of items",
-     "options": [
-      [
-       "transaction",
-       "One transaction for all (rolled back on a failure)"
-      ],
-      [
-       "per_item",
-       "Once per item"
-      ],
-      [
-       "single",
-       "One statement for all (insert, upsert)"
-      ]
-     ],
-     "showIf": {
-      "operation": [
-       "insert",
-       "update",
-       "upsert",
-       "delete"
-      ]
-     }
-    },
-    {
-     "key": "query",
-     "type": "textarea",
-     "mono": true,
-     "rows": 8,
-     "title": "Query",
-     "placeholder": "SELECT * FROM orders WHERE customer_id = $1 AND status = $2",
-     "showIf": {
-      "operation": "query"
-     },
-     "help": "One statement. Put each value in the parameters below as $1, $2 … — {{ }} in the query is refused."
-    },
-    {
-     "key": "params",
-     "type": "kv",
-     "title": "Parameters ($1, $2 …)",
-     "addLabel": "+ Add parameter",
-     "showIf": {
-      "operation": "query"
-     },
-     "cols": [
-      {
-       "key": "value",
-       "ph": "value or {{template}}",
-       "insertable": true
-      }
-     ]
-    }
-   ],
-   "hint": "Reads never change the database; a read-only connection is enforced by the database itself. Each call has 60 seconds. A Test run does not connect to the database. After Each camera frame only Insert can run: the rows are written together, in one transaction, every 30 seconds or 500 rows.",
-   "output_sample": {
-    "rows": [
-     {
-      "id": 1
-     }
-    ],
-    "count": 1,
-    "affected": 0,
-    "next_cursor": null
-   },
-   "outputs": {
-    "rows": {
-     "kind": "list",
-     "description": "the rows read (select, query) or returned by the write"
-    },
-    "count": {
-     "kind": "number",
-     "description": "how many rows are in rows"
-    },
-    "affected": {
-     "kind": "number",
-     "description": "how many rows the write changed"
-    },
-    "next_cursor": {
-     "kind": "text",
-     "description": "the next page's cursor, when a limit was given and more may follow"
-    },
-    "columns": {
-     "kind": "list",
-     "description": "the column names of rows"
-    },
-    "items": {
-     "kind": "number",
-     "description": "how many items were written"
-    },
-    "text": {
-     "kind": "text",
-     "description": "a summary"
-    }
-   },
-   "inputs": {},
-   "branches": []
-  },
-  {
-   "type": "data.mongo",
-   "category": "data",
-   "label": "MongoDB",
-   "sub": "Find, insert, update, delete, aggregate",
-   "order": 33,
-   "trigger": false,
-   "executable": true,
-   "billable": false,
-   "frame_mode": false,
-   "custom": false,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "connection": "",
-    "operation": "find",
-    "collection": "",
-    "filter": "{}",
-    "projection": "",
-    "sort": "",
-    "limit": "",
-    "cursor": "",
-    "document": "",
-    "documents": "",
-    "update": "",
-    "upsert": false,
-    "pipeline": ""
-   },
-   "fields": [
-    {
-     "key": "connection",
-     "type": "enum",
-     "optionsKey": "databaseConnections",
-     "title": "Connection",
-     "placeholder": "Select a database connection…",
-     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
-    },
-    {
-     "key": "operation",
-     "type": "enum",
-     "title": "Operation",
-     "options": [
-      [
-       "find",
-       "Find"
-      ],
-      [
-       "find_one",
-       "Find one"
-      ],
-      [
-       "count",
-       "Count"
-      ],
-      [
-       "insert_one",
-       "Insert one"
-      ],
-      [
-       "insert_many",
-       "Insert many"
-      ],
-      [
-       "update_one",
-       "Update one"
-      ],
-      [
-       "update_many",
-       "Update many"
-      ],
-      [
-       "delete_one",
-       "Delete one"
-      ],
-      [
-       "delete_many",
-       "Delete many"
-      ],
-      [
-       "aggregate",
-       "Aggregate"
-      ]
-     ]
-    },
-    {
-     "key": "collection",
-     "type": "enum",
-     "optionsKey": "databaseTables",
-     "title": "Collection"
-    },
-    {
-     "key": "filter",
-     "type": "textarea",
-     "mono": true,
-     "rows": 4,
-     "insertable": true,
-     "title": "Filter (JSON)",
-     "placeholder": "{ \"email\": \"{{trigger.email}}\" }",
-     "showIf": {
-      "operation": [
-       "find",
-       "find_one",
-       "count",
-       "update_one",
-       "update_many",
-       "delete_one",
-       "delete_many"
-      ]
-     },
-     "help": "A template only as a value, in quotes: it is inserted as data and can never become an operator. $where, $function and $accumulator are refused. A delete needs a filter."
-    },
-    {
-     "key": "projection",
-     "type": "textarea",
-     "mono": true,
-     "rows": 2,
-     "title": "Projection (JSON, optional)",
-     "showIf": {
-      "operation": [
-       "find",
-       "find_one"
-      ]
-     }
-    },
-    {
-     "key": "sort",
-     "type": "textarea",
-     "mono": true,
-     "rows": 2,
-     "title": "Sort (JSON, optional)",
-     "placeholder": "{ \"created_at\": -1 }",
-     "showIf": {
-      "operation": [
-       "find",
-       "find_one"
-      ]
-     }
-    },
-    {
-     "key": "limit",
-     "type": "number",
-     "min": 1,
-     "title": "Limit (optional)",
-     "showIf": {
-      "operation": "find"
-     }
-    },
-    {
-     "key": "cursor",
-     "type": "string",
-     "insertable": true,
-     "mono": true,
-     "title": "Cursor (optional)",
-     "showIf": {
-      "operation": "find"
-     }
-    },
-    {
-     "key": "document",
-     "type": "textarea",
-     "mono": true,
-     "rows": 4,
-     "insertable": true,
-     "title": "Document (JSON)",
-     "showIf": {
-      "operation": "insert_one"
-     }
-    },
-    {
-     "key": "documents",
-     "type": "textarea",
-     "mono": true,
-     "rows": 4,
-     "insertable": true,
-     "title": "Documents (a JSON list, or {{nodes.<id>.output.items}})",
-     "showIf": {
-      "operation": "insert_many"
-     }
-    },
-    {
-     "key": "update",
-     "type": "textarea",
-     "mono": true,
-     "rows": 4,
-     "insertable": true,
-     "title": "Update (JSON)",
-     "placeholder": "{ \"$set\": { \"status\": \"{{trigger.status}}\" } }",
-     "showIf": {
-      "operation": [
-       "update_one",
-       "update_many"
-      ]
-     }
-    },
-    {
-     "key": "upsert",
-     "type": "boolean",
-     "title": "Insert when nothing matches (upsert)",
-     "showIf": {
-      "operation": [
-       "update_one",
-       "update_many"
-      ]
-     }
-    },
-    {
-     "key": "pipeline",
-     "type": "textarea",
-     "mono": true,
-     "rows": 6,
-     "insertable": true,
-     "title": "Pipeline (a JSON list of stages)",
-     "showIf": {
-      "operation": "aggregate"
-     },
-     "help": "$out and $merge are refused on a read-only connection."
-    }
-   ],
-   "hint": "A read-only connection can only find, count and aggregate. Each read has 60 seconds (maxTimeMS).",
-   "output_sample": {
-    "documents": [
-     {
-      "_id": "(id)"
-     }
-    ],
-    "count": 1
-   },
-   "outputs": {
-    "documents": {
-     "kind": "list",
-     "description": "the documents found (find, aggregate)"
-    },
-    "document": {
-     "kind": "object",
-     "description": "the document found (find one), or null"
-    },
-    "found": {
-     "kind": "boolean",
-     "description": "find one: whether a document matched"
-    },
-    "count": {
-     "kind": "number",
-     "description": "how many documents"
-    },
-    "next_cursor": {
-     "kind": "text",
-     "description": "the next page's cursor"
-    },
-    "inserted_id": {
-     "kind": "text",
-     "description": "insert one: the new document's id"
-    },
-    "inserted_ids": {
-     "kind": "list",
-     "description": "insert many: the new documents' ids"
-    },
-    "matched": {
-     "kind": "number",
-     "description": "update: how many matched"
-    },
-    "modified": {
-     "kind": "number",
-     "description": "update: how many changed"
-    },
-    "deleted": {
-     "kind": "number",
-     "description": "delete: how many were deleted"
-    },
-    "text": {
-     "kind": "text",
-     "description": "a summary"
-    }
-   },
-   "inputs": {},
-   "branches": []
-  },
-  {
-   "type": "data.redis",
-   "category": "data",
-   "label": "Redis",
-   "sub": "Get, set, keys, hashes, lists, publish",
-   "order": 34,
-   "trigger": false,
-   "executable": true,
-   "billable": false,
-   "frame_mode": false,
-   "custom": false,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "connection": "",
-    "operation": "get",
-    "key": "",
-    "value": "",
-    "expire_seconds": "",
-    "field": "",
-    "pattern": "*",
-    "amount": 1
-   },
-   "fields": [
-    {
-     "key": "connection",
-     "type": "enum",
-     "optionsKey": "databaseConnections",
-     "title": "Connection",
-     "placeholder": "Select a database connection…",
-     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
-    },
-    {
-     "key": "operation",
-     "type": "enum",
-     "title": "Operation",
-     "options": [
-      [
-       "get",
-       "Get"
-      ],
-      [
-       "set",
-       "Set"
-      ],
-      [
-       "delete",
-       "Delete"
-      ],
-      [
-       "incr",
-       "Increment"
-      ],
-      [
-       "scan",
-       "Find keys (SCAN)"
-      ],
-      [
-       "exists",
-       "Exists"
-      ],
-      [
-       "ttl",
-       "Time to live"
-      ],
-      [
-       "expire",
-       "Set expiry"
-      ],
-      [
-       "hget",
-       "Hash get"
-      ],
-      [
-       "hgetall",
-       "Hash get all"
-      ],
-      [
-       "hset",
-       "Hash set"
-      ],
-      [
-       "hdel",
-       "Hash delete field"
-      ],
-      [
-       "lpush",
-       "List push (left)"
-      ],
-      [
-       "rpush",
-       "List push (right)"
-      ],
-      [
-       "lpop",
-       "List pop (left)"
-      ],
-      [
-       "rpop",
-       "List pop (right)"
-      ],
-      [
-       "lrange",
-       "List range"
-      ],
-      [
-       "llen",
-       "List length"
-      ],
-      [
-       "publish",
-       "Publish"
-      ]
-     ]
-    },
-    {
-     "key": "key",
-     "type": "string",
-     "insertable": true,
-     "mono": true,
-     "title": "Key (publish: the channel)",
-     "showIf": {
-      "operation": [
-       "get",
-       "set",
-       "delete",
-       "incr",
-       "exists",
-       "ttl",
-       "expire",
-       "hget",
-       "hgetall",
-       "hset",
-       "hdel",
-       "lpush",
-       "rpush",
-       "lpop",
-       "rpop",
-       "lrange",
-       "llen",
-       "publish"
-      ]
-     }
-    },
-    {
-     "key": "value",
-     "type": "textarea",
-     "rows": 3,
-     "insertable": true,
-     "title": "Value",
-     "showIf": {
-      "operation": [
-       "set",
-       "hset",
-       "lpush",
-       "rpush",
-       "publish"
-      ]
-     }
-    },
-    {
-     "key": "expire_seconds",
-     "type": "number",
-     "min": 1,
-     "title": "Expires after (seconds, optional)",
-     "showIf": {
-      "operation": [
-       "set",
-       "expire"
-      ]
-     }
-    },
-    {
-     "key": "field",
-     "type": "string",
-     "insertable": true,
-     "title": "Hash field",
-     "showIf": {
-      "operation": [
-       "hget",
-       "hset",
-       "hdel"
-      ]
-     }
-    },
-    {
-     "key": "amount",
-     "type": "number",
-     "title": "By",
-     "showIf": {
-      "operation": "incr"
-     }
-    },
-    {
-     "key": "pattern",
-     "type": "string",
-     "mono": true,
-     "title": "Pattern",
-     "placeholder": "user:*",
-     "showIf": {
-      "operation": "scan"
-     },
-     "help": "Every matching key is returned (SCAN, never KEYS)."
-    }
-   ],
-   "hint": "Only these operations: no raw command can be sent. A read-only connection can only read.",
-   "output_sample": {
-    "value": "(value)",
-    "found": true
-   },
-   "outputs": {
-    "value": {
-     "kind": "any",
-     "description": "the value read, popped or incremented"
-    },
-    "found": {
-     "kind": "boolean",
-     "description": "whether it existed"
-    },
-    "keys": {
-     "kind": "list",
-     "description": "scan: every matching key"
-    },
-    "count": {
-     "kind": "number",
-     "description": "how many"
-    },
-    "fields": {
-     "kind": "object",
-     "description": "hash get all: the fields"
-    },
-    "items": {
-     "kind": "list",
-     "description": "list range: the items"
-    },
-    "length": {
-     "kind": "number",
-     "description": "the list's length"
-    },
-    "deleted": {
-     "kind": "number",
-     "description": "how many were deleted"
-    },
-    "receivers": {
-     "kind": "number",
-     "description": "publish: how many subscribers got it"
-    },
-    "text": {
-     "kind": "text",
-     "description": "a summary"
-    }
-   },
-   "inputs": {},
-   "branches": []
-  },
-  {
-   "type": "trigger.database",
-   "category": "trigger",
-   "label": "New database rows",
-   "sub": "New rows in a table or collection",
-   "order": 35,
-   "trigger": true,
-   "executable": true,
-   "billable": false,
-   "frame_mode": false,
-   "custom": false,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "connection": "",
-    "table": "",
-    "cursor_column": "",
-    "every": 5,
-    "mode": "per_row",
-    "include_existing": false
-   },
-   "fields": [
-    {
-     "key": "connection",
-     "type": "enum",
-     "optionsKey": "databaseConnections",
-     "title": "Connection",
-     "placeholder": "Select a database connection…",
-     "help": "A Postgres, MySQL, SQL Server or MongoDB connection of this workspace."
-    },
-    {
-     "key": "table",
-     "type": "enum",
-     "optionsKey": "databaseTables",
-     "title": "Table or collection"
-    },
-    {
-     "key": "cursor_column",
-     "type": "string",
-     "mono": true,
-     "title": "Column that only grows",
-     "placeholder": "id or updated_at",
-     "help": "An increasing id or an \"updated at\" time. A row whose value is larger than the last one seen is new."
-    },
-    {
-     "key": "every",
-     "type": "enum",
-     "title": "Check every",
-     "options": [
-      [
-       1,
-       "1 minute"
-      ],
-      [
-       2,
-       "2 minutes"
-      ],
-      [
-       5,
-       "5 minutes"
-      ],
-      [
-       10,
-       "10 minutes"
-      ],
-      [
-       15,
-       "15 minutes"
-      ],
-      [
-       30,
-       "30 minutes"
-      ],
-      [
-       60,
-       "60 minutes"
-      ]
-     ]
-    },
-    {
-     "key": "mode",
-     "type": "enum",
-     "title": "Start",
-     "options": [
-      [
-       "per_row",
-       "One run per new row"
-      ],
-      [
-       "batch",
-       "One run per check, with all new rows"
-      ]
-     ]
-    },
-    {
-     "key": "include_existing",
-     "type": "boolean",
-     "title": "Also run for the rows already there",
-     "help": "Off: the first check starts from now, so the rows already in the table are not run."
-    }
-   ],
-   "hint": "Publish the workflow to start checking. A paused workflow keeps its place and does not check; on resume it continues from there, so no row is missed or run twice. An empty check costs nothing.",
-   "output_sample": {
-    "row": {
-     "id": 1
-    },
-    "cursor": 1
-   },
-   "outputs": {
-    "text": {
-     "kind": "text",
-     "description": "empty"
-    },
-    "trigger": {
-     "kind": "object",
-     "description": "one run per row: {row, cursor}; one run per check: {rows, count}"
-    }
-   },
-   "inputs": {},
-   "branches": []
-  },
-  {
-   "type": "vision.motion",
-   "category": "vision",
-   "label": "Motion",
-   "sub": "Whether the picture moved since the last frame",
-   "order": 38,
-   "trigger": false,
-   "executable": true,
-   "billable": false,
-   "frame_mode": true,
-   "custom": false,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "image": "{{trigger.image}}",
-    "sensitivity": "medium",
-    "zone": null
-   },
-   "fields": [
-    {
-     "key": "image",
-     "type": "string",
-     "insertable": true,
-     "mono": true,
-     "title": "Image",
-     "placeholder": "{{trigger.image}}",
-     "help": "The frame ({{trigger.image}}). Each frame is compared with the one before it."
-    },
-    {
-     "key": "sensitivity",
-     "type": "enum",
-     "title": "Sensitivity",
-     "options": [
-      [
-       "low",
-       "Low (large movement only)"
-      ],
-      [
-       "medium",
-       "Medium"
-      ],
-      [
-       "high",
-       "High (small movement too)"
-      ]
-     ]
-    }
-   ],
-   "hint": "The moving handle runs when the picture moved on this frame and the one before it (inside the zone when one is drawn), the still handle otherwise. A change of most of the picture is light, not motion. Connect moving to Raise event to have a motion event.",
-   "output_sample": {
-    "moving": true,
-    "amount": 0.034,
-    "text": "moving"
-   },
-   "outputs": {
-    "moving": {
-     "kind": "boolean",
-     "description": "whether the picture moved"
-    },
-    "amount": {
-     "kind": "number",
-     "description": "the share of the picture (or the zone) that changed, 0 to 1"
-    },
-    "text": {
-     "kind": "text",
-     "description": "moving or still"
-    }
-   },
-   "inputs": {
-    "image": [
-     "image"
-    ]
-   },
-   "branches": [
-    "moving",
-    "still"
-   ]
-  },
-  {
    "type": "vision.track",
    "category": "vision",
    "label": "Track objects",
@@ -4482,6 +3343,85 @@
    ]
   },
   {
+   "type": "vision.motion",
+   "category": "vision",
+   "label": "Motion",
+   "sub": "Whether the picture moved since the last frame",
+   "order": 38,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "sensitivity": "medium",
+    "zone": null
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "The frame ({{trigger.image}}). Each frame is compared with the one before it."
+    },
+    {
+     "key": "sensitivity",
+     "type": "enum",
+     "title": "Sensitivity",
+     "options": [
+      [
+       "low",
+       "Low (large movement only)"
+      ],
+      [
+       "medium",
+       "Medium"
+      ],
+      [
+       "high",
+       "High (small movement too)"
+      ]
+     ]
+    }
+   ],
+   "hint": "The moving handle runs when the picture moved on this frame and the one before it (inside the zone when one is drawn), the still handle otherwise. A change of most of the picture is light, not motion. Connect moving to Raise event to have a motion event.",
+   "output_sample": {
+    "moving": true,
+    "amount": 0.034,
+    "text": "moving"
+   },
+   "outputs": {
+    "moving": {
+     "kind": "boolean",
+     "description": "whether the picture moved"
+    },
+    "amount": {
+     "kind": "number",
+     "description": "the share of the picture (or the zone) that changed, 0 to 1"
+    },
+    "text": {
+     "kind": "text",
+     "description": "moving or still"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "moving",
+    "still"
+   ]
+  },
+  {
    "type": "logic.only_every",
    "category": "logic",
    "label": "Only every",
@@ -4644,9 +3584,11 @@
     {
      "key": "name",
      "type": "string",
+     "optionsKey": "cameraEvents",
+     "allowNew": true,
      "title": "Event name",
      "placeholder": "intrusion",
-     "help": "1 to 60 characters. A workflow whose trigger is Camera event with this name starts on it."
+     "help": "Pick from the event list (the standard events and this workspace's own), or type a new name (1 to 60 characters; an Admin can save it to the list). A workflow whose trigger is Camera event with this name starts on it."
     },
     {
      "key": "detections",
@@ -4960,6 +3902,2764 @@
     "text": {
      "kind": "text",
      "description": "what happened"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "vision.classify",
+   "category": "vision",
+   "label": "Classify",
+   "sub": "Name the class of an image or of each object",
+   "order": 45,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "detections": "",
+    "model": "",
+    "classes": "",
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Objects (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Give a Find objects (or Track objects) step's detections to ask about each object on its own (a crop of its box); leave empty to ask about the whole image."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "classifyModels",
+     "title": "Model",
+     "placeholder": "Select a model…",
+     "help": "An image classification model of one of your Training Data projects, or a model that sees images (then name the classes below)."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes (for a vision model)",
+     "placeholder": "full, half, empty",
+     "help": "The model answers one of these. Comma separated, at least two."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "On objects each one keeps its class and gains class_label (and class_score from a classification model). A Test run calls no model.",
+   "output_sample": {
+    "class": "full",
+    "score": 0.93,
+    "text": "full",
+    "asked": true,
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "bottle",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        60,
+        120
+       ],
+       "polygon": null,
+       "class_label": "full",
+       "class_score": 0.93
+      }
+     ]
+    },
+    "classes": {
+     "full": 1
+    }
+   },
+   "outputs": {
+    "class": {
+     "kind": "text",
+     "description": "the image's class (no objects given)"
+    },
+    "score": {
+     "kind": "number",
+     "description": "how sure a classification model is (empty for a vision model)"
+    },
+    "text": {
+     "kind": "text",
+     "description": "the image's class"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with class_label (and class_score)"
+    },
+    "classes": {
+     "kind": "object",
+     "description": "how many objects of each class_label"
+    },
+    "asked": {
+     "kind": "boolean",
+     "description": "whether the model was asked on this frame"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the provider's cost of the calls (a project or hosted model)"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ],
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.ask",
+   "category": "vision",
+   "label": "Ask a vision model",
+   "sub": "A question about the picture: text, yes or no, a class",
+   "order": 46,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "model": "",
+    "prompt": "",
+    "answer": "yes_no",
+    "classes": "",
+    "output_schema_json": "",
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "askModels",
+     "title": "Model",
+     "placeholder": "Your default",
+     "help": "A model that sees images (yours or the platform's), or a hosted vision model. Leave empty to use your default model."
+    },
+    {
+     "key": "prompt",
+     "type": "textarea",
+     "rows": 4,
+     "insertable": true,
+     "title": "Question",
+     "placeholder": "Is anyone lying on the floor?"
+    },
+    {
+     "key": "answer",
+     "type": "enum",
+     "title": "Answer",
+     "options": [
+      [
+       "yes_no",
+       "Yes or no"
+      ],
+      [
+       "text",
+       "Text"
+      ],
+      [
+       "class",
+       "One of some classes"
+      ],
+      [
+       "json",
+       "JSON"
+      ]
+     ]
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes",
+     "placeholder": "calm, busy, crowded",
+     "showIf": {
+      "answer": "class"
+     },
+     "help": "The model answers one of these. Comma separated, at least two."
+    },
+    {
+     "key": "output_schema_json",
+     "type": "textarea",
+     "mono": true,
+     "rows": 5,
+     "title": "JSON Schema (optional)",
+     "showIf": {
+      "answer": "json"
+     },
+     "placeholder": "{ \"type\": \"object\", \"properties\": { \"people\": { \"type\": \"number\" } } }"
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "The yes handle runs when the answer is yes, the no handle otherwise. On a camera's frames the model is asked at most every few seconds (10 unless changed); between, the last answer stands. A Test run calls no model.",
+   "output_sample": {
+    "text": "yes",
+    "yes": true,
+    "class": "",
+    "answer": true,
+    "asked": true,
+    "age_seconds": 0
+   },
+   "outputs": {
+    "text": {
+     "kind": "text",
+     "description": "the model's answer"
+    },
+    "yes": {
+     "kind": "boolean",
+     "description": "whether it answered yes (Answer: yes or no)"
+    },
+    "class": {
+     "kind": "text",
+     "description": "the class it answered (Answer: one of some classes)"
+    },
+    "answer": {
+     "kind": "any",
+     "description": "the answer: yes as true or false, the class, the JSON object, or the text"
+    },
+    "asked": {
+     "kind": "boolean",
+     "description": "whether the model was asked on this frame"
+    },
+    "age_seconds": {
+     "kind": "number",
+     "description": "how old the answer is, on a camera's frames"
+    },
+    "<field>": {
+     "kind": "any",
+     "description": "each field of the JSON answer"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "type": "vision.read_text",
+   "category": "vision",
+   "label": "Read text",
+   "sub": "Read text, a number plate or a badge number",
+   "order": 47,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "detections": "",
+    "kind": "text",
+    "model": "",
+    "prompt": "",
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Objects (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Give a Find objects (or Track objects) step's detections to ask about each object on its own (a crop of its box); leave empty to ask about the whole image."
+    },
+    {
+     "key": "kind",
+     "type": "enum",
+     "title": "Read",
+     "options": [
+      [
+       "text",
+       "Text"
+      ],
+      [
+       "plate",
+       "Number plates (matched to the workspace's plate lists)"
+      ],
+      [
+       "badge",
+       "Badge numbers (matched to the people who hold them)"
+      ]
+     ],
+     "help": "Plates need the workspace's plates switch, badges its face recognition switch (Training Data, Workplace). Each plate or badge read is a sighting."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "readModels",
+     "title": "Model",
+     "placeholder": "Your default",
+     "help": "A model that sees images (yours or the platform's), or a hosted vision model. Leave empty to use your default model."
+    },
+    {
+     "key": "prompt",
+     "type": "string",
+     "title": "More to tell the model (optional)",
+     "placeholder": "The lot number starts with L"
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "On objects each one gains text (and plate, list and label for a plate; badge and holder for a badge). A Test run calls no model and records nothing.",
+   "output_sample": {
+    "text": "LEA1234",
+    "texts": [
+     "LEA1234"
+    ],
+    "plates": [
+     {
+      "plate": "LEA1234",
+      "list": "deny",
+      "label": "Old van"
+     }
+    ],
+    "badges": [],
+    "denied": true,
+    "asked": true
+   },
+   "outputs": {
+    "text": {
+     "kind": "text",
+     "description": "what was read (each object's on its own line)"
+    },
+    "texts": {
+     "kind": "list",
+     "description": "each text read"
+    },
+    "plates": {
+     "kind": "list",
+     "description": "each plate read: {plate, list (allow, deny or empty), label}"
+    },
+    "badges": {
+     "kind": "list",
+     "description": "each badge read: {badge, holder}"
+    },
+    "denied": {
+     "kind": "boolean",
+     "description": "whether a plate of the deny list was read"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with what was read on it"
+    },
+    "asked": {
+     "kind": "boolean",
+     "description": "whether the model was asked on this frame"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ],
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.read_codes",
+   "category": "vision",
+   "label": "Read codes",
+   "sub": "Barcodes and QR codes, with where each is",
+   "order": 48,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "formats": ""
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "formats",
+     "type": "string",
+     "title": "Formats (optional)",
+     "placeholder": "QR Code, EAN-13",
+     "help": "Keep only these formats. Empty keeps every code."
+    }
+   ],
+   "hint": "Read on AADML's own computer: the picture is sent nowhere. Each read costs a share of a photo call. A code's value is text anyone can print: it is never opened.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "QR Code",
+       "text": "LOT-42",
+       "score": 1,
+       "box": [
+        10,
+        10,
+        60,
+        60
+       ],
+       "polygon": null
+      }
+     ]
+    },
+    "codes": [
+     {
+      "type": "QR Code",
+      "value": "LOT-42"
+     }
+    ],
+    "count": 1
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "each code: class its format, text its value, box where it is"
+    },
+    "codes": {
+     "kind": "list",
+     "description": "each code: {type, value}"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many codes"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the provider's cost of the read"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.faces",
+   "category": "vision",
+   "label": "Recognise people",
+   "sub": "Who of the workspace's consenting people is seen",
+   "order": 49,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "detections": ""
+   },
+   "fields": [
+    {
+     "type": "note",
+     "text": "Matches faces against the people of this workspace who consented on their own link (Training Data, Workplace), with the workspace's face model. An unknown face is never kept. Each match on one of this workspace's cameras is a sighting (attendance)."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Only when a person is found (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Give a Find objects step's detections to look for faces only on frames with a person."
+    }
+   ],
+   "hint": "Needs the workspace's face recognition switched on by an Admin. On a camera's frames faces are looked for at most every 2 seconds; between, the last answer stands.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "known face",
+       "score": 0.81,
+       "box": [
+        10,
+        6,
+        20,
+        15
+       ],
+       "polygon": null,
+       "person": 1,
+       "name": "Ali Khan"
+      }
+     ]
+    },
+    "known": 1,
+    "unknown": 0,
+    "names": [
+     "Ali Khan"
+    ],
+    "checked": true
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "each face: class known face or unknown face; person and name when known"
+    },
+    "known": {
+     "kind": "number",
+     "description": "how many known faces"
+    },
+    "unknown": {
+     "kind": "number",
+     "description": "how many unknown faces"
+    },
+    "names": {
+     "kind": "list",
+     "description": "the names of the people recognised"
+    },
+    "checked": {
+     "kind": "boolean",
+     "description": "whether faces were looked for on this frame"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ],
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.sounds",
+   "category": "vision",
+   "label": "Sounds heard",
+   "sub": "Glass breaking, a scream, an alarm … on the camera's sound",
+   "order": 50,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "sounds": "",
+    "threshold": null,
+    "model": ""
+   },
+   "fields": [
+    {
+     "key": "sounds",
+     "type": "string",
+     "title": "Sounds (optional)",
+     "placeholder": "glass breaking, scream",
+     "help": "Any of: glass breaking, scream, crying, smoke alarm, fire alarm, siren, car alarm, gunshot, alarm. Empty: all of them."
+    },
+    {
+     "key": "threshold",
+     "type": "number",
+     "min": 0.01,
+     "max": 0.99,
+     "title": "How sure (optional)",
+     "placeholder": "0.3"
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "soundModels",
+     "title": "Sound model",
+     "placeholder": "The first that runs",
+     "help": "The stream listens with this model, each 5 seconds of sound charged at its price."
+    }
+   ],
+   "hint": "A stream of a workflow with this step listens to its camera's sound, and asks for the listening consent when it is started. Nothing of the sound is kept, only what was heard. The heard handle runs when one of the sounds was heard since the frame before, the quiet handle otherwise.",
+   "output_sample": {
+    "heard": true,
+    "sounds": {
+     "glass breaking": 0.71
+    },
+    "labels": [
+     "glass breaking"
+    ],
+    "text": "glass breaking",
+    "why": ""
+   },
+   "outputs": {
+    "heard": {
+     "kind": "boolean",
+     "description": "whether a chosen sound was heard"
+    },
+    "sounds": {
+     "kind": "object",
+     "description": "each sound heard and how sure"
+    },
+    "labels": {
+     "kind": "list",
+     "description": "the sounds heard"
+    },
+    "text": {
+     "kind": "text",
+     "description": "the sounds heard, or quiet"
+    },
+    "why": {
+     "kind": "text",
+     "description": "not a stream, outside a camera's stream"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "heard",
+    "quiet"
+   ]
+  },
+  {
+   "type": "vision.keypoints",
+   "category": "vision",
+   "label": "Find keypoints",
+   "sub": "Each person's body points (pose)",
+   "order": 51,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "model": "",
+    "threshold": null
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "poseModels",
+     "title": "Pose model",
+     "placeholder": "Select a model…",
+     "help": "A pose model AADML hosts. Each image is paid at its price."
+    },
+    {
+     "key": "threshold",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Least confidence (optional)"
+    }
+   ],
+   "hint": "Each person comes with keypoints [[x, y, score], ...] in the picture's pixels. No pose model runs yet: the step says so until AADML hosts one.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        5,
+        40,
+        58
+       ],
+       "polygon": null,
+       "keypoints": [
+        [
+         25,
+         9,
+         0.95
+        ],
+        [
+         23,
+         8,
+         0.9
+        ]
+       ]
+      }
+     ]
+    },
+    "count": 1
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "each person, with keypoints"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many people"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the provider's cost of the call"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.draw_masks",
+   "category": "vision",
+   "label": "Draw masks",
+   "sub": "Fill each object's outline, see-through",
+   "order": 52,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "",
+    "opacity": 0.4,
+    "outline": true
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture to draw on (optional)",
+     "placeholder": "the objects' own image",
+     "help": "Empty: the image the objects were found on. Or a picture of the same size made from it, for example {{nodes.blur.output.image}}, to draw on the blurred frame."
+    },
+    {
+     "key": "opacity",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Opacity (0 to 1)"
+    },
+    {
+     "key": "outline",
+     "type": "boolean",
+     "title": "Draw the outline too"
+    }
+   ],
+   "hint": "An object with no outline (a detector's box) is filled as its box.",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "count": 1
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the drawing on it"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many things were drawn"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.draw_labels",
+   "category": "vision",
+   "label": "Draw labels",
+   "sub": "Any text on each object",
+   "order": 53,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "",
+    "text": "{{class}} {{track}}",
+    "position": "top"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture to draw on (optional)",
+     "placeholder": "the objects' own image",
+     "help": "Empty: the image the objects were found on. Or a picture of the same size made from it, for example {{nodes.blur.output.image}}, to draw on the blurred frame."
+    },
+    {
+     "key": "text",
+     "type": "string",
+     "insertable": true,
+     "title": "Text on each object",
+     "placeholder": "In zone: {{in_zone_seconds}} s",
+     "help": "Each object's own fields: {{class}}, {{score}} (a percentage), {{track}}, {{in_zone_seconds}} (the longest stay; {{in_zone_seconds.Door}} one zone's), {{name}} (a recognised person), {{text}} (a plate or a code read), {{zones}}, or any other field of the object; and the workflow's own {{nodes.*}}, {{trigger.*}}, {{vars.*}}. An object whose text comes out empty gets no label."
+    },
+    {
+     "key": "position",
+     "type": "enum",
+     "title": "Where",
+     "options": [
+      [
+       "top",
+       "Above the object"
+      ],
+      [
+       "bottom",
+       "Below the object"
+      ],
+      [
+       "center",
+       "On its middle"
+      ]
+     ]
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "count": 1
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the drawing on it"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many things were drawn"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.draw_shapes",
+   "category": "vision",
+   "label": "Draw zones and lines",
+   "sub": "The zones and lines of this workflow, with counts",
+   "order": 54,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "steps": [],
+    "counts": true
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture",
+     "placeholder": "{{trigger.image}}",
+     "help": "The frame ({{trigger.image}}) or a drawing of it."
+    },
+    {
+     "key": "steps",
+     "type": "string",
+     "mono": true,
+     "title": "Steps (optional)",
+     "placeholder": "zone, door",
+     "help": "The ids of In zone, Time in zone, Line counter, Object removed and Left behind steps of this workflow, comma separated. Empty: all of them."
+    },
+    {
+     "key": "counts",
+     "type": "boolean",
+     "title": "Write their counts",
+     "help": "A zone's count of objects inside, a line's in and out, the objects watched."
+    }
+   ],
+   "hint": "A line's arrow points to the side a crossing in ends on. Put it after the steps whose counts it writes.",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "count": 1
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the drawing on it"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many things were drawn"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.draw_keypoints",
+   "category": "vision",
+   "label": "Draw keypoints",
+   "sub": "Each person's skeleton",
+   "order": 55,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "",
+    "min_score": 0.3
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.keypoints.output.detections}}",
+     "help": "Objects that carry keypoints: [[x, y, score], ...] in the image's pixels (17 points: COCO's order)."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture to draw on (optional)",
+     "placeholder": "the objects' own image",
+     "help": "Empty: the image the objects were found on. Or a picture of the same size made from it, for example {{nodes.blur.output.image}}, to draw on the blurred frame."
+    },
+    {
+     "key": "min_score",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Least confidence of a point"
+    }
+   ],
+   "hint": "With 17 points the skeleton is drawn; with another number, only the points.",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "count": 1
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the drawing on it"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many things were drawn"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.write_text",
+   "category": "vision",
+   "label": "Write text",
+   "sub": "Text on the picture: totals, the time",
+   "order": 56,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "text": "",
+    "position": "top_left",
+    "size": "medium",
+    "background": true,
+    "tz": "Asia/Karachi"
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture",
+     "placeholder": "{{trigger.image}}",
+     "help": "The frame ({{trigger.image}}) or a drawing of it."
+    },
+    {
+     "key": "text",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Text",
+     "placeholder": "People: {{nodes.count.output.count}}  {{time}}",
+     "help": "The workflow's own values, and {{time}} and {{date}} (the clock, in the timezone below). Several lines are kept."
+    },
+    {
+     "key": "position",
+     "type": "enum",
+     "title": "Where",
+     "options": [
+      [
+       "top_left",
+       "Top left"
+      ],
+      [
+       "top_right",
+       "Top right"
+      ],
+      [
+       "bottom_left",
+       "Bottom left"
+      ],
+      [
+       "bottom_right",
+       "Bottom right"
+      ],
+      [
+       "center",
+       "Middle"
+      ]
+     ]
+    },
+    {
+     "key": "size",
+     "type": "enum",
+     "title": "Size",
+     "options": [
+      [
+       "small",
+       "Small"
+      ],
+      [
+       "medium",
+       "Medium"
+      ],
+      [
+       "large",
+       "Large"
+      ]
+     ]
+    },
+    {
+     "key": "background",
+     "type": "boolean",
+     "title": "Dark band behind the text"
+    },
+    {
+     "key": "tz",
+     "type": "string",
+     "title": "Timezone",
+     "placeholder": "Asia/Karachi"
+    }
+   ],
+   "hint": "",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "text": "People: 3  09:00:00"
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the text on it"
+    },
+    "text": {
+     "kind": "text",
+     "description": "the text written"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.blur",
+   "category": "vision",
+   "label": "Blur",
+   "sub": "Blur faces, plates or any class before it is shown or kept",
+   "order": 57,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "",
+    "classes": "",
+    "shape": "outline",
+    "strength": 7
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step found: faces, plates, people ..."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture to draw on (optional)",
+     "placeholder": "the objects' own image",
+     "help": "Empty: the image the objects were found on. Or a picture of the same size made from it, for example {{nodes.blur.output.image}}, to draw on the blurred frame."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes to blur",
+     "placeholder": "face, license plate",
+     "help": "Comma separated, for example person, car. Empty blurs every class."
+    },
+    {
+     "key": "shape",
+     "type": "enum",
+     "title": "Blur",
+     "options": [
+      [
+       "outline",
+       "The outline (the box when there is none)"
+      ],
+      [
+       "box",
+       "The box"
+      ]
+     ]
+    },
+    {
+     "key": "strength",
+     "type": "number",
+     "min": 1,
+     "max": 10,
+     "title": "Strength (1 to 10)"
+    }
+   ],
+   "hint": "Name this step's picture in Outputs and in Raise event, so what is shown, recorded, raised and sent is the blurred picture.",
+   "output_sample": {
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    },
+    "count": 1
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "a new picture with the objects blurred"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects were blurred"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.object_removed",
+   "category": "vision",
+   "label": "Object removed",
+   "sub": "An object that was in a zone is gone",
+   "order": 58,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "zone": {
+     "name": "Zone",
+     "points": [],
+     "anchor": "center"
+    },
+    "classes": "",
+    "present_seconds": 10,
+    "gone_seconds": 5,
+    "person_near": false,
+    "person_classes": "person",
+    "near_distance": 0.15
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The frame's objects (tracked or not), people too when a person must be near."
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Zone",
+     "help": "Draw the zone on a frame of the camera: {name, points: [[x, y], ...] as fractions of the frame (3 to 50 points), anchor: bottom (where a person stands, the default) or center}. Or name one of a camera's zones as {zone_id}: its points are copied in when the workflow is saved."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Objects to watch",
+     "placeholder": "laptop, bag",
+     "help": "Comma separated classes."
+    },
+    {
+     "key": "present_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "There at least (seconds)"
+    },
+    {
+     "key": "gone_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 3600,
+     "title": "Then gone at least (seconds)"
+    },
+    {
+     "key": "person_near",
+     "type": "boolean",
+     "title": "Only when a person was near it when it went"
+    },
+    {
+     "key": "person_classes",
+     "type": "string",
+     "title": "People are (classes)",
+     "placeholder": "person",
+     "help": "The classes that count as a person. Empty: person.",
+     "showIf": {
+      "person_near": true
+     }
+    },
+    {
+     "key": "near_distance",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Near (share of the frame)",
+     "help": "How close a person's box must be to the object's to be near it: 0 touching, 0.15 about a sixth of the frame.",
+     "showIf": {
+      "person_near": true
+     }
+    }
+   ],
+   "hint": "The removed handle runs once for each object gone, the none handle otherwise. It flags a POSSIBLE removal for a person to check; it never says who. To check further, ask a vision model on the snapshot.",
+   "output_sample": {
+    "removed": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "laptop",
+       "score": null,
+       "box": [
+        10,
+        20,
+        60,
+        50
+       ],
+       "polygon": null,
+       "present_seconds": 42,
+       "gone_seconds": 5,
+       "zones": [
+        "Desk"
+       ]
+      }
+     ]
+    },
+    "count": 1,
+    "watched": 2,
+    "text": "Possibly removed from Desk: 1 laptop. This is for a person to check; it says nothing about anyone."
+   },
+   "outputs": {
+    "removed": {
+     "kind": "detections",
+     "description": "the objects gone this frame, at their last place"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are gone this frame"
+    },
+    "watched": {
+     "kind": "number",
+     "description": "how many objects the step watches in the zone now"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what was seen, for a person to check"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": [
+    "removed",
+    "none"
+   ]
+  },
+  {
+   "type": "vision.left_behind",
+   "category": "vision",
+   "label": "Left behind",
+   "sub": "A new object stays with nobody near it",
+   "order": 59,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "zone": null,
+    "classes": "",
+    "stay_seconds": 60,
+    "person_classes": "person",
+    "near_distance": 0.15
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The frame's objects, people too (tracked or not)."
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Zone (optional)",
+     "help": "Draw the zone on a frame of the camera: {name, points: [[x, y], ...] as fractions of the frame (3 to 50 points), anchor: bottom (where a person stands, the default) or center}. Or name one of a camera's zones as {zone_id}: its points are copied in when the workflow is saved. Empty: the whole frame."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Objects to watch",
+     "placeholder": "backpack, suitcase, bag",
+     "help": "Comma separated classes."
+    },
+    {
+     "key": "stay_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Alone at least (seconds)"
+    },
+    {
+     "key": "person_classes",
+     "type": "string",
+     "title": "People are (classes)",
+     "placeholder": "person",
+     "help": "The classes that count as a person. Empty: person."
+    },
+    {
+     "key": "near_distance",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Near (share of the frame)",
+     "help": "How close a person's box must be to the object's to be near it: 0 touching, 0.15 about a sixth of the frame."
+    }
+   ],
+   "hint": "Objects already there when the step first looks are not new and never reported. The left handle runs once for each object left, the none handle otherwise.",
+   "output_sample": {
+    "left": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "backpack",
+       "score": null,
+       "box": [
+        10,
+        20,
+        30,
+        50
+       ],
+       "polygon": null,
+       "present_seconds": 75,
+       "alone_seconds": 61
+      }
+     ]
+    },
+    "count": 1,
+    "watched": 1,
+    "text": "Possibly left behind: 1 backpack, with nobody near. This is for a person to check."
+   },
+   "outputs": {
+    "left": {
+     "kind": "detections",
+     "description": "the objects left behind this frame"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects were left behind this frame"
+    },
+    "watched": {
+     "kind": "number",
+     "description": "how many new objects the step watches now"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what was seen, for a person to check"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": [
+    "left",
+    "none"
+   ]
+  },
+  {
+   "type": "action.record_clip",
+   "category": "action",
+   "label": "Record clip",
+   "sub": "Keep the video around a camera event",
+   "order": 60,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "event": "{{trigger.event}}",
+    "before_seconds": 10,
+    "after_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "before_seconds",
+     "type": "number",
+     "min": 0,
+     "max": 120,
+     "title": "Seconds before the event"
+    },
+    {
+     "key": "after_seconds",
+     "type": "number",
+     "min": 0,
+     "max": 50,
+     "title": "Seconds after the event"
+    },
+    {
+     "key": "event",
+     "type": "string",
+     "mono": true,
+     "insertable": true,
+     "title": "Camera event",
+     "placeholder": "{{trigger.event}}",
+     "help": "The camera event of this run ({{trigger.event}})."
+    }
+   ],
+   "hint": "For a workflow whose trigger is Camera event. The camera must be recorded (Cloud Streaming, Recording): the clip is a recording of the camera, kept for its days and paid as its recordings are. A Test run keeps nothing.",
+   "output_sample": {
+    "clip": {
+     "kind": "recording",
+     "id": 0,
+     "offset": 120,
+     "seconds": 20,
+     "started_at": "2026-12-04T09:00:00+00:00",
+     "ended_at": "2026-12-04T09:00:20+00:00",
+     "camera": {
+      "id": 0,
+      "name": "Camera"
+     },
+     "event": 0
+    },
+    "recording": 0,
+    "offset": 120,
+    "seconds": 20,
+    "link": "(link)",
+    "text": "Clip of 20 s kept"
+   },
+   "outputs": {
+    "clip": {
+     "kind": "object",
+     "description": "the clip: {kind, id (the recording), offset, seconds, started_at, ended_at, camera, event}"
+    },
+    "recording": {
+     "kind": "number",
+     "description": "the recording that holds the clip"
+    },
+    "offset": {
+     "kind": "number",
+     "description": "where the clip starts in the recording, in seconds"
+    },
+    "seconds": {
+     "kind": "number",
+     "description": "the clip's length"
+    },
+    "link": {
+     "kind": "text",
+     "description": "the Recordings page"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what was kept"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.sql",
+   "category": "data",
+   "label": "SQL database",
+   "sub": "Postgres, MySQL / MariaDB, SQL Server",
+   "order": 61,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "connection": "",
+    "operation": "select",
+    "table": "",
+    "columns": "",
+    "filters": [],
+    "match": "all",
+    "order_by": [],
+    "limit": "",
+    "cursor": "",
+    "values": [],
+    "items": "",
+    "batch_mode": "transaction",
+    "match_columns": "",
+    "query": "",
+    "params": []
+   },
+   "fields": [
+    {
+     "key": "connection",
+     "type": "enum",
+     "optionsKey": "databaseConnections",
+     "title": "Connection",
+     "placeholder": "Select a database connection…",
+     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
+    },
+    {
+     "key": "operation",
+     "type": "enum",
+     "title": "Operation",
+     "options": [
+      [
+       "select",
+       "Select rows"
+      ],
+      [
+       "insert",
+       "Insert"
+      ],
+      [
+       "update",
+       "Update"
+      ],
+      [
+       "upsert",
+       "Insert or update (upsert)"
+      ],
+      [
+       "delete",
+       "Delete"
+      ],
+      [
+       "query",
+       "Run a query"
+      ]
+     ]
+    },
+    {
+     "key": "table",
+     "type": "enum",
+     "optionsKey": "databaseTables",
+     "title": "Table",
+     "showIf": {
+      "operation": [
+       "select",
+       "insert",
+       "update",
+       "upsert",
+       "delete"
+      ]
+     },
+     "help": "Read from the connection. A name that is not in the database is refused."
+    },
+    {
+     "key": "columns",
+     "type": "string",
+     "title": "Columns (optional)",
+     "placeholder": "id, email",
+     "showIf": {
+      "operation": "select"
+     },
+     "help": "Comma separated. Empty: every column."
+    },
+    {
+     "key": "filters",
+     "type": "kv",
+     "title": "Filters",
+     "addLabel": "+ Add filter",
+     "showIf": {
+      "operation": [
+       "select",
+       "update",
+       "delete"
+      ]
+     },
+     "cols": [
+      {
+       "key": "column",
+       "ph": "column",
+       "mono": true
+      },
+      {
+       "key": "op",
+       "ph": "op",
+       "options": [
+        [
+         "eq",
+         "equals"
+        ],
+        [
+         "ne",
+         "does not equal"
+        ],
+        [
+         "gt",
+         ">"
+        ],
+        [
+         "gte",
+         ">="
+        ],
+        [
+         "lt",
+         "<"
+        ],
+        [
+         "lte",
+         "<="
+        ],
+        [
+         "contains",
+         "contains"
+        ],
+        [
+         "starts_with",
+         "starts with"
+        ],
+        [
+         "ends_with",
+         "ends with"
+        ],
+        [
+         "in",
+         "is one of"
+        ],
+        [
+         "not_in",
+         "is not one of"
+        ],
+        [
+         "is_null",
+         "is empty"
+        ],
+        [
+         "is_not_null",
+         "is not empty"
+        ]
+       ]
+      },
+      {
+       "key": "value",
+       "ph": "value",
+       "insertable": true
+      }
+     ],
+     "help": "Each value is sent as a bound parameter, never written into the SQL. Update and delete need at least one filter."
+    },
+    {
+     "key": "match",
+     "type": "enum",
+     "title": "Rows must match",
+     "options": [
+      [
+       "all",
+       "All filters"
+      ],
+      [
+       "any",
+       "Any filter"
+      ]
+     ],
+     "showIf": {
+      "operation": [
+       "select",
+       "update",
+       "delete"
+      ]
+     }
+    },
+    {
+     "key": "order_by",
+     "type": "kv",
+     "title": "Order by",
+     "addLabel": "+ Add order",
+     "showIf": {
+      "operation": "select"
+     },
+     "cols": [
+      {
+       "key": "column",
+       "ph": "column",
+       "mono": true
+      },
+      {
+       "key": "direction",
+       "ph": "direction",
+       "options": [
+        [
+         "asc",
+         "Ascending"
+        ],
+        [
+         "desc",
+         "Descending"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "key": "limit",
+     "type": "number",
+     "min": 1,
+     "title": "Limit (optional)",
+     "showIf": {
+      "operation": "select"
+     },
+     "help": "Empty returns every row (a large result is stored as an artifact, never cut). With a limit the output has next_cursor for the next page."
+    },
+    {
+     "key": "cursor",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Cursor (optional)",
+     "placeholder": "{{nodes.<id>.output.next_cursor}}",
+     "showIf": {
+      "operation": "select"
+     }
+    },
+    {
+     "key": "values",
+     "type": "kv",
+     "title": "Values",
+     "addLabel": "+ Add column",
+     "showIf": {
+      "operation": [
+       "insert",
+       "update",
+       "upsert"
+      ]
+     },
+     "cols": [
+      {
+       "key": "column",
+       "ph": "column",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "value or {{template}}",
+       "insertable": true
+      }
+     ],
+     "help": "Each value is a bound parameter. With a list of items, use {{item.<field>}}."
+    },
+    {
+     "key": "match_columns",
+     "type": "string",
+     "title": "Match on (unique columns)",
+     "placeholder": "email",
+     "showIf": {
+      "operation": "upsert"
+     },
+     "help": "The column(s) of a unique key: a row with the same value is updated, else one is inserted."
+    },
+    {
+     "key": "items",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "For each item (optional)",
+     "placeholder": "{{nodes.<id>.output.items}}",
+     "showIf": {
+      "operation": [
+       "insert",
+       "update",
+       "upsert",
+       "delete"
+      ]
+     },
+     "help": "A list: the values (and filters) are filled in once per item, from {{item}}."
+    },
+    {
+     "key": "batch_mode",
+     "type": "enum",
+     "title": "With a list of items",
+     "options": [
+      [
+       "transaction",
+       "One transaction for all (rolled back on a failure)"
+      ],
+      [
+       "per_item",
+       "Once per item"
+      ],
+      [
+       "single",
+       "One statement for all (insert, upsert)"
+      ]
+     ],
+     "showIf": {
+      "operation": [
+       "insert",
+       "update",
+       "upsert",
+       "delete"
+      ]
+     }
+    },
+    {
+     "key": "query",
+     "type": "textarea",
+     "mono": true,
+     "rows": 8,
+     "title": "Query",
+     "placeholder": "SELECT * FROM orders WHERE customer_id = $1 AND status = $2",
+     "showIf": {
+      "operation": "query"
+     },
+     "help": "One statement. Put each value in the parameters below as $1, $2 … — {{ }} in the query is refused."
+    },
+    {
+     "key": "params",
+     "type": "kv",
+     "title": "Parameters ($1, $2 …)",
+     "addLabel": "+ Add parameter",
+     "showIf": {
+      "operation": "query"
+     },
+     "cols": [
+      {
+       "key": "value",
+       "ph": "value or {{template}}",
+       "insertable": true
+      }
+     ]
+    }
+   ],
+   "hint": "Reads never change the database; a read-only connection is enforced by the database itself. Each call has 60 seconds. A Test run does not connect to the database. After Each camera frame only Insert can run: the rows are written together, in one transaction, every 30 seconds or 500 rows.",
+   "output_sample": {
+    "rows": [
+     {
+      "id": 1
+     }
+    ],
+    "count": 1,
+    "affected": 0,
+    "next_cursor": null
+   },
+   "outputs": {
+    "rows": {
+     "kind": "list",
+     "description": "the rows read (select, query) or returned by the write"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many rows are in rows"
+    },
+    "affected": {
+     "kind": "number",
+     "description": "how many rows the write changed"
+    },
+    "next_cursor": {
+     "kind": "text",
+     "description": "the next page's cursor, when a limit was given and more may follow"
+    },
+    "columns": {
+     "kind": "list",
+     "description": "the column names of rows"
+    },
+    "items": {
+     "kind": "number",
+     "description": "how many items were written"
+    },
+    "text": {
+     "kind": "text",
+     "description": "a summary"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.mongo",
+   "category": "data",
+   "label": "MongoDB",
+   "sub": "Find, insert, update, delete, aggregate",
+   "order": 62,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "connection": "",
+    "operation": "find",
+    "collection": "",
+    "filter": "{}",
+    "projection": "",
+    "sort": "",
+    "limit": "",
+    "cursor": "",
+    "document": "",
+    "documents": "",
+    "update": "",
+    "upsert": false,
+    "pipeline": ""
+   },
+   "fields": [
+    {
+     "key": "connection",
+     "type": "enum",
+     "optionsKey": "databaseConnections",
+     "title": "Connection",
+     "placeholder": "Select a database connection…",
+     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
+    },
+    {
+     "key": "operation",
+     "type": "enum",
+     "title": "Operation",
+     "options": [
+      [
+       "find",
+       "Find"
+      ],
+      [
+       "find_one",
+       "Find one"
+      ],
+      [
+       "count",
+       "Count"
+      ],
+      [
+       "insert_one",
+       "Insert one"
+      ],
+      [
+       "insert_many",
+       "Insert many"
+      ],
+      [
+       "update_one",
+       "Update one"
+      ],
+      [
+       "update_many",
+       "Update many"
+      ],
+      [
+       "delete_one",
+       "Delete one"
+      ],
+      [
+       "delete_many",
+       "Delete many"
+      ],
+      [
+       "aggregate",
+       "Aggregate"
+      ]
+     ]
+    },
+    {
+     "key": "collection",
+     "type": "enum",
+     "optionsKey": "databaseTables",
+     "title": "Collection"
+    },
+    {
+     "key": "filter",
+     "type": "textarea",
+     "mono": true,
+     "rows": 4,
+     "insertable": true,
+     "title": "Filter (JSON)",
+     "placeholder": "{ \"email\": \"{{trigger.email}}\" }",
+     "showIf": {
+      "operation": [
+       "find",
+       "find_one",
+       "count",
+       "update_one",
+       "update_many",
+       "delete_one",
+       "delete_many"
+      ]
+     },
+     "help": "A template only as a value, in quotes: it is inserted as data and can never become an operator. $where, $function and $accumulator are refused. A delete needs a filter."
+    },
+    {
+     "key": "projection",
+     "type": "textarea",
+     "mono": true,
+     "rows": 2,
+     "title": "Projection (JSON, optional)",
+     "showIf": {
+      "operation": [
+       "find",
+       "find_one"
+      ]
+     }
+    },
+    {
+     "key": "sort",
+     "type": "textarea",
+     "mono": true,
+     "rows": 2,
+     "title": "Sort (JSON, optional)",
+     "placeholder": "{ \"created_at\": -1 }",
+     "showIf": {
+      "operation": [
+       "find",
+       "find_one"
+      ]
+     }
+    },
+    {
+     "key": "limit",
+     "type": "number",
+     "min": 1,
+     "title": "Limit (optional)",
+     "showIf": {
+      "operation": "find"
+     }
+    },
+    {
+     "key": "cursor",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Cursor (optional)",
+     "showIf": {
+      "operation": "find"
+     }
+    },
+    {
+     "key": "document",
+     "type": "textarea",
+     "mono": true,
+     "rows": 4,
+     "insertable": true,
+     "title": "Document (JSON)",
+     "showIf": {
+      "operation": "insert_one"
+     }
+    },
+    {
+     "key": "documents",
+     "type": "textarea",
+     "mono": true,
+     "rows": 4,
+     "insertable": true,
+     "title": "Documents (a JSON list, or {{nodes.<id>.output.items}})",
+     "showIf": {
+      "operation": "insert_many"
+     }
+    },
+    {
+     "key": "update",
+     "type": "textarea",
+     "mono": true,
+     "rows": 4,
+     "insertable": true,
+     "title": "Update (JSON)",
+     "placeholder": "{ \"$set\": { \"status\": \"{{trigger.status}}\" } }",
+     "showIf": {
+      "operation": [
+       "update_one",
+       "update_many"
+      ]
+     }
+    },
+    {
+     "key": "upsert",
+     "type": "boolean",
+     "title": "Insert when nothing matches (upsert)",
+     "showIf": {
+      "operation": [
+       "update_one",
+       "update_many"
+      ]
+     }
+    },
+    {
+     "key": "pipeline",
+     "type": "textarea",
+     "mono": true,
+     "rows": 6,
+     "insertable": true,
+     "title": "Pipeline (a JSON list of stages)",
+     "showIf": {
+      "operation": "aggregate"
+     },
+     "help": "$out and $merge are refused on a read-only connection."
+    }
+   ],
+   "hint": "A read-only connection can only find, count and aggregate. Each read has 60 seconds (maxTimeMS).",
+   "output_sample": {
+    "documents": [
+     {
+      "_id": "(id)"
+     }
+    ],
+    "count": 1
+   },
+   "outputs": {
+    "documents": {
+     "kind": "list",
+     "description": "the documents found (find, aggregate)"
+    },
+    "document": {
+     "kind": "object",
+     "description": "the document found (find one), or null"
+    },
+    "found": {
+     "kind": "boolean",
+     "description": "find one: whether a document matched"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many documents"
+    },
+    "next_cursor": {
+     "kind": "text",
+     "description": "the next page's cursor"
+    },
+    "inserted_id": {
+     "kind": "text",
+     "description": "insert one: the new document's id"
+    },
+    "inserted_ids": {
+     "kind": "list",
+     "description": "insert many: the new documents' ids"
+    },
+    "matched": {
+     "kind": "number",
+     "description": "update: how many matched"
+    },
+    "modified": {
+     "kind": "number",
+     "description": "update: how many changed"
+    },
+    "deleted": {
+     "kind": "number",
+     "description": "delete: how many were deleted"
+    },
+    "text": {
+     "kind": "text",
+     "description": "a summary"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.redis",
+   "category": "data",
+   "label": "Redis",
+   "sub": "Get, set, keys, hashes, lists, publish",
+   "order": 63,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "connection": "",
+    "operation": "get",
+    "key": "",
+    "value": "",
+    "expire_seconds": "",
+    "field": "",
+    "pattern": "*",
+    "amount": 1
+   },
+   "fields": [
+    {
+     "key": "connection",
+     "type": "enum",
+     "optionsKey": "databaseConnections",
+     "title": "Connection",
+     "placeholder": "Select a database connection…",
+     "help": "A database connection of this workspace (Settings > Connectors > Databases). The workflow uses it as its owner; a read-only connection can only read."
+    },
+    {
+     "key": "operation",
+     "type": "enum",
+     "title": "Operation",
+     "options": [
+      [
+       "get",
+       "Get"
+      ],
+      [
+       "set",
+       "Set"
+      ],
+      [
+       "delete",
+       "Delete"
+      ],
+      [
+       "incr",
+       "Increment"
+      ],
+      [
+       "scan",
+       "Find keys (SCAN)"
+      ],
+      [
+       "exists",
+       "Exists"
+      ],
+      [
+       "ttl",
+       "Time to live"
+      ],
+      [
+       "expire",
+       "Set expiry"
+      ],
+      [
+       "hget",
+       "Hash get"
+      ],
+      [
+       "hgetall",
+       "Hash get all"
+      ],
+      [
+       "hset",
+       "Hash set"
+      ],
+      [
+       "hdel",
+       "Hash delete field"
+      ],
+      [
+       "lpush",
+       "List push (left)"
+      ],
+      [
+       "rpush",
+       "List push (right)"
+      ],
+      [
+       "lpop",
+       "List pop (left)"
+      ],
+      [
+       "rpop",
+       "List pop (right)"
+      ],
+      [
+       "lrange",
+       "List range"
+      ],
+      [
+       "llen",
+       "List length"
+      ],
+      [
+       "publish",
+       "Publish"
+      ]
+     ]
+    },
+    {
+     "key": "key",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Key (publish: the channel)",
+     "showIf": {
+      "operation": [
+       "get",
+       "set",
+       "delete",
+       "incr",
+       "exists",
+       "ttl",
+       "expire",
+       "hget",
+       "hgetall",
+       "hset",
+       "hdel",
+       "lpush",
+       "rpush",
+       "lpop",
+       "rpop",
+       "lrange",
+       "llen",
+       "publish"
+      ]
+     }
+    },
+    {
+     "key": "value",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Value",
+     "showIf": {
+      "operation": [
+       "set",
+       "hset",
+       "lpush",
+       "rpush",
+       "publish"
+      ]
+     }
+    },
+    {
+     "key": "expire_seconds",
+     "type": "number",
+     "min": 1,
+     "title": "Expires after (seconds, optional)",
+     "showIf": {
+      "operation": [
+       "set",
+       "expire"
+      ]
+     }
+    },
+    {
+     "key": "field",
+     "type": "string",
+     "insertable": true,
+     "title": "Hash field",
+     "showIf": {
+      "operation": [
+       "hget",
+       "hset",
+       "hdel"
+      ]
+     }
+    },
+    {
+     "key": "amount",
+     "type": "number",
+     "title": "By",
+     "showIf": {
+      "operation": "incr"
+     }
+    },
+    {
+     "key": "pattern",
+     "type": "string",
+     "mono": true,
+     "title": "Pattern",
+     "placeholder": "user:*",
+     "showIf": {
+      "operation": "scan"
+     },
+     "help": "Every matching key is returned (SCAN, never KEYS)."
+    }
+   ],
+   "hint": "Only these operations: no raw command can be sent. A read-only connection can only read.",
+   "output_sample": {
+    "value": "(value)",
+    "found": true
+   },
+   "outputs": {
+    "value": {
+     "kind": "any",
+     "description": "the value read, popped or incremented"
+    },
+    "found": {
+     "kind": "boolean",
+     "description": "whether it existed"
+    },
+    "keys": {
+     "kind": "list",
+     "description": "scan: every matching key"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many"
+    },
+    "fields": {
+     "kind": "object",
+     "description": "hash get all: the fields"
+    },
+    "items": {
+     "kind": "list",
+     "description": "list range: the items"
+    },
+    "length": {
+     "kind": "number",
+     "description": "the list's length"
+    },
+    "deleted": {
+     "kind": "number",
+     "description": "how many were deleted"
+    },
+    "receivers": {
+     "kind": "number",
+     "description": "publish: how many subscribers got it"
+    },
+    "text": {
+     "kind": "text",
+     "description": "a summary"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "trigger.database",
+   "category": "trigger",
+   "label": "New database rows",
+   "sub": "New rows in a table or collection",
+   "order": 64,
+   "trigger": true,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "connection": "",
+    "table": "",
+    "cursor_column": "",
+    "every": 5,
+    "mode": "per_row",
+    "include_existing": false
+   },
+   "fields": [
+    {
+     "key": "connection",
+     "type": "enum",
+     "optionsKey": "databaseConnections",
+     "title": "Connection",
+     "placeholder": "Select a database connection…",
+     "help": "A Postgres, MySQL, SQL Server or MongoDB connection of this workspace."
+    },
+    {
+     "key": "table",
+     "type": "enum",
+     "optionsKey": "databaseTables",
+     "title": "Table or collection"
+    },
+    {
+     "key": "cursor_column",
+     "type": "string",
+     "mono": true,
+     "title": "Column that only grows",
+     "placeholder": "id or updated_at",
+     "help": "An increasing id or an \"updated at\" time. A row whose value is larger than the last one seen is new."
+    },
+    {
+     "key": "every",
+     "type": "enum",
+     "title": "Check every",
+     "options": [
+      [
+       1,
+       "1 minute"
+      ],
+      [
+       2,
+       "2 minutes"
+      ],
+      [
+       5,
+       "5 minutes"
+      ],
+      [
+       10,
+       "10 minutes"
+      ],
+      [
+       15,
+       "15 minutes"
+      ],
+      [
+       30,
+       "30 minutes"
+      ],
+      [
+       60,
+       "60 minutes"
+      ]
+     ]
+    },
+    {
+     "key": "mode",
+     "type": "enum",
+     "title": "Start",
+     "options": [
+      [
+       "per_row",
+       "One run per new row"
+      ],
+      [
+       "batch",
+       "One run per check, with all new rows"
+      ]
+     ]
+    },
+    {
+     "key": "include_existing",
+     "type": "boolean",
+     "title": "Also run for the rows already there",
+     "help": "Off: the first check starts from now, so the rows already in the table are not run."
+    }
+   ],
+   "hint": "Publish the workflow to start checking. A paused workflow keeps its place and does not check; on resume it continues from there, so no row is missed or run twice. An empty check costs nothing.",
+   "output_sample": {
+    "row": {
+     "id": 1
+    },
+    "cursor": 1
+   },
+   "outputs": {
+    "text": {
+     "kind": "text",
+     "description": "empty"
+    },
+    "trigger": {
+     "kind": "object",
+     "description": "one run per row: {row, cursor}; one run per check: {rows, count}"
     }
    },
    "inputs": {},

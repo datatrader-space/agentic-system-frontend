@@ -24,6 +24,11 @@
     shows a failed load with a Retry; the saved value is kept.
   - A text field whose typed input (the registry's `inputs`) takes the `images` kind is a LIST of references (a Model
     call's Images): an inserted variable is set apart with ", " (WfVarField `separator`).
+  - A `string` field with an `optionsKey` and `allowNew` (ADM-1448 Phase 2: a Raise event step's name) is a combobox
+    (WfComboField): pick from the list or type a new value. When the list's state offers `add`, a value typed that
+    the list does not have can be saved to it ("Save to the event list").
+  - An enum whose loaded list is empty says so in plain words (the list's `empty` text, e.g. "No pose model runs
+    yet.") instead of drawing an empty select.
   Slots: `field-<key>` ({ field, id }) replaces a field's control, keeping its label and help.
 -->
 <template>
@@ -50,8 +55,18 @@
               :disabled="editor.readOnly.value" @update:map="(v) => setMapped(f, v)"
             >
               <slot :name="`field-${f.key}`" :field="f" :id="fieldId(f)">
+              <WfComboField
+                v-if="isCombo(f)"
+                :id="fieldId(f)" :label="f.title || f.key" :model-value="data[f.key] ?? ''" :options="allLists[f.optionsKey] || []"
+                :placeholder="f.placeholder || ''" :maxlength="f.maxLength || 0" :disabled="editor.readOnly.value"
+                :describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) }) || ''"
+                :loading="!!listState(f)?.loading" :error="listState(f)?.error || ''"
+                :add="listState(f)?.add || null" :add-label="listState(f)?.addLabel || ''" :add-blocked="listState(f)?.addBlocked || ''"
+                @update:model-value="write(f, $event)" @retry="listState(f)?.retry()"
+              />
+
               <WfVarField
-                v-if="isText(f)"
+                v-else-if="isText(f)"
                 :id="fieldId(f)"
                 :mappable="mapped(f)"
                 :label="f.title || f.key"
@@ -90,6 +105,10 @@
                 :id="fieldId(f)" :operation="data.operation" :model-value="data[f.key]"
                 @update:model-value="write(f, $event)"
               />
+
+              <p v-else-if="f.type === 'enum' && emptyList(f)" class="sf-empty" role="status">
+                <Icon icon="lucide:info" aria-hidden="true" /><span>{{ listState(f).empty }}</span>
+              </p>
 
               <select
                 v-else-if="f.type === 'enum'"
@@ -159,6 +178,7 @@
 import { computed, reactive, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from './WfVarField.vue'
+import WfComboField from './settings/WfComboField.vue'
 import MediaRouteSelect from './MediaRouteSelect.vue'
 import NumberField from './settings/NumberField.vue'
 import FieldShell, { describedBy } from './settings/FieldShell.vue'
@@ -227,7 +247,8 @@ function isOpen(sec) {
 function toggle(sec) { toggled[sec.id] = !isOpen(sec) }
 
 // The Map switch of a text field (plan §4.3): on, it takes {{ }} values from the mapping panel. On unless switched off.
-const isText = (f) => f.type === 'textarea' || ((f.type === 'string' || !f.type) && !f.list)
+const isCombo = (f) => f.type === 'string' && !!f.optionsKey && f.allowNew === true
+const isText = (f) => f.type === 'textarea' || ((f.type === 'string' || !f.type) && !f.list && !isCombo(f))
 const mapOff = reactive({})
 const mapped = (f) => !mapOff[f.key]
 function setMapped(f, on) { mapOff[f.key] = !on }
@@ -247,7 +268,16 @@ function write(field, value) {
 // ── enum: the option's declared value is saved, never the <select>'s text ──
 function enumOptions(field) {
   const opts = field.optionsKey ? (allLists.value[field.optionsKey] || []) : (field.options || [])
-  return opts.map((o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o, label: String(o) }))
+  return opts.map((o) => {
+    if (Array.isArray(o)) return { value: o[0], label: o[1] }
+    if (o && typeof o === 'object') return { value: o.value, label: String(o.label ?? o.value) }
+    return { value: o, label: String(o) }
+  })
+}
+// A loaded list with nothing in it (and nothing saved): its own words instead of an empty select.
+function emptyList(field) {
+  const st = listState(field)
+  return !!(st && st.empty && !st.loading && !st.error && !enumOptions(field).length && enumIndex(field) === '')
 }
 function enumIndex(field) {
   const v = data.value[field.key]
@@ -307,6 +337,8 @@ function kvDel(field, ri) { write(field, kvRows(field).filter((_, i) => i !== ri
 .sf-kv-row { display: flex; gap: 6px; align-items: center; }
 .sf-kv-row .sf-in { flex: 1; min-width: 0; }
 .sf-kv-row .sf-kv-select { flex: 0 0 auto; width: auto; min-width: 84px; }
+.sf-empty { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 8px 10px; border: 1px dashed var(--vm-line-2); border-radius: 6px; font-size: 12px; line-height: 1.45; color: var(--vm-ink-soft); }
+.sf-empty > :deep(svg) { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; }
 .sf-list-error { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; line-height: 1.45; color: var(--vm-red-ink); }
 .sf-list-error > :deep(svg) { width: 14px; height: 14px; flex-shrink: 0; }
 .sf-icon-btn {

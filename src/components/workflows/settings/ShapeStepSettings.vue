@@ -1,7 +1,9 @@
 <!--
   The settings of a camera workflow step that works inside a shape (ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md
   §10.2, §10.3): In zone and Time in zone (`zone`: { name, points, anchor }) and Line counter (`line`: { name, points }).
-  Motion's zone is `optional`: null watches the whole picture; the person may draw one to watch only there.
+  Motion's zone is `optional`: null watches the whole picture; the person may draw one to watch only there. Left behind
+  (ADM-1448 Phase 2) is optional the same way; Object removed always has its zone. `onText` says what a drawn optional
+  zone limits (Motion's words by default).
   The shape is drawn in FrameShapeEditor; the step's other settings (its detections, Keep, At least, Classes) are the
   registry's fields, drawn by SchemaForm.
 -->
@@ -9,10 +11,10 @@
   <div class="sss">
     <FieldShell :id="`${uid}-shape`" :title="shapeKey === 'line' ? 'Line' : 'Zone'" group :errors="errorsAt(`data.${shapeKey}`)">
       <template v-if="optional">
-        <p class="sss-note">{{ data[shapeKey] ? 'Only motion inside this zone counts.' : 'The whole picture is watched.' }}</p>
+        <p class="sss-note">{{ data[shapeKey] ? onText : 'The whole picture is watched.' }}</p>
         <button
           type="button" class="sss-toggle" :disabled="editor.readOnly.value"
-          @click="editor.set(shapeKey, data[shapeKey] ? null : { name: 'Zone', points: [], anchor: 'bottom' }, 'Zone')"
+          @click="editor.set(shapeKey, data[shapeKey] ? null : { name: 'Zone', points: [], anchor }, 'Zone')"
         >{{ data[shapeKey] ? 'Watch the whole picture' : 'Watch only a zone' }}</button>
       </template>
       <FrameShapeEditor
@@ -38,6 +40,9 @@ defineProps({
   shapeKey: { type: String, required: true, validator: (v) => ['zone', 'line'].includes(v) },
   // The shape may be left out (Motion: null watches the whole picture).
   optional: { type: Boolean, default: false },
+  // What an optional zone, once drawn, limits; and the anchor a new optional zone starts with.
+  onText: { type: String, default: 'Only motion inside this zone counts.' },
+  anchor: { type: String, default: 'bottom' },
 })
 
 const editor = useNodeEditor()

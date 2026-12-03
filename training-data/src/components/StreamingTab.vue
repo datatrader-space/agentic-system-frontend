@@ -31,7 +31,7 @@ import {
   streamingApi, downloadResults, POLL_MS, addressProblem, addressShown, fileProblem, megabytes, streamState, isActive,
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, codesRead, frameCodesText, windowText, readCalls, readPriceText, chargeText, termsRequired,
-  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, annotatedVideo,
+  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo,
 } from '../api/streaming.js';
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ const notifying = ref(false);
 const creating = ref(false); const starting = ref(false);
 const form = ref({ project: '', model: '', source: 'file', address: '', fps: 1, saved: '', continuous: false, useModel: true, readCodes: false, recording: null,
   useDetector: false, detector: '', useFind: false, find: '', useWorkflow: false, workflow: '', skipStill: false, listen: false,
-  listenConsent: false, soundModel: '' });
+  listenConsent: false, soundModel: '', workflowConsent: false });
 const listenOption = computed(() => options.value.listen || null);
 // The hosted sound models that run now (backend camera_models.py), each with its price.
 const soundChoices = computed(() => listenOption.value?.choices || []);
@@ -182,6 +182,14 @@ const detectorChoices = computed(() => detectorsOption.value?.choices || []);
 const findOption = computed(() => options.value.find || null);
 // A published frame workflow of the workspace (options.workflows), in place of the three: one of the four at most.
 const workflows = computed(() => workflowChoices(options.value));
+// A chosen workflow with a Sounds heard step listens (ADM-1448 Phase 2): the dialog asks the listening consent and
+// sends it with no sound model (the step chooses it). The server says it listens by `listens` on the workflow, or by
+// refusing a start without the consent (field `listen`): either shows the consent.
+const chosenWorkflow = computed(() => workflows.value.find(w => w.id === String(form.value.workflow)) || null);
+const askedConsentFor = ref('');
+const workflowListens = computed(() => form.value.useWorkflow && !!chosenWorkflow.value
+  && (chosenWorkflow.value.listens || askedConsentFor.value === chosenWorkflow.value.id));
+watch(workflowListens, on => { if (on) form.value.listen = false; });
 const ANSWERERS = ['useModel', 'useDetector', 'useFind', 'useWorkflow'];
 for (const key of ANSWERERS) {
   watch(() => form.value[key], on => { if (on) for (const other of ANSWERERS) if (other !== key) form.value[other] = false; });
@@ -217,6 +225,7 @@ const startWhy = computed(() => {
   if (form.value.useWorkflow && !workflows.value.length) return NO_FRAME_WORKFLOW;
   if (form.value.useWorkflow && !form.value.workflow) return 'Choose the workflow that answers each frame.';
   if (form.value.listen && !form.value.listenConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
+  if (workflowListens.value && !form.value.workflowConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
   if (form.value.useModel && !models.value.length) return 'Choose a project with a trained model, or the ready detector.';
   if (form.value.useDetector && detectorsOption.value && detectorsOption.value.available === false) return 'No ready detector runs now: AADML starts them. Try again later.';
   if (form.value.listen && listenOption.value && !soundChoices.value.length) return 'No sound model runs now: AADML starts them. Try again later.';
@@ -250,7 +259,9 @@ function openCreate(saved = null, recording = null) {
     detector: detectorsOption.value?.default || detectorChoices.value[0]?.key || '', useFind: false, find: '',
     useWorkflow: false, workflow: workflows.value[0]?.id || '', skipStill: false,
     listen: false, listenConsent: false, soundModel: listenOption.value?.default || soundChoices.value[0]?.key || '',
+    workflowConsent: false,
   };
+  askedConsentFor.value = '';
   file.value = null; fieldErrors.value = {}; formError.value = ''; addressTouched.value = false; said.value = '';
   creating.value = true;
 }
@@ -265,6 +276,7 @@ function checkAddress() {
 }
 async function startStream() {
   formError.value = '';
+  if (fieldErrors.value.listen) fieldErrors.value = { ...fieldErrors.value, listen: '' };
   if (form.value.source === 'address') checkAddress();
   else if (form.value.source === 'saved') fieldErrors.value = { ...fieldErrors.value, saved: sourceProblem.value };
   else fieldErrors.value = { ...fieldErrors.value, file: fileProblem(file.value, { bytes: uploadLimit.value }) };
@@ -277,7 +289,8 @@ async function startStream() {
       detector: form.value.useDetector ? form.value.detector : '', find: form.value.useFind ? form.value.find.trim() : '',
       workflow: form.value.useWorkflow ? form.value.workflow : '',
       skipStill: form.value.skipStill && answering.value,
-      listen: form.value.listen && form.value.listenConsent, soundModel: form.value.soundModel,
+      listen: !workflowListens.value && form.value.listen && form.value.listenConsent, soundModel: workflowListens.value ? '' : form.value.soundModel,
+      listenConsent: workflowListens.value && form.value.workflowConsent,
       ...(form.value.source === 'file' ? { file: file.value }
         : form.value.source === 'saved' ? { source: chosenSource.value.id, continuous: form.value.continuous }
           : form.value.source === 'recording' ? { recording: form.value.recording.id }
@@ -292,6 +305,8 @@ async function startStream() {
     else if (body?.stream) openStream(body.stream);
   } catch (e) {
     if (termsRequired(e)) { creating.value = false; termsNeeded(); return; }
+    // A workflow that listens, started without the consent: the server says so; the dialog asks it now.
+    if (e.field === 'listen' && form.value.useWorkflow && chosenWorkflow.value && !workflowListens.value) askedConsentFor.value = chosenWorkflow.value.id;
     const field = e.field === 'source' ? ({ file: 'file', saved: 'saved' }[form.value.source] || 'address') : e.field;
     if (field && ['project', 'model', 'fps', 'address', 'file', 'saved', 'read_codes', 'detector', 'find', 'workflow', 'listen', 'sound_model'].includes(field)) fieldErrors.value = { ...fieldErrors.value, [field]: e.message };
     else formError.value = e.message;
@@ -535,7 +550,13 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
           <label v-if="answering" class="st-check">
             <input v-model="form.skipStill" type="checkbox"> <span>{{ options.skip_still_note || 'Skip still frames: a frame nearly the same as the last one answered is not sent, and is not charged.' }}</span>
           </label>
-          <label v-if="listenOption" class="st-check">
+          <template v-if="workflowListens">
+            <p class="st-help" data-test="st-workflow-listens">{{ WORKFLOW_LISTENS }}</p>
+            <label class="st-check">
+              <input v-model="form.workflowConsent" type="checkbox" data-test="st-workflow-consent"> <span>{{ listenOption?.consent || LISTEN_CONSENT }}</span>
+            </label>
+          </template>
+          <label v-if="listenOption && !workflowListens" class="st-check">
             <input v-model="form.listen" type="checkbox" :disabled="!!noSoundWhy" data-test="st-listen"> <span><strong>Listen for sounds</strong>: {{ (listenOption.sounds || []).join(', ') }}. {{ listenOption.note }}</span>
           </label>
           <p v-if="listenOption && form.source === 'saved' && chosenSource" class="st-help" data-test="st-camera-sound">

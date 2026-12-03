@@ -19,7 +19,8 @@ import { computed, inject, provide, ref, shallowRef, watch } from 'vue'
 import { checkTemplateTokens } from '@/utils/wfVarExpr'
 import { wfBranchHandles, wfDef } from '@/config/wfNodeDefinitions'
 import { buildSources, mergeNodeStates, pickerItems, secretVarNames, tokenResolves } from '../wfNodeModalModel'
-import { loadVisionModels, visionModelsState } from './visionModels'
+import { EMPTY_MODEL_LIST, MODEL_LIST_KEYS, loadVisionModels, modelOptions, visionModelsState } from './visionModels'
+import { SAVE_EVENT_LABEL, cameraEventOptions, cameraEventsState, loadCameraEvents, saveBlocked, saveCameraEvent } from './cameraEvents'
 import {
   connectionOptions, connectionsState, loadConnections, loadSchema, loadTables, schemaState, schemaTableOptions, tablesState,
 } from './dataLists'
@@ -143,14 +144,20 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   })
   const issuesAt = (path) => issues.value.filter((i) => i.path === path)
 
-  // ── lists the editor loads from the server: the vision models of this workflow (only once it is saved) ──
+  // ── lists the editor loads from the server, by the workflow (only once it is saved) ──
+  // The models of the vision steps (visionModels.js: Find objects, and ADM-1448 Phase 2's Classify, Ask, Read text,
+  // Sounds heard and Find keypoints, one read for all) and the camera event list (cameraEvents.js).
   // `fields` is a step's settings fields: the node's own, or a for-each's inner step's (scoped below).
-  const usesVisionModels = (fields) => (fields || []).some((f) => f.optionsKey === 'visionModels')
+  const modelKeysOf = (fields) => MODEL_LIST_KEYS.filter((k) => (fields || []).some((f) => f.optionsKey === k))
+  const usesVisionModels = (fields) => modelKeysOf(fields).length > 0
   const visionState = computed(() => (doc.meta.id != null ? visionModelsState(doc.meta.id) : null))
-  /** Load the workflow's vision models when `fields()` needs them (the node's step or a for-each's inner step). */
+  const eventsState = computed(() => (doc.meta.id != null ? cameraEventsState(doc.meta.id) : null))
+  /** Load the workflow's lists when `fields()` needs them (the node's step or a for-each's inner step). */
   function watchVisionModels(fields) {
     watch(() => [doc.meta.id, fields()], () => {
-      if (doc.meta.id != null && usesVisionModels(fields())) loadVisionModels(doc.meta.id)
+      if (doc.meta.id == null) return
+      if (usesVisionModels(fields())) loadVisionModels(doc.meta.id)
+      if ((fields() || []).some((f) => f.optionsKey === 'cameraEvents')) loadCameraEvents(doc.meta.id)
     }, { immediate: true })
   }
   // The Data steps' lists (ADM-1363, dataLists.js): the tables and the database connections of the WORKFLOW's
@@ -177,10 +184,25 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     if (usesList(fields, 'databaseTables') && connectionId() !== '' && connectionId() !== null) {
       out.databaseTables = stateOf(schemaState(connectionId()), () => loadSchema(connectionId(), { fresh: true }))
     }
-    if (!usesVisionModels(fields)) return out
+    if (usesList(fields, 'cameraEvents')) {
+      const e = eventsState.value
+      const blocked = isReadOnly.value ? 'Your role on this workflow lets you see it, not change it.' : saveBlocked(doc.meta)
+      out.cameraEvents = e
+        ? {
+            ...stateOf(e, () => loadCameraEvents(doc.meta.id, { force: true })),
+            addLabel: SAVE_EVENT_LABEL,
+            addBlocked: blocked,
+            add: blocked ? null : (values) => saveCameraEvent(doc.meta.id, values),
+          }
+        : { loading: false, error: '', retry: () => {}, addLabel: SAVE_EVENT_LABEL, addBlocked: 'Save the workflow first.', add: null }
+    }
     const v = visionState.value
-    if (!v) return { ...out, visionModels: { loading: false, error: 'Save the workflow to choose a model.', retry: () => {} } }
-    return { ...out, visionModels: { loading: v.loading, error: v.error, retry: () => loadVisionModels(doc.meta.id, { force: true }) } }
+    for (const key of modelKeysOf(fields)) {
+      out[key] = v
+        ? { loading: v.loading, error: v.error, retry: () => loadVisionModels(doc.meta.id, { force: true }), empty: EMPTY_MODEL_LIST[key] }
+        : { loading: false, error: 'Save the workflow to choose a model.', retry: () => {} }
+    }
+    return out
   }
   watchVisionModels(() => def.value?.fields)
   const listStates = computed(() => listStatesFor(def.value?.fields))
@@ -198,7 +220,10 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     agents: doc.agents.value || [],
     secretVars: secretVarNames(doc.vars.value),
     tools: catalog?.toolNames?.value || [],
-    visionModels: (visionState.value?.models || []).map((m) => [m.value, m.label || String(m.value)]),
+    ...Object.fromEntries(MODEL_LIST_KEYS.map((k) => [k, modelOptions(visionState.value, k)])),
+    // The sounds a Sounds heard step may listen for (plain names, not options).
+    soundLabels: visionState.value?.soundLabels || [],
+    cameraEvents: cameraEventOptions(eventsState.value?.items),
     tables: (tablesState(workspace()).items || []).map((t) => [t.id, t.name]),
     databaseConnections: connectionOptions(connectionsState(workspace()).items, type.value),
     databaseTables: connectionId() !== '' && connectionId() !== null ? schemaTableOptions(schemaState(connectionId()).items) : [],

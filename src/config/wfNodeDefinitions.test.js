@@ -70,11 +70,16 @@ describe('the registry taken from the server', () => {
     // Condition and For-each still may (an old frame workflow keeps running).
     // ADM-1448: a camera's program (Track, In zone, Time in zone, Line counter, Count, Stays, Only every, Schedule window,
     // Raise event, Outputs, Motion) runs on each frame; Alert people and Camera device run only in the event workflow.
+    // ADM-1448 Phase 2: the model steps, the drawings, Blur, Object removed and Left behind run on each frame too; Record
+    // clip only in the event workflow.
     expect(frame).toEqual(['data.set_variable', 'data.sql', 'data.table', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
       'logic.iterator', 'logic.only_every', 'logic.router', 'logic.schedule_window', 'logic.stays', 'logic.text_aggregator', 'output.frame',
-      'trigger.frame', 'vision.count', 'vision.crop', 'vision.draw', 'vision.event', 'vision.filter', 'vision.line_counter', 'vision.model',
-      'vision.motion', 'vision.time_in_zone', 'vision.track', 'vision.zone'])
+      'trigger.frame', 'vision.ask', 'vision.blur', 'vision.classify', 'vision.count', 'vision.crop', 'vision.draw', 'vision.draw_keypoints',
+      'vision.draw_labels', 'vision.draw_masks', 'vision.draw_shapes', 'vision.event', 'vision.faces', 'vision.filter', 'vision.keypoints',
+      'vision.left_behind', 'vision.line_counter', 'vision.model', 'vision.motion', 'vision.object_removed', 'vision.read_codes',
+      'vision.read_text', 'vision.sounds', 'vision.time_in_zone', 'vision.track', 'vision.write_text', 'vision.zone'])
     expect(wfDef('action.alert').frameMode).toBe(false)
+    expect(wfDef('action.record_clip').frameMode).toBe(false)
     expect(wfDef('action.camera_device').frameMode).toBe(false)
     const json = fresh()
     delete json.steps.find((s) => s.type === 'vision.draw').frame_mode

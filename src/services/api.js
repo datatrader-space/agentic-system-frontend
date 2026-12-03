@@ -1526,6 +1526,12 @@ export default {
   getCameraZones: (sourceId) => api.get(`/training-data/app/workspace/video-sources/${encodeURIComponent(sourceId)}/zones/`, { noCache: true }),
   getCameraEndpoints: () => api.get('/training-data/app/workspace/camera-endpoints/', { noCache: true }),
   getWorkspacePeople: () => api.get('/training-data/app/members/', { noCache: true }),
+  // The camera event list (ADM-1448 Phase 2): the names a Raise event step and a Camera event trigger of the workflow
+  // pick from ({ events: [{ value, label, kind: standard | custom | in_use, description }] }, read by the workflow's
+  // own workspace on the server), and a name added to the ACTIVE workspace's list ({ name, description? }; a camera
+  // manager only; 409 `exists` when the name is taken). Never cached: the list changes when a name is saved.
+  getWorkflowCameraEvents: (id) => api.get(`/workflow-graphs/${id}/camera-events/`, { noCache: true }),
+  addCameraEventType: ({ name, description = '' }) => api.post('/training-data/app/workspace/camera-event-types/', { name, description }),
   createWorkflowGraphFromTemplate: (key, name) =>
     api.post('/workflow-graph-templates/create/', name ? { key, name } : { key }),
   // Sharing a workflow with named people (ADM-1339). Owner only; the server refuses anyone else (403) and decides

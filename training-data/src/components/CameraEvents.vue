@@ -4,10 +4,12 @@
 // filters (camera, class, a time range in Pakistan time, unusual only); Find similar; the timeline of every camera.
 // Each event shows its name and the camera workflow that raised it (a Raise event step, ADM-1448; an event kept from
 // before camera workflows shows its rule's words). A snapshot is shown through its 15-minute link; nothing here
-// changes an event.
+// changes an event. "Event list" opens the workspace's list of event names (CameraEventList, ADM-1448 Phase 2): the
+// standard events and the workspace's own, which a camera manager adds, renames and deletes there.
 import { computed, onMounted, ref } from 'vue';
-import { ImageOff, RefreshCw, Search, Sparkles } from 'lucide-vue-next';
+import { ImageOff, ListChecks, RefreshCw, Search, Sparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
+import CameraEventList from './CameraEventList.vue';
 import { cameraEvents, eventName, eventTime, eventWorkflow, matchedText, timelineDots, workflowLinkOf } from '../api/streaming.js';
 
 const q = ref(''); const camera = ref(''); const klass = ref(''); const since = ref(''); const until = ref('');
@@ -16,6 +18,7 @@ const page = ref(null); const loading = ref(false); const error = ref(''); const
 const events = computed(() => page.value?.events || []);
 const cameras = ref([]);
 const line = ref(null);
+const listOpen = ref(false);
 
 function params(p = 1) {
   return { q: q.value.trim(), camera: camera.value, class: klass.value.trim(), since: since.value, until: until.value,
@@ -45,6 +48,12 @@ const dots = computed(() => timelineDots(line.value));
 
 <template>
   <section class="ce" aria-label="Camera events">
+    <div class="ce-top">
+      <UiButton class="small" :aria-expanded="listOpen ? 'true' : 'false'" aria-controls="ce-event-list" data-test="ce-event-list" @click="listOpen = !listOpen">
+        <ListChecks :size="14" aria-hidden="true"/> {{ listOpen ? 'Hide the event list' : 'Event list' }}
+      </UiButton>
+    </div>
+    <div v-if="listOpen" id="ce-event-list"><CameraEventList /></div>
     <form class="ce-bar" role="search" @submit.prevent="run(1); loadTimeline()">
       <label class="ce-q"><Search :size="15" aria-hidden="true"/><input v-model="q" class="text-input" maxlength="200" placeholder="Search in plain words: empty desk, forklift at the gate" aria-label="Search the events"></label>
       <select v-model="camera" class="text-input" aria-label="Camera"><option value="">All cameras</option><option v-for="c in cameras" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select>
@@ -90,6 +99,7 @@ const dots = computed(() => timelineDots(line.value));
 .ce-wf a{color:var(--aadml-primary);font-weight:600}
 .ce-wf a:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
 .ce{display:grid;gap:12px;margin-top:12px}
+.ce-top{display:flex;justify-content:flex-end}
 .ce-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ce-q{display:flex;align-items:center;gap:6px;flex:1 1 280px}
 .ce-q input{flex:1}

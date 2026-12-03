@@ -850,8 +850,9 @@ test('a workflow stream says its workflow and version where the model name is sh
 });
 
 test('the dialog lists the published frame workflows as the server gives them, and says how to make one', () => {
-  assert.deepEqual(workflowChoices({ workflows: [{ id: 12, name: 'Desk watch', version: 3 }, null, { id: 13, name: '', version: 1 }] }),
-    [{ id: '12', label: 'Desk watch v3' }, { id: '13', label: 'Workflow 13 v1' }]);
+  // `listens` (ADM-1448 Phase 2): a workflow with a Sounds heard step, whose stream asks the listening consent.
+  assert.deepEqual(workflowChoices({ workflows: [{ id: 12, name: 'Desk watch', version: 3 }, null, { id: 13, name: '', version: 1, listens: true }] }),
+    [{ id: '12', label: 'Desk watch v3', listens: false }, { id: '13', label: 'Workflow 13 v1', listens: true }]);
   assert.deepEqual(workflowChoices({}), []);
   assert.deepEqual(workflowChoices(null), []);
   assert.equal(WORKFLOW_BUILDER_PATH, '/dashboard/workflow-builder');

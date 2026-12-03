@@ -18,7 +18,9 @@
 //   placeholder optional placeholder
 //   help        optional hint shown under the field (plain text)
 //   options     enum options: array of strings OR [value, label] pairs
-//   optionsKey  key into the node editor's lists for an enum's options (graphs, scripts, visionModels)
+//   optionsKey  key into the node editor's lists for an enum's options (graphs, scripts, visionModels, the model
+//               steps' classifyModels / askModels / readModels / soundModels / poseModels, cameraEvents)
+//   allowNew    a 'string' field with an optionsKey: a combobox, the list is offered and a value typed in is taken
 //   list        key into SchemaForm's `lists` prop for a datalist (e.g. 'tools')
 //   mono        monospace input
 //   rows        textarea rows
@@ -39,7 +41,8 @@
 //   branches      the named outputs a deciding step routes by (server `branches`, ADM-1363): a Data table step's
 //                 ["exists", "missing"], drawn while its operation is Exists (see wfBranchHandles); a camera
 //                 workflow's Stays ["true", "false"], Only every ["pass", "wait"] and Schedule window
-//                 ["inside", "outside"] (ADM-1448), always drawn
+//                 ["inside", "outside"] (ADM-1448), always drawn; Phase 2's Ask a vision model ["yes", "no"], Sounds
+//                 heard ["heard", "quiet"], Object removed ["removed", "none"] and Left behind ["left", "none"] too
 //   branchesFrom  'routes' when the server sends `"branches": "routes"` (a Router, ADM-1413 plan §9.1): the outputs are
 //                 read from the step's own data.routes, plus `fallback` while data.fallback is true
 //   frameMode     the step may run on a camera frame, in a workflow that starts with "Each camera frame" (server
@@ -101,6 +104,23 @@ export const WF_ICONS = Object.freeze({
   'output.frame': 'lucide:file-output',
   'action.alert': 'lucide:bell-ring',
   'action.camera_device': 'lucide:power',
+  // ADM-1448 Phase 2 (plan §11.2): the model steps, the drawings, the security steps and Record clip.
+  'vision.classify': 'lucide:tags',
+  'vision.ask': 'lucide:message-circle-question',
+  'vision.read_text': 'lucide:scan-text',
+  'vision.read_codes': 'lucide:scan-barcode',
+  'vision.faces': 'lucide:scan-face',
+  'vision.sounds': 'lucide:audio-lines',
+  'vision.keypoints': 'lucide:person-standing',
+  'vision.draw_masks': 'lucide:paint-bucket',
+  'vision.draw_labels': 'lucide:tag',
+  'vision.draw_shapes': 'lucide:shapes',
+  'vision.draw_keypoints': 'lucide:spline',
+  'vision.write_text': 'lucide:type',
+  'vision.blur': 'lucide:eye-off',
+  'vision.object_removed': 'lucide:package-x',
+  'vision.left_behind': 'lucide:luggage',
+  'action.record_clip': 'lucide:clapperboard',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the

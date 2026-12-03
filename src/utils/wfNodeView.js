@@ -55,6 +55,25 @@ const CONFIGURED = {
   'output.frame': (d) => isSet(d.picture) || isSet(d.detections),
   'action.alert': (d) => (d.who === 'members' ? /\d/.test(String(d.members ?? '')) : ['managers', 'everyone', 'me'].includes(d.who)),
   'action.camera_device': (d) => isSet(d.endpoint),
+  // ADM-1448 Phase 2 (plan §11.2). A model step needs its picture (and a model where there is no default: Classify,
+  // Find keypoints); Classify by a vision model needs two classes or more, a project model none. A drawing needs what
+  // it draws; Object removed its zone; Left behind's zone is optional (the whole frame); Record clip its event.
+  'vision.classify': (d) => isSet(d.image) && isSet(d.model) && (String(d.model).startsWith('project:') || listItems(d.classes).length >= 2),
+  'vision.ask': (d) => isSet(d.image) && isSet(d.prompt) && (d.answer !== 'class' || listItems(d.classes).length >= 2),
+  'vision.read_text': (d) => isSet(d.image),
+  'vision.read_codes': (d) => isSet(d.image),
+  'vision.faces': (d) => isSet(d.image),
+  'vision.sounds': () => true,
+  'vision.keypoints': (d) => isSet(d.image) && isSet(d.model),
+  'vision.draw_masks': (d) => isSet(d.detections),
+  'vision.draw_labels': (d) => isSet(d.detections) && isSet(d.text),
+  'vision.draw_shapes': (d) => isSet(d.image),
+  'vision.draw_keypoints': (d) => isSet(d.detections),
+  'vision.write_text': (d) => isSet(d.image) && isSet(d.text),
+  'vision.blur': (d) => isSet(d.detections),
+  'vision.object_removed': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
+  'vision.left_behind': (d) => isSet(d.detections) && (!d.zone || shapeDrawn(d.zone, 3)),
+  'action.record_clip': (d) => isSet(d.event),
   // Data (ADM-1363): a table, or a connection and what it reads (the server's check says the rest on Validate).
   'data.table': (d) => isSet(d.table),
   'trigger.table': (d) => isSet(d.table),
@@ -70,6 +89,11 @@ const shapeDrawn = (shape, least, most = 50) => {
   const n = Array.isArray(shape?.points) ? shape.points.length : 0
   return n >= least && n <= most
 }
+
+// The items of a comma-separated setting ("full, half, empty").
+const listItems = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+// What Read text reads, in a word or two for the card (the registry's labels are long sentences).
+const READ_KINDS = { text: 'text', plate: 'number plates', badge: 'badge numbers' }
 
 // A condition's rules that name something to test.
 function conditionRules(d) {
@@ -190,6 +214,23 @@ export function nodeConfigPreview(type, data) {
       return [who, d.critical ? 'critical' : ''].filter(Boolean).join(' · ')
     }
     if (type === 'action.camera_device') return isSet(d.endpoint) ? `device #${d.endpoint}` : ''
+    if (type === 'vision.classify') return listItems(d.classes).length ? `one of ${listItems(d.classes).join(', ')}` : ''
+    if (type === 'vision.ask') return optionLabel(type, 'answer', d.answer || 'yes_no')
+    if (type === 'vision.read_text') return `read ${READ_KINDS[d.kind] || READ_KINDS.text}`
+    if (type === 'vision.read_codes') return isSet(d.formats) ? String(d.formats).trim() : 'every code'
+    if (type === 'vision.sounds') return isSet(d.sounds) ? String(d.sounds).trim() : 'every sound'
+    if (type === 'vision.draw_labels') return isSet(d.text) ? String(d.text).trim() : ''
+    if (type === 'vision.write_text') return optionLabel(type, 'position', d.position || 'top_left')
+    if (type === 'vision.blur') return isSet(d.classes) ? `blur ${String(d.classes).trim()}` : 'every object'
+    if (type === 'vision.object_removed') {
+      const zone = String(d.zone?.name ?? '').trim()
+      return [zone ? `from ${zone}` : '', Number(d.gone_seconds) > 0 ? `gone ${d.gone_seconds}s` : ''].filter(Boolean).join(' · ')
+    }
+    if (type === 'vision.left_behind') {
+      const zone = String(d.zone?.name ?? '').trim()
+      return [d.zone && zone ? `in ${zone}` : 'whole picture', Number(d.stay_seconds) > 0 ? `alone ${d.stay_seconds}s` : ''].filter(Boolean).join(' · ')
+    }
+    if (type === 'action.record_clip') return `${Number(d.before_seconds) || 0}s before · ${Number(d.after_seconds) || 0}s after`
     if (type === 'data.table') return d.operation === 'exists' ? 'exists / missing' : optionLabel(type, 'operation', d.operation || 'insert')
     if (type === 'trigger.table') return optionLabel(type, 'on', d.on || 'added')
     if (type === 'data.sql') {

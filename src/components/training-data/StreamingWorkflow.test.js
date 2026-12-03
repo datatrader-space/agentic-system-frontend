@@ -114,6 +114,62 @@ describe('a stream answered by a workflow', () => {
     w.unmount();
   });
 
+  // ADM-1448 Phase 2: a workflow with a Sounds heard step listens to the camera; its stream asks the listening consent
+  // and sends it with no sound model of its own (the step chooses it).
+  it('a workflow that listens asks the listening consent and sends it, with no sound model', async () => {
+    state.workflows = [{ id: 12, name: 'Glass watch', version: 2, listens: true }, { id: 14, name: 'Door count', version: 1 }];
+    const w = await openDialog();
+    await card(w).setValue(true);
+    await w.find('[data-test="st-workflow"]').setValue('14');
+    expect(w.find('[data-test="st-workflow-consent"]').exists()).toBe(false);   // a workflow that does not listen asks nothing
+    await w.find('[data-test="st-workflow"]').setValue('12');
+    expect(w.find('[data-test="st-workflow-listens"]').text()).toContain('Sounds heard step');
+    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
+    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
+    await w.find('form.st-form').trigger('submit');
+    await flushPromises();
+    expect(started).toHaveLength(0);                            // not without the consent
+    await w.find('[data-test="st-workflow-consent"]').setValue(true);
+    await w.find('form.st-form').trigger('submit');
+    await flushPromises();
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ workflow: '12', listen: false, listenConsent: true, soundModel: '' });
+    w.unmount();
+  });
+
+  it('when the server says the workflow listens (field listen), the dialog asks the consent and starts again', async () => {
+    state.workflows = [{ id: 12, name: 'Glass watch', version: 2 }];
+    state.refuse = Object.assign(new Error('Confirm that the people near this camera are told its sound is analysed.'), { status: 400, field: 'listen', code: 'invalid' });
+    const w = await openDialog();
+    await card(w).setValue(true);
+    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
+    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
+    await w.find('form.st-form').trigger('submit');
+    await flushPromises();
+    expect(started[0].listenConsent).toBe(false);
+    expect(w.text()).toContain('Confirm that the people near this camera are told its sound is analysed.');
+    state.refuse = null;
+    await w.find('[data-test="st-workflow-consent"]').setValue(true);
+    await w.find('form.st-form').trigger('submit');
+    await flushPromises();
+    expect(started).toHaveLength(2);
+    expect(started[1]).toMatchObject({ workflow: '12', listenConsent: true, listen: false });
+    w.unmount();
+  });
+
+  it('the start sends listen_consent alone for a workflow that listens', async () => {
+    const { streamingApi: real } = await vi.importActual('../../../training-data/src/api/streaming.js');
+    const sent = [];
+    const fetchStub = vi.fn(async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { 'content-type': 'application/json' } }); });
+    vi.stubGlobal('fetch', fetchStub);
+    try {
+      await real.start({ project: 'p1', model: null, fps: 1, address: 'rtsp://cam.example.com/live', workflow: '12', listenConsent: true, soundModel: '' });
+    } finally { vi.unstubAllGlobals(); }
+    expect(sent[0]).toMatchObject({ project: 'p1', workflow: 12, listen_consent: true });
+    expect(sent[0]).not.toHaveProperty('listen');
+    expect(sent[0]).not.toHaveProperty('sound_model');
+  });
+
   it('with no frame workflow, the card cannot be chosen and says how to make one, with a link to the builder', async () => {
     const w = await openDialog();
     expect(card(w).attributes('disabled')).toBeDefined();

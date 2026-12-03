@@ -75,6 +75,14 @@
         <ShapeStepSettings v-else-if="type === 'vision.zone' || type === 'vision.time_in_zone'" shape-key="zone" />
         <ShapeStepSettings v-else-if="type === 'vision.line_counter'" shape-key="line" />
         <ShapeStepSettings v-else-if="type === 'vision.motion'" shape-key="zone" optional />
+        <!-- ADM-1448 Phase 2: Object removed watches its zone; Left behind the whole frame or a zone; Sounds heard ticks
+             its sounds from the server's list -->
+        <ShapeStepSettings v-else-if="type === 'vision.object_removed'" shape-key="zone" />
+        <ShapeStepSettings
+          v-else-if="type === 'vision.left_behind'" shape-key="zone" optional anchor="center"
+          on-text="Only objects left inside this zone count."
+        />
+        <SoundsSettings v-else-if="type === 'vision.sounds'" />
         <StaysSettings v-else-if="type === 'logic.stays'" />
         <ScheduleWindowSettings v-else-if="type === 'logic.schedule_window'" />
         <AlertSettings v-else-if="type === 'action.alert'" />
@@ -143,6 +151,7 @@ import StaysSettings from './StaysSettings.vue'
 import ScheduleWindowSettings from './ScheduleWindowSettings.vue'
 import AlertSettings from './AlertSettings.vue'
 import CameraDeviceSettings from './CameraDeviceSettings.vue'
+import SoundsSettings from './SoundsSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 
