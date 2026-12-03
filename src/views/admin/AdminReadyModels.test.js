@@ -217,8 +217,9 @@ describe('AdminReadyModels', () => {
     { ...machines[1], gpu: 'RTX 3070 8 GB', fits: { sam3: 'The SAM License is not accepted for Lab.',
       'qwen3-vl-8b': 'Old box has no NVIDIA GPU with 22 GB of memory or more, which Qwen3-VL 8B needs.' } },
   ]
-  const kinds = [{ key: 'detector', label: 'Object detector' }, { key: 'vision', label: 'Vision assistant' },
-    { key: 'search', label: 'Search embeddings' }]
+  // As the server sends them (camera_models.kinds): each kind with the tasks it is served for, [] for a camera kind.
+  const kinds = [{ key: 'detector', label: 'Object detector', tasks: [] }, { key: 'vision', label: 'Vision assistant', tasks: [] },
+    { key: 'search', label: 'Search embeddings', tasks: [] }]
 
   it('says what a camera model does, its licence and GPU memory, and judges each machine for that model', async () => {
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam(), qwen()], machines: fitted, kinds } })
@@ -331,7 +332,12 @@ describe('AdminReadyModels', () => {
   })
 
   // ADM-1365 phase 2b: the admin's chat and photo models, gated and non-commercial ones too.
-  const allKinds = [...kinds, { key: 'chat', label: 'Chat model' }, { key: 'photo', label: 'Photo model' }]
+  const PHOTO = ['image-segmentation', 'object-detection', 'image-classification', 'depth-estimation', 'keypoint-detection',
+    'text-classification', 'automatic-speech-recognition', 'text-to-speech']
+  const allKinds = [...kinds, { key: 'chat', label: 'Chat model', tasks: ['text-generation', 'image-text-to-text', 'video-text-to-text'] },
+    { key: 'photo', label: 'Photo model', tasks: PHOTO },
+    { key: 'image_gen', label: 'Image generation', tasks: ['text-to-image', 'image-to-image', 'virtual-try-on'] },
+    { key: 'video_gen', label: 'Video generation', tasks: ['text-to-video', 'image-to-video'] }]
 
   it('searches Hugging Face, says a non-commercial or gated model plainly, and fills the form from a result', async () => {
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam()], machines: fitted, kinds: allKinds } })
@@ -628,7 +634,7 @@ describe('AdminReadyModels', () => {
     const options = form.get('[data-test="rm-add-kind"]').findAll('option')
     expect(options.map(o => [o.element.value, o.text()])).toEqual(expect.arrayContaining([['image_gen', 'Image generation'], ['video_gen', 'Video generation']]))
     await form.get('[data-test="rm-add-kind"]').setValue('image_gen')
-    expect(form.get('[data-test="rm-add-media-task"]').findAll('option').map(o => o.element.value)).toEqual(['', 'text-to-image', 'image-to-image'])
+    expect(form.get('[data-test="rm-add-media-task"]').findAll('option').map(o => o.element.value)).toEqual(['', 'text-to-image', 'image-to-image', 'virtual-try-on'])
     await form.get('[data-test="rm-add-repo"]').setValue('stabilityai/sdxl-turbo')
     await form.get('[data-test="rm-add-key"]').setValue('sdxl-turbo')
     await form.get('form.rm-add-form').trigger('submit')

@@ -339,12 +339,12 @@
           <div v-if="addForm.kind === 'photo'" class="rm-field"><label for="rm-add-task">What the photo model does</label>
             <select id="rm-add-task" v-model="addForm.task" data-test="rm-add-task">
               <option value="" disabled>Choose its task</option>
-              <option v-for="t in PHOTO_TASKS" :key="t.value" :value="t.value">{{ t.label }}</option>
+              <option v-for="t in tasksOf('photo')" :key="t.value" :value="t.value">{{ t.label }}</option>
             </select></div>
-          <div v-if="MEDIA_TASKS[addForm.kind]" class="rm-field"><label for="rm-add-media-task">What it makes from</label>
+          <div v-if="MEDIA_KINDS.includes(addForm.kind)" class="rm-field"><label for="rm-add-media-task">What it makes from</label>
             <select id="rm-add-media-task" v-model="addForm.task" data-test="rm-add-media-task">
               <option value="" disabled>Choose its task</option>
-              <option v-for="t in MEDIA_TASKS[addForm.kind]" :key="t.value" :value="t.value">{{ t.label }}</option>
+              <option v-for="t in tasksOf(addForm.kind)" :key="t.value" :value="t.value">{{ t.label }}</option>
             </select></div>
           <div class="rm-field"><label for="rm-add-name">Name people read</label>
             <input id="rm-add-name" v-model.trim="addForm.name" placeholder="Qwen3-VL 8B" data-test="rm-add-name" /></div>
@@ -472,31 +472,42 @@ const adding = ref(false)
 const addError = ref('')
 const addForm = reactive({ kind: 'detector', repo: '', key: '', name: '', gpu_gb: '', revision: '', tuning: '', task: '' })
 const touched = reactive({ repo: false })
-// A photo model is served for one of these tasks (backend open_models.DEPLOY_TASKS['photo']).
-const PHOTO_TASKS = [
-  { value: 'image-segmentation', label: 'Outlines areas (segmentation)' },
-  { value: 'object-detection', label: 'Finds objects (detection)' },
-  { value: 'image-classification', label: 'Names what a photo shows (classification)' },
-  { value: 'depth-estimation', label: 'Estimates depth' },
-]
-// Image and video generation models (ADM-1365 phase 2c) are served for one of these tasks (backend media serving).
-const MEDIA_TASKS = {
-  image_gen: [{ value: 'text-to-image', label: 'Words (text to image)' }, { value: 'image-to-image', label: 'A photo and words (image to image)' }],
-  video_gen: [{ value: 'text-to-video', label: 'Words (text to video)' }, { value: 'image-to-video', label: 'A photo and words (image to video)' }],
+// The tasks each kind is served for are the SERVER's (camera_models.kinds: ``tasks``), never a list of this page's own
+// (owner, 2026-12-03: this page listed 4 photo tasks of 28 and no virtual try-on, so FASHN VTON could not be added).
+// These are only the words a task is shown with; a task the server adds later shows its own name.
+const TASK_LABELS = {
+  'image-segmentation': 'Outlines areas (segmentation)', 'object-detection': 'Finds objects (detection)',
+  'image-classification': 'Names what a photo shows (classification)', 'depth-estimation': 'Estimates depth',
+  'zero-shot-image-classification': 'Names a photo from words you give', 'zero-shot-object-detection': 'Finds objects you name',
+  'mask-generation': 'Outlines what you point at', 'image-feature-extraction': 'Describes a photo as numbers (embeddings)',
+  'keypoint-detection': 'Finds body or object points', 'video-classification': 'Names what a clip shows',
+  'text-classification': 'Sorts a text into classes', 'token-classification': 'Finds names and terms in a text',
+  'fill-mask': 'Fills in a missing word', 'zero-shot-classification': 'Sorts a text into classes you name',
+  'feature-extraction': 'Describes a text as numbers (embeddings)', 'sentence-similarity': 'Says how alike two texts are',
+  'question-answering': 'Answers a question from a text', summarization: 'Summarises a text', translation: 'Translates a text',
+  'text2text-generation': 'Rewrites a text', 'automatic-speech-recognition': 'Writes down speech',
+  'audio-classification': 'Names what a recording is', 'zero-shot-audio-classification': 'Names a recording from words you give',
+  'text-to-speech': 'Speaks a text', 'text-to-audio': 'Makes a sound from words',
+  'tabular-classification': 'Predicts a class from a table row', 'tabular-regression': 'Predicts a number from a table row',
+  'time-series-forecasting': 'Forecasts a series',
+  'text-to-image': 'Words (text to image)', 'image-to-image': 'A photo and words (image to image)',
+  'virtual-try-on': 'A person and a garment (virtual try-on)',
+  'text-to-video': 'Words (text to video)', 'image-to-video': 'A photo and words (image to video)',
 }
+const taskLabel = value => TASK_LABELS[value] || value
+const MEDIA_KINDS = ['image_gen', 'video_gen']
 // The kinds that run only on a GPU (backend camera_models.GPU_KINDS): their GPU memory is never 0.
 const GPU_KINDS = ['chat', 'vision', 'image_gen', 'video_gen']
 // A Hugging Face task the form is filled from: its kind here (a video-understanding model is a chat model with vision).
-const TASK_KINDS = { 'text-to-image': 'image_gen', 'image-to-image': 'image_gen', 'text-to-video': 'video_gen', 'image-to-video': 'video_gen',
-  'video-text-to-text': 'chat' }
+const TASK_KINDS = { 'text-to-image': 'image_gen', 'image-to-image': 'image_gen', 'virtual-try-on': 'image_gen',
+  'text-to-video': 'video_gen', 'image-to-video': 'video_gen', 'video-text-to-text': 'chat' }
 // The kinds the server lists, and always the two generation kinds (named as the backend names them).
 const MEDIA_KIND_LABELS = [{ key: 'image_gen', label: 'Image generation' }, { key: 'video_gen', label: 'Video generation' }]
 const addKinds = computed(() => [...kinds.value, ...MEDIA_KIND_LABELS.filter(m => !kinds.value.some(k => k.key === m.key))])
 // A task belongs to its kind: another kind chosen by hand drops a task it does not offer.
 // A chat model keeps the Hub task it was chosen with (no menu): text, images and text, or video and text (video
 // understanding, served on chat-serve; backend camera_models.CHAT_TASKS).
-const CHAT_TASKS = ['text-generation', 'image-text-to-text', 'video-text-to-text'].map(value => ({ value }))
-const tasksOf = kind => (kind === 'photo' ? PHOTO_TASKS : kind === 'chat' ? CHAT_TASKS : MEDIA_TASKS[kind] || [])
+const tasksOf = kind => ((addKinds.value.find(k => k.key === kind) || {}).tasks || []).map(value => ({ value, label: taskLabel(value) }))
 watch(() => addForm.kind, kind => { if (addForm.task && !tasksOf(kind).some(t => t.value === addForm.task)) addForm.task = '' })
 const searchForm = reactive({ q: '', kind: 'all' })
 // What the admin may look for (backend open_models.ADMIN_KINDS): every model on Hugging Face, none hidden; each result
@@ -561,7 +572,7 @@ function useFound(r) {
   filledGpu.value = gpu
   Object.assign(addForm, { repo: r.repo, kind, name: r.name || name, gpu_gb: gpu == null ? '' : String(gpu),
     key: name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40),
-    task: kind === 'photo' || kind === 'chat' || MEDIA_TASKS[kind] ? (r.task || '') : '' })
+    task: tasksOf(kind).some(t => t.value === r.task) ? r.task : '' })
   listOpen.value = false
   nextTick(() => document.getElementById('rm-add-name')?.focus())
 }
@@ -850,7 +861,7 @@ async function addCamera() {
   if (gpuError.value) { addError.value = gpuError.value; focusField('rm-add-gpu'); return }
   const gpu = addForm.gpu_gb === '' ? 0 : Number(addForm.gpu_gb)   // 0 for a GPU kind: the server works it out
   if (addForm.kind === 'photo' && !addForm.task) { addError.value = 'Choose what the photo model does.'; return }
-  const mediaTasks = MEDIA_TASKS[addForm.kind]
+  const mediaTasks = MEDIA_KINDS.includes(addForm.kind) ? tasksOf(addForm.kind) : null
   if (mediaTasks && !mediaTasks.some(t => t.value === addForm.task)) { addError.value = 'Choose what the model makes its result from.'; return }
   const body = { key: addForm.key, name: addForm.name || addForm.key, kind: addForm.kind, gpu_gb: gpu,
     parts: [{ repo: addForm.repo, ...(addForm.revision ? { revision: addForm.revision } : {}) }],
