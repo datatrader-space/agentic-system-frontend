@@ -17,6 +17,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { HardDrive, MapPin, RefreshCw, ShieldCheck } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { machineLabel } from '../api/machines.js';
+import { machineCostLine } from '../api/train.js';
 
 const props = defineProps({
   load: { type: Function, required: true },          // () => Promise<{ machines, note, gpu_only, cpu_text }>
@@ -28,6 +29,11 @@ const props = defineProps({
   // Choosing it sends ``value`` (a page that must tell "AADML's" from "nothing chosen" names one, e.g. 'aadml'; else '')
   // and starts at once (there is nothing to find).
   aadml: { type: Object, default: null },
+  // A Train page: the run's time limit (seconds) and the server's start allowance (training() ``costs``
+  // ``start_allowance_seconds``): the picker then says the most a run can cost on the machine chosen, the one Auto
+  // would take now, or the one Auto found (api/train.js machineCostLine). Without both, nothing is said of it.
+  maxRuntime: { type: Number, default: 0 },
+  startAllowance: { type: Number, default: null },
 });
 const emit = defineEmits(['update:modelValue']);
 const machines = ref(null); const note = ref(''); const gpuOnly = ref(''); const error = ref(''); const loading = ref(false);
@@ -128,7 +134,15 @@ const rentedChosen = computed(() => mode.value === 'pick' && chosen.value && cho
 // None of the person's machines can run it now: each says why, under the dropdown too (a long reason is cut in a
 // dropdown on a narrow panel).
 const ownNoneFits = computed(() => own.value.length > 0 && !own.value.some(fits));
-defineExpose({ read, confirm });
+// The most a run can cost where it would train: the machine Auto found (waiting for approval), the machine chosen, or
+// the one Auto would take now. '' on AADML's own server (its page says its own price) and without a time limit.
+const costText = computed(() => {
+  if (!props.maxRuntime) return '';
+  if (pending.value) return machineCostLine(pending.value.machine, props.maxRuntime, props.startAllowance);
+  if (mode.value === 'pick') return machineCostLine(chosen.value, props.maxRuntime, props.startAllowance);
+  return props.aadml ? '' : machineCostLine(autoFind(), props.maxRuntime, props.startAllowance, { auto: true });
+});
+defineExpose({ read, confirm, costText });
 </script>
 
 <template>
@@ -178,6 +192,7 @@ defineExpose({ read, confirm });
         </div>
       </div>
       <p v-if="said" class="machine-said" role="status" aria-live="polite">{{ said }}</p>
+      <p v-if="costText" class="machine-cost" aria-live="polite">{{ costText }}</p>
 
       <p v-if="ownChosen" class="machine-chosen">
         <span><HardDrive :size="14" aria-hidden="true"/>{{ chosen.stock_text || 'Online' }}</span>
@@ -212,6 +227,7 @@ defineExpose({ read, confirm });
 .machine-found p { margin: 6px 0 10px; }
 .machine-found-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .machine-said { margin: 8px 0 0; font-size: 14px; }
+.machine-cost { margin: 8px 0 0; font-size: 14px; color: var(--aadml-navy); font-weight: 600; }
 .machine-select { width: 100%; min-height: 44px; margin-bottom: 8px; }
 .machine-own-why { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 .machine-own-why li { display: flex; gap: 6px; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }

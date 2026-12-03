@@ -23,7 +23,7 @@ onMounted(load);
 
 <template>
   <div class="studio llm-models">
-    <div class="studio-actions"><p>Every model a run produced, on its base model. A model trained from a research-only base model is never released.</p><UiButton @click="load"><RefreshCw :size="15" /> Refresh</UiButton></div>
+    <div class="studio-actions"><p>Every model a run produced, on its base model. A model trained from a research-only base model is marked research-only: check its licence before commercial use.</p><UiButton @click="load"><RefreshCw :size="15" /> Refresh</UiButton></div>
     <p v-if="error" class="field-error" role="alert">{{ error }}</p>
     <p v-if="!models && !error" class="llm-loading">Loading…</p>
     <section v-if="models && !models.length" class="panel empty-state"><Box :size="30" /><h2>No model yet</h2><p>A training run that succeeds registers one here.</p><UiButton @click="emit('navigate', 'train')">Go to training</UiButton></section>

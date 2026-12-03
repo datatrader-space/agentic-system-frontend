@@ -144,7 +144,8 @@ test('a LoRA is tried with a prompt and a strength from 0 to 2; what it makes is
 test('the Train tab starts an open photo model’s run with its task and settings, and a generation LoRA with generation', () => {
   assert.match(anyModel, /made = \{ version: version\.value, model: chosen\.value\.value, task: task\.value, settings: body\.settings, max_runtime/);
   assert.match(anyModel, /genMade = \{ generation: true, version: genVersion\.value, model: genBase\.value\.value, task: genTask\.value, settings: body\.settings/);
-  assert.match(anyModel, /key: startKeysOf\.keyFor\(body\)/);                       // a resent start is the same run
+  // A resent start is the same run: the one start (api/train.js startRun) sends the start's key (train.test.mjs).
+  assert.match(anyModel, /startRun\(props\.projectRef, body, startKeysOf, body\.generation \? genCompute\.value : compute\.value\)/);
   assert.match(anyModel, /picker\.value\.confirm\(/);                                // the machine is approved first
   assert.match(anyModel, /got\.gpu_too_small/);
   assert.match(anyModel, /m\.trainable \? '' : ` \$\{m\.why_not\}`/);                // why not, never hidden
@@ -158,8 +159,9 @@ test('the photo Train page offers the walls trainer only a SegFormer, and the ne
   assert.match(studio, /wallModels=computed\(\(\)=>openModels\.value\.filter\(m=>m\.walls\)\)/);
   assert.match(studio, /m\.walls_trainable\)\|\|null/);
   assert.match(studio, /walls_why_not/);
-  assert.match(studio, /<TrainAnyModel v-if="live&&page==='train'&&state\.training\?\.can_train/);
-  assert.match(studio, /<template v-if="!\(live&&genProject\)"><h2>Select a training engine<\/h2>/);
+  assert.match(studio, /<TrainAnyModel v-else-if="live&&page==='train'&&state\.training\?\.can_train/);
+  // The engine (RF-DETR, the walls SegFormer) is offered only to the kinds it trains (ADM-1437).
+  assert.match(studio, /<template v-if="!live\|\|engineTask"><h2>Select a training engine<\/h2>/);
   assert.match(studio, /<RunFigures v-if="runView\.figures"/);
   assert.match(studio, /primaryFigure\(r\.figures\)/);
   assert.match(figures, /<caption>/);

@@ -4,22 +4,24 @@
 // of a DPO or KTO run, and the runs with their progress, losses and log; a run's view also says what it used and cost
 // and lists its attempts with their time, cost and whole log (ADM-1210 §3.9). Backend: llm/app_api.py, llm/runs.py.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Play, RefreshCw, X, RotateCw, ArrowLeft } from 'lucide-vue-next';
+import { Play, RefreshCw } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import MachinePicker from './MachinePicker.vue';
-import RunProvenance from './RunProvenance.vue';
-import AttemptsTable from './AttemptsTable.vue';
+import ChatRunView from './ChatRunView.vue';
 import { llmApi, trainingOverrides, configSummary } from '../api/llm.js';
 import { ago } from '../api/training.js';
-import { readyText, startKeys, NO_ANSWER_START } from '../api/train.js';
+import { chatProgressText, chatRunUnfinished as unfinished, chatStateTone as stateTone, startKeys, NO_ANSWER_START,
+  runtimeCostLine } from '../api/train.js';
 import { unanswered } from '../api/models.js';
 import './llm.css';
 
 const props = defineProps({ project: Object });
 const emit = defineEmits(['navigate']);
-const page = ref(null); const error = ref(''); const told = ref(''); const busy = ref(false); const opened = ref(null);
+const page = ref(null); const error = ref(''); const told = ref(''); const busy = ref(false);
+// The run opened (its number): ChatRunView shows it, with Cancel and Try again.
+const opened = ref(null);
 const form = ref({ version: '', method: 'sft', config: '', runtime: 3600, parent: '', epochs: '', max_steps: '', learning_rate: '', rank: '' });
 // The GPU and location the run trains on (MachinePicker; training is GPU only), offered for the version chosen.
 const compute = ref('');
@@ -37,7 +39,7 @@ const base = computed(() => page.value?.base_models.find(m => m.key === version.
 const baseModels = computed(() => [...(page.value?.base_models || [])]
   .sort((a, b) => (a.coming - b.coming) || (b.ready - a.ready)));
 const parents = computed(() => (page.value?.models || []).filter(m => m.base_model === version.value?.base_model && ['sft', 'cpt'].includes(m.method)));
-const USE = { paid: 'Commercial use allowed', terms: 'Commercial use with its licence’s conditions', research: 'Research and testing only: a model trained from it is never released' };
+const USE = { paid: 'Commercial use allowed', terms: 'Commercial use with its licence’s conditions', research: 'Research licence: a model trained from it is marked research-only; check its terms before commercial use' };
 
 async function load() {
   error.value = '';
@@ -45,10 +47,9 @@ async function load() {
     page.value = await llmApi.training(props.project.ref);
     if (!form.value.version && page.value.versions.length) form.value.version = page.value.versions[0].number;
     if (!form.value.config) form.value.config = Object.keys(page.value.configurations)[0] || '';
-    if (opened.value) opened.value = await llmApi.trainingRun(props.project.ref, opened.value.number);
   } catch (e) { error.value = e.message; }
   clearTimeout(timer);
-  if (page.value?.runs.some(r => ['queued', 'starting', 'running', 'finalizing'].includes(r.state))) timer = setTimeout(load, 3000);
+  if (page.value?.runs.some(unfinished)) timer = setTimeout(load, 3000);
 }
 // Preference training usually goes on from a model taught by SFT: the newest one is offered first (it can be changed).
 watch(() => form.value.method, m => {
@@ -78,24 +79,31 @@ async function start() {
     if (unanswered(e)) { error.value = NO_ANSWER_START; await load(); } else error.value = e.message;
   } finally { busy.value = false; }
 }
-async function open(run) {
-  try { opened.value = await llmApi.trainingRun(props.project.ref, run.number); } catch (e) { error.value = e.message; }
+function open(run) { opened.value = run.number; }
+// What a run costs at most (ADM-1437): the picker says it for the machine chosen (llm/app_api.chat_training ``costs``
+// gives the start allowance), the server's estimate for AADML's own machine when none is; the review says it again
+// before anything starts.
+const allowance = computed(() => page.value?.costs?.start_allowance_seconds ?? null);
+const ownCost = computed(() => (!compute.value ? runtimeCostLine(page.value?.costs, form.value.runtime) : ''));
+const reviewing = ref(false);
+const reviewRows = ref([]);
+function review() {
+  error.value = ''; told.value = '';
+  const runtime = (page.value?.max_runtimes || []).find(r => r.value === Number(form.value.runtime));
+  reviewRows.value = [
+    ['Dataset version', version.value?.name || String(form.value.version)],
+    ['Method', (page.value?.methods || []).find(m => m.value === form.value.method)?.label || form.value.method],
+    ['Configuration', `${form.value.config}: ${configSummary({ ...page.value.configurations[form.value.config], ...trainingOverrides(form.value) })}`],
+    ['Maximum runtime', runtime?.label || `${form.value.runtime} s`],
+    ['Runs on', compute.value.startsWith('machine:') ? 'Your machine chosen under “GPU it trains on”' : 'The GPU chosen under “GPU it trains on”; with Auto, the machine it finds is shown for your approval'],
+    ['Most it can cost', picker.value?.costText || ownCost.value || 'Said with the machine it trains on, before anything starts'],
+  ];
+  reviewing.value = true;
 }
-async function move(name) {
-  busy.value = true; error.value = '';
-  try { opened.value = await llmApi.trainingMove(props.project.ref, opened.value.number, name); await load(); }
-  catch (e) { error.value = e.message; }
-  finally { busy.value = false; }
-}
-// Cancel stops a job that costs money: it is asked first (ADM-1210).
-const cancelling = ref(false);
-async function confirmCancel() { await move('cancel'); cancelling.value = false; }
-const unfinished = run =>['queued', 'starting', 'running', 'finalizing'].includes(run?.state);
-// A job says its steps once it trains; before that it loads the model and the data (found 2026-10-21: "0 of 0 steps").
-const progressText = p => (!p ? '—' : readyText(p) || (p.steps ? `${p.phase === 'training' ? '' : `${p.phase}: `}${p.steps_done} of ${p.steps} steps`
-  : p.phase === 'preparing' ? 'loading the model and the data' : p.phase));
-// Green for a model, purple while it runs; an ended run without a model stays neutral (its word says which).
-const stateTone = state => (state === 'succeeded' ? 'green' : unfinished({ state }) ? 'purple' : 'neutral');
+function startNow() { reviewing.value = false; if (picker.value) picker.value.confirm(start); else start(); }
+// A job says its steps once it trains; before that it loads the model and the data (api/train.js chatProgressText, the
+// picture and text runs' words too).
+const progressText = chatProgressText;
 onMounted(load);
 onUnmounted(() => clearTimeout(timer));
 </script>
@@ -115,7 +123,7 @@ onUnmounted(() => clearTimeout(timer));
           <label class="field-label">Dataset version<select v-model="form.version" class="text-input"><option v-for="v in page.versions" :key="v.number" :value="v.number">{{ v.name }}{{ v.title ? ` · ${v.title}` : '' }} · {{ v.examples }} examples</option></select></label>
           <label class="field-label">Method<select v-model="form.method" class="text-input"><option v-for="m in page.methods" :key="m.value" :value="m.value" :disabled="!version?.per_method?.[m.value]">{{ m.label }} ({{ version?.per_method?.[m.value] ?? 0 }} {{ (version?.per_method?.[m.value] ?? 0) === 1 ? 'example' : 'examples' }})</option></select></label>
           <label class="field-label">Configuration<select v-model="form.config" class="text-input"><option v-for="(values, name) in page.configurations" :key="name" :value="name">{{ name }}</option></select></label>
-          <label class="field-label">Longest it may run<select v-model="form.runtime" class="text-input"><option v-for="r in page.max_runtimes" :key="r.value" :value="r.value">{{ r.label }}</option></select></label>
+          <label class="field-label">Longest it may run<select v-model="form.runtime" class="text-input" :aria-describedby="ownCost ? 'llm-runtime-cost' : undefined"><option v-for="r in page.max_runtimes" :key="r.value" :value="r.value">{{ r.label }}</option></select><small v-if="ownCost" id="llm-runtime-cost" class="field-help">{{ ownCost }}</small></label>
           <label v-if="['dpo', 'kto'].includes(form.method)" class="field-label">Start from<select v-model="form.parent" class="text-input"><option value="">The base model</option><option v-for="m in parents" :key="m.version" :value="m.version">{{ m.name }} ({{ m.method.toUpperCase() }})</option></select></label>
         </div>
         <p v-if="base" class="field-help">Base model: <strong>{{ base.name }}</strong> ({{ base.size }}), {{ base.licence }} <UiBadge :tone="base.use === 'research' ? 'dark' : 'green'">{{ USE[base.use] }}</UiBadge><template v-if="!base.ready"> It is not ready on this server.</template></p>
@@ -128,8 +136,8 @@ onUnmounted(() => clearTimeout(timer));
             <label class="field-label">LoRA rank<input v-model="form.rank" class="text-input" type="number" min="1" max="256" placeholder="as configured"></label>
           </div>
         </details>
-        <MachinePicker v-if="form.version" ref="picker" v-model="compute" :load="loadMachines" legend="GPU it trains on"/>
-        <div class="dialog-actions"><UiButton variant="primary" :disabled="busy || !form.version || !form.config || !compute" @click="picker ? picker.confirm(start) : start()"><Play :size="15" /> {{ busy ? 'Starting…' : 'Start training' }}</UiButton></div>
+        <MachinePicker v-if="form.version" ref="picker" v-model="compute" :load="loadMachines" legend="GPU it trains on" :max-runtime="Number(form.runtime)" :start-allowance="allowance"/>
+        <div class="dialog-actions"><UiButton variant="primary" :disabled="busy || !form.version || !form.config || !compute" @click="review"><Play :size="15" /> {{ busy ? 'Starting…' : 'Review training' }}</UiButton></div>
         <p v-if="busy" class="field-help" role="status">Starting the run. Getting a machine for it can take up to a minute or two; keep this page open.</p>
       </section>
       <section v-else-if="page" class="panel"><p>Only the project's Owner starts a training run. Every run is listed below.</p></section>
@@ -148,7 +156,7 @@ onUnmounted(() => clearTimeout(timer));
 
       <section v-if="page?.base_models?.length" class="panel" aria-labelledby="llm-base-models">
         <h2 id="llm-base-models">Base models</h2>
-        <p class="field-help">A run starts from the base model its dataset version was prepared for, chosen on the Examples page. Only models whose licence allows commercial use are offered.</p>
+        <p class="field-help">A run starts from the base model its dataset version was prepared for, chosen on the Examples page. Each shows its licence; check its terms before you use a model trained from it commercially.</p>
         <table class="base-table">
           <caption class="sr-only">Base models a chat model is trained from, with their size, licence and whether they can be used here</caption>
           <thead><tr><th scope="col">Model</th><th scope="col">Size</th><th scope="col">Licence</th><th scope="col">Here</th></tr></thead>
@@ -164,36 +172,12 @@ onUnmounted(() => clearTimeout(timer));
       </section>
     </template>
 
-    <template v-else>
-      <div class="studio-actions"><UiButton @click="opened = null; load()"><ArrowLeft :size="16" /> Back to training</UiButton>
-        <div class="dialog-actions">
-          <UiButton v-if="page?.can_train && unfinished(opened) && !opened.cancel_requested" :disabled="busy" @click="cancelling = true"><X :size="15" /> Cancel</UiButton>
-          <UiButton v-if="page?.can_train && ['failed', 'cancelled'].includes(opened.state)" :disabled="busy" @click="move('retry')"><RotateCw :size="15" /> Try again</UiButton>
-        </div></div>
-      <section class="panel">
-        <h2>Run {{ opened.number }} · {{ opened.method_label }} <UiBadge :tone="stateTone(opened.state)">{{ opened.state_label }}</UiBadge></h2>
-        <p v-if="opened.cancel_requested && unfinished(opened)" class="field-help" role="status">Cancelling: the job is asked to stop and ends within about two minutes.</p>
-        <p v-else-if="unfinished(opened) && opened.machine?.label" class="field-help" role="status">{{ opened.machine.label }}</p>
-        <p v-if="opened.failure" class="field-error">{{ opened.failure }}</p>
-        <dl class="llm-facts">
-          <dt>Dataset</dt><dd>{{ opened.dataset_version }}</dd>
-          <dt>Base model</dt><dd>{{ opened.base_model }}{{ opened.parent ? `, starting from ${opened.parent}` : '' }}</dd>
-          <dt>Configuration</dt><dd>{{ opened.config_name }}: {{ configSummary(opened.config_given) }}</dd>
-          <dt>Progress</dt><dd>{{ progressText(opened.progress) }}{{ opened.progress?.training_rows != null ? `, ${opened.progress.training_rows} rows` : '' }}</dd>
-          <dt>Loss</dt><dd>{{ opened.metrics?.train_loss != null ? `training ${opened.metrics.train_loss.toFixed(3)}` : '—' }}{{ opened.metrics?.eval_loss != null ? `, validation ${opened.metrics.eval_loss.toFixed(3)}` : '' }}</dd>
-          <dt>Model</dt><dd>{{ opened.model || 'none yet' }}</dd>
-        </dl>
-        <RunProvenance :used="opened.used" :cost="opened.cost" :machine="opened.machine" what="run"/>
-        <h3>Attempts</h3>
-        <AttemptsTable :attempts="opened.attempts || []" :caption="`The attempts of run ${opened.number}`" empty="No attempt yet: the run waits for a machine."/>
-        <h3>Log</h3>
-        <pre class="code-block llm-log">{{ opened.log || 'Nothing written yet.' }}</pre>
-      </section>
-    </template>
+    <ChatRunView v-else :project-ref="project.ref" :number="opened" :can-train="!!page?.can_train" @back="opened = null; load()" @changed="load"/>
 
-    <UiDialog :open="cancelling && !!opened" :title="opened ? `Cancel run ${opened.number}` : 'Cancel run'" @close="cancelling = false">
-      <p class="dialog-description">This stops the run's job and the machine it trains on. You can try it again afterwards.</p>
-      <div class="dialog-actions"><UiButton @click="cancelling = false">Keep it running</UiButton><UiButton variant="primary" class="danger-fill" :disabled="busy" @click="confirmCancel">{{ busy ? 'Cancelling…' : 'Cancel run' }}</UiButton></div>
+    <UiDialog :open="reviewing" title="Train a language model" @close="reviewing = false">
+      <dl class="summary-list"><template v-for="[name, value] in reviewRows" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></template></dl>
+      <p class="dialog-description">It stops at the time limit you chose. The machine is shown for your approval before anything starts.</p>
+      <div class="dialog-actions"><UiButton @click="reviewing = false">Back</UiButton><UiButton variant="primary" :disabled="busy" @click="startNow">Start training</UiButton></div>
     </UiDialog>
   </div>
 </template>
@@ -201,7 +185,6 @@ onUnmounted(() => clearTimeout(timer));
 <style scoped>
 .llm-train{display:grid;gap:16px}
 .llm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
-.llm-log{max-height:360px;overflow:auto;font-size:11px}
 .base-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
 .base-table th,.base-table td{padding:12px 14px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
 .base-table thead th{font-size:12px;font-weight:500;color:#6b778c;background:#f7f8fb}

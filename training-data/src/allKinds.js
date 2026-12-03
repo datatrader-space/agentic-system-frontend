@@ -29,6 +29,11 @@ export const TASK_FORMS = {
   llm_chat: { media: 'text', labels: 'llm' },
 };
 export const formOf = task => TASK_FORMS[task] || { media: 'photo', labels: 'shapes' };
+// The tasks the Train page's own engine (RF-DETR and the walls trainer's SegFormer; backend families.TASKS trainer
+// ``segment`` and ``walls``) trains: Find objects and the walls kind, and an older project with no task of its own (a
+// photo task labelled with shapes, as formOf says). Every other kind trains with its own form.
+export const ENGINE_TASKS = ['segment', 'fmw_walls'];
+export const trainsWithEngine = task => !task || !TASK_FORMS[task] || ENGINE_TASKS.includes(task);
 // A project whose items are not photos (backend items.holds_items): its Upload, Annotate and Dataset pages list items.
 export const isItemTask = task => !!TASK_FORMS[task] && TASK_FORMS[task].media !== 'photo' && TASK_FORMS[task].labels !== 'llm';
 // The media of the items a project takes (backend families.item_media): an item task's own, and video clips for Video

@@ -192,10 +192,41 @@ export function defaultShell(platform = globalThis.navigator?.userAgentData?.pla
   return /win/i.test(String(platform)) ? 'powershell' : 'unix';
 }
 
+// A project a machine was limited to that has since gone to the Trash is named so (the server's `trashed`).
+const TRASHED = ' (in the Trash)';
+const projectName = p => `${p.name}${p.trashed ? TRASHED : ''}`;
+
 // The projects a machine works for, in words.
 export function projectsLine(machine) {
-  const names = (machine?.projects || []).map(p => p?.name).filter(Boolean);
+  const names = (machine?.projects || []).filter(p => p?.name).map(projectName);
   return names.length ? `Only ${names.join(', ')}` : 'Every project';
+}
+
+// ── "Projects it works for" (an Admin; backend machines_api.machine_projects, machines.set_projects) ──────────────
+// The checklist: the workspace's projects this person has a role in (the page's `projects`), then the machine's own
+// chosen projects that are not among them (`hidden`), so a save never drops a project the person cannot see. One in
+// the Trash (`trashed`) is shown so but cannot be ticked, and is not among what is ticked to begin with
+// (`projectsChosen`): the server drops it from the machine's list when the choice is saved.
+export function projectChoices(pageProjects, machine) {
+  const row = p => ({ id: p.id, name: String(p.name || `Project ${p.id}`), trashed: !!p.trashed });
+  const listed = (pageProjects || []).filter(p => p && p.id != null).map(p => ({ ...row(p), hidden: false }));
+  const seen = new Set(listed.map(p => String(p.id)));
+  const others = (machine?.projects || []).filter(p => p && p.id != null && !seen.has(String(p.id))).map(p => ({ ...row(p), hidden: !p.trashed }));
+  return [...listed, ...others];
+}
+export const projectsChosen = machine => (machine?.projects || []).filter(p => p && p.id != null && !p.trashed).map(p => p.id);
+export const TRASHED_NOTE = 'A project in the Trash is taken off this machine\'s list when you save.';
+// What Save sends: [] for every project, else the chosen project ids; null when "Only the projects I choose" has none
+// chosen (nothing may be saved: an empty list would mean every project).
+export function projectsToSave(mode, chosen) {
+  if (mode === 'every') return [];
+  const ids = [...new Set((chosen || []).map(Number).filter(id => Number.isInteger(id) && id > 0))];
+  return ids.length ? ids : null;
+}
+// What the page says once the choice is saved, from the machine's row the server answered.
+export function projectsSaid(machine) {
+  const names = (machine?.projects || []).filter(p => p?.name).map(projectName);
+  return `${machineLabel(machine)} works ${names.length ? `only for ${names.join(', ')}` : 'for every project'}.`;
 }
 
 // A job's state as a badge: [tone, words].

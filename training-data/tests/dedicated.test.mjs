@@ -248,3 +248,37 @@ test('revoking says the key stops at once, in the other projects its app reaches
   assert.match(revokeWarning({ name: 'Support bot', other_projects: 2 }, key), /"Support bot" also reaches 2 other projects: the key stops working there too\./);
   assert.match(revokeWarning({ name: 'Support bot', other_projects: 1 }, key), /1 other project:/);
 });
+
+// ── deleting one that has ended (backend dedicated.delete; DELETE workspace/dedicated/<id>/) ──
+import { dedicatedDeletable, DEDICATED_DELETE_WARNING } from '../src/api/workspace.js';
+
+test('only a stopped or failed deployment offers Delete, and its dialog says what is kept', () => {
+  assert.equal(dedicatedDeletable({ state: 'stopped' }), true);
+  assert.equal(dedicatedDeletable({ state: 'failed' }), true);
+  for (const running of ['starting', 'live', '', undefined]) assert.equal(dedicatedDeletable({ state: running }), false, String(running));
+  assert.equal(dedicatedDeletable(null), false);
+  assert.equal(DEDICATED_DELETE_WARNING, 'Its address stops working for good, and no app key can call it again. Its usage history is kept.');
+});
+
+test('a delete goes to the deployment\'s own address as DELETE, with the CSRF token, and answers the page', async () => {
+  const asked = [];
+  globalThis.document = { cookie: 'csrftoken=tok' };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    asked.push([init.method, url, init.body ?? null, init.headers['X-CSRFToken']]);
+    return new Response('{"said":"walls-dev is deleted.","deployments":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  let body;
+  try { body = await workspaceApi.deleteDedicated(7); } finally { globalThis.fetch = original; delete globalThis.document; }
+  assert.deepEqual(asked, [['DELETE', '/api/training-data/app/workspace/dedicated/7/', null, 'tok']]);
+  assert.deepEqual(body, { said: 'walls-dev is deleted.', deployments: [] });
+});
+
+test('a running one refused by the server comes back as its own words', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{"error":"walls-dev is running. Stop it first, then delete it.","code":"running"}',
+    { status: 409, headers: { 'content-type': 'application/json' } });
+  try {
+    await assert.rejects(workspaceApi.deleteDedicated(7), e => e.status === 409 && e.message === 'walls-dev is running. Stop it first, then delete it.');
+  } finally { globalThis.fetch = original; }
+});

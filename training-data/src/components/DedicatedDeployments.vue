@@ -8,10 +8,11 @@
 // environment, a machine of this workspace, the person's balance). A chat project's trained version is offered the same
 // way (backend dedicated.start_chat; owner, 2026-11-18): approved for the environment on the project's Deploy page, on a
 // GPU that holds it or one of the workspace's machines, and called as OpenAI's chat completions.
-// Backend: app_api.py workspace/dedicated/ (list, start), workspace/dedicated/<id>/stop/, and the Use dialog's app keys:
+// Backend: app_api.py workspace/dedicated/ (list, start), workspace/dedicated/<id>/stop/, DELETE workspace/dedicated/<id>/
+// (delete one that has ended: stopped or failed; a running one is stopped first), and the Use dialog's app keys:
 // workspace/dedicated/<id>/app-key/ (make one), app-keys/ (the list) and app-keys/<key>/revoke/.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Activity, Check, Code, Copy, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw, Rocket, Server, Square, Wallet } from 'lucide-vue-next';
+import { Activity, Check, Code, Copy, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw, Rocket, Server, Square, Trash2, Wallet } from 'lucide-vue-next';
 import '../deployments.css';
 import DeploymentHeader from './DeploymentHeader.vue';
 import DeploymentMetrics from './DeploymentMetrics.vue';
@@ -25,7 +26,7 @@ import {
   dedicatedModels, missingApproval, dedicatedState, anyStarting, DEDICATED_HOST, DEDICATED_SOURCES, deployableOpenModels,
   dedicatedMachinesFor, machineKind, openModelLine, missingOpenModel, dedicatedSource, useLanguages, useInstall, usesInstall,
   useSnippet, dedicatedOfProject, projectStartProblem, focusDeploymentsTab, APP_KEY_ONCE, reusableApps,
-  appKeyLine, revokeWarning,
+  appKeyLine, revokeWarning, dedicatedDeletable, DEDICATED_DELETE_WARNING,
 } from '../api/workspace.js';
 
 // projectRef: the project whose Deploy page this is ('' on the workspace Deployments page). chat: that project is a chat
@@ -199,6 +200,25 @@ async function confirmStop() {
   } finally { stopBusy.value = false; schedulePoll(); }
 }
 
+// "Delete" (a stopped or failed one only; the backend refuses a running one): confirmed in a dialog first.
+const deleting = ref(null); const deleteBusy = ref(false); const deleteError = ref('');
+function askDelete(d) { deleting.value = d; deleteError.value = ''; }
+async function confirmDelete() {
+  if (!deleting.value || deleteBusy.value) return;
+  deleteBusy.value = true;
+  const name = deleting.value.name;
+  try {
+    const body = await workspaceApi.deleteDedicated(deleting.value.id);
+    takePage(body);
+    dedSaid.value = body?.said || `${name} is deleted.`; announce.value = dedSaid.value;
+    deleting.value = null;
+  } catch (e) {
+    deleteError.value = e.message;
+    // Deleted by someone else meanwhile, or an answer that never came: the list is read again.
+    if (e.status === 404 || e.code === 'timeout' || e.code === 'network') loadDedicated();
+  } finally { deleteBusy.value = false; }
+}
+
 // "Use": how an app calls a live deployment, with copy chips that say "Copied" for 2 seconds.
 // A photo deployment is called with AADML's SDK; an open chat model with OpenAI's own client (its address is the base URL).
 const using = ref(null); const language = ref(''); const copied = ref(''); const copyError = ref('');
@@ -320,6 +340,7 @@ onUnmounted(() => { gone = true; stopPolling(); clearTimeout(copiedTimer); });
               <td class="row-actions"><div class="ded-acts">
                 <UiButton v-if="d.state==='live'" class="small" :aria-label="`Use ${d.name}`" @click="openUse(d)"><Code :size="14" aria-hidden="true"/> Use</UiButton>
                 <UiButton v-if="d.state==='live' || d.state==='starting'" class="small" :aria-label="`Stop ${d.name}`" @click="askStop(d)"><Square :size="13" aria-hidden="true"/> Stop</UiButton>
+                <UiButton v-if="dedicatedDeletable(d)" class="small" :aria-label="`Delete ${d.name}`" @click="askDelete(d)"><Trash2 :size="13" aria-hidden="true"/> Delete</UiButton>
               </div></td>
             </tr>
           </tbody>
@@ -424,6 +445,17 @@ onUnmounted(() => { gone = true; stopPolling(); clearTimeout(copiedTimer); });
         <div class="dialog-actions">
           <UiButton @click="stopping=null">Keep it running</UiButton>
           <UiButton variant="primary" class="danger" :disabled="stopBusy" @click="confirmStop"><Square :size="13" aria-hidden="true"/> {{ stopBusy ? 'Stopping…' : 'Stop deployment' }}</UiButton>
+        </div>
+      </template>
+    </UiDialog>
+
+    <UiDialog :open="!!deleting" :title="deleting ? `Delete ${deleting.name}?` : ''" @close="deleting=null">
+      <template v-if="deleting">
+        <p class="dialog-description">{{ DEDICATED_DELETE_WARNING }}</p>
+        <p v-if="deleteError" class="field-error" role="alert">{{ deleteError }}</p>
+        <div class="dialog-actions">
+          <UiButton @click="deleting=null">Keep it</UiButton>
+          <UiButton variant="primary" class="danger" :disabled="deleteBusy" @click="confirmDelete"><Trash2 :size="13" aria-hidden="true"/> {{ deleteBusy ? 'Deleting…' : 'Delete deployment' }}</UiButton>
         </div>
       </template>
     </UiDialog>

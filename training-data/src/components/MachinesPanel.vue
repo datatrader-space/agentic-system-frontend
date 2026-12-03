@@ -3,7 +3,7 @@
 // The person's whole part is the one command shown here; training and running models on a machine are chosen on the
 // Train tab and the Deployments page's Edge Devices tab. Backend: training_models_data/machines_api.py.
 import { computed, onUnmounted, ref } from 'vue';
-import { Check, Copy, Pencil, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
+import { Check, Copy, FolderKanban, Pencil, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -12,7 +12,7 @@ import MachineNeeds from './MachineNeeds.vue';
 import MachineAgentLog from './MachineAgentLog.vue';
 import MachineDiagnostics from './MachineDiagnostics.vue';
 import MachineCleanup from './MachineCleanup.vue';
-import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand, machineLabel, machineNameProblem, MACHINE_NAME_MAX } from '../api/machines.js';
+import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand, machineLabel, machineNameProblem, MACHINE_NAME_MAX, projectChoices, projectsToSave, projectsSaid, projectsChosen, TRASHED_NOTE } from '../api/machines.js';
 
 const props = defineProps({ embedded: Boolean });
 const emit = defineEmits(['changed']);
@@ -86,6 +86,32 @@ async function confirmRename() {
   finally { renameBusy.value = false; }
 }
 
+// ── the projects it works for (an Admin; machines_api.machine_projects, audited) ─────────────────────────────────
+// Every project, or only the projects chosen from the workspace's (the server takes only its own workspace's).
+const scoping = ref(null); const scopeMode = ref('every'); const scopeChosen = ref([]);
+const scopeBusy = ref(false); const scopeError = ref('');
+const scopeChoices = computed(() => (scoping.value ? projectChoices(data.value?.projects, scoping.value) : []));
+const scopeToSave = computed(() => projectsToSave(scopeMode.value, scopeChosen.value));
+function startScope(m) {
+  scoping.value = m; scopeError.value = '';
+  // A project now in the Trash is not ticked; a machine limited only to such projects stays limited until the Admin
+  // ticks another project or chooses Every project on purpose.
+  scopeChosen.value = projectsChosen(m);
+  scopeMode.value = (m.projects || []).length ? 'only' : 'every';
+}
+async function confirmScope() {
+  if (!scoping.value || scopeBusy.value) return;
+  if (scopeToSave.value === null) { scopeError.value = 'Choose at least one project, or Every project.'; return; }
+  scopeBusy.value = true; scopeError.value = '';
+  try {
+    const row = await machinesApi.setProjects(scoping.value.id, scopeToSave.value);
+    scoping.value = null;
+    announce(projectsSaid(row));
+    await load();
+  } catch (e) { scopeError.value = e.message; }
+  finally { scopeBusy.value = false; }
+}
+
 onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTimer); clearInterval(clock); });
 </script>
 
@@ -128,6 +154,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
           <MachineCleanup v-if="data.may_manage" :machine="m"/>
         </div>
         <div v-if="data.may_manage" class="machine-actions">
+          <UiButton :aria-label="`Projects ${machineLabel(m)} works for`" @click="startScope(m)"><FolderKanban :size="16" aria-hidden="true"/> Projects</UiButton>
           <UiButton :aria-label="`Rename ${machineLabel(m)}`" @click="startRename(m)"><Pencil :size="16" aria-hidden="true"/> {{ m.machine_name ? 'Rename' : 'Name it' }}</UiButton>
           <UiButton :aria-label="`Remove ${machineLabel(m)}`" @click="removing = m; removeError = ''"><Trash2 :size="16" aria-hidden="true"/> Remove</UiButton>
         </div>
@@ -192,6 +219,37 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
       </form>
     </UiDialog>
 
+    <UiDialog :open="!!scoping" :title="scoping ? `Projects ${machineLabel(scoping)} works for` : ''" @close="scoping = null">
+      <form v-if="scoping" @submit.prevent="confirmScope">
+        <fieldset class="scope-field">
+          <legend class="field-label">Projects it works for</legend>
+          <label class="scope-option">
+            <input v-model="scopeMode" type="radio" name="machine-scope" value="every" @change="scopeError = ''">
+            <span><strong>Every project</strong><small>It may train and run models for any project of this workspace.</small></span>
+          </label>
+          <label class="scope-option">
+            <input v-model="scopeMode" type="radio" name="machine-scope" value="only" :disabled="!scopeChoices.length" @change="scopeError = ''">
+            <span><strong>Only the projects I choose</strong><small>Work for any other project of this workspace is refused on it.</small></span>
+          </label>
+        </fieldset>
+        <fieldset v-if="scopeMode === 'only'" class="scope-field scope-list" aria-describedby="machine-scope-help">
+          <legend class="visually-hidden">Projects</legend>
+          <label v-for="p in scopeChoices" :key="p.id" class="scope-check">
+            <input v-model="scopeChosen" type="checkbox" :value="p.id" :disabled="p.trashed" @change="scopeError = ''">
+            <span>{{ p.name }}<small v-if="p.trashed"> (in the Trash)</small><small v-else-if="p.hidden"> (chosen before; you are not a member of it)</small></span>
+          </label>
+        </fieldset>
+        <p v-if="scopeMode === 'only' && scopeChoices.some(p => p.trashed)" class="field-help">{{ TRASHED_NOTE }}</p>
+        <p v-if="scopeError" id="machine-scope-help" class="field-error" role="alert">{{ scopeError }}</p>
+        <p v-else-if="!scopeChoices.length" id="machine-scope-help" class="field-help">This workspace has no project you are a member of yet, so it works for every project.</p>
+        <p v-else-if="scopeMode === 'only'" id="machine-scope-help" class="field-help">Only projects of this workspace are listed.</p>
+        <div class="dialog-actions">
+          <UiButton type="button" @click="scoping = null">Cancel</UiButton>
+          <UiButton variant="primary" type="submit" :disabled="scopeBusy || scopeToSave === null">{{ scopeBusy ? 'Saving…' : 'Save' }}</UiButton>
+        </div>
+      </form>
+    </UiDialog>
+
     <UiDialog :open="!!removing" :title="removing ? `Remove ${machineLabel(removing)}?` : ''" @close="removing = null">
       <p class="dialog-description">Its key stops working at once. Training it has not finished fails, and models it serves stop. To use the machine again, add it with a new command.</p>
       <p v-if="removeError" class="field-error" role="alert">{{ removeError }}</p>
@@ -216,6 +274,19 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
 .machine-main{min-width:0;flex:1}
 .machine-actions{display:flex;gap:8px;flex-wrap:wrap}
 .rename-input{display:block;margin-top:8px;min-height:44px}
+.scope-field{border:0;margin:0 0 12px;padding:0;min-width:0;display:grid;gap:8px}
+.scope-option{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:10px 12px;border:1px solid #dce0e8;border-radius:9px;background:#fff;cursor:pointer}
+.scope-option:has(input:checked){border-color:var(--aadml-focus);background:var(--aadml-tint)}
+.scope-option:focus-within,.scope-check:focus-within{outline:2px solid var(--aadml-focus);outline-offset:2px}
+.scope-option input,.scope-check input{margin-top:3px;width:16px;height:16px;flex-shrink:0}
+.scope-option span{display:grid;gap:2px;min-width:0}
+.scope-option strong{font-size:14px;color:#162139}
+.scope-option small{font-size:12px;line-height:1.5;color:#4c5d74}
+.scope-list{max-height:260px;overflow:auto;gap:2px;padding:4px;border:1px solid #e3e8ef;border-radius:9px}
+.scope-check{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px;border-radius:7px;cursor:pointer;font-size:13px;color:#1d2a42;overflow-wrap:anywhere}
+.scope-check input{margin:0}
+.scope-check:hover{background:#f6f8fb}
+.scope-check small{color:#5f6d82;font-size:12px}
 .machine-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .machine-title strong{font-size:14px;overflow-wrap:anywhere}
 .machine-row p{margin:4px 0 0}

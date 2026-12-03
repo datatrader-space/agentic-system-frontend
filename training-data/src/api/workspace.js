@@ -42,6 +42,9 @@ export const workspaceApi = {
     timeoutMs: SLOW,
   }),
   stopDedicated: id => apiFetch(`${APP}/workspace/dedicated/${enc(id)}/stop/`, { method: 'POST', body: {}, timeoutMs: SLOW }),
+  // Delete one that has ended (stopped or failed): it leaves the list for good; a running one is refused (409, "Stop it
+  // first"). Its charges, calls and audit events are kept. Answers the page, as a stop does.
+  deleteDedicated: id => apiFetch(`${APP}/workspace/dedicated/${enc(id)}/`, { method: 'DELETE', timeoutMs: SLOW }),
   // An app key that calls this deployment, in one step (the app, its access in the deployment's environment, a key):
   // the key is in this one answer only. Live, 2026-11-18: the Use dialog sent people to Connect app, whose tmd_ keys
   // only send records in, and the call was refused.
@@ -156,6 +159,11 @@ export function dedicatedState(deployment) {
 }
 
 export const anyStarting = deployments => (deployments || []).some(deployment => deployment.state === 'starting');
+
+// A deployment is deleted only once it has ended (the backend refuses a running one: it is stopped first, on its own
+// confirmation). What the delete dialog says.
+export const dedicatedDeletable = deployment => ['stopped', 'failed'].includes(deployment?.state);
+export const DEDICATED_DELETE_WARNING = 'Its address stops working for good, and no app key can call it again. Its usage history is kept.';
 
 // ── an open model as is (TRAINING_OPEN_MODELS_PLAN.md section 4) ──
 export const DEDICATED_SOURCES = [
@@ -570,7 +578,7 @@ export const projectLink = (ref, page) => `#project/${enc(ref)}/${page}`;
 // Trying a published model is three steps, in this order. A model made ready once stays ready: its first step is done.
 export const TRY_STEPS = [
   ['preparing', 'Make it ready', 'Its published weights are turned into the form this server answers from. About a minute, and only once.'],
-  ['starting', 'Start its test server', 'A trained model is placed on the shared test server in a few seconds; a published model starts a server of its own, in a few minutes.'],
+  ['starting', 'Start its test server', 'The machine you chose is started and the model is loaded on it: getting the machine takes 20 to 30 seconds, loading the model a few minutes.'],
   ['ready', 'Try a photo', 'Choose a photo: what the model finds is drawn on it. The photo is not kept.'],
 ];
 

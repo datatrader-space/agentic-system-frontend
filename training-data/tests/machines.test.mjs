@@ -145,3 +145,42 @@ test('a machine name is plain printable text of 1 to 40 characters', () => {
   assert.match(machineNameProblem('x'.repeat(41)), /at most 40 characters/);
   for (const bad of ['TI' + String.fromCharCode(10) + 'TAN', 'TI' + String.fromCharCode(9) + 'TAN', 'a' + String.fromCharCode(0) + 'b', 'a' + String.fromCharCode(0x85) + 'b']) assert.match(machineNameProblem(bad), /plain text/, JSON.stringify(bad));
 });
+
+// ── "Projects it works for" (backend machines_api.machine_projects) ──
+import { projectChoices, projectsToSave, projectsSaid, projectsChosen, TRASHED_NOTE } from '../src/api/machines.js';
+
+test('the checklist is the workspace projects the person sees, then the machine\'s other chosen ones, never dropped', () => {
+  const page = [{ id: 1, name: 'Leads' }, { id: 2, name: 'Support bot' }];
+  assert.deepEqual(projectChoices(page, { projects: [] }), [
+    { id: 1, name: 'Leads', trashed: false, hidden: false }, { id: 2, name: 'Support bot', trashed: false, hidden: false }]);
+  assert.deepEqual(projectChoices(page, { projects: [{ id: 2, name: 'Support bot' }, { id: 9, name: 'Private' }] }), [
+    { id: 1, name: 'Leads', trashed: false, hidden: false }, { id: 2, name: 'Support bot', trashed: false, hidden: false }, { id: 9, name: 'Private', trashed: false, hidden: true }]);
+  assert.deepEqual(projectChoices(null, null), []);
+  assert.deepEqual(projectChoices([{ id: null, name: 'x' }, null], { projects: [null] }), []);
+});
+
+test('Save sends [] for every project, the chosen ids otherwise, and nothing while none is chosen', () => {
+  assert.deepEqual(projectsToSave('every', [1, 2]), []);
+  assert.deepEqual(projectsToSave('only', [2, '1', 2]), [2, 1]);
+  assert.equal(projectsToSave('only', []), null);                  // [] would mean every project: not sent
+  assert.equal(projectsToSave('only', ['x', 0, -3]), null);
+});
+
+test('the saved choice is said in words', () => {
+  assert.equal(projectsSaid({ label: 'TITAN (3198bb)', projects: [] }), 'TITAN (3198bb) works for every project.');
+  assert.equal(projectsSaid({ label: 'TITAN (3198bb)', projects: [{ id: 1, name: 'Leads' }, { id: 2, name: 'Walls' }] }),
+    'TITAN (3198bb) works only for Leads, Walls.');
+});
+
+test('a project it was limited to that is now in the Trash is named so, never ticked, and never widens the limit', () => {
+  const machine = { label: 'TITAN (3198bb)', projects: [{ id: 1, name: 'Leads', trashed: false }, { id: 7, name: 'Old walls', trashed: true }] };
+  assert.equal(projectsLine(machine), 'Only Leads, Old walls (in the Trash)');
+  assert.equal(projectsSaid(machine), 'TITAN (3198bb) works only for Leads, Old walls (in the Trash).');
+  assert.deepEqual(projectChoices([{ id: 1, name: 'Leads' }], machine), [
+    { id: 1, name: 'Leads', trashed: false, hidden: false }, { id: 7, name: 'Old walls', trashed: true, hidden: false }]);
+  assert.deepEqual(projectsChosen(machine), [1]);                        // ticked to begin with: not the trashed one
+  assert.deepEqual(projectsToSave('only', projectsChosen(machine)), [1]);
+  // Limited only to trashed projects: nothing is ticked and nothing may be saved until a project or Every project is chosen.
+  assert.equal(projectsToSave('only', projectsChosen({ projects: [{ id: 7, name: 'Old walls', trashed: true }] })), null);
+  assert.equal(TRASHED_NOTE, "A project in the Trash is taken off this machine's list when you save.");
+});

@@ -126,8 +126,16 @@ export function machinesQuery({ version, model, task, epochs, generation } = {})
 export const GEN_TASK_WORDS = {
   'text-to-image': 'Text to image', 'image-to-image': 'Image to image',
   'text-to-video': 'Text to video', 'image-to-video': 'Image to video',
+  'image-edit': 'Image to image: edits learnt from pairs',
 };
 export const genTaskWords = task => GEN_TASK_WORDS[task] || task || '';
+// The tasks a base offers THIS project (training() ``generation.tasks``, diffusion_runs.PROJECT_TASKS): an image
+// generation project any but an edit, a video generation project a video task, an Image to image project the edit
+// only. Without the project's list (an older server), the base's own.
+export const projectGenTasks = (base, projectTasks) => {
+  const own = base?.tasks || [];
+  return Array.isArray(projectTasks) ? own.filter(t => projectTasks.includes(t)) : own;
+};
 
 export function generationForm(settings = {}) {
   return {
@@ -187,7 +195,11 @@ export function primaryFigure(figures) {
   return first ? `${first.label} ${first.value}` : '';
 }
 
-export const runKindWords = run => (run?.kind === 'hf' ? 'Open photo model' : run?.kind === 'diffusion' ? 'Generation LoRA' : '');
+// A run's kind in words (TrainingRun.kind): an open photo model's, a generation LoRA's, or a search, tabular or
+// forecasting model's (example_runs.KINDS); '' for the Train page's own engine.
+const RUN_KIND_WORDS = { hf: 'Open photo model', diffusion: 'Generation LoRA', embed: 'Search and similarity model',
+  tabular: 'Tabular model', forecast: 'Forecasting model' };
+export const runKindWords = run => RUN_KIND_WORDS[run?.kind] || '';
 
 // ── captions ─────────────────────────────────────────────────────────────────────────────────────────────────
 

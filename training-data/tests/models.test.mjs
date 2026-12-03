@@ -140,14 +140,16 @@ test('the run and evaluation views offer a log only when the attempt has one, an
   const studio = await read('ProjectStudio.vue');
   assert.ok(studio.includes('<AttemptsTable :attempts="runView.attempts'), 'the run view lists its attempts');
   assert.ok(!studio.includes("@click=\"runAct('cancel')\""), 'the run Cancel opens a confirmation');
-  for (const name of ['LlmTrain.vue', 'LlmAnalytics.vue']) {
+  // A language-model or picture and text run's view is one component (ChatRunView), opened by both Train pages.
+  for (const name of ['ChatRunView.vue', 'LlmAnalytics.vue']) {
     const page = await read(name);
     assert.ok(!page.includes("@click=\"move('cancel')\""), `${name}: Cancel opens a confirmation`);
     assert.ok(page.includes('<UiDialog') && page.includes('<AttemptsTable :attempts="opened.attempts'), name);
   }
+  for (const name of ['LlmTrain.vue', 'TrainKindForm.vue']) assert.ok((await read(name)).includes('<ChatRunView '), name);
   const view = await read('ModelEvaluations.vue');
   assert.ok(view.includes('<AttemptsTable :attempts="detail.attempts"') && view.includes('@click="act(\'cancel\')"') && view.includes('<UiDialog'));
-  for (const name of ['ProjectStudio.vue', 'LlmTrain.vue', 'LlmAnalytics.vue', 'ModelEvaluations.vue', 'RunProvenance.vue', 'AttemptsTable.vue', '../App.vue']) {
+  for (const name of ['ProjectStudio.vue', 'LlmTrain.vue', 'ChatRunView.vue', 'TrainKindForm.vue', 'LlmAnalytics.vue', 'ModelEvaluations.vue', 'RunProvenance.vue', 'AttemptsTable.vue', '../App.vue']) {
     const page = (await read(name)).replace(/\b(confirmCancelRun|confirmCancel|confirmMove)\(/g, '');
     assert.ok(!/(^|[^\w.])(confirm|alert|prompt)\(/m.test(page), `${name}: no native dialog`);
   }

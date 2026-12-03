@@ -62,7 +62,7 @@ async function removeOpened() {
 const prep = ref(null); const settings = ref({ base_model: '', max_length: 1024 }); const saving = ref(false);
 const running = ref(false); const run = ref(null); const actionFilter = ref(''); const told = ref('');
 const chosenModel = computed(() => prep.value?.base_models.find(m => m.key === settings.value.base_model));
-const USE = { paid: 'Commercial use allowed', terms: 'Commercial use with its licence’s conditions', research: 'Research and testing only: never released' };
+const USE = { paid: 'Commercial use allowed', terms: 'Commercial use with its licence’s conditions', research: 'Research licence: a model trained from it is marked research-only' };
 
 async function loadPreparation() {
   error.value = '';

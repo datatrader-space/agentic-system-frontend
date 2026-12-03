@@ -156,7 +156,7 @@ test('the four views show the block and the one attempts table; the block starts
   assert.ok(block.includes('<details v-if="groups.length || config" class="provenance-used">'), 'a details element without open');
   assert.ok(!/<details[^>]*\sopen\b/.test(block), 'nothing is open at first');
   assert.ok(block.includes(":title=\"r.sha\"") && block.includes('shortSha(r.sha)'), 'short sha, full value in its title');
-  for (const [name, what] of [['ProjectStudio.vue', 'run'], ['LlmTrain.vue', 'run'], ['ModelEvaluations.vue', 'evaluation'], ['LlmAnalytics.vue', 'evaluation']]) {
+  for (const [name, what] of [['ProjectStudio.vue', 'run'], ['ChatRunView.vue', 'run'], ['ModelEvaluations.vue', 'evaluation'], ['LlmAnalytics.vue', 'evaluation']]) {
     const page = await read(name);
     assert.ok(page.includes(`what="${what}"/>`) && page.includes('<RunProvenance :used='), `${name}: the block`);
     assert.ok(page.includes('<AttemptsTable :attempts='), `${name}: the attempts table`);

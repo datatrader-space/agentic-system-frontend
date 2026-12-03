@@ -72,7 +72,9 @@ test('the editor sends no place with Find Objects, its preference or click-to-la
   assert.match(editor, /<ModelSourcePicker v-model="samModel" :sources="samSources" :disabled="samBusy"\/>/);
   // The model used is still remembered silently, without a place.
   assert.match(editor, /liveApi\.detectPreference\(props\.state\.ref,body\.started_model\)\.then\(kept=>\{meta\.value\.detect\.preference=kept\.preference;\}\)/);
-  assert.match(editor, /Each new click asks SAM 3 for a new outline\$\{samPrice \? `, charged \$\{samPrice\}` : ''\}, paid from your balance\./);
+  // Smart Select and Box to outline are charged once a photo per session (point_label_api SESSION_MINUTES), never a click.
+  assert.match(editor, /The first \$\{tool==='smart' \? 'click' : 'box'\} on a photo prepares it for SAM 3\$\{samPrice \? `, charged \$\{samPrice\} once` : ', charged once'\}/);
+  assert.doesNotMatch(editor, /Each new click asks SAM 3/);
   assert.match(samSelection, /message\.value = captured\.why \|\| 'SAM 3 cannot outline this photo now\.'/);
   assert.doesNotMatch(samSelection, /captured\.where|run location/);
 });

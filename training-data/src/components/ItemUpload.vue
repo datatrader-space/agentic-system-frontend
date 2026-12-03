@@ -115,7 +115,7 @@ const namesClasses = computed(() => ['action', 'sound_classify', 'text_classify'
 </script>
 <template>
   <div class="item-upload">
-    <p v-if="!mayUpload" class="field-error" role="note">Your role in this project does not upload. Ask an Owner of the project for the Uploader role.</p>
+    <p v-if="!mayUpload" class="field-error" role="note">Your role in this project does not upload. Ask an Owner of the project for the Data preparer role.</p>
     <SpeakerConsent v-if="task === 'voice'" v-model="speaker" :project="project" />
     <section class="panel" aria-labelledby="item-upload-heading">
       <h2 id="item-upload-heading"><Upload :size="18" aria-hidden="true" /> Add {{ noun }}</h2>

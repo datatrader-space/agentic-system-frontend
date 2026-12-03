@@ -1,20 +1,21 @@
 <script setup>
 // The Train tab's runs of any open photo model (hf-train: object detection, semantic or instance segmentation) and of
-// an image or video generation model's LoRA (diffusion-train), ADM-1365. Backend: training_models_data/app_api.py
-// training() (``open_models``, ``hf_tasks``, ``generation``), runs/ (``task`` or ``generation``), runs/machines/
-// (hf_runs.py, diffusion_runs.py, placement.py). What it offers comes from the server, with why a model cannot be
-// trained now and its GPU numbers (never hidden); the server checks every value again before a run starts, and
-// nothing starts before the person approves the machine (MachinePicker.confirm).
+// an image or video generation model's LoRA, or an Image to image edit LoRA from pairs (diffusion-train), ADM-1365,
+// ADM-1437. Backend: training_models_data/app_api.py training() (``open_models``, ``hf_tasks``, ``generation`` with the
+// ``tasks`` this project may learn, ``costs``), runs/ (``task`` or ``generation``), runs/machines/ (hf_runs.py,
+// diffusion_runs.py, placement.py). What it offers comes from the server, with why a model cannot be trained now and its
+// GPU numbers (never hidden); the server checks every value again before a run starts, and nothing starts before the
+// person approves the machine (MachinePicker.confirm), which says the most the run can cost there.
 import { computed, nextTick, ref, watch } from 'vue';
 import { Cpu, Play, Sparkles, WandSparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import MachinePicker from './MachinePicker.vue';
-import { trainApi, startKeys, NO_ANSWER_START } from '../api/train.js';
+import { trainApi, startKeys, startRun, NO_ANSWER_START } from '../api/train.js';
 import { unanswered } from '../api/models.js';
 import { defaultTask, startingSettings, settingsForm, settingsBody, gpuLine, needsLine, machinesQuery,
-  generationForm, generationBody, genTaskWords } from '../api/anyModel.js';
+  generationForm, generationBody, genTaskWords, projectGenTasks } from '../api/anyModel.js';
 
 const props = defineProps({ projectRef: { type: String, required: true }, training: { type: Object, required: true } });
 const emit = defineEmits(['started']);
@@ -67,22 +68,25 @@ function startNow() { reviewing.value = false; if (picker.value) picker.value.co
 async function start(body, startKeysOf, busyRef, errorRef) {
   if (!body) return;
   busyRef.value = true; errorRef.value = ''; said.value = '';
-  const sent = { ...body, key: startKeysOf.keyFor(body), ...(body.generation ? (genCompute.value ? { compute: genCompute.value } : {}) : (compute.value ? { compute: compute.value } : {})) };
   try {
-    const run = await trainApi.start(props.projectRef, sent);
-    startKeysOf.started();
+    const run = await startRun(props.projectRef, body, startKeysOf, body.generation ? genCompute.value : compute.value);
     said.value = `Run ${run.number} started on ${run.version}.`;
     emit('started', run.number);
   } catch (e) {
     errorRef.value = unanswered(e) ? NO_ANSWER_START : e.message;
   } finally { busyRef.value = false; }
 }
+// What a review says of the cost when the picker has no price to say it from yet: the machine's, before it starts.
+const COST_LATER = 'Said with the machine it trains on, before anything starts';
+// The server's start allowance (training() ``costs``): with the run's time limit, the picker says the most it can cost.
+const allowance = computed(() => props.training.costs?.start_allowance_seconds ?? null);
 const reviewRows = computed(() => (made && !made.generation ? [
   ['Model', `${chosen.value?.name || made.model} by ${chosen.value?.publisher || ''}`],
   ['Task', taskOf.value?.label || made.task], ['Version', made.version],
   ['Settings', `${made.settings.epochs} epochs, learning rate ${made.settings.learning_rate}, batch ${made.settings.batch_size}, ${made.settings.resolution} px, weight decay ${made.settings.weight_decay}${made.settings.lora ? `, LoRA rank ${made.settings.lora.r}` : ''}${made.settings.freeze_backbone ? ', backbone frozen' : ''}${made.settings.augmentation ? `, flip chance ${made.settings.augmentation.horizontal_flip}` : ''}`],
   ['Maximum runtime', runtimes.value.find(r => r.value === made.max_runtime)?.label || `${made.max_runtime} s`],
   ['Runs on', compute.value ? (compute.value.startsWith('machine:') ? 'Your machine chosen under “Where it trains”' : 'The GPU chosen under “Where it trains”') : 'Auto: the machine it finds is shown for your approval'],
+  ['Most it can cost', picker.value?.costText || COST_LATER],
 ] : []));
 
 // ── an image or video generation model's LoRA ──
@@ -92,12 +96,19 @@ const genVersions = computed(() => gen.value?.versions || []);
 const baseKey = ref(''); const genTask = ref(''); const genVersion = ref(''); const genRuntime = ref(props.training.default_runtime || 3600);
 const genForm = ref(generationForm());
 const genBase = computed(() => bases.value.find(b => b.value === baseKey.value) || null);
-watch(bases, list => { if (!list.some(b => b.value === baseKey.value)) baseKey.value = (list.find(b => b.trainable) || list[0])?.value || ''; }, { immediate: true });
+// What this project may learn (``generation.tasks``): a base offers only those of its own among them, and a base with
+// none of them is not trained here (an Image to image project learns an edit, which SDXL and InstructPix2Pix learn).
+const tasksOf = b => projectGenTasks(b, gen.value?.tasks);
+const edit = computed(() => (gen.value?.tasks || []).length === 1 && gen.value.tasks[0] === 'image-edit');
+const genTrainable = b => !!b?.trainable && tasksOf(b).length > 0;
+const genWhyNot = b => (!b?.trainable ? b?.why_not || ''
+  : tasksOf(b).length ? '' : `It does not learn what this project trains (${(gen.value?.tasks || []).map(genTaskWords).join(', ')}).`);
+watch(bases, list => { if (!list.some(b => b.value === baseKey.value)) baseKey.value = (list.find(genTrainable) || list[0])?.value || ''; }, { immediate: true });
 watch(genVersions, list => { if (!list.some(v => v.name === genVersion.value)) genVersion.value = list[0]?.name || ''; }, { immediate: true });
-watch(genBase, b => { genTask.value = b?.default_task || b?.tasks?.[0] || ''; }, { immediate: true });
+watch(genBase, b => { const own = tasksOf(b); genTask.value = own.includes(b?.default_task) ? b.default_task : own[0] || ''; }, { immediate: true });
 watch(gen, g => { if (g) genForm.value = generationForm(g.settings || {}); }, { immediate: true });
 const genCompute = ref(''); const genPicker = ref(null); const genNeeds = ref(null); const genTooSmall = ref('');
-const genCanAsk = computed(() => !!(genVersion.value && genBase.value?.trainable));
+const genCanAsk = computed(() => !!(genVersion.value && genTrainable(genBase.value)));
 const loadGenPlaces = computed(() => {
   const asked = machinesQuery({ generation: true, version: genVersion.value, model: genBase.value?.value, task: genTask.value });
   const ref_ = props.projectRef;
@@ -120,11 +131,14 @@ function genReview() {
 }
 function genStartNow() { genReviewing.value = false; if (genPicker.value) genPicker.value.confirm(() => start(genMade, genKeys, genBusy, genError)); else start(genMade, genKeys, genBusy, genError); }
 const genReviewRows = computed(() => (genMade ? [
-  ['Base model', genBase.value?.name || genMade.model], ['Task', genTaskWords(genMade.task)], ['Caption version', genMade.version],
+  ['Base model', genBase.value?.name || genMade.model], ['Task', genTaskWords(genMade.task)],
+  [edit.value ? 'Version of pairs' : 'Caption version', genMade.version],
   ['Settings', `rank ${genMade.settings.rank}, ${genMade.settings.max_train_steps} steps, learning rate ${genMade.settings.learning_rate}`],
-  ['Trigger words', (genMade.settings.trigger_words || []).join(', ') || 'None'],
-  ['Sample prompts', String((genMade.settings.sample_prompts || []).length)],
+  // An edit run's samples are its held-out pairs, each input photo edited by its instruction: no prompts of its own.
+  ...(edit.value ? [] : [['Trigger words', (genMade.settings.trigger_words || []).join(', ') || 'None'],
+    ['Sample prompts', String((genMade.settings.sample_prompts || []).length)]]),
   ['Maximum runtime', runtimes.value.find(r => r.value === genMade.max_runtime)?.label || `${genMade.max_runtime} s`],
+  ['Most it can cost', genPicker.value?.costText || COST_LATER],
 ] : []));
 const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 </script>
@@ -135,38 +149,41 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 
     <!-- An image or video generation project: a LoRA of a generation model AADML hosts, from a caption version. -->
     <section v-if="gen" class="panel training-config" :aria-labelledby="`gen-title-${uid}`" data-test="gen-train">
-      <h2 :id="`gen-title-${uid}`"><WandSparkles :size="18" aria-hidden="true"/> Train a generation model</h2>
-      <p>A LoRA teaches one of AADML's image or video generation models your subject or style, from this project's captioned photos. Each base says whether it can be trained now, and why not.</p>
+      <h2 :id="`gen-title-${uid}`"><WandSparkles :size="18" aria-hidden="true"/> {{ edit ? 'Train an image to image model' : 'Train a generation model' }}</h2>
+      <p v-if="edit">A LoRA teaches one of AADML's image generation models to change a photo the way an instruction asks, from this project's pairs: the photo, the photo wanted and the instruction. Each base says whether it can be trained now, and why not.</p>
+      <p v-else>A LoRA teaches one of AADML's image or video generation models your subject or style, from this project's captioned photos. Each base says whether it can be trained now, and why not.</p>
       <p v-if="gen.unavailable" class="any-note" role="note">{{ gen.unavailable }} A run on one of your own machines with an NVIDIA GPU can still start.</p>
-      <p v-if="!genVersions.length" class="field-error" role="note">No caption version yet: caption the photos, then create a dataset version for training.</p>
+      <p v-if="!genVersions.length" class="field-error" role="note">{{ edit ? 'No version of pairs yet: label the pairs, then create a dataset version for training.' : 'No caption version yet: caption the photos, then create a dataset version for training.' }}</p>
       <fieldset class="open-models">
         <legend>Base model</legend>
         <p v-if="!bases.length">No generation model is hosted by AADML now.</p>
-        <label v-for="b in bases" :key="b.value" :class="['model-choice', { active: baseKey === b.value, unavailable: !b.trainable }]">
-          <input v-model="baseKey" type="radio" :name="`gen-base-${uid}`" :value="b.value" :disabled="!b.trainable" :aria-describedby="`gen-base-${b.value}-${uid}`">
+        <label v-for="b in bases" :key="b.value" :class="['model-choice', { active: baseKey === b.value, unavailable: !genTrainable(b) }]">
+          <input v-model="baseKey" type="radio" :name="`gen-base-${uid}`" :value="b.value" :disabled="!genTrainable(b)" :aria-describedby="`gen-base-${b.value}-${uid}`">
           <span class="open-model-text"><strong>{{ b.name }}</strong>
-            <small :id="`gen-base-${b.value}-${uid}`">{{ b.kind === 'video' || /video/.test(b.default_task || '') ? 'Video' : 'Image' }}{{ b.need_gb ? ` · about ${b.need_gb} GB of GPU memory to train (estimated)` : '' }}{{ b.largest_gpu_gb ? ` · AADML's largest GPU ${b.largest_gpu_gb} GB` : '' }}{{ b.trainable ? '' : `. ${b.why_not}` }}</small></span>
+            <small :id="`gen-base-${b.value}-${uid}`">{{ b.kind === 'video' || /video/.test(b.default_task || '') ? 'Video' : 'Image' }}{{ b.need_gb ? ` · about ${b.need_gb} GB of GPU memory to train (estimated)` : '' }}{{ b.largest_gpu_gb ? ` · AADML's largest GPU ${b.largest_gpu_gb} GB` : '' }}{{ genTrainable(b) ? '' : `. ${genWhyNot(b)}` }}</small></span>
           <UiBadge :tone="b.research_only ? 'purple' : 'green'">{{ b.research_only ? 'Research only' : (b.licence || 'Licence') }}</UiBadge>
         </label>
       </fieldset>
       <div class="form-grid">
-        <label class="field-label">Caption version<select v-model="genVersion" class="text-input"><option v-if="!genVersions.length" value="">No caption version yet</option><option v-for="v in genVersions" :key="v.name" :value="v.name">{{ v.title ? `${v.title} · ` : '' }}{{ v.name }} · {{ v.photos }} photos</option></select></label>
-        <label class="field-label">What it learns<select v-model="genTask" class="text-input" :disabled="!genBase?.tasks?.length"><option v-for="t in genBase?.tasks || []" :key="t" :value="t">{{ genTaskWords(t) }}</option></select></label>
+        <label class="field-label">{{ edit ? 'Version of pairs' : 'Caption version' }}<select v-model="genVersion" class="text-input"><option v-if="!genVersions.length" value="">{{ edit ? 'No version of pairs yet' : 'No caption version yet' }}</option><option v-for="v in genVersions" :key="v.name" :value="v.name">{{ v.title ? `${v.title} · ` : '' }}{{ v.name }} · {{ v.photos }} {{ edit ? 'pairs' : 'photos' }}</option></select></label>
+        <label class="field-label">What it learns<select v-model="genTask" class="text-input" :disabled="!tasksOf(genBase).length"><option v-for="t in tasksOf(genBase)" :key="t" :value="t">{{ genTaskWords(t) }}</option></select></label>
         <label class="field-label" :for="`gen-rank-${uid}`">LoRA rank<input :id="`gen-rank-${uid}`" v-model.lazy="genForm.rank" class="text-input" type="number" min="1" max="256" step="1" inputmode="numeric"></label>
         <label class="field-label" :for="`gen-max_train_steps-${uid}`">Steps<input :id="`gen-max_train_steps-${uid}`" v-model.lazy="genForm.max_train_steps" class="text-input" type="number" min="1" max="100000" step="1" inputmode="numeric"></label>
         <label class="field-label" :for="`gen-learning_rate-${uid}`">Learning rate<input :id="`gen-learning_rate-${uid}`" v-model.lazy="genForm.learning_rate" class="text-input" type="number" min="0.0000001" max="0.01" step="any" inputmode="decimal"></label>
         <label class="field-label">Maximum runtime<select v-model="genRuntime" class="text-input"><option v-for="r in runtimes" :key="r.value" :value="r.value">{{ r.label }}</option></select></label>
-        <label class="field-label wide" :for="`gen-trigger_words-${uid}`">Trigger words<input :id="`gen-trigger_words-${uid}`" v-model="genForm.trigger_words" class="text-input" maxlength="600" placeholder="e.g. sks mug" :aria-describedby="`gen-trigger-help-${uid}`"><small :id="`gen-trigger-help-${uid}`" class="field-help">Separated by commas, at most 8. A prompt with them asks for what this LoRA learnt.</small></label>
-        <label class="field-label wide" :for="`gen-sample_prompts-${uid}`">Sample prompts<textarea :id="`gen-sample_prompts-${uid}`" v-model="genForm.sample_prompts" class="text-input" rows="3" maxlength="4200" placeholder="One a line, e.g. a photo of sks mug on a beach" :aria-describedby="`gen-prompts-help-${uid}`"/><small :id="`gen-prompts-help-${uid}`" class="field-help">At most 8. The run makes a picture of each at the end, for you to judge it by.</small></label>
+        <!-- An edit run's samples are its held-out pairs (each input photo edited by its own instruction): it takes no
+             sample prompts (ml/diffusion_train families.check_edit) and its instructions are its words. -->
+        <template v-if="!edit"><label class="field-label wide" :for="`gen-trigger_words-${uid}`">Trigger words<input :id="`gen-trigger_words-${uid}`" v-model="genForm.trigger_words" class="text-input" maxlength="600" placeholder="e.g. sks mug" :aria-describedby="`gen-trigger-help-${uid}`"><small :id="`gen-trigger-help-${uid}`" class="field-help">Separated by commas, at most 8. A prompt with them asks for what this LoRA learnt.</small></label>
+        <label class="field-label wide" :for="`gen-sample_prompts-${uid}`">Sample prompts<textarea :id="`gen-sample_prompts-${uid}`" v-model="genForm.sample_prompts" class="text-input" rows="3" maxlength="4200" placeholder="One a line, e.g. a photo of sks mug on a beach" :aria-describedby="`gen-prompts-help-${uid}`"/><small :id="`gen-prompts-help-${uid}`" class="field-help">At most 8. The run makes a picture of each at the end, for you to judge it by.</small></label></template>
       </div>
       <div v-if="genCanAsk">
-        <MachinePicker ref="genPicker" v-model="genCompute" :load="loadGenPlaces" :disabled="genBusy" legend="Where it trains"/>
+        <MachinePicker ref="genPicker" v-model="genCompute" :load="loadGenPlaces" :disabled="genBusy" legend="Where it trains" :max-runtime="Number(genRuntime)" :start-allowance="allowance"/>
         <p v-if="needsLine(genNeeds)" class="any-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(genNeeds) }}</p>
         <p v-if="genTooSmall" class="field-error" role="note">{{ genTooSmall }}</p>
       </div>
       <p v-if="genError" class="field-error" role="alert">{{ genError }}</p>
       <p v-if="genBusy" class="dialog-description" role="status">Starting the run. Getting a machine for it can take up to a minute or two; keep this page open.</p>
-      <UiButton variant="primary" :disabled="genBusy || !genCanAsk || !!props.training.refused" @click="genReview"><Play :size="15" aria-hidden="true"/> Review generation training</UiButton>
+      <UiButton variant="primary" :disabled="genBusy || !genCanAsk || !!props.training.refused" @click="genReview"><Play :size="15" aria-hidden="true"/> {{ edit ? 'Review image to image training' : 'Review generation training' }}</UiButton>
     </section>
 
     <!-- Any open photo model the workspace added: trained by hf-train for the task chosen. -->
@@ -208,11 +225,11 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
           </fieldset>
         </div>
         <div v-if="canAsk">
-          <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains"/>
+          <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
           <p v-if="needsLine(needs)" class="any-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(needs) }}</p>
           <p v-if="tooSmall" class="field-error" role="note">{{ tooSmall }}</p>
         </div>
-        <p v-if="chosen?.research_only" class="any-note">{{ chosen.name }} is published for research or evaluation only ({{ chosen.licence_name }}): a model trained from it is never released to an app.</p>
+        <p v-if="chosen?.research_only" class="any-note">{{ chosen.name }} is published for research or evaluation only ({{ chosen.licence_name }}): a model trained from it is marked research-only; check the licence before commercial use.</p>
         <p v-if="blocked" class="field-error" role="note">{{ blocked }}</p>
         <p v-if="error" class="field-error" role="alert">{{ error }}</p>
         <p v-if="busy" class="dialog-description" role="status">Starting the run. Getting a machine for it can take up to a minute or two; keep this page open.</p>
