@@ -32,6 +32,7 @@ import {
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, codesRead, frameCodesText, windowText, readCalls, readPriceText, chargeText, termsRequired,
   answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo,
+  workflowCostReader,
 } from '../api/streaming.js';
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────
@@ -190,6 +191,13 @@ const askedConsentFor = ref('');
 const workflowListens = computed(() => form.value.useWorkflow && !!chosenWorkflow.value
   && (chosenWorkflow.value.listens || askedConsentFor.value === chosenWorkflow.value.id));
 watch(workflowListens, on => { if (on) form.value.listen = false; });
+// What one frame of the chosen workflow costs at the chosen fps (ADM-1448 Phase 3, backend frames.frame_cost), read
+// again whenever the workflow or the fps changes while the dialog is open; a refusal is shown in the server's words.
+const workflowCost = ref({ loading: false, view: null, error: '' });
+const costReader = workflowCostReader(state => { workflowCost.value = state; });
+watch(() => [creating.value, form.value.useWorkflow, String(form.value.workflow || ''), Number(form.value.fps)], ([open, use, id, fps]) => {
+  if (open && use && id) costReader.read(id, fps); else costReader.clear();
+});
 const ANSWERERS = ['useModel', 'useDetector', 'useFind', 'useWorkflow'];
 for (const key of ANSWERERS) {
   watch(() => form.value[key], on => { if (on) for (const other of ANSWERERS) if (other !== key) form.value[other] = false; });
@@ -632,6 +640,19 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
           <p v-if="fieldErrors.fps" class="field-error" role="alert">{{ fieldErrors.fps }}</p>
         </fieldset>
 
+        <section v-if="form.useWorkflow && form.workflow" class="st-cost" aria-labelledby="st-cost-h" aria-live="polite" :aria-busy="workflowCost.loading" data-test="st-workflow-cost">
+          <h4 id="st-cost-h"><Wallet :size="15" aria-hidden="true"/> What a frame costs</h4>
+          <p v-if="workflowCost.loading" class="st-help"><LoaderCircle class="spin" :size="13" aria-hidden="true"/> Reading what a frame of this workflow costs…</p>
+          <p v-else-if="workflowCost.error" class="field-error" data-test="st-cost-error">{{ workflowCost.error }}</p>
+          <template v-else-if="workflowCost.view">
+            <p class="st-cost-head" data-test="st-cost-head">{{ workflowCost.view.headline }}</p>
+            <ul v-if="workflowCost.view.lines.length" class="st-cost-steps">
+              <li v-for="l in workflowCost.view.lines" :key="l.key"><span>{{ l.step }}</span><span>{{ l.paid }}</span></li>
+            </ul>
+            <p v-if="workflowCost.view.left" class="st-help" data-test="st-cost-left">{{ workflowCost.view.left }}</p>
+          </template>
+        </section>
+
         <p v-if="cap" class="st-cap" aria-live="polite">{{ cap }}{{ atOnce }}</p>
         <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
         <div class="st-actions">
@@ -784,6 +805,14 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
 .st-code-type{font-size:11px;font-weight:600;color:#4c5d74;white-space:nowrap}
 .st-code-value{color:#162139;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 .st-code-at{font-size:11px;color:#5f6d82;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-cost{margin:18px 0 0;padding:10px 14px;border:1px solid #dfe4ee;border-radius:9px}
+.st-cost h4{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:#1d2a42}
+.st-cost-head{margin:6px 0 0;font-size:14px;font-weight:600;color:#1d2a42;font-variant-numeric:tabular-nums}
+.st-cost-steps{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;font-size:12.5px;color:#22304a}
+.st-cost-steps li{display:flex;justify-content:space-between;gap:12px;min-width:0}
+.st-cost-steps li span:first-child{min-width:0;overflow-wrap:anywhere}
+.st-cost-steps li span:last-child{color:#5f6d82;text-align:right;font-variant-numeric:tabular-nums}
+.st-cost .field-error{margin:6px 0 0}
 .st-cap{margin:20px 0 0!important;padding:10px 14px;border-radius:9px;background:#f4f6fa;color:#22304a!important;font-size:13px}
 .st-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
 .st-actions .button{min-height:44px}

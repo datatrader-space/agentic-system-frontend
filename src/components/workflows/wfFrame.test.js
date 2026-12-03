@@ -46,8 +46,9 @@ describe('a frame workflow', () => {
     // run on a frame but are never offered. Alert people and Camera device run only in an event workflow.
     // ADM-1448 Phase 2 adds 15: Classify, Ask a vision model, Read text, Read codes, Recognise people, Sounds heard, Find
     // keypoints, the five drawings, Blur, Object removed and Left behind (Record clip is an event workflow's).
-    expect(labels).toHaveLength(37)
-    expect(labels).toEqual(expect.arrayContaining(['Classify', 'Ask a vision model', 'Sounds heard', 'Blur', 'Object removed', 'Left behind']))
+    // ADM-1448 Phase 3 adds Custom code (frame).
+    expect(labels).toHaveLength(38)
+    expect(labels).toEqual(expect.arrayContaining(['Custom code (frame)', 'Classify', 'Ask a vision model', 'Sounds heard', 'Blur', 'Object removed', 'Left behind']))
     expect(labels).not.toContain('Record clip')
     expect(labels).toEqual(expect.arrayContaining(['Motion', 'Track objects', 'In zone', 'Time in zone', 'Line counter', 'Count', 'Stays / absent',
       'Only every', 'Schedule window', 'Raise event', 'Outputs']))
@@ -61,6 +62,6 @@ describe('a frame workflow', () => {
     const json = JSON.parse(JSON.stringify(fixture))
     json.steps.find((s) => s.type === 'logic.delay').frame_mode = true
     setStepRegistry(json)
-    expect(frameStepLabels()).toHaveLength(38)
+    expect(frameStepLabels()).toHaveLength(39)
   })
 })

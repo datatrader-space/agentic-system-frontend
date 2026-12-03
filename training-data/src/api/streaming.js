@@ -4,6 +4,7 @@
 // or a saved video source. Every rule is the backend's; the checks here only say early what it would say.
 import { activeWorkspace, ApiError, apiFetch } from './client.js';
 import { timeAgo, usdText } from './workspace.js';
+import { usd } from './costBenchmark.js';
 
 const APP = '/training-data/app';
 const enc = encodeURIComponent;
@@ -63,6 +64,10 @@ export const streamingApi = {
   // The annotated video of a stream whose workflow draws its objects (VISION_WORKFLOWS_PLAN.md 5.3): {url, expires_in},
   // a link made only when asked, after the right to the stream is checked (404 while there is none).
   video: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/video/`),
+  // What one frame of a published frame workflow costs a stream of this workspace at `fps`, step by step (ADM-1448
+  // Phase 3, backend frames.frame_cost): {workflow, fps, floor_usd, complete, steps}. 404 for another workspace's
+  // workflow, 400 for a draft or an fps not offered.
+  workflowCost: (id, fps) => apiFetch(`${APP}/workspace/stream-workflows/${enc(id)}/cost/?fps=${enc(fps)}`),
 };
 
 // ── the annotated video (a capped stream on an uploaded video or a kept recording, answered by a workflow with a
@@ -490,6 +495,72 @@ export const WORKFLOW_BUILDER_PATH = '/dashboard/workflow-builder';
 export const WORKFLOW_LISTENS = "This workflow has a Sounds heard step: the stream listens to the camera with that step's sound model. Nothing of the sound is kept, only what was heard.";
 export const LISTEN_CONSENT = 'The people near this camera are told that its sound is analysed.';
 export const NO_FRAME_WORKFLOW = 'No workflow can answer frames yet. In the Workflow Builder, make one that starts with "Each camera frame", then publish it.';
+
+// ── what one frame of the chosen workflow costs (ADM-1448 Phase 3; backend frames.frame_cost) ─────────────────────
+// Each step says how it is paid (`charged`): per_image (its price a frame is known), per_second (Custom code (frame):
+// its sandbox's running seconds; on a stream `usd` is a second's price over the fps, with `usd_per_second`),
+// per_token (a vision model through the router: by the tokens it reads and writes, not known before it runs; `usd`
+// null) or none. `floor_usd` adds every known `usd`; `complete` is false when a step's price is not in it.
+const HOUR = 3600;
+const decimal = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+// A small dollar figure from a number: kept to 8 places, as the backend's decimals are, then shown by usd().
+const money = value => usd(Number(value).toFixed(8).replace(/\.?0+$/, '') || '0');
+function stepPaid(step) {
+  const each = decimal(step.usd);
+  const second = decimal(step.usd_per_second);
+  if (step.charged === 'per_image') return each === null ? '' : `${usd(step.usd)} a frame`;
+  if (step.charged === 'per_second') {
+    const rate = second === null ? '' : `, ${usd(step.usd_per_second)} a second`;
+    return each === null ? `by its sandbox's running seconds${rate}` : `${usd(step.usd)} a frame (sandbox time${rate})`;
+  }
+  if (step.charged === 'per_token') return 'by the tokens its vision model reads and writes';
+  return '';
+}
+// The cost as the start dialog shows it: { headline, lines: [{ key, step, paid }], left: '' | why some steps are not in
+// the figure }. The step names are the workflow's own text, shown as text.
+export function frameCostView(cost) {
+  if (!cost || typeof cost !== 'object') return null;
+  const fps = decimal(cost.fps) || 1;
+  const floor = decimal(cost.floor_usd) ?? 0;
+  const steps = (Array.isArray(cost.steps) ? cost.steps : []).filter(s => s && s.charged && s.charged !== 'none');
+  const name = s => String(s.step || s.node_id || 'A step').slice(0, 120);
+  const lines = steps.map((s, i) => ({ key: `${s.node_id || i}`, step: name(s), paid: stepPaid(s) }));
+  const fpsText = `${fps} frame${fps === 1 ? '' : 's'} a second`;
+  const headline = `At least ${money(floor)} a frame, ${money(floor * fps * HOUR)} an hour at ${fpsText}.`;
+  const byToken = steps.filter(s => s.charged === 'per_token' && decimal(s.usd) === null).map(name);
+  const bySecond = steps.filter(s => s.charged === 'per_second' && decimal(s.usd) === null).map(name);
+  const parts = [];
+  if (byToken.length) parts.push(`${quoteList(byToken)} ${byToken.length === 1 ? 'is' : 'are'} paid by the token (a vision model)`);
+  if (bySecond.length) parts.push(`${quoteList(bySecond)} ${bySecond.length === 1 ? 'is' : 'are'} paid by sandbox seconds`);
+  const left = cost.complete === false
+    ? `${parts.length ? parts.join(', and ') : 'Some steps are paid as they run'}, so ${parts.length && byToken.length + bySecond.length === 1 ? 'it is' : 'they are'} not in this figure.`
+    : '';
+  return { headline, lines, left };
+}
+function quoteList(names) {
+  const quoted = names.map(n => `"${n}"`);
+  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}` : quoted[0];
+}
+
+// Reads the cost each time the workflow or the fps changes; an answer to an older choice is dropped (the person moved
+// on). `onChange(state)` is told { loading, view, error }: error is the server's own words (404 another workspace's
+// workflow, 400 a draft or a bad fps).
+export function workflowCostReader(onChange, fetchCost = (id, fps) => streamingApi.workflowCost(id, fps)) {
+  let asked = 0;
+  return {
+    async read(id, fps) {
+      const mine = ++asked;
+      onChange({ loading: true, view: null, error: '' });
+      try {
+        const cost = await fetchCost(id, fps);
+        if (mine === asked) onChange({ loading: false, view: frameCostView(cost), error: '' });
+      } catch (e) {
+        if (mine === asked) onChange({ loading: false, view: null, error: e?.message || 'What a frame costs could not be read.' });
+      }
+    },
+    clear() { asked += 1; onChange({ loading: false, view: null, error: '' }); },
+  };
+}
 
 // The codes a stream read, newest first, as the page lists them: [{ key, type, value, frame, t }]. The server gives
 // them newest first (`codes`); a value is untrusted text, shown as text only and cut to its limit.

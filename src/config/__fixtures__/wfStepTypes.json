@@ -5604,11 +5604,257 @@
    "branches": []
   },
   {
+   "type": "action.frame_code",
+   "category": "vision",
+   "label": "Custom code (frame)",
+   "sub": "Your Python on each frame, in a sandbox",
+   "order": 61,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "code": "",
+    "image": "{{trigger.image}}",
+    "detections": "",
+    "values": [],
+    "outputs": [],
+    "returns_detections": false,
+    "returns_image": false,
+    "timeout_seconds": 5
+   },
+   "fields": [
+    {
+     "key": "code",
+     "type": "textarea",
+     "mono": true,
+     "rows": 16,
+     "title": "Code (Python)",
+     "placeholder": "def process(frame):\n    people = [i for i in frame.items if i['class'] == 'person']\n    return {'people': len(people)}",
+     "help": "A function process(frame) that returns a dict. frame.image (a Pillow image), frame.image_bytes, frame.detections and frame.items (its objects), frame.values (the values below), frame.state (a dict kept from frame to frame, JSON, at most 64 KB), frame.number and frame.t. Return each output declared below by its name, 'detections' (a list of objects) when Returns objects is on, and 'image' (a Pillow image, or JPEG or PNG bytes) when Returns a picture is on. It runs in a sandbox with no internet and no keys, loaded once per stream."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "The picture the code is given (frame.image). Objects and a picture the code returns are placed on it."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Objects the code is given (frame.detections, frame.items): a Find objects, Track objects or In zone step's detections."
+    },
+    {
+     "key": "values",
+     "type": "kv",
+     "title": "Values (optional)",
+     "addLabel": "+ Add value",
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "value or {{...}}"
+      }
+     ],
+     "help": "Named values the code reads as frame.values['name']: a number, text, or an earlier step's output."
+    },
+    {
+     "key": "outputs",
+     "type": "kv",
+     "title": "Outputs",
+     "addLabel": "+ Add output",
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "kind",
+       "ph": "kind",
+       "options": [
+        [
+         "number",
+         "Number"
+        ],
+        [
+         "text",
+         "Text"
+        ],
+        [
+         "boolean",
+         "Yes / no"
+        ],
+        [
+         "json",
+         "JSON"
+        ]
+       ]
+      }
+     ],
+     "help": "What the code returns, by name; the next steps read {{nodes.<id>.output.<name>}}. The code must return each one (None for nothing), and nothing else."
+    },
+    {
+     "key": "returns_detections",
+     "type": "boolean",
+     "title": "Returns objects",
+     "help": "The code returns 'detections': a list of objects {class, score, box [x1, y1, x2, y2] in pixels of the Image, polygon, ...any other fields}, for the Draw, Count, Router and Outputs steps."
+    },
+    {
+     "key": "returns_image",
+     "type": "boolean",
+     "title": "Returns a picture",
+     "help": "The code returns 'image', for example the frame with its own drawing."
+    },
+    {
+     "key": "timeout_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "title": "Time per frame (seconds)",
+     "help": "A frame on which the code takes longer fails, and the code is started again. 5 unless changed."
+    }
+   ],
+   "hint": "Runs in a sandbox, never on AADML's servers: one sandbox per stream (per batch, per call), started on the first frame with the code loaded once, closed when the stream stops. Its running time is paid from your balance, as every sandbox. A frame on which the code fails fails this step with the error and its line; 5 failed frames in a row stop the stream. Choose an example to start from.",
+   "output_sample": {
+    "missing": 1,
+    "values": {
+     "missing": 1
+    },
+    "count": 2,
+    "ms": 12,
+    "printed": "",
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        60,
+        120
+       ],
+       "polygon": null,
+       "helmet": true,
+       "vest": false,
+       "ok": false,
+       "label": "Missing vest"
+      }
+     ]
+    },
+    "image": {
+     "kind": "image",
+     "id": "(image)"
+    }
+   },
+   "outputs": {
+    "<name>": {
+     "kind": "any",
+     "description": "each output you declared, by its name"
+    },
+    "values": {
+     "kind": "object",
+     "description": "the declared outputs together {name: value}"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "the objects the code returned (Returns objects)"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects the code returned (Returns objects)"
+    },
+    "image": {
+     "kind": "image",
+     "description": "the picture the code returned (Returns a picture)"
+    },
+    "printed": {
+     "kind": "text",
+     "description": "what the code printed on this frame"
+    },
+    "ms": {
+     "kind": "number",
+     "description": "how long the code took on this frame, in milliseconds"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ],
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": [],
+   "examples": [
+    {
+     "name": "safety_gear",
+     "title": "Safety gear: match helmets and vests to people, red or green",
+     "code": "# Safety gear (E4): is each person wearing a helmet and a vest?\n# Detections: people, helmets and vests (Find objects, then In zone).\n# It answers each person with helmet, vest and ok, boxes them green (ok) or red (missing gear) on the\n# picture, and counts the people missing gear.\nfrom PIL import ImageDraw\n\n\ndef share_inside(gear, person):\n    \"\"\"How much of the gear's box lies inside the person's box (0 to 1).\"\"\"\n    gx1, gy1, gx2, gy2 = gear[\"box\"]\n    px1, py1, px2, py2 = person[\"box\"]\n    width = max(0.0, min(gx2, px2) - max(gx1, px1))\n    height = max(0.0, min(gy2, py2) - max(gy1, py1))\n    return width * height / max(1e-6, (gx2 - gx1) * (gy2 - gy1))\n\n\ndef process(frame):\n    people = [i for i in frame.items if i[\"class\"] == \"person\"]\n    helmets = [i for i in frame.items if i[\"class\"] == \"helmet\"]\n    vests = [i for i in frame.items if i[\"class\"] == \"vest\"]\n    picture = frame.image.copy()\n    pen = ImageDraw.Draw(picture)\n    answered, missing = [], 0\n    for person in people:\n        helmet = any(share_inside(h, person) > 0.5 for h in helmets)\n        vest = any(share_inside(v, person) > 0.5 for v in vests)\n        ok = helmet and vest\n        if not ok:\n            missing += 1\n        lacking = [name for name, worn in ((\"helmet\", helmet), (\"vest\", vest)) if not worn]\n        answered.append(dict(person, helmet=helmet, vest=vest, ok=ok,\n                             label=\"OK\" if ok else \"Missing \" + \" and \".join(lacking)))\n        pen.rectangle(person[\"box\"], outline=(0, 200, 0) if ok else (220, 0, 0), width=3)\n    return {\"missing\": missing, \"people\": len(people), \"detections\": answered, \"image\": picture}\n",
+     "outputs": [
+      {
+       "name": "missing",
+       "kind": "number"
+      },
+      {
+       "name": "people",
+       "kind": "number"
+      }
+     ],
+     "values": [],
+     "returns_detections": true,
+     "returns_image": true,
+     "detections": "Find objects with the classes person, helmet, vest (then In zone)"
+    },
+    {
+     "name": "fill_level",
+     "title": "Bottle fill level: liquid area / bottle area, \"Fill: 63%\"",
+     "code": "# Bottle fill level (E5): liquid area / bottle area, per bottle.\n# Detections: bottles and liquid, with outlines (a segmentation model; a box is used when there is no outline).\n# Values: limit, the fill % under which a bottle counts as under-filled.\n# It answers each bottle with fill (0 to 100) and label \"Fill: 63%\" (a Draw labels step writes {{label}}),\n# the lowest fill and how many bottles are under the limit.\n\n\ndef area(item):\n    outline = item.get(\"polygon\")\n    if outline and len(outline) >= 3:\n        total = 0.0\n        for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1]):\n            total += x1 * y2 - x2 * y1\n        return abs(total) / 2.0\n    x1, y1, x2, y2 = item[\"box\"]\n    return max(0.0, x2 - x1) * max(0.0, y2 - y1)\n\n\ndef centre_inside(item, box):\n    x1, y1, x2, y2 = item[\"box\"]\n    cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0\n    return box[0] <= cx <= box[2] and box[1] <= cy <= box[3]\n\n\ndef process(frame):\n    limit = float(frame.values.get(\"limit\") or 50)\n    bottles = [i for i in frame.items if i[\"class\"] == \"bottle\"]\n    liquid = [i for i in frame.items if i[\"class\"] == \"liquid\"]\n    answered = []\n    for bottle in bottles:\n        filled = sum(area(part) for part in liquid if centre_inside(part, bottle[\"box\"]))\n        fill = int(round(100.0 * min(1.0, filled / max(area(bottle), 1e-6))))\n        answered.append(dict(bottle, fill=fill, label=\"Fill: %d%%\" % fill))\n    fills = [b[\"fill\"] for b in answered]\n    return {\"lowest\": min(fills) if fills else None, \"under\": sum(1 for f in fills if f < limit),\n            \"detections\": answered}\n",
+     "outputs": [
+      {
+       "name": "lowest",
+       "kind": "number"
+      },
+      {
+       "name": "under",
+       "kind": "number"
+      }
+     ],
+     "values": [
+      {
+       "name": "limit",
+       "value": "80"
+      }
+     ],
+     "returns_detections": true,
+     "returns_image": false,
+     "detections": "A segmentation model that finds bottle and liquid, with outlines"
+    }
+   ]
+  },
+  {
    "type": "data.sql",
    "category": "data",
    "label": "SQL database",
    "sub": "Postgres, MySQL / MariaDB, SQL Server",
-   "order": 61,
+   "order": 62,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6015,7 +6261,7 @@
    "category": "data",
    "label": "MongoDB",
    "sub": "Find, insert, update, delete, aggregate",
-   "order": 62,
+   "order": 63,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6292,7 +6538,7 @@
    "category": "data",
    "label": "Redis",
    "sub": "Get, set, keys, hashes, lists, publish",
-   "order": 63,
+   "order": 64,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6548,7 +6794,7 @@
    "category": "trigger",
    "label": "New database rows",
    "sub": "New rows in a table or collection",
-   "order": 64,
+   "order": 65,
    "trigger": true,
    "executable": true,
    "billable": false,

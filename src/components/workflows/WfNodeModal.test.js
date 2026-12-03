@@ -10,6 +10,7 @@ import WfNodeModal from './WfNodeModal.vue'
 import { fakeCatalog, fakeDoc, fakeRun } from './wfNodeModal.testHarness'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
 import { confirmState, _settleConfirm } from '@/composables/useConfirm'
+import { wfDef } from '@/config/wfNodeDefinitions'
 
 const people = vi.hoisted(() => ({ results: [] }))
 const peopleApi = vi.hoisted(() => vi.fn(async () => ({ data: { results: people.results } })))
@@ -108,7 +109,8 @@ describe('WfNodeModal: the compact step window', () => {
     expect(q('[aria-label="Make the window narrow"]').getAttribute('aria-pressed')).toBe('true')
     q('[aria-label="Help for this step"]').click()
     await tick()
-    expect(q('.wfw-help').textContent).toContain('A tool that only reads runs at once.')
+    // The step's hint, in the registry's words (workflows run on their own authorization: no approval card).
+    expect(q('.wfw-help').textContent).toContain(wfDef('action.tool').hint)
     expect(q('.wfw-help').textContent).toContain('{{nodes.fetch.output}}')
   })
 

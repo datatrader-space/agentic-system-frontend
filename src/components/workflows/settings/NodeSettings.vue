@@ -87,6 +87,8 @@
         <ScheduleWindowSettings v-else-if="type === 'logic.schedule_window'" />
         <AlertSettings v-else-if="type === 'action.alert'" />
         <CameraDeviceSettings v-else-if="type === 'action.camera_device'" />
+        <!-- ADM-1448 Phase 3: Custom code (frame), its examples and what the code sees -->
+        <FrameCodeSettings v-else-if="type === 'action.frame_code'" />
 
         <SchemaForm v-else-if="type === 'llm.call'" :fields="fields" :exclude="['model_id']" />
 
@@ -152,6 +154,7 @@ import ScheduleWindowSettings from './ScheduleWindowSettings.vue'
 import AlertSettings from './AlertSettings.vue'
 import CameraDeviceSettings from './CameraDeviceSettings.vue'
 import SoundsSettings from './SoundsSettings.vue'
+import FrameCodeSettings from './FrameCodeSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 

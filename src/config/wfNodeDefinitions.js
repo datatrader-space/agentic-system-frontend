@@ -45,6 +45,9 @@
 //                 heard ["heard", "quiet"], Object removed ["removed", "none"] and Left behind ["left", "none"] too
 //   branchesFrom  'routes' when the server sends `"branches": "routes"` (a Router, ADM-1413 plan §9.1): the outputs are
 //                 read from the step's own data.routes, plus `fallback` while data.fallback is true
+//   examples      code to start from (server `examples`, ADM-1448 Phase 3: Custom code (frame), frame_code_examples.py):
+//                 [{ name, title, code, outputs, values, returns_detections, returns_image, detections }], where
+//                 `detections` says which step to put before it
 //   frameMode     the step may run on a camera frame, in a workflow that starts with "Each camera frame" (server
 //                 `frame_mode`; ADM-1351 phase 2): a stream refuses a frame workflow with any other step
 
@@ -121,6 +124,8 @@ export const WF_ICONS = Object.freeze({
   'vision.object_removed': 'lucide:package-x',
   'vision.left_behind': 'lucide:luggage',
   'action.record_clip': 'lucide:clapperboard',
+  // ADM-1448 Phase 3 (plan §3.2 Custom code, D8): the person's Python on each frame, in one sandbox per stream.
+  'action.frame_code': 'lucide:file-code-2',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the
@@ -181,6 +186,7 @@ export function setStepRegistry(json) {
       inputs: s.inputs && typeof s.inputs === 'object' ? s.inputs : {},
       branches: Array.isArray(s.branches) ? s.branches.filter((b) => typeof b === 'string' && b) : [],
       branchesFrom: s.branches === 'routes' ? 'routes' : null,
+      examples: Array.isArray(s.examples) ? s.examples.filter((e) => e && typeof e === 'object' && e.name) : [],
     }
   }
   for (const k of Object.keys(WF_NODE_DEFS)) delete WF_NODE_DEFS[k]

@@ -74,6 +74,8 @@ const CONFIGURED = {
   'vision.object_removed': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
   'vision.left_behind': (d) => isSet(d.detections) && (!d.zone || shapeDrawn(d.zone, 3)),
   'action.record_clip': (d) => isSet(d.event),
+  // ADM-1448 Phase 3: Custom code (frame) needs its code and the picture it is given.
+  'action.frame_code': (d) => isSet(d.code) && isSet(d.image),
   // Data (ADM-1363): a table, or a connection and what it reads (the server's check says the rest on Validate).
   'data.table': (d) => isSet(d.table),
   'trigger.table': (d) => isSet(d.table),
@@ -94,6 +96,15 @@ const shapeDrawn = (shape, least, most = 50) => {
 const listItems = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 // What Read text reads, in a word or two for the card (the registry's labels are long sentences).
 const READ_KINDS = { text: 'text', plate: 'number plates', badge: 'badge numbers' }
+
+// Custom code (frame) on its card: "Python code · missing, people · objects · picture" (its declared outputs, then what
+// else it returns); nothing while there is no code, so the card says "Needs setup".
+function frameCodePreview(d) {
+  if (!isSet(d.code)) return ''
+  const outs = (Array.isArray(d.outputs) ? d.outputs : []).map((o) => String(o?.name ?? '').trim()).filter(Boolean)
+  return ['Python code', outs.join(', '), d.returns_detections ? 'objects' : '', d.returns_image ? 'picture' : '']
+    .filter(Boolean).join(' · ')
+}
 
 // A condition's rules that name something to test.
 function conditionRules(d) {
@@ -230,6 +241,7 @@ export function nodeConfigPreview(type, data) {
       const zone = String(d.zone?.name ?? '').trim()
       return [d.zone && zone ? `in ${zone}` : 'whole picture', Number(d.stay_seconds) > 0 ? `alone ${d.stay_seconds}s` : ''].filter(Boolean).join(' · ')
     }
+    if (type === 'action.frame_code') return frameCodePreview(d)
     if (type === 'action.record_clip') return `${Number(d.before_seconds) || 0}s before · ${Number(d.after_seconds) || 0}s after`
     if (type === 'data.table') return d.operation === 'exists' ? 'exists / missing' : optionLabel(type, 'operation', d.operation || 'insert')
     if (type === 'trigger.table') return optionLabel(type, 'on', d.on || 'added')
