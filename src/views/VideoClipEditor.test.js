@@ -199,6 +199,103 @@ describe('VideoClipEditor', () => {
     expect(w.get('[role="dialog"]').text()).toContain('Export the video first')
   })
 
+  it("says the server's words when Lottie or the web page cannot be made, never [object Object]", async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => url === '/video/projects/p1/'
+      ? { data: { project_id: 'p1', title: 'Launch', aspect_ratio: '9:16', assets: [], active_video: { attachment_id: 'v9' } } } : base(url))
+    await open()
+    api.getTimelineLottie.mockRejectedValue({ response: { status: 400, data: { error: { code: 'nothing_to_export', message: 'There are no captions or overlays to put in a Lottie file.', field: 'timeline' } } } })
+    api.downloadWebPage.mockRejectedValue({ response: { status: 404, data: { error: { code: 'not_found', message: 'That video is not in your library.', field: 'video_id' } } } })
+    await button('Export').trigger('click')
+    await w.get('[data-test="cx-lottie"]').trigger('click'); await flushPromises()
+    const dialog = () => w.get('[role="dialog"]').text()
+    expect(dialog()).toContain('There are no captions or overlays to put in a Lottie file.')
+    await w.get('[data-test="cx-webpage"]').trigger('click'); await flushPromises()
+    expect(api.downloadWebPage).toHaveBeenCalledWith({ video_id: 'v9', project_id: 'p1', title: 'Launch' })
+    expect(dialog()).toContain('That video is not in your library.')
+    expect(dialog()).not.toContain('[object')
+  })
+
+  it('reads the project again when an export is ready, so the web page carries the new video', async () => {
+    vi.useFakeTimers()
+    await open()
+    api.post.mockResolvedValueOnce({ data: { job_id: 'e1', state: 'queued', operation: 'export' } })
+    await button('Export').trigger('click')
+    await w.get('[data-test="cx-export"]').trigger('click')
+    await flushPromises()
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => {
+      if (url === '/video/jobs/e1/') return { data: { job_id: 'e1', state: 'ready', operation: 'export' } }
+      if (url === '/video/projects/p1/') return { data: { project_id: 'p1', title: 'Launch', aspect_ratio: '9:16', assets: [], active_video: { attachment_id: 'new-video' } } }
+      return base(url)
+    })
+    await vi.advanceTimersByTimeAsync(4100)
+    await flushPromises()
+    expect(w.get('[role="dialog"]').text()).toContain('Done.')
+    await button('Close').trigger('click')
+    await button('Export').trigger('click')                               // the choices again, not the finished job
+    api.downloadWebPage.mockResolvedValue({ data: new Blob(['PK']) })
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:x'); globalThis.URL.revokeObjectURL = vi.fn()
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    await w.get('[data-test="cx-webpage"]').trigger('click'); await flushPromises()
+    expect(api.downloadWebPage).toHaveBeenCalledWith({ video_id: 'new-video', project_id: 'p1', title: 'Launch' })
+    expect(w.get('[role="dialog"]').text()).toContain('Web page downloaded.')
+    clicked.mockRestore()
+  })
+
+  it('exports only once the newest edits are saved, waiting for a save already on its way', async () => {
+    vi.useFakeTimers()
+    await open()
+    let answer
+    api.post.mockImplementationOnce(() => new Promise(r => { answer = r }))                         // the autosave, out
+    api.post.mockResolvedValueOnce({ data: { revision: 4, revision_id: 44 } })                        // the newer edit
+    api.post.mockResolvedValueOnce({ data: { job_id: 'e1', state: 'queued', operation: 'export' } })  // the export
+    await w.get('[data-id="a"]').trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+    await vi.advanceTimersByTimeAsync(2100)
+    await w.get('[data-id="a"]').trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+    await button('Export').trigger('click')
+    await w.get('[data-test="cx-export"]').trigger('click')
+    answer({ data: { revision: 3, revision_id: 43 } })
+    await flushPromises()
+    const calls = api.post.mock.calls.map(c => c[0])
+    expect(calls).toEqual(['/video/projects/p1/timeline/', '/video/projects/p1/timeline/', '/video/jobs/'])
+    expect(api.post.mock.calls[2][1].params.timeline_revision_id).toBe(44)
+  })
+
+  it('a viewer sees the timeline read only, says so, and cannot export', async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => url === '/video/projects/p1/'
+      ? { data: { project_id: 'p1', title: 'Launch', aspect_ratio: '9:16', assets: [], my_role: 'commenter', abilities: { view: true, comment: true, edit: false, export: false } } } : base(url))
+    await open()
+    expect(w.get('[data-test="ve-read-only"]').text()).toContain('You can view this project but not change it (you are a commenter)')
+    expect(w.text()).toContain('View only')
+    expect(button('Export').attributes('disabled')).toBeDefined()
+    await w.get('[data-id="a"]').trigger('keydown', { key: 'Enter' })
+    await w.get('[data-test="ve-delete"]').trigger('click')
+    expect(w.findAll('.ct-row')[0].findAll('[role="option"]')).toHaveLength(1)
+    await flushPromises()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('asks before the page is left with edits not saved yet, and not when everything is saved', async () => {
+    vi.useFakeTimers()
+    await open()
+    const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
+    expect(leave()).toBe(false)
+    api.post.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    await w.get('[data-id="a"]').trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(leave()).toBe(true)
+    await vi.advanceTimersByTimeAsync(2100)
+    await flushPromises()
+    expect(w.text()).toContain('could not be saved')
+    expect(leave()).toBe(true)                                              // the save failed: still not saved
+    api.post.mockResolvedValueOnce({ data: { revision: 3, revision_id: 43 } })
+    await w.get('[data-id="a"]').trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+    await vi.advanceTimersByTimeAsync(2100)
+    await flushPromises()
+    expect(leave()).toBe(false)
+  })
+
   it('without a project, it offers to start one', async () => {
     routeState.query = {}
     await open()

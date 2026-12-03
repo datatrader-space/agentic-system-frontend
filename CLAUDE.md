@@ -10,16 +10,20 @@ The policy text is loaded into every session by this import:
 
 @AGENTS.md
 
-## Training Data changes update the Training Data Help guides
+## Product changes update the product's in-app Help guides
 
-Owner's rule (sajid, 2026-12-03, ADM-1437). Anything added to or changed in Training Data (`training-data/src` here,
-`training_models_data/` in the backend: a page, a label, a limit, a price rule, an idle time, a project kind, a model,
-a camera way, a workflow step) updates the Help guide it makes untrue, or adds one, in the same release.
+Owner's rules (sajid, 2026-12-03: Training Data ADM-1437, Video Studio ADM-1444). Anything added to or changed in
+Training Data (`training-data/src` here, `training_models_data/` in the backend) or in Video Studio
+(`src/views/VideoStudio*`, `src/components/video*`, `src/components/clip-editor` here, `video_studio/` in the backend):
+a page, a label, a limit, a price rule, an idle time, a kind, a model, a step. It updates the Help guide it makes
+untrue, or adds one, in the same release.
 
-- The guides are data in the **backend**: `agent/training_help/<topic>.py` (one module per topic). Change them there,
-  from the code on origin/main, never from plans. After the backend deploy, `python manage.py
-  seed_training_data_help` publishes them (idempotent).
-- This repo shows them: `training-data/src/components/TrainingHelp.vue` (the Help item of the side navigation,
-  `#help`, `#help/<guide>`, `#help/<guide>/<heading>`), reading `GET /api/content/pages/?type=doc&parent=training-data`.
-  A new topic name needs its icon and blurb in `CATEGORY_INFO` there.
-- Tests: `node --test training-data/tests/help.test.mjs`.
+- The guides are data in the **backend**: `agent/training_help/` and `agent/video_studio_help/` (one module per topic),
+  sections of `agent/help_guides/`. Change them there, from the code on origin/main, never from plans. After the backend
+  deploy, `python manage.py seed_help_guides` publishes them (idempotent).
+- This repo shows them with ONE page, `src/components/help/GuideHelp.vue` (logic `src/help/guides.js`, sanitiser
+  `src/help/guideHtml.js`), hosted by `training-data/src/components/TrainingHelp.vue` (`#help/<guide>`) and
+  `src/views/VideoStudioHelp.vue` (`/dashboard/video-studio/help#guide/<guide>`, plus the live
+  `src/components/video/StudioModelGuide.vue`). A new topic name needs its icon and blurb in the host's `CATEGORIES`.
+- Tests: `node --test training-data/tests/help.test.mjs`, `npx vitest run src/views/VideoStudioHelp.test.js
+  src/components/video/StudioModelGuide.test.js`.

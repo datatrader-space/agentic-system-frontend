@@ -5,6 +5,7 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import api from '../../services/api'
+import { allProjects } from '../../services/videoProjects'
 import { useChatStore } from '../../stores/useChatStore'
 import { useVideoStore } from '../../stores/useVideoStore'
 import { notify } from '../../composables/useNotify'
@@ -16,7 +17,7 @@ async function open(){
   if(blocked.value)return
   dialog.value?.showModal();selected.value='';projects.value=[];error.value='';loading.value=true
   const seq=++sequence
-  try{const {data}=await api.get('/video/projects/');if(seq===sequence)projects.value=data.projects || []}
+  try{const rows=await allProjects();if(seq===sequence)projects.value=rows}
   catch{if(seq===sequence)error.value='Projects could not be loaded. Close this window and try again.'}
   finally{if(seq===sequence)loading.value=false}
 }

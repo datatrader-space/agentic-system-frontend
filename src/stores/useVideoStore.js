@@ -9,11 +9,18 @@
 import { defineStore } from 'pinia'
 import { thumbnailFor } from '../utils/mediaThumb'
 import api from '../services/api'
+import { allProjects } from '../services/videoProjects'
 import { LOOK_ID } from '../services/studioLooks'
 import { notify } from '../composables/useNotify'
 import { studioPath } from '../services/studioPaths'
 
 const TERMINAL = new Set(['ready', 'failed', 'cancelled'])
+// What Edit footage says while it has no source video (the composer's line and the refusal both say it).
+export const EDIT_SOURCE_NEEDED = 'Add the video to edit first (Edit footage needs a source video).'
+// "Stop waiting" (jobs.stop_waiting): nothing can stop a render at the provider, so a late result is still stored and
+// charged as usual (jobs.finalize settles it, never more than the most shown), and until it ends it is still one of
+// the person's paid jobs being made (jobs.authorize counts it against conf.max_active_paid_jobs).
+export const STOPPED_WAITING = 'If the provider still finishes, the result is kept in Versions and charged as usual. Until it ends, it still counts toward your paid jobs being made at once.'
 // Versions are read 50 at a time, newest first (GET /video/versions/); "Load older versions" asks for the next page.
 const VERSIONS_PAGE_SIZE = 50
 const blankVersions = () => ({ page: 0, hasMore: false, loading: false, error: '', activeAttachmentId: null })
@@ -234,6 +241,8 @@ export const useVideoStore = defineStore('video', {
       return state.image.models.find((m) => String(m.model_id) === String(id)) || null
     },
     imageShapes() { return (this.imageModel && this.imageModel.shapes) || ['1:1'] },
+    // Edit footage has its "Video to edit" (a file with the edit_source role).
+    hasEditSource() { return this.refs.some((r) => r.role === 'edit_source') },
     // An offered model that can edit footage (Edit footage proposes it when the chosen model cannot).
     editRoute() { return this.routes.find((r) => r.state === 'active' && canFor(r).edit) || null },
     // A model the person could switch to so this file can be used (the switch still goes through the
@@ -259,6 +268,10 @@ export const useVideoStore = defineStore('video', {
       if (state.previewAttachmentId) {
         const v = state.versions.find((x) => x.attachment_id === state.previewAttachmentId)
         if (v) return v
+        // A scene's take chosen in the panel's story strip (shown only, never restored; ADM-1444 B11).
+        const take = ((state.project && state.project.scenes) || []).map((s) => s.selected_take)
+          .find((t) => t && t.attachment_id === state.previewAttachmentId)
+        if (take) return take
       }
       if (state.project && state.project.active_video) return state.project.active_video
       const chosen = state.versions.find((x) => x.is_active)
@@ -590,7 +603,7 @@ export const useVideoStore = defineStore('video', {
         const edit = references.find((r) => r.role === 'edit_source')
         const base = baseAttachmentId || (edit && edit.attachment_id) || undefined
         if (kind === 'edit' && !base) {
-          notify.warning('Add the video to edit first (Edit footage needs a source video).')
+          notify.warning(EDIT_SOURCE_NEEDED)
           return false
         }
         const videoRequest = {
@@ -665,6 +678,8 @@ export const useVideoStore = defineStore('video', {
       const text = (prompt || '').trim()
       if (!text) return null
       if (this.pendingSwitch) { notify.warning('Apply the model change or keep the current model first.'); return null }
+      // Edit footage with no "Video to edit" is refused, never sent as a new paid clip (ADM-1444 B1: it became 'generate').
+      if (this.task === 'edit' && !this.hasEditSource) { notify.warning(EDIT_SOURCE_NEEDED); return null }
       if (this.unusableRefs.length) {
         notify.warning(`${this.unusableRefs[0].name}: this model ${this.unusableRefs[0].problem}. Remove it or choose another model.`)
         return null
@@ -773,7 +788,7 @@ export const useVideoStore = defineStore('video', {
     async stopWaiting(job) {
       try {
         this._put((await api.post(`/video/jobs/${job.job_id}/stop/`)).data)
-        notify.info('Stopped waiting. If the provider still finishes, the video is kept in Versions.')
+        notify.info(`Stopped waiting. ${STOPPED_WAITING}`)
       } catch (e) {
         notify.error(errText(e, 'Could not stop waiting.'))
       }
@@ -869,8 +884,8 @@ export const useVideoStore = defineStore('video', {
     // ── Library and Ingredients ───────────────────────────────────────────────────────────────────
     async loadLibraryProjects() {
       try {
-        const res = await api.get('/video/projects/')
-        this.libraryProjects = (res.data.projects || []).map((p) => ({ project_id: p.project_id, title: p.title || 'Untitled video' }))
+        // Every page (the filter lists them all; the list used to stop at 100, ADM-1444 B3).
+        this.libraryProjects = (await allProjects()).map((p) => ({ project_id: p.project_id, title: p.title || 'Untitled video' }))
       } catch {
         this.libraryProjects = []
       }

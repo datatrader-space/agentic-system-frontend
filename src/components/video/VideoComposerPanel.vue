@@ -77,7 +77,7 @@
             </button>
             <button type="button" role="menuitem" class="vcp-add-item" data-test="video-add-library" @click="fromLibrary">
               <span class="vcp-add-ic" aria-hidden="true" v-html="ICON.library"></span>
-              <span class="vcp-add-text"><span>Choose from the Library</span><small>Anything you uploaded or made, and your ingredients</small></span>
+              <span class="vcp-add-text"><span>Choose from the Library</span><small>Anything you uploaded or made, and your Elements</small></span>
             </button>
           </div>
           <input ref="fileEl" type="file" class="vcp-file" :accept="!isAgent && video.kind === 'image' ? 'image/*' : 'image/*,video/*,audio/*'" multiple @change="onPick" />
@@ -154,7 +154,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MediaThumb from '../common/MediaThumb.vue'
-import { useVideoStore } from '../../stores/useVideoStore'
+import { EDIT_SOURCE_NEEDED, useVideoStore } from '../../stores/useVideoStore'
 import { useChatStore } from '../../stores/useChatStore'
 import BottomSheet from './BottomSheet.vue'
 import VideoModelPicker from './VideoModelPicker.vue'
@@ -375,9 +375,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnOutside
 // The agent writes the video prompt from what the person typed, so a request needs their words.
 const preparing = ref(false)
 const isImage = computed(() => video.kind === 'image')
+// Edit footage needs its "Video to edit": without one the request would be a new paid clip (ADM-1444 B1).
+const needsEditSource = computed(() => !isImage.value && video.task === 'edit' && !video.hasEditSource)
 const primaryDisabled = computed(() => preparing.value || video.busy || chat.isBusy || !props.draft.trim()
   || !!video.pendingSwitch || video.unusableRefs.length > 0 || (!isImage.value && taskUnavailable.value)
-  || (isImage.value && !imageAvailable.value))
+  || needsEditSource.value || (isImage.value && !imageAvailable.value))
 const primaryLabel = computed(() => {
   if (video.busy || preparing.value) return 'Working…'
   if (isImage.value) return video.image.n === 1 ? 'Create image' : `Create ${video.image.n} images`
@@ -399,12 +401,13 @@ const hint = computed(() => {
   if (video.pendingSwitch) return 'Apply the model change or keep the current model to continue.'
   if (taskUnavailable.value) return `${currentName.value} cannot edit footage. Choose a model that can, or another task.`
   if (video.unusableRefs.length) return 'A file is not usable with this model. Remove it or choose another model.'
+  if (needsEditSource.value) return EDIT_SOURCE_NEEDED
   if (video.task === 'story') return 'Planning is free: the agent writes the scenes, then you render them.'
   return 'An estimate never spends anything; the render starts only when you press Generate on it.'
 })
 // Something the person has to act on before a request can go (the agent column shows only these).
 const blocked = computed(() => (isImage.value ? !imageAvailable.value : (!video.routes.length || taskUnavailable.value))
-  || !!video.pendingSwitch || video.unusableRefs.length > 0)
+  || !!video.pendingSwitch || video.unusableRefs.length > 0 || needsEditSource.value)
 
 async function onPrimary() {
   if (primaryDisabled.value) return

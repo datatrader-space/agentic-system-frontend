@@ -21,7 +21,8 @@ function readShortcuts() { try { return localStorage.getItem(SHORTCUTS_KEY) !== 
 function errorText(e, fallback) { return e?.response?.data?.error?.message || e?.message || fallback }
 const clone = v => JSON.parse(JSON.stringify(v))
 
-export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
+// `onFullScreen`: the page's way to put the monitor in full screen (or take it out), for the F key.
+export function useClipEditor({ autosaveMs = AUTOSAVE_MS, onFullScreen = null } = {}) {
   const projectId = ref('')
   const project = shallowRef(null)
   const doc = shallowRef(null)          // the whole document (what is saved)
@@ -43,7 +44,7 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
   const media = reactive({})            // attachment id → the server's prepared-media view (length, previews, strip)
   const state = reactive({ loading: false, saving: false, dirty: false, error: '', conflict: null, saveError: '' })
   const announcement = ref('')
-  let timer = null, saveSeq = 0
+  let timer = null, saveSeq = 0, inflight = null, opened = 0   // opened: counts load(), so a save knows its project
 
   const scopeId = computed(() => scope.value[scope.value.length - 1] || null)
   // What the timeline shows and edits act on: the document, or the compound being edited.
@@ -54,6 +55,11 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
   const canUndo = computed(() => history.past.length > 0)
   const canRedo = computed(() => history.future.length > 0)
   const magnet = computed(() => !!doc.value?.settings?.magnet)
+  // The person's abilities on the project (the server's row_extras): a viewer or commenter sees the timeline but
+  // cannot change it, so the editor makes no edit and sends no save for them. The server refuses either way.
+  const readOnly = computed(() => !!project.value?.abilities && !project.value.abilities.edit)
+  // Edits not on the server yet: still waiting for the autosave, on their way, or refused by the last save.
+  const unsaved = computed(() => !!doc.value && (state.dirty || state.saving))
   const playing = computed(() => playback.rate !== 0)
   const durations = computed(() => Object.fromEntries(Object.entries(media).filter(([, m]) => m?.duration_ms != null).map(([id, m]) => [id, m.duration_ms])))
   const attributeChoices = computed(() => {
@@ -66,6 +72,9 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
   function announce(text) { announcement.value = ''; queueMicrotask(() => { announcement.value = text }) }
 
   async function load(id) {
+    // A save waiting to run (the autosave, or a retry) belongs to the project open until now: it never runs on this one.
+    clearTimeout(timer); timer = null
+    opened += 1
     projectId.value = String(id || '')
     state.loading = true; state.error = ''; state.conflict = null; state.saveError = ''
     try {
@@ -128,6 +137,7 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
   // recorded for undo and saved shortly after.
   function edit(ops, label) {
     if (!doc.value || !ops?.length || state.conflict) return false
+    if (readOnly.value) { announce('You can view this project but not change it.'); return false }
     const before = doc.value
     let all = tl.scopeOps(tl.finish(view.value, ops), scopeId.value)
     let next = tl.applyOps(before, all).doc
@@ -185,25 +195,39 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
   }
 
   // ── saving ────────────────────────────────────────────────────────────────────────────────────────────────────
-  async function save() {
-    clearTimeout(timer)
-    if (!doc.value || !state.dirty || state.conflict || !projectId.value) return null
-    if (state.saving) { timer = setTimeout(save, 300); return null }
-    const sent = doc.value, seq = ++saveSeq
+  // One save at a time. A save asked for while one is on its way waits for it and then saves what changed since, so the
+  // caller (an export) always ends with the newest edits saved, or with state.dirty still set when they could not be.
+  // Each save belongs to the project it was made for: an answer that comes back after another project was opened is
+  // dropped, never written over that project's revision (or over a reload of the same one).
+  function save() {
+    clearTimeout(timer); timer = null
+    if (inflight) {
+      const mine = opened
+      return inflight.then(() => (opened === mine ? save() : null))
+    }
+    if (!doc.value || !state.dirty || state.conflict || !projectId.value || readOnly.value) return Promise.resolve(null)
+    const pid = projectId.value, mine = opened, sent = doc.value, seq = ++saveSeq
     state.saving = true; state.saveError = ''
-    try {
-      const { data } = await api.post(`/video/projects/${projectId.value}/timeline/`, { edl: sent, base_revision: revision.value })
-      revision.value = data.revision
-      revisionId.value = data.revision_id
-      if (doc.value === sent && seq === saveSeq) state.dirty = false
-      return data
-    } catch (e) {
-      if (e?.response?.status === 409) {
-        state.conflict = e.response.data?.timeline || { revision: null }
-        announce('This project was changed in another tab or by the agent. Saving stopped.')
-      } else state.saveError = errorText(e, 'The timeline could not be saved. Your edits are kept here; saving tries again after your next edit.')
-      return null
-    } finally { state.saving = false }
+    const run = (async () => {
+      try {
+        const { data } = await api.post(`/video/projects/${pid}/timeline/`, { edl: sent, base_revision: revision.value })
+        if (opened !== mine) return null
+        revision.value = data.revision
+        revisionId.value = data.revision_id
+        if (doc.value === sent && seq === saveSeq) state.dirty = false
+        return data
+      } catch (e) {
+        if (opened !== mine) return null
+        if (e?.response?.status === 409) {
+          state.conflict = e.response.data?.timeline || { revision: null }
+          announce('This project was changed in another tab or by the agent. Saving stopped.')
+        } else state.saveError = errorText(e, 'The timeline could not be saved. Your edits are kept here; saving tries again after your next edit.')
+        return null
+      } finally { state.saving = false }
+    })()
+    inflight = run
+    run.finally(() => { if (inflight === run) inflight = null })
+    return run
   }
   // After a conflict: open the newest revision (the edits made here since the last save are dropped, as the person chose).
   async function reloadLatest() { clearTimeout(timer); await load(projectId.value) }
@@ -635,6 +659,7 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
       case 'd': return done(duplicateSelected)
       case 'Delete': case 'Backspace': return done(() => removeSelected(e.shiftKey))
       case 'a': case 'b': case 't': case 'y': case 'u': return done(() => setTool(TOOL_KEYS[k]))
+      case 'f': return onFullScreen ? done(onFullScreen) : false
       case 'n': return done(() => { snapping.value = !snapping.value; announce(snapping.value ? 'Snapping on' : 'Snapping off') })
       case '+': case '=': return done(() => zoomBy(1.5))
       case '-': return done(() => zoomBy(1 / 1.5))
@@ -656,7 +681,7 @@ export function useClipEditor({ autosaveMs = AUTOSAVE_MS } = {}) {
 
   return { projectId, project, doc, view, scope, scopeId, revision, revisionId, history, selection, selected, playhead, zoom, snapping, shortcuts,
     tool, trimMode, magnet, clipboard, attributeChoices, pasteAttributesOpen, playback, playing, edgeLimit, media, durations, state,
-    announcement, rate, total, canUndo, canRedo,
+    announcement, rate, total, canUndo, canRedo, readOnly, unsaved,
     load, loadMedia, refreshProject, edit, undo, redo, save, reloadLatest, setShortcuts, select, selectAll, selectRange, seek, stepFrames,
     togglePlay, shuttle, playSelection, toggleLoop, tick, jumpEdit, jumpKeyframe, zoomBy, announce, dispose,
     setTool, setTrimMode, setMagnet, moveItem, trimItem, slip, slide, nudge, splitAtPlayhead, splitAt, blade, trimToPlayhead, removeSelected,

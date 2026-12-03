@@ -1,7 +1,7 @@
 <template>
   <!-- The images made in this session (VIDEO_STUDIO_AGENT_FLOW_PLAN.md D14), newest first, each on a dark frame like
        the monitor. An image goes into a video (the opening shot when the video model starts from one, else a
-       reference) or is saved as a named ingredient for any later video. -->
+       reference) or is saved as a named Element for any later video. -->
   <div class="vir" data-test="image-results">
     <div v-if="!video.sessionImages.length" class="vir-empty">
       <p class="vir-empty-title">No images yet</p>
@@ -24,7 +24,7 @@
         </form>
         <div v-else class="vir-actions">
           <button type="button" class="vir-btn primary" data-test="image-use-in-video" @click="useInVideo(img)">Use in video</button>
-          <button type="button" class="vir-btn" data-test="image-save-ingredient" @click="startSave(img)">Save as ingredient</button>
+          <button type="button" class="vir-btn" data-test="image-save-ingredient" @click="startSave(img)">Save as Element</button>
         </div>
       </li>
     </ul>

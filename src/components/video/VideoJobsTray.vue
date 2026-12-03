@@ -76,7 +76,7 @@ const groupTitle = computed(() => {
 const groupTotal = computed(() => {
   const most = visible.value.filter((j) => j.state === WAITING && j.quote && j.quote.max_usd != null)
     .reduce((sum, j) => sum + Number(j.quote.max_usd || 0), 0)
-  return most > 0 ? `Up to ${usd(most)} in all` : ''
+  return most > 0 ? `Up to ${usd(most, { up: true })} in all` : ''
 })
 
 const announcement = ref('')

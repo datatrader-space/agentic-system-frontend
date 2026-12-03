@@ -56,7 +56,7 @@ const totalLine = computed(() => {
   if (p.state === 'declined') return 'Declined: nothing was spent.'
   if (p.state === 'void') return 'The storyboard changed after this estimate. Ask the agent for a new one.'
   const most = Number(p.max_usd), est = Number(p.estimate_usd)
-  return most > est ? `About ${usd(est)} in all, at most ${usd(most)}.` : `About ${usd(est)} in all.`
+  return most > est ? `About ${usd(est)} in all, at most ${usd(most, { up: true })}.` : `About ${usd(est)} in all.`
 })
 const seconds = ms => `${Math.round(Number(ms || 0) / 100) / 10} s`
 function sceneLabel(s) {

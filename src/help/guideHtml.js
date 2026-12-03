@@ -1,6 +1,6 @@
-// A Help guide's HTML, made safe to show (ADM-1437). The backend renders the guide's Markdown to HTML; only AADML
+// A Help guide's HTML, made safe to show (ADM-1437, ADM-1444). The backend renders the guide's Markdown to HTML; only AADML
 // staff write guides, but the page still keeps only the tags of a written document: no script, style, form, frame,
-// image or event handler can come through. Links are checked one by one by the page (api/help.js classifyLink).
+// image or event handler can come through. Links are checked one by one by the page (help/guides.js classifyLink).
 //
 // Its OWN DOMPurify instance: hooks are global to an instance, and markdown.js puts target="_blank" on every link of
 // the shared one (a model's answer opens its links in a new tab). A guide's link to another guide opens here, so a

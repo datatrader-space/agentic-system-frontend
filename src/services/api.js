@@ -259,16 +259,17 @@ export function isAbortError(err) {
 
 // A file download (a Blob). Its error answer arrives as a Blob too (the response type is set before the status is
 // known): it is read back as JSON, so the caller and `whileSandboxStarts` see the server's own `{error, code}`.
+async function blobErrorAsJson(e) {
+  const d = e?.response?.data
+  if (typeof Blob !== 'undefined' && d instanceof Blob) {
+    try { e.response.data = JSON.parse(await d.text()) } catch { e.response.data = {} }
+  }
+  return e
+}
 async function getBlob(url, config = {}) {
   try {
     return await api.get(url, { ...config, responseType: 'blob', noCache: true })
-  } catch (e) {
-    const d = e?.response?.data
-    if (typeof Blob !== 'undefined' && d instanceof Blob) {
-      try { e.response.data = JSON.parse(await d.text()) } catch { e.response.data = {} }
-    }
-    throw e
-  }
+  } catch (e) { throw await blobErrorAsJson(e) }
 }
 
 // The Let's Code editor's long buttons (ADM-1269): the press starts a background job and this waits for its answer
@@ -322,7 +323,8 @@ export default {
   communityTemplateAction: (id, action, data, key) => api.post(`/video/community/templates/${encodeURIComponent(id)}/${action}/`, data || {}, key ? { headers: { 'Idempotency-Key': key } } : undefined),
   // P8: the timeline as Lottie, and a finished video as a downloadable web page.
   getTimelineLottie: (projectId, revisionId) => api.get(`/video/projects/${encodeURIComponent(projectId)}/timeline/lottie/`, { params: revisionId ? { revision_id: revisionId } : {}, noCache: true }),
-  downloadWebPage: data => api.post('/video/webpage/', data, { responseType: 'blob' }),
+  // A zip; a refusal comes back as a Blob too and is read as the server's JSON ({error: {code, message, field}}).
+  downloadWebPage: async data => { try { return await api.post('/video/webpage/', data, { responseType: 'blob' }) } catch (e) { throw await blobErrorAsJson(e) } },
   getMediaRoutes: operation => api.get('/video/media/routes/', { params: { operation } }),
   prepareMediaJob: data => api.post('/video/media/jobs/', data),
   getStudioJob: id => api.get(`/video/jobs/${encodeURIComponent(id)}/`),

@@ -130,6 +130,57 @@ describe('VideoLibrary', () => {
     w.unmount()
   })
 
+  it('saves one audio file as a Voice Element, and says in words what each Kind takes', async () => {
+    const SOUND = { attachment_id: 'aud-1', source: 'uploaded', media_type: 'audio', title: 'my voice.mp3', url: '/v.mp3', created_at: '2026-10-19T10:00:00Z', ingredients: [] }
+    const SOUND2 = { ...SOUND, attachment_id: 'aud-2', title: 'second take.mp3' }
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/video/library/'
+      ? { items: [...ITEMS, SOUND, SOUND2], page: 1, has_more: false } : { ingredients: [] } }))
+    const w = mount(VideoLibrary, { attachTo: document.body })
+    await flush()
+    const pick = async title => { document.querySelector(`[aria-label="Select ${title}"]`).click(); await flush() }
+    const problem = () => document.querySelector('[data-test="lib-pick-problem"]')?.textContent || ''
+    const save = () => document.querySelector('[data-test="lib-save-ingredient"] button[type="submit"]')
+    const kind = async label => {
+      document.querySelector('[data-test="lib-ing-kind"]').click(); await flush()
+      Array.from(document.querySelectorAll('[data-test="lib-ing-kind-panel"] .vch-opt')).find((o) => o.textContent.includes(label)).click(); await flush()
+    }
+    await pick('my voice.mp3')
+    const nameInput = document.querySelector('[data-test="lib-ing-name"]')
+    nameInput.value = 'Narrator'; nameInput.dispatchEvent(new Event('input')); await flush()
+    expect(problem()).toContain('Audio files make a Voice Element only. Choose Voice as the Kind')
+    expect(save().disabled).toBe(true)
+    await kind('Voice')
+    expect(problem()).toBe('')
+    expect(save().disabled).toBe(false)
+    await pick('second take.mp3')
+    expect(problem()).toContain('A Voice Element takes exactly one audio file; 2 are selected.')
+    await pick('second take.mp3')
+    await pick('sneaker.png')
+    expect(problem()).toContain('A Voice Element is one audio file (a voice sample).')
+    expect(save().disabled).toBe(true)
+    await pick('sneaker.png')
+    api.post.mockResolvedValueOnce({ data: { ingredient_id: 'i2', name: 'Narrator', kind: 'voice', role: 'audio', files: [] } })
+    document.querySelector('[data-test="lib-save-ingredient"]').dispatchEvent(new Event('submit'))
+    await flush()
+    expect(api.post).toHaveBeenCalledWith('/video/ingredients/', { kind: 'voice', name: 'Narrator', description: '', attachment_ids: ['aud-1'] })
+    w.unmount()
+  })
+
+  it('says so when a ninth file is picked, and leaves it unpicked', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ ...ITEMS[0], attachment_id: `img-${i}`, title: `shot ${i}.png` }))
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/video/library/'
+      ? { items: many, page: 1, has_more: false } : { ingredients: [] } }))
+    const w = mount(VideoLibrary, { attachTo: document.body })
+    await flush()
+    for (let i = 0; i < 9; i++) { document.querySelector(`[aria-label="Select shot ${i}.png"]`).click(); await flush() }
+    expect(document.querySelector('.lib-save-title').textContent).toContain('Save 8 files')
+    expect(document.querySelector('[data-test="lib-pick-note"]').textContent).toBe('An Element holds at most 8 files, so shot 8.png was not added. Clear one to add another.')
+    expect(document.querySelector('[aria-label="Select shot 8.png"]').checked).toBe(false)
+    document.querySelector('[aria-label="Select shot 0.png"]').click(); await flush()
+    expect(document.querySelector('[data-test="lib-pick-note"]')).toBeNull()
+    w.unmount()
+  })
+
   it('lists documents to open, never to use in a video', async () => {
     api.get.mockImplementation((url) => Promise.resolve(url === '/video/library/'
       ? { data: { items: [...ITEMS, { attachment_id: 'doc-1', source: 'uploaded', media_type: 'document', title: 'ad script.pdf',

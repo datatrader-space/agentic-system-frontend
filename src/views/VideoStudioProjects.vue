@@ -37,22 +37,25 @@
         <p v-if="currentFolder && currentFolder.can_manage && !folderForm" class="vsp-folder-tools"><button type="button" class="vsp-link" data-test="vsp-folder-edit" @click="openFolderForm(currentFolder)">Edit “{{ currentFolder.name }}”</button></p>
       </section>
 
-      <label v-if="projects.length" class="vsp-search"><span class="vsp-sr">Search projects</span>
-        <input v-model="q" type="search" placeholder="Search by title" /></label>
+      <!-- The search runs on the server over every project, not only the pages loaded (ADM-1444 B3). -->
+      <label v-if="projects.length || searched" class="vsp-search"><span class="vsp-sr">Search projects</span>
+        <input v-model="q" type="search" placeholder="Search by title" data-test="vsp-search" /></label>
       <p v-if="actionError" class="vsp-note err" role="alert" data-test="vsp-action-error">{{ actionError }}</p>
       <p v-if="loading" class="vsp-note" role="status">Loading your projects…</p>
-      <p v-else-if="error" class="vsp-note err" role="alert">{{ error }} <button type="button" class="vsp-btn" @click="load">Try again</button></p>
+      <p v-else-if="error" class="vsp-note err" role="alert">{{ error }} <button type="button" class="vsp-btn" @click="load()">Try again</button></p>
+      <p v-else-if="!projects.length && searched" class="vsp-note" data-test="vsp-no-match">No project matches “{{ searched }}”.</p>
       <div v-else-if="!projects.length" class="vsp-empty">
         <p v-if="scope === 'trash'">The trash is empty. A project you move to the trash stays here for 30 days, then it is deleted for good.</p>
         <p v-else-if="scope === 'shared'">Nothing is shared with you yet. A project someone shares with you, or opens to your workspace, shows here.</p>
         <p v-else-if="folderFilter">No project in this folder yet. Move one here from its card.</p>
-        <template v-else><p>No projects yet. A project is made when you ask for your first estimate or plan a story.</p>
+        <!-- ADM-1444 B12: true in both modes. Manual makes one with the first estimate, image or story plan (the
+             composer's ensure-project); Agent mode when the agent saves the video's plan (UPDATE_VIDEO_PROJECT). -->
+        <template v-else><p data-test="vsp-empty-how">No projects yet. Create one with New project, or let the Studio make one for you: in Manual mode when you ask for your first estimate, image or story plan, in Agent mode when the agent plans your video's scenes.</p>
           <router-link :to="{ name: 'video-studio-dashboard', query: { new: '1' } }" class="vsp-btn primary">Make a video</router-link></template>
       </div>
-      <p v-else-if="!shown.length" class="vsp-note">No project matches “{{ q }}”.</p>
       <!-- A project is a frame of its own shape: the aspect ratio is what tells projects apart at a glance. -->
       <ul class="vsp-grid">
-        <li v-for="p in shown" :key="p.project_id" class="vsp-item">
+        <li v-for="p in projects" :key="p.project_id" class="vsp-item">
           <!-- A project opens in the chat it was last open in; one never opened gets a new chat (owner, 2026-10-20:
                opening a project made a new, empty chat every time). A project in the trash does not open. -->
           <div v-if="scope === 'trash'" class="vsp-card" data-test="vsp-project">
@@ -93,14 +96,18 @@
           </div>
         </li>
       </ul>
+      <!-- More pages: every project stays in reach (the list used to stop at 100). -->
+      <p v-if="moreError" class="vsp-note err" role="alert">{{ moreError }}</p>
+      <button v-if="hasMore && !loading && !error" type="button" class="vsp-btn vsp-more" data-test="vsp-more" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Loading…' : 'Load more projects' }}</button>
     </div>
     <ProjectShareDialog :open="!!sharing" :project-id="sharing ? sharing.project_id : ''" :title="sharing ? sharing.title : ''" @close="sharing = null" @changed="load" />
   </section>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '../services/api'
+import { projectsPage } from '../services/videoProjects'
 import ProjectShareDialog from '../components/studio/ProjectShareDialog.vue'
 import { REVIEW_LABELS, ROLE_LABELS, day, errorText, sharing as share } from '../services/studioSharing'
 import { useStudioWorkspace } from '../composables/useStudioWorkspace'
@@ -120,10 +127,11 @@ const createDialog=ref(null),newTitle=ref(''),creating=ref(false),createError=re
 const sortedFolders = computed(() => [...folders.value].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.name).localeCompare(String(b.name))))
 const currentFolder = computed(() => folders.value.find(f => String(f.folder_id) === folderFilter.value) || null)
 async function create(){if(creating.value || !newTitle.value.trim())return;creating.value=true;createError.value='';try{const body={title:newTitle.value.trim()};if(currentFolder.value){body.workspace_id=currentFolder.value.workspace_id;body.folder_id=currentFolder.value.folder_id}await api.post('/video/projects/',body);newTitle.value='';createDialog.value.close();await load()}catch(e){createError.value=errorText(e,'The project could not be created. Please try again.')}finally{creating.value=false}}
-const shown = computed(() => {
-  const t = q.value.trim().toLowerCase()
-  return t ? projects.value.filter((p) => String(p.title || '').toLowerCase().includes(t)) : projects.value
-})
+// Paging (ADM-1444 B3): one page at a time, "Load more projects" adds the next; the search asks the server.
+const page = ref(0), hasMore = ref(false), loadingMore = ref(false), moreError = ref(''), searched = ref('')
+let readSeq = 0, searchTimer = 0
+watch(q, () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => load(), 300) })
+onBeforeUnmount(() => { clearTimeout(searchTimer); readSeq++ })
 // A picture that will not load falls back to the shape, never a broken image.
 const noThumb = ref(new Set())
 function thumbFailed(p) { noThumb.value = new Set(noThumb.value).add(p.project_id) }
@@ -139,14 +147,37 @@ function badges(p) {
   if (p.review_status && p.review_status !== 'none') out.push({ text: REVIEW_LABELS[p.review_status], tone: { approved: 'ok', changes_requested: 'warn', in_review: 'info' }[p.review_status] })
   return out
 }
-async function load() {
-  loading.value = true
-  error.value = ''
+function listParams() {
   const params = scope.value === 'trash' ? { trash: 1 } : { scope: scope.value }
   if (scope.value !== 'trash' && folderFilter.value) params.folder = folderFilter.value
-  try { projects.value = (await (scope.value === 'all' && !folderFilter.value ? api.get('/video/projects/') : api.get('/video/projects/', { params }))).data.projects || [] }
-  catch { error.value = 'Could not load your projects.' }
-  finally { loading.value = false }
+  const t = q.value.trim()
+  if (t) params.q = t
+  return params
+}
+// The first page again (a new scope, folder, search or a change made here). A late answer to an older read is dropped.
+async function load() {
+  clearTimeout(searchTimer)
+  const seq = ++readSeq, params = listParams()
+  loading.value = true; error.value = ''; moreError.value = ''
+  try {
+    const res = await projectsPage(params, 1)
+    if (seq !== readSeq) return
+    projects.value = res.projects; page.value = res.page; hasMore.value = res.hasMore; searched.value = params.q || ''
+  } catch { if (seq === readSeq) { error.value = 'Could not load your projects.'; hasMore.value = false } }
+  finally { if (seq === readSeq) loading.value = false }
+}
+async function loadMore() {
+  if (loadingMore.value || !hasMore.value) return
+  const seq = readSeq, params = listParams()
+  loadingMore.value = true; moreError.value = ''
+  try {
+    const res = await projectsPage(params, page.value + 1)
+    if (seq !== readSeq) return
+    const seen = new Set(projects.value.map((p) => p.project_id))
+    projects.value = [...projects.value, ...res.projects.filter((p) => !seen.has(p.project_id))]
+    page.value = res.page; hasMore.value = res.hasMore && res.projects.length > 0
+  } catch { if (seq === readSeq) moreError.value = 'More projects could not be loaded. Try again.' }
+  finally { loadingMore.value = false }
 }
 async function loadFolders() {
   if (!workspaceId.value) { folders.value = []; return }
@@ -266,6 +297,7 @@ onMounted(async () => {
 .vsp-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%;padding:10px;border:1px solid var(--vm-danger);border-radius:8px;background:var(--vm-red-soft);font-size:12px}
 .vsp-confirm>span{flex-basis:100%}
 .vsp-create-in{color:var(--vm-ink-soft)!important}
+.vsp-more{justify-self:center;min-height:44px}.vsp-more:disabled{opacity:.6;cursor:progress}
 .vsp-tab:focus-visible,.vsp-chip:focus-visible,.vsp-link:focus-visible,select:focus-visible,.vsp-item a:focus-visible{outline:2px solid var(--vs-accent-ink,var(--vm-link));outline-offset:2px}
 @media(max-width:640px){.vsp-tabs{gap:0}.vsp-tab{flex:1 1 auto;padding:0 8px}.vsp-chip{min-height:44px}.vsp-card-actions .vsp-btn,.vsp-move select{min-height:44px}.vsp-ws select,.vsp-folder-form input[type=text]{font-size:16px;min-height:44px}}
 </style>

@@ -260,8 +260,11 @@ async function initialize() {
 let studioAgentId = null
 async function loadStudioAgent() {
   let data
-  try { ({ data } = await api.getVideoStudioAgent()) } catch {
-    throw new Error('Video Studio is not available right now. Try again in a moment.')
+  // The server's own reason when it gives one ("Video Studio is switched off for now." is not something to retry);
+  // only an answer with none (the network, a crash) says to try again (ADM-1444 B7).
+  try { ({ data } = await api.getVideoStudioAgent()) } catch (e) {
+    const said = e && e.response && e.response.data && e.response.data.error && e.response.data.error.message
+    throw new Error(typeof said === 'string' && said.trim() ? said : 'Video Studio is not available right now. Try again in a moment.', { cause: e })
   }
   const i = chat.agents.findIndex((a) => String(a.id) === String(data.id))
   if (i >= 0) chat.agents.splice(i, 1, { ...chat.agents[i], ...data })

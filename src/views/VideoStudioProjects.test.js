@@ -81,7 +81,7 @@ describe('VideoStudioProjects sharing', () => {
     const w = mount(VideoStudioProjects, { global: { stubs } }); await flush(); await flush()
     expect(w.get('[data-test="vsp-folder"]').text()).toContain('Launch')
     await w.get('[data-test="vsp-folder"]').trigger('click'); await flush()
-    expect(api.get).toHaveBeenLastCalledWith('/video/projects/', { params: { scope: 'all', folder: '3' } })
+    expect(api.get).toHaveBeenLastCalledWith('/video/projects/', { params: { scope: 'all', folder: '3', page: 1, page_size: 50 } })
   })
 
   it('moves a project to the trash only after a second click, and restores or deletes for good from the trash', async () => {
@@ -111,5 +111,51 @@ describe('VideoStudioProjects sharing', () => {
     ws.switchWorkspace({ id: 4, name: 'ADM-243 Acceptance 2026-08-31' }, { id: 2, name: 'Tests', slug: 'tests' }); await flush(); await flush()
     expect(w.get('[data-test="vsp-workspace"]').element.value).toBe('4')
     w.unmount()
+  })
+})
+
+// ADM-1444 B3/B12: the list is paged (never cut at 100), searched on the server, and its empty state is true in both modes.
+describe('VideoStudioProjects paging and search', () => {
+  const stubs = { RouterLink: { props: ['to'], template: '<a><slot /></a>' }, ProjectShareDialog: true }
+  const row = (n) => ({ project_id: `p${n}`, title: `Reel ${n}`, updated_at: '2026-12-01T10:00:00Z' })
+  beforeEach(() => { api.get.mockReset() })
+
+  it('loads the next page with "Load more projects" and adds it, until the server says there is no more', async () => {
+    api.get.mockImplementation((url, config) => {
+      if (url !== '/video/projects/') return Promise.resolve({ data: [] })
+      const page = config.params.page
+      return Promise.resolve({ data: page === 1 ? { projects: [row(1), row(2)], page: 1, has_more: true }
+        : { projects: [row(3)], page: 2, has_more: false } })
+    })
+    const w = mount(VideoStudioProjects, { global: { stubs } }); await flush(); await flush()
+    expect(w.findAll('[data-test="vsp-project"]')).toHaveLength(2)
+    await w.get('[data-test="vsp-more"]').trigger('click'); await flush()
+    expect(api.get).toHaveBeenLastCalledWith('/video/projects/', { params: { scope: 'all', page: 2, page_size: 50 } })
+    expect(w.findAll('[data-test="vsp-project"]').map((a) => a.text())).toEqual([expect.stringContaining('Reel 1'), expect.stringContaining('Reel 2'), expect.stringContaining('Reel 3')])
+    expect(w.find('[data-test="vsp-more"]').exists()).toBe(false)
+  })
+
+  it('searches every project on the server, not only the loaded page, and says when none matches', async () => {
+    vi.useFakeTimers()
+    try {
+      api.get.mockImplementation((url, config) => Promise.resolve({ data: url !== '/video/projects/' ? []
+        : config.params.q === 'old' ? { projects: [row(250)], page: 1, has_more: false }
+        : config.params.q ? { projects: [], page: 1, has_more: false } : { projects: [row(1)], page: 1, has_more: true } }))
+      const w = mount(VideoStudioProjects, { global: { stubs } }); await vi.runAllTimersAsync()
+      await w.get('[data-test="vsp-search"]').setValue('old'); await vi.advanceTimersByTimeAsync(350)
+      expect(api.get).toHaveBeenLastCalledWith('/video/projects/', { params: { scope: 'all', q: 'old', page: 1, page_size: 50 } })
+      expect(w.findAll('[data-test="vsp-project"]').map((a) => a.text())).toEqual([expect.stringContaining('Reel 250')])
+      await w.get('[data-test="vsp-search"]').setValue('nothing'); await vi.advanceTimersByTimeAsync(350)
+      expect(w.get('[data-test="vsp-no-match"]').text()).toBe('No project matches “nothing”.')
+      expect(w.find('[data-test="vsp-search"]').exists()).toBe(true)          // the box stays to change the search
+    } finally { vi.useRealTimers() }
+  })
+
+  it('says how a project is made in both Agent and Manual mode when there is none', async () => {
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/video/projects/' ? { projects: [], page: 1, has_more: false } : [] }))
+    const w = mount(VideoStudioProjects, { global: { stubs } }); await flush(); await flush()
+    const text = w.get('[data-test="vsp-empty-how"]').text()
+    expect(text).toContain('in Manual mode when you ask for your first estimate, image or story plan')
+    expect(text).toContain('in Agent mode when the agent plans your video\'s scenes')
   })
 })

@@ -38,6 +38,7 @@
       </p>
       <!-- An estimate holds for a short time so the price stays current; the server refuses an expired one,
            so the card says so instead of offering a Generate that can only fail. -->
+      <p v-if="heldUntil" class="vjc-note" data-test="video-estimate-held">Price held until {{ heldUntil }}</p>
       <template v-if="expired">
         <p class="vjc-warn" data-test="video-estimate-expired">This estimate has expired. Get a new one to see the current price.</p>
         <div class="vjc-actions">
@@ -55,6 +56,8 @@
     <!-- In flight -->
     <template v-else-if="!terminal">
       <p class="vjc-phase">{{ job.phase || 'Working' }}<span v-if="elapsed"> · {{ elapsed }}</span></p>
+      <!-- After "Stop waiting" the render goes on at the provider: said in full, not only that the result is kept. -->
+      <p v-if="job.stopped_waiting" class="vjc-note" data-test="video-job-stopped">{{ STOPPED_WAITING }}</p>
       <p v-if="job.state === 'provider_status_unknown'" class="vjc-warn">
         The provider is not answering about this render right now. It is still tracked; nothing is lost.
       </p>
@@ -110,7 +113,7 @@ import MediaThumb from '../common/MediaThumb.vue'
 import { jobOutputKind, thumbnailFor } from '../../utils/mediaThumb'
 import { priceAmount, priceRule } from '../../utils/studioPrice'
 import { useRouter } from 'vue-router'
-import { useVideoStore } from '../../stores/useVideoStore'
+import { STOPPED_WAITING, useVideoStore } from '../../stores/useVideoStore'
 import { studioPath } from '../../services/studioPaths'
 
 const props = defineProps({ job: { type: Object, required: true }, inStudio: { type: Boolean, default: false } })
@@ -231,9 +234,16 @@ async function reestimate() {
   if (allows('decline')) await act('decline')
   if (prompt) window.dispatchEvent(new CustomEvent('video-compose', { detail: { text: prompt } }))
 }
+// While the estimate is valid: when its price stops holding, in the person's own time (ADM-1444 B9).
+const heldUntil = computed(() => {
+  const at = props.job.quote && props.job.quote.expires_at
+  if (props.job.state !== 'awaiting_authorization' || !at || expired.value || Number.isNaN(Date.parse(at))) return ''
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+})
+// Counted from the person's Generate (authorized_at), never from when the estimate was made (ADM-1444 M10).
 const elapsed = computed(() => {
-  if (!props.job.created_at || terminal.value) return ''
-  const s = Math.max(0, Math.round((now.value - Date.parse(props.job.created_at)) / 1000))
+  if (!props.job.authorized_at || terminal.value) return ''
+  const s = Math.max(0, Math.round((now.value - Date.parse(props.job.authorized_at)) / 1000))
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
 })
 </script>
@@ -262,7 +272,7 @@ const elapsed = computed(() => {
   color: var(--vm-violet-d, #4f46e5); cursor: pointer; }
 .vjc-link:hover { text-decoration: underline; }
 .vjc-link:focus-visible { outline: 2px solid var(--vm-violet-d, #4f46e5); outline-offset: 2px; border-radius: 2px; }
-.vjc-config, .vjc-phase, .vjc-cost, .vjc-origin { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft, #64748b); }
+.vjc-config, .vjc-phase, .vjc-cost, .vjc-origin, .vjc-note { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft, #64748b); }
 .vjc-origin { overflow-wrap: anywhere; }
 .vjc-price { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft, #64748b); }
 .vjc-price strong { font-size: 13.5px; color: var(--vm-ink, #0f172a); }

@@ -77,8 +77,9 @@
                 <span class="lib-doc-ext">{{ (it.ext || 'file').toUpperCase() }}</span>
               </span>
               <!-- Select sits on the picture, so every card's buttons are one row in the same place. -->
-              <label v-if="!isPicker && !['audio', 'document'].includes(it.media_type) && usingId !== it.attachment_id" class="lib-pick">
-                <input type="checkbox" :checked="picked.has(it.attachment_id)" :aria-label="'Select ' + it.title" @change="togglePick(it)" />
+              <!-- Images and clips make an Element; one sound makes a Voice Element. -->
+              <label v-if="!isPicker && it.media_type !== 'document' && usingId !== it.attachment_id" class="lib-pick">
+                <input type="checkbox" :checked="picked.has(it.attachment_id)" :aria-label="'Select ' + it.title" @change="togglePick(it, $event)" />
                 <span aria-hidden="true">Select</span></label>
               <span class="lib-name" :title="it.title">{{ it.title }}</span>
               <span class="lib-meta">{{ it.source === 'generated' ? 'Made with AI' : 'Uploaded' }}, {{ day(it.created_at) }}{{ it.size_bytes ? ', ' + size(it.size_bytes) : '' }}</span>
@@ -111,15 +112,17 @@
           <button v-if="lib.hasMore" type="button" class="lib-btn wide" :disabled="lib.loading" @click="video.loadLibrary({ more: true })">
             {{ lib.loading ? 'Loading…' : 'Load more' }}</button>
 
+          <p v-if="pickNote" class="lib-pick-note" role="status" data-test="lib-pick-note">{{ pickNote }}</p>
           <form v-if="picked.size" class="lib-save" data-test="lib-save-ingredient" @submit.prevent="saveIngredient">
             <p class="lib-save-title">Save {{ picked.size }} file{{ picked.size === 1 ? '' : 's' }} as an Element</p>
             <label class="lib-field"><span>Name</span><input v-model="draft.name" maxlength="80" required data-test="lib-ing-name" /></label>
             <div class="lib-field"><span>Kind</span>
               <VideoChoice v-model="draft.kind" :options="kinds" label="Kind" test-id="lib-ing-kind" /></div>
             <label class="lib-field"><span>Description (optional)</span><textarea v-model="draft.description" rows="2" maxlength="1000"></textarea></label>
+            <p v-if="pickProblem" class="lib-pick-note" role="status" data-test="lib-pick-problem">{{ pickProblem }}</p>
             <div class="lib-actions">
-              <button type="submit" class="lib-btn primary" :disabled="!draft.name.trim() || saving">{{ saving ? 'Saving…' : 'Save Element' }}</button>
-              <button type="button" class="lib-btn" @click="picked = new Set()">Clear selection</button>
+              <button type="submit" class="lib-btn primary" :disabled="!draft.name.trim() || !!pickProblem || saving">{{ saving ? 'Saving…' : 'Save Element' }}</button>
+              <button type="button" class="lib-btn" @click="clearPicked">Clear selection</button>
             </div>
           </form>
         </div>
@@ -186,7 +189,9 @@ const ROLES = {
 }
 const usingId = ref('')
 const useRole = ref('subject')
-const picked = ref(new Set())
+// The files selected for an Element: attachment id -> its media type (image, video or audio).
+const picked = ref(new Map())
+const pickNote = ref('')
 const draft = reactive({ name: '', kind: 'product', description: '' })
 const saving = ref(false)
 let searchTimer = null
@@ -280,19 +285,39 @@ function editItem(it) {
   leave()
   router.push(to)
 }
-function togglePick(it) {
-  const next = new Set(picked.value)
+// An Element holds at most 8 files (backend library.MAX_INGREDIENT_FILES); a ninth is not added and the person is told.
+const MAX_ELEMENT_FILES = 8
+function togglePick(it, ev) {
+  const next = new Map(picked.value)
+  pickNote.value = ''
   if (next.has(it.attachment_id)) next.delete(it.attachment_id)
-  else if (next.size < 8) next.add(it.attachment_id)
+  else if (next.size < MAX_ELEMENT_FILES) next.set(it.attachment_id, it.media_type)
+  else {
+    pickNote.value = `An Element holds at most ${MAX_ELEMENT_FILES} files, so ${it.title || 'this file'} was not added. Clear one to add another.`
+    if (ev?.target) ev.target.checked = false
+  }
   picked.value = next
 }
+function clearPicked() { picked.value = new Map(); pickNote.value = '' }
+// What the chosen Kind takes (backend library._files): a Voice is exactly one audio file; every other kind is images
+// and video clips. Said in words, and Save waits until the selection fits.
+const pickProblem = computed(() => {
+  const types = [...picked.value.values()]
+  const sounds = types.filter(t => t === 'audio').length
+  if (draft.kind === 'voice') {
+    if (sounds !== types.length) return 'A Voice Element is one audio file (a voice sample). Clear the images and videos from the selection.'
+    if (sounds > 1) return `A Voice Element takes exactly one audio file; ${sounds} are selected. Keep one.`
+    return ''
+  }
+  return sounds ? 'Audio files make a Voice Element only. Choose Voice as the Kind, or clear the audio files from the selection.' : ''
+})
 async function saveIngredient() {
   saving.value = true
   try {
     const ing = await video.createIngredient({ kind: draft.kind, name: draft.name.trim(), description: draft.description.trim(),
-                                               attachmentIds: [...picked.value] })
+                                               attachmentIds: [...picked.value.keys()] })
     if (ing) {
-      picked.value = new Set()
+      clearPicked()
       Object.assign(draft, { name: '', kind: 'product', description: '' })
       // A page has no tabs (the side navigation picks Library or Ingredients), so it goes to the Ingredients page.
       if (isPage.value) { router.push(studioPath('elements')); return }
@@ -324,6 +349,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); videoObserver?.disconnect(); 
 <style scoped>
 /* Drawer over Create, or a page of the Studio. Files are a contact sheet: the frame is the content, the name and
    source sit under it, actions after. Colours come from the --vm-* tokens. */
+.lib-pick-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--vs-warn-ink, var(--vm-ink, #0f172a)); }
 .lib-backdrop { position: fixed; inset: 0; z-index: 1900; background: var(--vs-scrim, rgba(15, 23, 42, .4)); display: flex; justify-content: flex-end; }
 .lib-backdrop.page { position: static; inset: auto; z-index: auto; background: transparent; width: 100%; min-height: 100%; }
 .lib { width: min(520px, 100vw); height: 100%; display: flex; flex-direction: column; outline: none;

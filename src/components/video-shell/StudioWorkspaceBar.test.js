@@ -13,11 +13,32 @@ it('searches existing project reads and links to agent-ready looks without execu
   api.get.mockResolvedValue({data:{projects:[{project_id:'p1',title:'My campaign',conversation_id:'c1'}]}})
   const w=render();expect(api.get).not.toHaveBeenCalled()
   await w.get('[aria-label="Search templates, tools and projects"]').trigger('click');await flushPromises()
-  expect(api.get).toHaveBeenCalledWith('/video/projects/')
+  expect(api.get).toHaveBeenCalledWith('/video/projects/',{params:{page:1,page_size:50}})
   await w.get('input').setValue('My campaign');expect(w.text()).toContain('My campaign')
   expect(w.get('.swb-results a').attributes('data-to')).toContain('"conversation":"c1"')
   await w.get('input').setValue('Softbox product portrait');expect(w.get('.swb-results a').attributes('data-to')).toContain('"mode":"agent"')
   expect(api.post).not.toHaveBeenCalled();w.unmount()
+})
+// ADM-1444 B3/B8: a project past the first page is found by a search on the server, and every result opens in the
+// person's own mode (Manual here), as Discover does; it used to force Agent.
+it('searches projects on the server and opens results in the person\'s own mode',async()=>{
+  vi.useFakeTimers()
+  try{
+    const { useVideoStore } = await import('../../stores/useVideoStore');useVideoStore().setStudioMode('manual')
+    api.get.mockImplementation((url,{params}={})=>Promise.resolve({data:params.q==='spring'?{projects:[{project_id:'p250',title:'Spring launch',conversation_id:null}],page:1,has_more:false}
+      :params.page===2?{projects:[{project_id:'p2',title:'Second page'}],page:2,has_more:false}:{projects:[{project_id:'p1',title:'Newest'}],page:1,has_more:true}}))
+    const w=render();await w.get('[aria-label="Search templates, tools and projects"]').trigger('click');await vi.runAllTimersAsync()
+    await w.get('[data-test="swb-projects-more"]').trigger('click');await vi.runAllTimersAsync()
+    expect(w.text()).toContain('Second page');expect(w.find('[data-test="swb-projects-more"]').exists()).toBe(false)
+    await w.get('input').setValue('spring');await vi.advanceTimersByTimeAsync(300)
+    expect(api.get).toHaveBeenLastCalledWith('/video/projects/',{params:{q:'spring',page:1,page_size:50}})
+    const links=w.findAll('.swb-results a').map(a=>a.attributes('data-to'))
+    expect(links.some(t=>t.includes('"project":"p250"'))).toBe(true)
+    expect(w.text()).not.toContain('Newest')
+    await w.get('input').setValue('Softbox product portrait');await vi.runAllTimersAsync()
+    expect(w.get('.swb-results a').attributes('data-to')).toContain('"mode":"manual"')
+    w.unmount()
+  }finally{vi.useRealTimers()}
 })
 it('ignores an old account project response after the signed-in user changes',async()=>{
   let complete;api.get.mockReturnValue(new Promise(resolve=>{complete=resolve}))

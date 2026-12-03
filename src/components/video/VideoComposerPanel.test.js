@@ -431,3 +431,37 @@ describe('VideoComposerPanel agent mode', () => {
     expect(w.find('[data-test="video-task-quick"]').exists()).toBe(true)
   })
 })
+
+// ADM-1444 B1: Edit footage with no "Video to edit" never becomes a new paid clip: the button is off and says why,
+// and the store refuses the request itself.
+describe('Edit footage needs its video', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useVideoStore().studioMode = 'manual'
+    vi.clearAllMocks()
+    Object.assign(chatMock, { currentAgent: null, ensureConversation: vi.fn().mockResolvedValue('c1'), sendMessage: vi.fn() })
+    api.get.mockResolvedValue({ data: { routes: [FULL], default_route_id: 9 } })
+  })
+
+  it('disables the estimate and says "Add the video to edit first" until a video to edit is added', async () => {
+    const w = await mounted()
+    const video = useVideoStore()
+    await w.get('[data-test="video-task-edit"]').trigger('click')
+    expect(video.task).toBe('edit')
+    expect(w.get('[data-test="video-estimate"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="video-add-note"]').text()).toContain('Add the video to edit first')
+    video.addRef(new File(['x'], 'clip.mp4', { type: 'video/mp4' }), 'edit_source'); await w.vm.$nextTick()
+    expect(w.get('[data-test="video-estimate"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('requestDirect refuses Edit footage with no video to edit and never posts a job', async () => {
+    await mounted()
+    const video = useVideoStore()
+    video.setTask('edit')
+    const { notify } = await import('../../composables/useNotify')
+    expect(await video.requestDirect({ prompt: 'make it warmer', chat: chatMock })).toBeNull()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(chatMock.ensureConversation).not.toHaveBeenCalled()
+    expect(notify.warning).toHaveBeenCalledWith('Add the video to edit first (Edit footage needs a source video).')
+  })
+})

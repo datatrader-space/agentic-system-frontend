@@ -3,7 +3,7 @@
     <p class="lp" role="status" aria-live="polite" data-test="live-price">
       <template v-if="loading"><span class="lp-dot" aria-hidden="true" />Working out the price…</template>
       <template v-else-if="price">
-        <strong data-test="live-price-amount">{{ amount }}</strong><span v-if="held">, at most {{ usd(price.most) }}</span>
+        <strong data-test="live-price-amount">{{ amount }}</strong><span v-if="held">, at most {{ usd(price.most, { up: true }) }}</span>
         <span v-if="price.status === 'unknown'" class="lp-note" data-test="live-price-reason">{{ unknownReason }}</span>
         <span v-if="ceiling > 0" class="lp-est">{{ priceRule(ceiling) }}</span>
         <span class="lp-note">Nothing is spent until you press Generate on its card.</span>

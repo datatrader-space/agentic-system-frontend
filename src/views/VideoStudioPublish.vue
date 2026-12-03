@@ -119,6 +119,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import api from '../services/api'
+import { allProjects } from '../services/videoProjects'
 import { runOAuthPopup } from '@/composables/useOAuthPopup'
 
 const connections = ref([]), publications = ref([]), videos = ref([]), pictures = ref([]), projects = ref([])
@@ -185,8 +186,8 @@ async function loadPublications() { publications.value = (await api.getPublicati
 async function load() {
   loading.value = true; loadError.value = ''
   try {
-    const [, , v, p, pr] = await Promise.all([loadConnections(), loadPublications(), wholeLibrary('video'), wholeLibrary('image'), api.get('/video/projects/')])
-    videos.value = v; pictures.value = p; projects.value = pr.data.projects || []
+    const [, , v, p, pr] = await Promise.all([loadConnections(), loadPublications(), wholeLibrary('video'), wholeLibrary('image'), allProjects()])
+    videos.value = v; pictures.value = p; projects.value = pr   // every page (ADM-1444 B3): an older project's captions can be chosen too
   } catch { loadError.value = 'Your accounts could not be loaded.' }
   finally { loading.value = false }
 }

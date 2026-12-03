@@ -145,6 +145,16 @@ describe('Video Studio', () => {
     expect(button('Try again')).toBeDefined()
   })
 
+  it("shows the server's own reason when Video Studio is switched off (ADM-1444 B7)", async () => {
+    const off = Object.assign(new Error('Request failed with status code 503'), { response: { status: 503,
+      data: { error: { code: 'studio_unavailable', message: 'Video Studio is switched off for now.', field: '' } } } })
+    state.studio.mockRejectedValueOnce(off)
+    await render()
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('Video Studio is switched off for now.')
+    expect(alert).not.toContain('Try again in a moment')
+  })
+
   it('adds the files queued on the Library page once the agent is ready', async () => {
     state.video.queuedUse = [{ kind: 'file', item: { attachment_id: 'a1' }, role: 'subject' }]
     await render()

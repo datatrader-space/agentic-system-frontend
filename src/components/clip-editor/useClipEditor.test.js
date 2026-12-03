@@ -98,6 +98,84 @@ describe('useClipEditor: saving', () => {
     expect([ed.state.conflict, ed.revision.value, ed.doc.value.tracks[0].items[0].start_ms, ed.canUndo.value]).toEqual([null, 5, 1200, false])
   })
 
+  it('a save asked for while one is on its way waits for it, then saves the newer edits (an export names the newest)', async () => {
+    const ed = await opened()
+    let answer
+    api.post.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    api.post.mockResolvedValueOnce({ data: { revision: 5, revision_id: 105 } })
+    ed.edit(tl.moveOps(ed.doc.value, 'a', 500), 'Moved')
+    const first = ed.save()
+    expect(ed.unsaved.value).toBe(true)
+    ed.edit(tl.moveOps(ed.doc.value, 'a', 700), 'Moved')               // a newer edit while the first save is out
+    const second = ed.save()
+    answer({ data: { revision: 4, revision_id: 104 } })
+    expect((await first).revision_id).toBe(104)
+    expect((await second).revision_id).toBe(105)
+    expect(api.post).toHaveBeenCalledTimes(2)
+    const body = api.post.mock.calls[1][1]
+    expect([body.base_revision, body.edl.tracks[0].items[0].start_ms]).toEqual([4, 700])
+    expect([ed.revisionId.value, ed.state.dirty, ed.unsaved.value]).toEqual([105, false, false])
+  })
+
+  it('a save answered after another project was opened is dropped; that project keeps its own revision', async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => {
+      if (url === '/video/projects/p2/') return { data: { project_id: 'p2', title: 'Other', aspect_ratio: '9:16', assets: [] } }
+      if (url === '/video/projects/p2/timeline/') return { data: { ...saved(1, [clip('b', 0)]), revision_id: 201 } }
+      return base(url)
+    })
+    const ed = await opened()
+    let answer
+    api.post.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    ed.edit(tl.moveOps(ed.doc.value, 'a', 500), 'Moved')
+    const pending = ed.save()
+    await ed.load('p2')
+    answer({ data: { revision: 9, revision_id: 109 } })
+    expect(await pending).toBe(null)
+    expect([ed.projectId.value, ed.revision.value, ed.revisionId.value, ed.doc.value.tracks[0].items[0].id]).toEqual(['p2', 1, 201, 'b'])
+    // An edit on the new project saves there, against its own revision; nothing of the first project is sent again.
+    api.post.mockResolvedValueOnce({ data: { revision: 2, revision_id: 202 } })
+    ed.edit(tl.moveOps(ed.doc.value, 'b', 300), 'Moved')
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect([api.post.mock.calls[1][0], api.post.mock.calls[1][1].base_revision]).toEqual(['/video/projects/p2/timeline/', 1])
+  })
+
+  it('an autosave waiting when another project is opened never runs there', async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => url.startsWith('/video/projects/p2/')
+      ? { data: url.endsWith('/timeline/') ? saved(1) : { project_id: 'p2', assets: [] } } : base(url))
+    const ed = await opened()
+    ed.edit(tl.moveOps(ed.doc.value, 'a', 500), 'Moved')
+    await ed.load('p2')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('a viewer or commenter sees the timeline but makes no edit and sends no save', async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => url === '/video/projects/p1/'
+      ? { data: { project_id: 'p1', title: 'Cut', aspect_ratio: '9:16', assets: [], my_role: 'viewer', abilities: { view: true, edit: false } } } : base(url))
+    const ed = await opened()
+    expect(ed.readOnly.value).toBe(true)
+    const before = ed.doc.value
+    expect(ed.edit(tl.moveOps(ed.doc.value, 'a', 500), 'Moved')).toBe(false)
+    expect(ed.doc.value).toBe(before)
+    expect(await said(ed)).toBe('You can view this project but not change it.')
+    expect(await ed.save()).toBe(null)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('an editor (abilities.edit) edits as before', async () => {
+    const base = api.get.getMockImplementation()
+    api.get.mockImplementation(async url => url === '/video/projects/p1/'
+      ? { data: { project_id: 'p1', aspect_ratio: '9:16', assets: [], my_role: 'editor', abilities: { view: true, edit: true } } } : base(url))
+    const ed = await opened()
+    expect(ed.readOnly.value).toBe(false)
+    expect(ed.edit(tl.moveOps(ed.doc.value, 'a', 500), 'Moved')).toBe(true)
+  })
+
   it('an edit the server would refuse never enters the timeline', async () => {
     const ed = await opened()
     ed.edit(tl.addClipOps(ed.doc.value, 'v1', 'm1', { start: 3000, info: { media_type: 'video', duration_ms: 2000 } }), 'Added')
@@ -367,6 +445,21 @@ describe('useClipEditor: playback and shortcuts', () => {
     expect(key(ed, 'ArrowRight', { cls: 'ct-item' })).toBe(false)            // on an item the arrows move between items
     expect(key(ed, ' ', { cls: 'ct-item' })).toBe(false)                     // and Space selects it
     expect(key(ed, 'Delete', { cls: 'ct-item' })).toBe(true)
+  })
+
+  it('F puts the monitor in full screen through the page, a single-key shortcut that follows the setting', async () => {
+    const full = vi.fn()
+    const ed = useClipEditor({ onFullScreen: full })
+    await ed.load('p1')
+    expect(key(ed, 'f')).toBe(true)
+    expect(key(ed, 'F', { shiftKey: true })).toBe(true)
+    expect(full).toHaveBeenCalledTimes(2)
+    ed.setShortcuts(false)
+    expect(key(ed, 'f')).toBe(false)
+    ed.setShortcuts(true)
+    expect(key(ed, 'f', { cls: 'input' })).toBe(false)                       // typing
+    expect(full).toHaveBeenCalledTimes(2)
+    expect(key(await opened(), 'f')).toBe(false)                              // no monitor to put in full screen
   })
 })
 

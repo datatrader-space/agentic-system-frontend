@@ -17,10 +17,11 @@
     </header>
 
     <div v-if="editor.state.conflict" class="ve-conflict" role="alert">
-      <p><strong>This project was changed in another tab or by the agent.</strong> Saving has stopped, so nothing is overwritten. Reload to work on the newest timeline (revision {{ editor.state.conflict.revision ?? 'newer' }}); the edits made here since your last save are not kept.</p>
+      <p><strong>This project was changed in another tab or by the agent.</strong> Saving has stopped, so nothing is overwritten. The edits made here since your last save stay on this screen but are not saved, and no more edits can be made. Reloading opens the newest timeline (revision {{ editor.state.conflict.revision ?? 'newer' }}) and replaces those edits.</p>
       <button type="button" class="st-button primary" @click="editor.reloadLatest()">Reload the newest timeline</button>
     </div>
     <p v-if="editor.state.saveError" class="st-error" role="alert">{{ editor.state.saveError }}</p>
+    <p v-if="editor.readOnly.value" class="ve-readonly" role="status" data-test="ve-read-only">You can view this project but not change it{{ roleWords }}, so the timeline cannot be edited or exported here. Ask the project's owner or a manager for edit access.</p>
 
     <p v-if="notReady" class="st-error" role="status" data-test="studio-not-ready">{{ notReady }}</p>
     <section v-if="!projectId" class="ve-start">
@@ -47,7 +48,7 @@
           <ClipMediaBin :project-id="projectId" :project="editor.project.value" :media="editor.media" :can-apply="!!effectTarget" :can-join="canJoin"
                         @add="addFile" @add-text="addTemplate" @add-effect="addEffect" @add-transition="addTransition" @files-changed="editor.refreshProject" />
         </BottomSheet>
-        <ClipMonitor v-model:safe-area="safeArea" class="ve-monitor" :doc="editor.view.value" :playhead="editor.playhead.value" :playing="editor.playing.value"
+        <ClipMonitor ref="monitorEl" v-model:safe-area="safeArea" class="ve-monitor" :doc="editor.view.value" :playhead="editor.playhead.value" :playing="editor.playing.value"
                      :playback="editor.playback" :media="editor.media" :preview-busy="!!previewJob && !finished(previewJob)"
                      @tick="editor.tick" @toggle="editor.togglePlay()" @toggle-loop="editor.toggleLoop()" @seek="seek" @preview-exact="previewExact" />
         <BottomSheet label="Settings" :summary="selectedLabel" test-id="ve-inspector" :breakpoint="DESKTOP" class="ve-inspector">
@@ -82,7 +83,7 @@
         <IconButton :icon="ZoomOut" label="Zoom out" shortcut="-" @click="editor.zoomBy(1 / 1.5)" />
         <IconButton :icon="ZoomIn" label="Zoom in" shortcut="+" @click="editor.zoomBy(1.5)" />
         <label class="ve-keys"><input type="checkbox" :checked="editor.shortcuts.value" @change="editor.setShortcuts($event.target.checked)" /> Keyboard shortcuts</label>
-        <button type="button" class="st-button primary ve-export" :disabled="!editor.total.value" @click="exportOpen = true">Export</button>
+        <button type="button" class="st-button primary ve-export" :disabled="!editor.total.value || editor.readOnly.value" @click="exportOpen = true">Export</button>
       </div>
 
       <!-- With the editor passed in, the timeline edits, selects, seeks and takes drops from the bin through it. -->
@@ -90,7 +91,7 @@
     </template>
 
     <ClipExportDialog v-if="exportOpen" :doc="editor.doc.value" :missing="missingHelpers" :helper="helper.state.status === 'idle' ? '' : helper.state.status" @make-helper="makeHelper" :media="editor.media" :selection-range="selectionRange" :playhead="editor.playhead.value" :busy="exporting" :job="exportJob ? (video.jobs[exportJob] || null) : null" :error="exportError"
-                      :note="downloadNote" @close="exportOpen = false" @export="runExport" @lottie="downloadLottie" @webpage="downloadWebPage" />
+                      :note="downloadNote" @close="closeExport" @export="runExport" @lottie="downloadLottie" @webpage="downloadWebPage" />
     <div class="st-sr" aria-live="polite">{{ editor.announcement.value }}</div>
   </div>
 </template>
@@ -98,6 +99,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../services/api'
+import { allProjects } from '../services/videoProjects'
 // The Studio's shared form styles (st-field, st-input, st-button): opened straight from a link, no other Studio page
 // has loaded them yet, and the start form showed as bare boxes (live 2026-11-18).
 import '../components/studio/studio.css'
@@ -124,7 +126,9 @@ import VideoJobCard from '../components/video/VideoJobCard.vue'
 
 defineProps({ featureId: { type: String, default: 'editor' } })
 const route = useRoute(), router = useRouter(), video = useVideoStore()
-const editor = useClipEditor()
+// F (a single-key shortcut, with the timeline focused) puts the monitor in full screen, as its button does.
+const monitorEl = ref(null)
+const editor = useClipEditor({ onFullScreen: () => monitorEl.value?.toggleFull() })
 const projects = ref([]), projectId = ref(String(route.query.project_id || route.query.project || ''))
 const newTitle = ref(''), newAspect = ref('9:16'), creating = ref(false), startError = ref('')
 const timelineEl = ref(null)
@@ -146,14 +150,22 @@ async function readRegistry() {
 }
 // The server's word on this page (ffmpeg present on its workers): when it cannot export, the editor says so up front.
 const notReady = ref('')
+// Leaving or reloading the page with edits not saved yet (or a save that failed) asks first, in the browser's own words.
+function onBeforeUnload(e) {
+  if (!editor.unsaved.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
 onMounted(async () => {
+  window.addEventListener('beforeunload', onBeforeUnload)
   phoneQuery?.addEventListener?.('change', onPhone)
   if (!registryReady.value) readRegistry()
   loadStudioFeatures().then(() => { const f = getStudioFeature('editor'); if (f && f.ready === false) notReady.value = f.reason || 'Export is not available on this server right now.' }).catch(() => {})
-  try { projects.value = (await api.get('/video/projects/')).data.projects || [] } catch { projects.value = [] }
+  try { projects.value = await allProjects() } catch { projects.value = [] }   // every page (ADM-1444 B3)
   if (projectId.value) await editor.load(projectId.value)
 })
-onBeforeUnmount(() => { phoneQuery?.removeEventListener?.('change', onPhone); editor.save(); editor.dispose(); stopPolls() })
+// Leaving the page inside the app: the last edits are sent (the request finishes after the page is gone).
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnload); phoneQuery?.removeEventListener?.('change', onPhone); editor.save(); editor.dispose(); stopPolls() })
 
 async function openProject(id) {
   if (editor.state.dirty) await editor.save()
@@ -172,9 +184,12 @@ async function createProject() {
   finally { creating.value = false }
 }
 
+const ROLE_NAMES = { viewer: 'a viewer', commenter: 'a commenter' }
+const roleWords = computed(() => { const r = ROLE_NAMES[editor.project.value?.my_role]; return r ? ` (you are ${r})` : '' })
 const saveLabel = computed(() => {
   const s = editor.state
   if (!projectId.value || !editor.doc.value) return ''
+  if (editor.readOnly.value) return 'View only'
   if (s.conflict) return 'Saving stopped'
   if (s.saving) return 'Saving…'
   if (s.dirty) return 'Unsaved changes'
@@ -285,10 +300,15 @@ function follow(id) {
   polls.set(id, setInterval(async () => { await video.refreshJob(id); if (finished(id)) { clearInterval(polls.get(id)); polls.delete(id) } }, 4000))
 }
 function stopPolls() { for (const t of polls.values()) clearInterval(t); polls.clear() }
-async function startExport(params) {
-  if (editor.state.dirty) await editor.save()
+// The newest edits saved first (waiting for a save already on its way), so an export never names an older revision.
+async function saveNewest() {
+  await editor.save()
   if (editor.state.conflict) throw new Error('Saving stopped: reload the newest timeline first.')
+  if (editor.state.dirty) throw new Error(editor.state.saveError || 'The newest edits could not be saved yet, so nothing was made from an older timeline. Try again.')
   if (!editor.revisionId.value) throw new Error('Add something to the timeline first.')
+}
+async function startExport(params) {
+  await saveNewest()
   const { data } = await api.post('/video/jobs/', { operation: 'export', project_id: projectId.value, params: { timeline_revision_id: editor.revisionId.value, title: editor.project.value?.title, ...params } })
   video._put(data); follow(data.job_id)
   return data.job_id
@@ -301,12 +321,12 @@ function fileTitle() { return (editor.project.value?.title || 'timeline').replac
 async function downloadLottie() {
   downloadNote.value = ''
   try {
-    if (!editor.revisionId.value) throw new Error('Add something to the timeline first.')
+    await saveNewest()
     const { data } = await api.getTimelineLottie(projectId.value, editor.revisionId.value)
     saveBlob(new Blob([JSON.stringify(data.lottie)], { type: 'application/json' }), `${fileTitle()}.lottie.json`)
     const left = (data.not_represented || []).map(x => typeof x === 'string' ? x : (x.what || x.kind || x.reason || '')).filter(Boolean)
     downloadNote.value = left.length ? `Lottie cannot hold: ${left.join(', ')}.` : 'Lottie file downloaded.'
-  } catch (e) { downloadNote.value = e?.response?.data?.error || e?.message || 'The Lottie file could not be made.' }
+  } catch (e) { downloadNote.value = e?.response?.data?.error?.message || e?.message || 'The Lottie file could not be made.' }
 }
 async function downloadWebPage() {
   downloadNote.value = ''
@@ -315,7 +335,7 @@ async function downloadWebPage() {
     if (!video?.attachment_id) throw new Error('Export the video first; the web page carries the finished video.')
     const { data } = await api.downloadWebPage({ video_id: video.attachment_id, project_id: projectId.value, title: editor.project.value?.title })
     saveBlob(data, 'video-page.zip'); downloadNote.value = 'Web page downloaded.'
-  } catch (e) { downloadNote.value = e?.response?.data?.error || e?.message || 'The web page could not be made.' }
+  } catch (e) { downloadNote.value = e?.response?.data?.error?.message || e?.message || 'The web page could not be made.' }
 }
 // The helper files an export needs (contract section 7): a reversed clip's reversed copy, a background removal's matte.
 // The server refuses an export without them (409 derived_missing, its message naming each); the dialog lists them here,
@@ -347,6 +367,9 @@ watch(() => helper.state.status, async s => {
   missingHelpers.value = helpersMissing()
   if (!missingHelpers.value.length) exportError.value = ''
 })
+// Closing the dialog after a finished export: the next Export opens the choices again (and the web page download,
+// which then carries the new video), not the finished job.
+function closeExport() { exportOpen.value = false; if (exportJob.value && finished(exportJob.value)) exportJob.value = '' }
 // The dialog's choices are the export job's params (contract section 9).
 async function runExport(params) {
   exporting.value = true; exportError.value = ''
@@ -365,6 +388,8 @@ async function previewExact() {
   try { previewJob.value = await startExport({ range_ms: [Math.round(a), Math.round(b)], resolution: '720p' }) }
   catch (e) { editor.announce(e?.response?.data?.error?.message || e.message) ; editor.state.saveError = e?.response?.data?.error?.message || e.message }
 }
+// A finished export becomes the project's video: the project is read again so "Download as a web page" carries it.
+watch(() => (exportJob.value ? video.jobs[exportJob.value]?.state : ''), s => { if (s === 'ready' && projectId.value) editor.refreshProject().catch(() => {}) })
 watch(() => route.query.project_id, id => { if (id && String(id) !== projectId.value) openProject(String(id)) })
 </script>
 <style scoped>
@@ -374,6 +399,7 @@ watch(() => route.query.project_id, id => { if (id && String(id) !== projectId.v
 .ve-title{font-size:18px;font-weight:600;margin:0;min-width:0;overflow-wrap:anywhere}
 .ve-project{min-width:200px}.ve-save{margin-left:auto;font-size:12px;color:var(--vm-ink-soft)}
 .ve-conflict{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid var(--vs-warn-line);border-radius:8px;background:var(--vs-warn-bg);color:var(--vs-warn-ink);font-size:13px;line-height:1.55}
+.ve-readonly{margin:0;padding:10px 12px;border:1px solid var(--vm-line);border-radius:8px;background:var(--vm-surface);font-size:13px;line-height:1.55}
 .ve-conflict p{flex:1 1 320px;margin:0}.ve-conflict strong{color:var(--vm-ink)}
 .ve-start{display:grid;gap:12px;max-width:560px;padding:24px;border:1px dashed var(--vm-line);border-radius:10px}
 .ve-start h2{font-size:17px;font-weight:600}.ve-new{display:grid;gap:10px}

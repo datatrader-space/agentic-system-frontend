@@ -33,3 +33,10 @@ it('discards a stale project list after an account switch',async()=>{
 it('does not apply a pending association response to a different signed-in account',async()=>{
  await open();await w.get('select').setValue('owned-project');let resolve;api.post.mockImplementationOnce(()=>new Promise(r=>resolve=r));await w.get('footer button').trigger('click');await flushPromises();user.value={id:'two'};await flushPromises();resolve({data:{project_id:'owned-project'}});await flushPromises();expect(state.video.project).toBeNull();expect(state.video.loadVersions).not.toHaveBeenCalled()
 })
+// ADM-1444 B3: the list is paged on the server; the picker reads every page, so no project is out of reach.
+it('offers every project, reading the pages until the server says there are no more',async()=>{
+ api.get.mockImplementation((url,{params})=>Promise.resolve({data:params.page===1?{projects:[{project_id:'p1',title:'First'}],page:1,has_more:true}:{projects:[{project_id:'p101',title:'Past the first page'}],page:2,has_more:false}}))
+ await open()
+ expect(api.get.mock.calls.map(([,c])=>c.params.page)).toEqual([1,2])
+ expect(w.findAll('option').map(o=>o.text())).toEqual(['Choose a project','First','Past the first page'])
+})

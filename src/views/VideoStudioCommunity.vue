@@ -94,6 +94,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import api from '../services/api'
+import { allProjects } from '../services/videoProjects'
 
 const tab = ref('all'), q = ref(''), templates = ref([]), loading = ref(true), loadError = ref('')
 const message = ref(''), messageError = ref(false), remixed = ref(''), busy = ref('')
@@ -157,7 +158,8 @@ async function withdraw(t) {
 async function openShare() {
   Object.assign(draft, blank()); projectFiles.value = []; shareError.value = ''
   shareDialog.value?.showModal?.()
-  try { projects.value = (await api.get('/video/projects/')).data.projects || [] } catch { shareError.value = 'Your projects could not be loaded.' }
+  // Only the person's own projects (scope mine): Community shares only those (ADM-1444 B2), every page of them (B3).
+  try { projects.value = await allProjects({ scope: 'mine' }) } catch { shareError.value = 'Your projects could not be loaded.' }
 }
 async function loadProjectFiles() {
   projectFiles.value = []; draft.files = []

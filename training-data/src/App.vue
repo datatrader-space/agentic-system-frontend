@@ -34,7 +34,7 @@ import WorkspaceAgent from './components/WorkspaceAgent.vue';
 import WorkspaceWorkflows from './components/WorkspaceWorkflows.vue';
 import WorkspaceAudit from './components/WorkspaceAudit.vue';
 import TrainingHelp from './components/TrainingHelp.vue';
-import { readHelpHash } from './api/help.js';
+import { readHelpHash } from '@/help/guides.js';
 import MachinesPanel from './components/MachinesPanel.vue';
 import { SETTINGS_PAGES } from './api/workspace.js';
 import ProjectCardMenu from './components/ProjectCardMenu.vue';

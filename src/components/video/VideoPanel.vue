@@ -44,8 +44,8 @@
       <div v-if="video.project" class="vp-story">
         <h3 class="vp-h">Your story <span class="vp-sub">{{ scenes.length }} scenes, {{ totalSeconds }} s</span></h3>
         <ol class="vp-scenes" aria-label="Scenes">
-          <li v-for="(s, i) in scenes" :key="s.scene_id" class="vp-scene" :class="{ on: s.scene_id === video.project.active_scene_id }">
-            <button type="button" class="vp-scene-btn" :aria-current="s.scene_id === video.project.active_scene_id ? 'true' : 'false'"
+          <li v-for="(s, i) in scenes" :key="s.scene_id" class="vp-scene" :class="{ on: shownScene && s.scene_id === shownScene.scene_id }">
+            <button type="button" class="vp-scene-btn" :aria-current="shownScene && s.scene_id === shownScene.scene_id ? 'true' : 'false'" data-test="video-scene"
                     @click="selectScene(s)">
               <MediaThumb v-if="s.selected_take" :item="{ ...s.selected_take, media_type: 'video' }" :src="s.selected_take.url" class="vp-thumb" aria-hidden="true" />
               <span v-else class="vp-thumb vp-thumb-empty" aria-hidden="true">No take yet</span>
@@ -113,7 +113,7 @@
     <section v-show="video.panelTab === 'assets'" class="vp-body" role="tabpanel" id="video-pane-assets" aria-labelledby="video-tab-assets" tabindex="0">
       <div class="vp-actions">
         <button type="button" class="vp-btn primary" data-test="video-open-library" @click="video.libraryOpen = true">Open Library</button>
-        <span class="vp-sub">Everything you uploaded or made, in every chat, and your ingredients.</span>
+        <span class="vp-sub">Everything you uploaded or made, in every chat, and your Elements.</span>
       </div>
       <p v-if="!video.project" class="vp-empty">Assets belong to a project. Use a file from the Library, or start a Story video, to keep references here.</p>
       <template v-else>
@@ -153,7 +153,7 @@
           <span v-if="v.is_active" class="vp-badge">Active</span>
           <div class="vp-version-ops">
             <button type="button" class="vp-mini wide" @click="previewVersion(v)">View</button>
-            <button v-if="!v.is_active" type="button" class="vp-mini wide" @click="video.restore(v, { conversationId: chat.conversationId })">Restore</button>
+            <button v-if="!v.is_active && canRestore" type="button" class="vp-mini wide" data-test="video-restore" @click="video.restore(v, { conversationId: chat.conversationId })">Restore</button>
           </div>
         </li>
       </ul>
@@ -172,6 +172,7 @@ import { useChatStore } from '../../stores/useChatStore'
 import VideoLibrary from './VideoLibrary.vue'
 import VideoImageResults from './VideoImageResults.vue'
 import { studioPath } from '../../services/studioPaths'
+import { confirm } from '../../composables/useConfirm'
 
 // bare: the host shows the project title itself and frames the panel (Video Studio's canvas).
 defineProps({ bare: { type: Boolean, default: false } })
@@ -186,7 +187,9 @@ const assets = computed(() => (video.project && video.project.assets) || [])
 const activeScene = computed(() => scenes.value.find((s) => video.project && s.scene_id === video.project.active_scene_id) || null)
 const active = computed(() => video.activeVideo)
 const compare = computed(() => video.versions.find((v) => v.attachment_id === video.compareAttachmentId) || null)
-const sceneLabel = computed(() => activeScene.value ? `Scene ${scenes.value.indexOf(activeScene.value) + 1}${activeScene.value.title ? ': ' + activeScene.value.title : ''}` : '')
+// The scene on the monitor: the one whose take was chosen to look at, else the active scene.
+const shownScene = computed(() => (video.previewAttachmentId && scenes.value.find((s) => s.selected_take && s.selected_take.attachment_id === video.previewAttachmentId)) || activeScene.value)
+const sceneLabel = computed(() => shownScene.value ? `Scene ${scenes.value.indexOf(shownScene.value) + 1}${shownScene.value.title ? ': ' + shownScene.value.title : ''}` : '')
 // The monitor takes the project's shape (16:9 until a project says otherwise).
 const monitorRatio = computed(() => {
   const m = /^(\d+):(\d+)$/.exec((video.project && video.project.aspect_ratio) || '')
@@ -248,10 +251,16 @@ function previewVersion(v) {
   video.previewAttachmentId = v.attachment_id
   video.panelTab = 'preview'
 }
-async function selectScene(s) {
-  if (s.selected_take) await video.restore({ attachment_id: s.selected_take.attachment_id, version: s.selected_take.version },
-                                           { conversationId: chat.conversationId, sceneId: s.scene_id })
+// Choosing a scene only SHOWS its take in the monitor (ADM-1444 B11): it used to restore it, which changed the active
+// video ("Version vN is now the active video.") and failed for a viewer. Restoring stays on the Versions tab's button.
+function selectScene(s) {
+  if (!s.selected_take) return
+  video.previewAttachmentId = s.selected_take.attachment_id
+  video.panelTab = 'preview'
 }
+// Restore moves the project's active video: only someone who may edit the project (a chat with no project is the
+// person's own). A viewer can still look at every version.
+const canRestore = computed(() => !video.project || !!(video.project.abilities && video.project.abilities.edit))
 async function renderScene(s) {
   await video.request({ prompt: `Render the scene "${s.title || 'Untitled'}": ${s.intent || s.title || ''}`.trim(),
                         chat, task: 'quick', sceneId: s.scene_id })
@@ -262,7 +271,12 @@ function sceneList(override = {}) {
 }
 function saveScene(i, changes) { video.patchProject({ scenes: sceneList({ [i]: changes }) }) }
 function addScene() { video.patchProject({ scenes: [...sceneList(), { title: `Scene ${scenes.value.length + 1}`, intent: '', planned_ms: 4000, references: [] }] }) }
-function removeScene(i) { video.patchProject({ scenes: sceneList().filter((_, j) => j !== i) }) }
+// Removing a scene takes its takes with it, so it is asked first in the app's own dialog (ADM-1444 B10).
+async function removeScene(i) {
+  const ok = await confirm({ title: `Remove scene ${i + 1}?`, message: `Remove scene ${i + 1}? Its takes go too.`,
+                             confirmText: 'Remove scene', cancelText: 'Keep it', danger: true })
+  if (ok) video.patchProject({ scenes: sceneList().filter((_, j) => j !== i) })
+}
 async function loadChatMedia() {
   if (!chat.conversationId || video.panelTab !== 'assets') return
   try {

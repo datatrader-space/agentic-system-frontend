@@ -37,6 +37,7 @@ import MediaThumb from '../common/MediaThumb.vue'
 import { thumbnailFor } from '../../utils/mediaThumb'
 import { useRoute } from 'vue-router'
 import api from '../../services/api'
+import { allProjects } from '../../services/videoProjects'
 import { routeOptionLabel } from '../../utils/studioPrice'
 import { useLivePrice } from '../../composables/useLivePrice'
 import LivePrice from './LivePrice.vue'
@@ -134,9 +135,9 @@ async function refreshBoard() {
   try { await loadProject(alive) } catch (e) { if (alive()) failed(e) }
 }
 onMounted(() => run(async alive => {
-  const [p,c] = await Promise.all([api.get('/video/projects/'), api.getCinemaControls()])
+  const [p,c] = await Promise.all([allProjects(), api.getCinemaControls()])
   if (!alive()) return
-  projects.value = p.data.projects || []; controls.value = Array.isArray(c.data?.controls) ? c.data.controls : Array.isArray(c.data) ? c.data : []; cinema.value = { ...unset(), ...cinema.value }
+  projects.value = p; controls.value = Array.isArray(c.data?.controls) ? c.data.controls : Array.isArray(c.data) ? c.data : []; cinema.value = { ...unset(), ...cinema.value }
   await adoptChatProject()
   await open()
 }))

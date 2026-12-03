@@ -314,3 +314,37 @@ it('opens a completed result in the dedicated studio with its conversation', asy
   expect(push).toHaveBeenCalledWith({ path: '/dashboard/video-studio', query: { conversation: 'c1' } })
   wrapper.unmount()
 })
+
+// ADM-1444 B9, M10, M9: the price's hold time, the elapsed time from Generate, and what "Stop waiting" leaves running.
+describe('VideoJobCard times and Stop waiting', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+  const quote = (expires) => ({ estimate_usd: '0.50', max_usd: '0.80', pricing_status: 'estimated', expires_at: expires })
+
+  it('says until when a valid estimate holds its price, in local time, and not once it has expired', () => {
+    const at = new Date(Date.now() + 10 * 60 * 1000)
+    const w = mount(VideoJobCard, { props: { job: { ...base, state: 'awaiting_authorization', allowed_actions: ['start', 'decline'], quote: quote(at.toISOString()) } } })
+    expect(w.get('[data-test="video-estimate-held"]').text()).toBe(`Price held until ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+    w.unmount()
+    const old = mount(VideoJobCard, { props: { job: { ...base, state: 'awaiting_authorization', allowed_actions: ['start', 'decline'], quote: quote('2020-01-01T00:00:00Z') } } })
+    expect(old.find('[data-test="video-estimate-held"]').exists()).toBe(false)
+    expect(old.find('[data-test="video-estimate-expired"]').exists()).toBe(true)
+    old.unmount()
+  })
+
+  it('counts the elapsed time from Generate (authorized_at), not from the estimate', () => {
+    const started = new Date(Date.now() - 30 * 1000).toISOString()
+    const w = mount(VideoJobCard, { props: { job: { ...base, created_at: '2026-10-15T10:00:00Z', authorized_at: started, state: 'running', phase: 'Rendering', allowed_actions: ['stop'] } } })
+    expect(w.get('.vjc-phase').text()).toMatch(/^Rendering · (29|30|31) s$/)
+    w.unmount()
+    const notStarted = mount(VideoJobCard, { props: { job: { ...base, state: 'queued', phase: 'Queued', allowed_actions: ['stop'] } } })
+    expect(notStarted.get('.vjc-phase').text()).toBe('Queued')
+    notStarted.unmount()
+  })
+
+  it('after Stop waiting says the result is still charged and still counts toward the running jobs', () => {
+    const w = mount(VideoJobCard, { props: { job: { ...base, state: 'running', stopped_waiting: true, phase: 'Stopped waiting; result will be kept if it arrives', allowed_actions: [] } } })
+    expect(w.get('[data-test="video-job-stopped"]').text()).toBe('If the provider still finishes, the result is kept in Versions and charged as usual. Until it ends, it still counts toward your paid jobs being made at once.')
+    expect(w.find('[data-test="video-stop"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

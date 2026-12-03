@@ -22,4 +22,11 @@ describe('studioPrice', () => {
   it('states the charging rule once, with the most the person can pay', () => {
     expect(priceRule(0.88)).toBe('You pay what it costs, never more than $0.88. A failed render costs nothing.')
   })
+  it('rounds a most UP at the digits shown, never down (the hold is kept to 6-8 decimals), and only a most', () => {
+    expect([usd(0.880001, { up: true }), usd(0.0381, { up: true }), usd(1.2, { up: true }), usd(0.07, { up: true })])
+      .toEqual(['$0.89', '$0.039', '$1.20', '$0.07'])
+    expect(usd(0.880001)).toBe('$0.88')                                   // an estimate stays to the nearest
+    expect(priceRule('0.884367')).toBe('You pay what it costs, never more than $0.89. A failed render costs nothing.')
+    expect(priceAmount({ status: 'estimated', estimate: '0.554', most: '0.881234' })).toBe('About $0.55, at most $0.89')
+  })
 })

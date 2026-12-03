@@ -103,3 +103,19 @@ describe('VideoStudioCommunity', () => {
     expect(dialog.close).toHaveBeenCalled()
   })
 })
+
+// ADM-1444 B2/B3: Share offers only the person's own projects (Community shares only those), every page of them.
+it('offers only the person\'s own projects to share, reading every page', async () => {
+  api.get.mockImplementation((url, config) => Promise.resolve({ data: url !== '/video/projects/' ? { items: [], has_more: false }
+    : config.params.page === 1 ? { projects: [{ project_id: 'p1', title: 'Mine' }], page: 1, has_more: true }
+    : { projects: [{ project_id: 'p101', title: 'Mine, page two' }], page: 2, has_more: false } }))
+  const w = mountPage()
+  await flushPromises()
+  const dialog = w.get('[data-test="vcm-share"]').element
+  dialog.showModal = vi.fn(); dialog.close = vi.fn()
+  await w.get('[data-test="vcm-share-open"]').trigger('click')
+  await flushPromises()
+  const calls = api.get.mock.calls.filter(([url]) => url === '/video/projects/')
+  expect(calls.map(([, c]) => c.params)).toEqual([{ scope: 'mine', page: 1, page_size: 100 }, { scope: 'mine', page: 2, page_size: 100 }])
+  expect(w.findAll('[data-test="vcm-share-project"] option').map(o => o.text())).toEqual(expect.arrayContaining(['Mine', 'Mine, page two']))
+})

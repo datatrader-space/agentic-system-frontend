@@ -1,18 +1,19 @@
-// The Help page's guides (ADM-1437). They are AADML documentation pages, the same rows the public /docs page reads
-// (ContentPage, page type "doc"), kept under the section parent "training-data" so they stay out of the public Docs
-// sidebar. The backend seeds them (python manage.py seed_training_data_help); this page only reads them.
-import { apiFetch } from './client.js';
+// In-app Help guides (ADM-1437 Training Data, ADM-1444 Video Studio). The guides are AADML documentation pages, the
+// rows the public /docs page reads (ContentPage, page type "doc"), each product's under its own section parent, so they
+// stay out of the public Docs sidebar. The backend publishes them (python manage.py seed_help_guides); a Help page only
+// reads and shows them. One module for every product's Help: a product names its section, the address prefix of its
+// guides and the path of its Help page.
+//
+// Addresses: "#<prefix>" is the guides' home, "#<prefix>/<slug>" one guide, "#<prefix>/<slug>/<heading>" a heading.
 
-export const HELP_SECTION = 'training-data';
-
-// "#help" is the guides' home, "#help/<slug>" one guide, "#help/<slug>/<heading>" a heading in it.
-export function readHelpHash(hash) {
-  const found = /^#?help(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?\/?$/i.exec(hash || '');
+export function readHelpHash(hash, prefix = 'help') {
+  const found = new RegExp(`^#?${prefix}(?:/([a-z0-9-]+)(?:/([a-z0-9-]+))?)?/?$`, 'i').exec(hash || '');
   if (!found) return null;
   return { slug: found[1] ? found[1].toLowerCase() : '', anchor: found[2] ? found[2].toLowerCase() : '' };
 }
 
-export const helpHref = (slug = '', anchor = '') => `#help${slug ? `/${slug}` : ''}${slug && anchor ? `/${anchor}` : ''}`;
+export const helpHref = (slug = '', anchor = '', prefix = 'help') =>
+  `#${prefix}${slug ? `/${slug}` : ''}${slug && anchor ? `/${anchor}` : ''}`;
 
 // One guide row as the page shows it; anything the server leaves out is an empty value, never undefined.
 export function toGuide(row) {
@@ -71,27 +72,33 @@ export function neighbours(groups, slug) {
   return { previous: flat[at - 1] || null, next: flat[at + 1] || null };
 }
 
-// A link inside a guide: another guide opens here, a page of this app or of AADML opens in this tab, any other web
-// address opens in a new tab. Anything else (javascript:, data:, mailto: …) is not a link.
-export function classifyLink(href) {
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// A link inside a guide: another guide and a page of this product open here, in this tab; another AADML page opens in
+// this tab too; any other web address opens in a new tab. Anything else (javascript:, data:, mailto: …) is not a link.
+// ``appPath`` is the path the Help page itself lives at ("/dashboard/training-data/", "/dashboard/video-studio/help").
+export function classifyLink(href, { prefix = 'help', appPath = '' } = {}) {
   const value = String(href || '').trim();
-  const guide = /^(?:\/dashboard\/training-data\/)?#help(?:\/|$)/i.exec(value);
-  if (guide) return { kind: 'guide', hash: value.slice(value.indexOf('#')) };
-  if (/^\/dashboard\/training-data\/#[a-z0-9/_-]*$/i.test(value) || /^#[a-z0-9/_-]*$/i.test(value)) return { kind: 'app', hash: value.slice(value.indexOf('#')) };
+  const base = appPath ? `(?:${escape(appPath)})?` : '';
+  if (new RegExp(`^${base}#${prefix}(?:/|$)`, 'i').test(value)) return { kind: 'guide', hash: value.slice(value.indexOf('#')) };
+  if ((appPath && new RegExp(`^${escape(appPath)}#[a-z0-9/_-]*$`, 'i').test(value)) || /^#[a-z0-9/_-]*$/i.test(value)) {
+    return { kind: 'app', hash: value.slice(value.indexOf('#')) };
+  }
   if (/^\/(?!\/)[^\s]*$/.test(value)) return { kind: 'aadml', href: value };
   if (/^https?:\/\//i.test(value)) return { kind: 'external', href: value };
   return { kind: 'none' };
 }
 
-export async function listGuides(fetchImpl) {
-  const body = await apiFetch(`/content/pages/?type=doc&parent=${HELP_SECTION}`, fetchImpl ? { fetchImpl } : undefined);
+// ``getJson(path)`` is the product's own API call (its session, workspace and errors): a path under /api.
+export async function listGuides(section, getJson) {
+  const body = await getJson(`/content/pages/?type=doc&parent=${encodeURIComponent(section)}`);
   return (Array.isArray(body?.pages) ? body.pages : []).map(toGuide).filter(g => g.slug && g.title);
 }
 
-export async function getGuide(slug, fetchImpl) {
-  const body = await apiFetch(`/content/pages/${encodeURIComponent(slug)}/`, fetchImpl ? { fetchImpl } : undefined);
+export async function getGuide(section, slug, getJson) {
+  const body = await getJson(`/content/pages/${encodeURIComponent(slug)}/`);
   const page = body?.page || {};
   // Only a guide of this section opens here: any other CMS page is not one of these guides.
-  if (page.parent_slug !== HELP_SECTION) return null;
+  if (page.parent_slug !== section) return null;
   return { ...toGuide(page), html: String(page.content_html || '') };
 }

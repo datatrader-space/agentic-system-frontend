@@ -102,8 +102,11 @@ describe('Images tab', () => {
     w.unmount()
   })
 
-  it('Save as ingredient asks for a name and saves the image as one', async () => {
+  it('Save as Element asks for a name and saves the image as one', async () => {
     const w = mount(VideoPanel)
+    // One name everywhere (ADM-1444 B13): the sidebar and pages say Elements, so does this button.
+    expect(w.get('[data-test="image-save-ingredient"]').text()).toBe('Save as Element')
+    expect(w.text()).not.toMatch(/ingredient/i)
     await w.get('[data-test="image-save-ingredient"]').trigger('click')
     await w.get('[data-test="image-ing-name"]').setValue('Lavender candle')
     await w.get('form').trigger('submit')
@@ -112,5 +115,56 @@ describe('Images tab', () => {
                                                                attachmentIds: ['img-1'] })
     expect(w.find('[data-test="image-ing-name"]').exists()).toBe(false)
     w.unmount()
+  })
+})
+
+// ADM-1444 B10/B11: a scene is removed only after the app's own dialog; choosing a scene only shows its take, and a
+// viewer is never offered Restore.
+describe('Scenes: show, remove, restore', () => {
+  const take = (id) => ({ attachment_id: id, url: `/${id}.mp4`, version: 2 })
+  const scenes = [{ scene_id: 's1', title: 'Open', planned_ms: 4000, selected_take: take('t1') },
+                  { scene_id: 's2', title: 'Close', planned_ms: 4000, selected_take: take('t2') }]
+  const setup = (abilities) => {
+    state.video = reactive({ project: { project_id: 'p', title: 'Film', scenes, active_scene_id: 's1', abilities },
+      versions: [{ attachment_id: 'old', version: 1, is_active: false }, { attachment_id: 't1', version: 2, is_active: true }],
+      activeVideo: take('t1'), panelTab: 'preview', can: {}, sessionImages: [], refs: [], previewAttachmentId: null,
+      restore: vi.fn(), patchProject: vi.fn(), loadSessionImages: vi.fn() })
+  }
+
+  it('shows the chosen scene\'s take without restoring it', async () => {
+    setup({ edit: true })
+    const w = mount(VideoPanel)
+    await w.findAll('[data-test="video-scene"]')[1].trigger('click')
+    expect(state.video.previewAttachmentId).toBe('t2')
+    expect(state.video.restore).not.toHaveBeenCalled()
+    expect(w.findAll('[data-test="video-scene"]')[1].attributes('aria-current')).toBe('true')
+    w.unmount()
+  })
+
+  it('asks before removing a scene and removes it only when confirmed', async () => {
+    setup({ edit: true })
+    const { confirmState, _settleConfirm } = await import('../../composables/useConfirm')
+    const w = mount(VideoPanel)
+    state.video.panelTab = 'storyboard'; await w.vm.$nextTick()
+    await w.get('[aria-label="Remove scene 2"]').trigger('click')
+    expect(confirmState.open).toBe(true)
+    expect(confirmState.message).toBe('Remove scene 2? Its takes go too.')
+    _settleConfirm(false); await new Promise((r) => setTimeout(r, 0))
+    expect(state.video.patchProject).not.toHaveBeenCalled()
+    await w.get('[aria-label="Remove scene 2"]').trigger('click')
+    _settleConfirm(true); await new Promise((r) => setTimeout(r, 0))
+    expect(state.video.patchProject).toHaveBeenCalledWith({ scenes: [expect.objectContaining({ scene_id: 's1' })] })
+    w.unmount()
+  })
+
+  it('offers Restore to an editor and never to a viewer', async () => {
+    setup({ edit: true })
+    const editor = mount(VideoPanel); state.video.panelTab = 'versions'; await editor.vm.$nextTick()
+    expect(editor.findAll('[data-test="video-restore"]')).toHaveLength(1)
+    editor.unmount()
+    setup({ view: true, edit: false })
+    const viewer = mount(VideoPanel); state.video.panelTab = 'versions'; await viewer.vm.$nextTick()
+    expect(viewer.find('[data-test="video-restore"]').exists()).toBe(false)
+    viewer.unmount()
   })
 })

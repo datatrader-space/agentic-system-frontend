@@ -411,3 +411,24 @@ describe('useVideoStore agent mode', () => {
     expect(chat.pendingAttachments).toEqual([])
   })
 })
+
+// ADM-1444 M9/B3: "Stop waiting" says the result is still charged and still counted; the Library's project filter
+// reads every page of the projects list.
+describe('Stop waiting and the project filter', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+
+  it('says a late result is still charged and still counts toward the paid jobs being made', async () => {
+    api.post.mockResolvedValue({ data: { job_id: 'j1', state: 'running', stopped_waiting: true } })
+    await useVideoStore().stopWaiting({ job_id: 'j1' })
+    expect(notify.info).toHaveBeenCalledWith('Stopped waiting. If the provider still finishes, the result is kept in Versions and charged as usual. Until it ends, it still counts toward your paid jobs being made at once.')
+  })
+
+  it('lists every project for the Library filter, page after page', async () => {
+    api.get.mockImplementation((url, { params }) => Promise.resolve({ data: params.page === 1
+      ? { projects: [{ project_id: 'a', title: 'A' }], page: 1, has_more: true }
+      : { projects: [{ project_id: 'b', title: '' }], page: 2, has_more: false } }))
+    const video = useVideoStore()
+    await video.loadLibraryProjects()
+    expect(video.libraryProjects).toEqual([{ project_id: 'a', title: 'A' }, { project_id: 'b', title: 'Untitled video' }])
+  })
+})
