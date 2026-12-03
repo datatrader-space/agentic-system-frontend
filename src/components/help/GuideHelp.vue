@@ -392,9 +392,9 @@ onUnmounted(() => { window.removeEventListener('hashchange', readRoute); spy?.di
 .category-icon { display:grid; place-items:center; flex-shrink:0; width:36px; height:36px; border-radius:9px; background:var(--gh-accent-soft); color:var(--gh-accent); border:1px solid var(--gh-accent-line); }
 .category-card ul { list-style:none; margin:0; padding:0; }
 .category-card li a { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 6px; border-radius:6px; font-size:13.5px; color:var(--help-body); }
-.category-card li a svg { color:var(--help-muted); transition:transform .18s, color .18s; }
+.category-card li a svg { color:var(--help-muted); transition:color .18s; }
 .category-card li a:hover { background:var(--gh-tint); color:var(--gh-accent-strong); }
-.category-card li a:hover svg { color:var(--gh-accent); transform:translateX(2px); }
+.category-card li a:hover svg { color:var(--gh-accent); }
 .more-help { display:flex; align-items:center; gap:16px; margin-top:32px; padding:20px 22px; border:1px solid var(--help-line); border-radius:12px; background:var(--gh-surface); }
 .more-help > div { flex:1; }
 .more-help h2 { font-size:16px; color:var(--help-ink); }
