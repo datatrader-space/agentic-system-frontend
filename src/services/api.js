@@ -83,8 +83,21 @@ api.interceptors.response.use(
     noteApiResponse(response.config)      // a Let's Code project's open, step by step (ADM-1326)
     return response
   },
-  (error) => {
+  async (error) => {
     noteApiError(error)
+    // A CSRF refusal (ADM-1454): the browser holds a session cookie but no token yet. /auth/check hands one out, then
+    // the request is sent again ONCE with it (the request interceptor reads the fresh cookie). A second refusal is
+    // shown as the server's message.
+    const cfg = error.config
+    if (error.response?.status === 403 && error.response.data?.code === 'csrf_failed' && cfg && !cfg._csrfRetried) {
+      cfg._csrfRetried = true
+      try {
+        await api.get('/auth/check', { noCache: true })
+        return await api.request(cfg)
+      } catch (retryError) {
+        return Promise.reject(retryError)
+      }
+    }
     // Handle errors globally
     if (error.response) {
       // Server responded with error

@@ -50,6 +50,7 @@ const reasons = ref({
   wrong_password: 'Wrong password', not_found: 'No such account', account_disabled: 'Account disabled',
   account_locked: 'Locked out after too many failures', email_not_verified: 'Email not verified',
   sso_required: "Must sign in with the organization's single sign-on", '2fa_failed': 'Wrong two-factor code',
+  csrf_failed: 'Browser security check failed (CSRF)',
 })
 let timer, request = 0, disposed = false
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer); request++ })
