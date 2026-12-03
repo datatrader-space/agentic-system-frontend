@@ -18,7 +18,7 @@ import ProjectRecords from './components/ProjectRecords.vue';
 import ItemProject from './components/ItemProject.vue';
 import { isItemTask, takesClips } from './allKinds.js';
 import { NOT_FOR_LLM, LATER_FOR_LLM } from './api/llm.js';
-import { Aperture, FolderOpen, Box, Layers, Plus, Search, LayoutGrid, List, Menu, X, ArrowLeft, Upload, ScanLine, Images, Tags, ChartNoAxesCombined, GitBranch, LockKeyhole, Check, Sparkles, Network, Server, Orbit, Bell, Settings, ChevronLeft, ChevronRight, CircleArrowUp, KeyRound, Users , Trash2, ClipboardList, Database } from 'lucide-vue-next';
+import { Aperture, FolderOpen, Box, Layers, Plus, Search, LayoutGrid, List, Menu, X, ArrowLeft, Upload, ScanLine, Images, Tags, ChartNoAxesCombined, GitBranch, LockKeyhole, Check, Sparkles, Network, Server, Orbit, Bell, Settings, ChevronLeft, ChevronRight, CircleArrowUp, KeyRound, Users , Trash2, ClipboardList, Database, LifeBuoy } from 'lucide-vue-next';
 import SidebarUtilities from './components/SidebarUtilities.vue';
 import UiButton from './components/UiButton.vue';
 import UiDialog from './components/UiDialog.vue';
@@ -33,6 +33,8 @@ import WorkspaceEvents from './components/WorkspaceEvents.vue';
 import WorkspaceAgent from './components/WorkspaceAgent.vue';
 import WorkspaceWorkflows from './components/WorkspaceWorkflows.vue';
 import WorkspaceAudit from './components/WorkspaceAudit.vue';
+import TrainingHelp from './components/TrainingHelp.vue';
+import { readHelpHash } from './api/help.js';
 import MachinesPanel from './components/MachinesPanel.vue';
 import { SETTINGS_PAGES } from './api/workspace.js';
 import ProjectCardMenu from './components/ProjectCardMenu.vue';
@@ -45,10 +47,10 @@ import JoinByLink from './components/JoinByLink.vue';
 import { joinToken } from './api/members.js';
 import { selectWorkspace } from './api/workspaces.js';
 import { listNotifications, readDeepLink, findProject } from './api/notifications.js';
-const sections = [{id:'agent',name:'Agent',icon:Sparkles},{id:'assets',name:'Asset Library',icon:Images},{id:'workflows',name:'Workflows',icon:GitBranch},{id:'events',name:'Vision events',icon:ChartNoAxesCombined},{id:'discover',name:'Universe',icon:Orbit},{id:'notifications',name:'Notifications',icon:Bell},{id:'members',name:'Team Members',icon:Users},{id:'trash',name:'Trash',icon:Trash2},{id:'audit',name:'Audit log',icon:ClipboardList},{id:'machines',name:'Your machines',icon:Server},{ id: 'projects', name: 'Projects', icon: FolderOpen }, { id: 'models', name: 'Models', icon: Network }, {id:'deployments',name:'Deployments',icon:Server}];
+const sections = [{id:'agent',name:'Agent',icon:Sparkles},{id:'assets',name:'Asset Library',icon:Images},{id:'workflows',name:'Workflows',icon:GitBranch},{id:'events',name:'Vision events',icon:ChartNoAxesCombined},{id:'discover',name:'Universe',icon:Orbit},{id:'notifications',name:'Notifications',icon:Bell},{id:'members',name:'Team Members',icon:Users},{id:'trash',name:'Trash',icon:Trash2},{id:'audit',name:'Audit log',icon:ClipboardList},{id:'machines',name:'Your machines',icon:Server},{ id: 'projects', name: 'Projects', icon: FolderOpen }, { id: 'models', name: 'Models', icon: Network }, {id:'deployments',name:'Deployments',icon:Server},{id:'help',name:'Help',icon:LifeBuoy}];
 const PAGE_LINES = { assets: 'Your photos and videos, ready to add to your projects.', discover: 'Public datasets for your projects.', deployments: 'Where the models of your projects answer, and how often they are asked.', events: 'What your apps sent to your projects, and what they asked their models.', agent: 'An assistant that does Training work for you, with your own role in each project.', workflows: 'Your workflows in AADML.', audit: 'Who did what in this workspace, and whether it was allowed.', machines: 'Machines you own, which AADML trains and runs models on.' };
 const projectSections = [{id:'settings',name:'Settings',icon:Settings},{id:'train',name:'Train',icon:Box},{id:'models',name:'Models',icon:Box},{id:'nas',name:'NAS',icon:Layers},{id:'test',name:'Test',icon:ScanLine},{id:'deploy',name:'Deployments',icon:Upload},{id:'active',name:'Active learning',icon:GitBranch},{ id: 'upload', name: 'Upload data', icon: Upload }, { id: 'connect', name: 'Connect app', icon: KeyRound }, { id: 'annotate', name: 'Annotate', icon: ScanLine }, { id: 'dataset', name: 'Dataset', icon: Images }, { id: 'records', name: 'Records', icon: Database }, { id: 'versions', name: 'Versions', icon: GitBranch }, { id: 'analytics', name: 'Analytics', icon: ChartNoAxesCombined }, { id: 'classes', name: 'Classes & tags', icon: Tags }];
-sections.sort((a,b)=>['agent','projects','assets','workflows','models','deployments','events','discover','notifications'].indexOf(a.id)-['agent','projects','assets','workflows','models','deployments','events','discover','notifications'].indexOf(b.id));
+sections.sort((a,b)=>['agent','projects','assets','workflows','models','deployments','events','discover','notifications','help'].indexOf(a.id)-['agent','projects','assets','workflows','models','deployments','events','discover','notifications','help'].indexOf(b.id));
 projectSections.sort((a,b)=>['upload','connect','annotate','dataset','records','versions','analytics','classes','train','models','nas','test','deploy','active','settings'].indexOf(a.id)-['upload','connect','annotate','dataset','records','versions','analytics','classes','train','models','nas','test','deploy','active','settings'].indexOf(b.id));
 // A data-only project (no family: it keeps records and trains nothing) opens on Records, its main page (ADM-1210 §3.3).
 const dataOnly = project => !!project && !project.family;
@@ -140,7 +142,7 @@ const title = computed(() => [...sections, ...projectSections].find(s => s.id ==
 const LAST_PROJECT = 'tmd.project';
 function lastProject() { let ref = ''; try { ref = sessionStorage.getItem(LAST_PROJECT) || ''; } catch { /* no storage */ } return ref ? findProject(projects.value, ref) : null; }
 watch(selected, project => { try { if (project?.ref) sessionStorage.setItem(LAST_PROJECT, project.ref); } catch { /* no storage */ } });
-function readHash() { const deep = readDeepLink(location.hash); if (deep) { deepLink.value = deep; applyDeep(); return; } const id = location.hash.slice(1); if (projectSections.some(s=>s.id===id) && !selected.value && id!=='models') selected.value=lastProject(); page.value = [...sections, ...projectSections].some(s => s.id === id) ? id : 'projects'; drawer.value = false; }
+function readHash() { const deep = readDeepLink(location.hash); if (deep) { deepLink.value = deep; applyDeep(); return; } if (readHelpHash(location.hash)) { selected.value = null; page.value = 'help'; drawer.value = false; return; } const id = location.hash.slice(1); if (projectSections.some(s=>s.id===id) && !selected.value && id!=='models') selected.value=lastProject(); page.value = [...sections, ...projectSections].some(s => s.id === id) ? id : 'projects'; drawer.value = false; }
 function navigate(id) { location.hash = id; page.value = id; drawer.value = false; }
 // A message belongs to the page it was shown on: it is cleared once the person is on another page.
 let noticePage = '';
@@ -177,12 +179,13 @@ onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hash
     <div class="main-shell">
       <header class="topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" aria-label="Open navigation" @click="drawer = true"><Menu :size="21" /></button><span>Workspace</span><span class="breadcrumb-slash">/</span><strong>{{ title }}</strong></div><div class="topbar-right"><a class="dashboard-back" href="/dashboard/"><ArrowLeft :size="16" aria-hidden="true" />Back to dashboard</a><span class="avatar" :title="session.user.name">{{ session.user.initials.slice(0,1) }}</span></div></header>
       <main id="main" tabindex="-1" :aria-label="title">
-        <div v-if="page !== 'agent' && !selected" class="page-heading"><div><div class="eyebrow">TRAINING DATA</div><h1>{{ title }}</h1><p>{{ page === 'projects' ? 'Great models start with well-organized data.' : page === 'members' ? 'Invite your team and manage project access.' : selected?.name || (page === 'models' ? 'Manage, deploy, and monitor models in your workspace.' : PAGE_LINES[page] || 'Your training-data workspace.') }}</p></div><UiButton v-if="page === 'projects'" variant="primary" @click="dialog = true"><Plus :size="17" /> New project</UiButton></div>
+        <div v-if="page !== 'agent' && page !== 'help' && !selected" class="page-heading"><div><div class="eyebrow">TRAINING DATA</div><h1>{{ title }}</h1><p>{{ page === 'projects' ? 'Great models start with well-organized data.' : page === 'members' ? 'Invite your team and manage project access.' : selected?.name || (page === 'models' ? 'Manage, deploy, and monitor models in your workspace.' : PAGE_LINES[page] || 'Your training-data workspace.') }}</p></div><UiButton v-if="page === 'projects'" variant="primary" @click="dialog = true"><Plus :size="17" /> New project</UiButton></div>
         <div v-if="notice" class="notice" role="status"><Check :size="18" /><span>{{ notice }}</span><button class="icon-button" aria-label="Dismiss notification" @click="notice = ''"><X :size="17" /></button></div>
         <LlmUpload v-if="page === 'upload' && selected?.family === 'llm'" :key="selected.ref" :project="selected" @navigate="navigate" />
         <ItemProject v-else-if="selected && isItemTask(selected.task) && ['upload','annotate','dataset'].includes(page)" :key="`i-${selected.ref}-${page}`" :page="page" :project="selected" @navigate="navigate" />
         <ProjectUpload v-else-if="page === 'upload'" :key="selected?.id || 'default'" :project="selected" @continue="receiveBatch" @navigate="navigate" />
         <WorkspaceAgent v-else-if="page==='agent'" />
+        <TrainingHelp v-else-if="page==='help'" @navigate="id => { selected = null; navigate(id); }" />
         <WorkspaceWorkflows v-else-if="page==='workflows'" />
         <WorkspaceEvents v-else-if="page==='events'" />
         <WorkspaceAudit v-else-if="page==='audit'" />
