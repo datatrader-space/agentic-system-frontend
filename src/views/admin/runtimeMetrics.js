@@ -15,7 +15,7 @@
 export const TIER_THRESHOLDS = { amber: 70, red: 90 }
 
 /**
- * Utilization percent for anything shaped like {active, max} — a thread pool or a backpressure node.
+ * Utilization percent for anything shaped like {active, max} — a thread pool.
  * Returns null (never 0, never Infinity/NaN) when there is nothing sane to divide by: a missing/zero/
  * negative max means the pool was never sized (or never started), which is a DIFFERENT fact than "0%
  * used" and must render as "n/a", not a fake healthy reading. Negative `active` is clamped to 0 (defensive
@@ -109,34 +109,8 @@ export function breakerSummaryTier(counts) {
 }
 
 /**
- * Sum of every `bp.<node>.rejected` counter (agent/runtime/backpressure.py :: Backpressure.try_acquire —
- * admission is non-blocking by design, so a rejection IS the wait; there is no separate blocking-wait
- * counter to add on top). Mirrors agent/services/ops_metrics-adjacent runtime_metrics.compact()'s
- * `rejected_total` fold exactly, so the two dashboards can never silently disagree on the same number.
- */
-export function sumBackpressureRejected(counters) {
-  if (!counters || typeof counters !== 'object') return 0
-  let total = 0
-  for (const [k, v] of Object.entries(counters)) {
-    if (k.startsWith('bp.') && k.endsWith('.rejected')) total += Number(v) || 0
-  }
-  return total
-}
-
-/** Sum of `active` across every registered backpressure node (`backpressure` map, name -> {active,
- * queue_depth, max_concurrent}) — how much concurrent work is admitted right now, platform-wide-in-process. */
-export function sumBackpressureActive(backpressure) {
-  if (!backpressure || typeof backpressure !== 'object') return 0
-  let total = 0
-  for (const node of Object.values(backpressure)) total += Number(node && node.active) || 0
-  return total
-}
-
-/**
  * Sum of the executors' real work queues (`pools[*].queued` — ThreadPoolExecutor._work_queue.qsize(),
- * items submitted but not yet picked up by a worker). This is the honest "queued depth" figure: unlike a
- * Backpressure node's `queue_depth` (which reverts to 0 the instant a rejected try_acquire() returns — see
- * try_acquire()'s docstring — so it reads live as ~0 outside a race window), a full thread-pool queue is a
+ * items submitted but not yet picked up by a worker). This is the honest "queued depth" figure: a full thread-pool queue is a
  * durable, currently-true fact. Pools with `queued: null` (introspection failed, guarded not raised) are
  * skipped rather than treated as 0, so a partial read never masquerades as "nothing queued".
  */

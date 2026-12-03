@@ -152,9 +152,6 @@
       @stop="chat.stop"
     />
 
-    <!-- Full-document cost gate: appears when a complete-mode KB read overflows the model window (manual
-         mode only). Approve to read it all, keep it targeted, or ask something specific. -->
-    <FullDocCostCard />
 
     <!-- Share sheet: publishes a FROZEN snapshot of the thread at a private link (read-only, or
          "anyone with the link can continue" — a continuation forks into the reader's own account). -->
@@ -209,7 +206,6 @@ import ChatTaskList from './ChatTaskList.vue'
 import TurnModeSwitch from './TurnModeSwitch.vue'
 import ChatHistoryDrawer from './ChatHistoryDrawer.vue'
 import HITLModal from '../HITLModal.vue'
-import FullDocCostCard from './FullDocCostCard.vue'
 import MediaGallery from './MediaGallery.vue'
 import ShareModal from './ShareModal.vue'
 import AgentWorkspacePanel from '../AgentWorkspacePanel.vue'
@@ -470,13 +466,12 @@ onMounted(() => {
 })
 
 // New chat. If we arrived from an agent card (/dashboard/chat/new?agent=<id>) pre-select THAT agent so the
-// user lands straight in its composer with no picker step; otherwise pre-build the (auto-)selected agent
-// now, during the idle window before the first message, so it reuses the runner (no ~6.6s cold build).
+// user lands straight in its composer with no picker step; otherwise the socket opens now, before the first message.
 async function _selectAgentById(id) {
   // The agent may not be in the loaded library list — a shared agent (Platform Super Agent, a built-in)
   // never is. ensureAgent resolves it from the chattable set, or any other agent by id.
   if (await chat.ensureAgent(id)) {
-    chat.setAgent(String(id))   // sets selectedAgentId + prewarms
+    chat.setAgent(String(id))   // sets selectedAgentId + opens the socket
     return true
   }
   return false
@@ -491,7 +486,7 @@ async function _startNewChat() {
   // There is NO agent picker in the chat UI — specific agents are opened from their card's Chat button.
   const sa = await chat.ensureSuperAgent()
   if (sa) { chat.setAgent(String(sa.id)); return }
-  chat.prewarmAgent()
+  chat.connectEarly()
 }
 
 onBeforeUnmount(() => {
@@ -520,7 +515,7 @@ watch(
 // ?agent query changes) — re-select the new agent so the composer switches without a manual pick.
 // Skip when it's ALREADY the selected agent: leaving a thread via "New" changes sessionId and
 // ?agent in the same navigation, so both watchers fire and the agent would be re-selected (and
-// re-prewarmed) twice for what is one click.
+// its socket re-pointed) twice for what is one click.
 watch(
   () => route.query.agent,
   (a) => {

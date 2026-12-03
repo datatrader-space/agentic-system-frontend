@@ -26,7 +26,7 @@ function setup(agent) {
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
   chat.ensureSuperAgent = vi.fn().mockResolvedValue(null)
-  chat.prewarmAgent = vi.fn()
+  chat.connectEarly = vi.fn()
   chat.setAgent = vi.fn()
   const video = useVideoStore()
   video.loadJobs = vi.fn().mockResolvedValue(undefined)

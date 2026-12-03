@@ -21,7 +21,6 @@ vi.mock('../services/chatService', () => ({
     constructor(cid) { this.conversationId = cid; this.repoId = 0 }
     connect(repo) { this.connectedTo = repo }
     setConversation(c) { this.conversationId = c }
-    prewarm() {}
     sendIfOpen() {}
     reconnectNow() { this.reconnected = true }
     close() {}
@@ -72,7 +71,7 @@ describe('openConversation — stale responses (F-C3)', () => {
 describe('openConversation — retry after a failed load (F-C3)', () => {
   it('re-opening the same chat after a failure loads it again, even with a socket open', async () => {
     const chat = useChatStore()
-    chat._conn = { setConversation() {}, connect() {}, prewarm() {}, repoId: 0 }
+    chat._conn = { setConversation() {}, connect() {}, repoId: 0 }
     const first = chat.openConversation('7')
     h.pending.get('7').reject(new Error('network'))
     await first

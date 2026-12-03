@@ -21,6 +21,9 @@ describe('the run timeline is saved onto its own answer', () => {
     answer.timeline = { steps: [{ stepId: 'a', label: 'Searching' }] }
     chat._persistTurnMeta(answer)
     expect(sent(chat)).toEqual([])                       // no id yet: nothing goes out
+    // An answer frame that names no saved row (a server of the previous release): it waits for message_saved.
+    chat._onEvent({ type: 'assistant_message_complete', full_message: 'Found it.', conversation_id: 2881 })
+    expect(sent(chat)).toEqual([])
     chat._onEvent({ type: 'message_saved', message_id: 13878, conversation_id: 2881 })
     expect(sent(chat)).toEqual([{ type: 'persist_turn_meta', conversation_id: 2881, message_id: 13878,
                                   timeline: { steps: [{ stepId: 'a', label: 'Searching' }] } }])

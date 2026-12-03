@@ -745,13 +745,12 @@ const refreshModels = async () => {
 const operationDefs = [
   { key: 'ask_llm_model_id', label: 'ASK_LLM', help: "Model the agent's ASK_LLM tool uses." },
   { key: 'summarize_model_id', label: 'Compact & summarization', help: 'Model that summarizes / compacts long conversation history.' },
-  { key: 'artifact_summarize_model_id', label: 'Artifact summarization', help: 'Model that summarizes large tool outputs (else fast deterministic head/tail).' },
   { key: 'enrichment_model_id', label: 'CRS Enrichment Pipeline', help: 'Model for the CRS code-artifact enrichment pipeline AND connector/service schema enrichment. Leave unset to skip enrichment. CRS (a background task) uses the repository owner\'s pick.' },
   { key: 'verifier_model_id', label: 'Final verifier / LLM judge', help: 'Model for the final-answer grounding judge (catches fabrication / ungrounded claims). Leave as Agent default to fall back to the summarize model.' },
   { key: 'rag_contextual_model_id', label: 'RAG Contextual LLM', help: 'Model that writes per-chunk retrieval context (contextual retrieval) and extracts facts for complete-document answers. Leave as Agent default to use the agent\'s own model.' },
   { key: 'planning_model_id', label: 'Planning LLM', help: 'Model used for PLANNING — the triage (plan depth) and detailed-planner calls when the agent drafts a plan. Leave as Agent default to plan with the agent\'s main model; pick a stronger model for better plans or a cheaper one to save cost.' },
 ]
-const opModels = ref({ ask_llm_model_id: null, summarize_model_id: null, artifact_summarize_model_id: null, enrichment_model_id: null, verifier_model_id: null, rag_contextual_model_id: null, planning_model_id: null, embedding_model_id: null })
+const opModels = ref({ ask_llm_model_id: null, summarize_model_id: null, enrichment_model_id: null, verifier_model_id: null, rag_contextual_model_id: null, planning_model_id: null, embedding_model_id: null })
 const embeddingDirty = ref(false)
 const reindexing = ref(false)
 // Persistent embedding-health (independent of a just-made change): how many stored chunks were
@@ -784,7 +783,6 @@ const loadOperationModels = async () => {
     opModels.value = {
       ask_llm_model_id: r.data.ask_llm_model_id ?? null,
       summarize_model_id: r.data.summarize_model_id ?? null,
-      artifact_summarize_model_id: r.data.artifact_summarize_model_id ?? null,
       enrichment_model_id: r.data.enrichment_model_id ?? null,
       verifier_model_id: r.data.verifier_model_id ?? null,
       rag_contextual_model_id: r.data.rag_contextual_model_id ?? null,

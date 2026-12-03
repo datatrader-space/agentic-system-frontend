@@ -131,9 +131,13 @@ describe('useChatStore — message feedback', () => {
 
   it('adopts the DB pk from the message_saved event so thumbs become sendable', () => {
     const chat = useChatStore()
+    chat.conversationId = 42
     chat._beginAssistant()
     const cur = chat.messages[chat.messages.length - 1]
     expect(cur.serverId).toBeNull()
+    // The answer is saved before it is told done: its frame names the row, which message_saved then binds.
+    chat._onEvent({ type: 'assistant_message_complete', full_message: 'Done.', conversation_id: 42,
+                    saved_message_id: 501 })
     chat._onEvent({ type: 'message_saved', message_id: 501, conversation_id: 42 })
     expect(cur.serverId).toBe(501)
   })

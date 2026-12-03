@@ -24,7 +24,6 @@ const stub = (name) => ({ default: { name, render() { return null } } })
 vi.mock('../chat/ChatMessageList.vue', () => stub('ChatMessageList'))
 vi.mock('../chat/ChatComposer.vue', () => stub('ChatComposer'))
 vi.mock('../chat/ChatTaskList.vue', () => stub('ChatTaskList'))
-vi.mock('../chat/FullDocCostCard.vue', () => stub('FullDocCostCard'))
 vi.mock('../HITLModal.vue', () => stub('HITLModal'))
 
 const { default: Panel } = await import('./AgentQuickTestPanel.vue')

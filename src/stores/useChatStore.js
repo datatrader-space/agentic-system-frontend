@@ -42,18 +42,14 @@ const STREAM_ID_TYPES = new Set([
   'assistant_message_chunk', 'assistant_message_complete', 'tool_result', 'tool_call',
 ])
 
-// Frames another process forwards through the shared `user_<id>` group (`work_stream`: a chat turn whose socket
-// dropped while the person reconnected on another worker). Must match `_WORK_STREAM_TYPES` in
-// agent/headless_consumer.py — each one names its conversation so _onEvent can drop anything meant for a different tab.
-const WORK_FORWARDED_TYPES = new Set([
-  'assistant_message_chunk', 'assistant_message_complete', 'reasoning_delta', 'reasoning_done',
-  'tool_call', 'tool_result', 'tool_blocked', 'error',
-  // The activity timeline (useAgentTimeline's RICH_EVENT_TYPES) plus the live token counter.
-  'agent_status', 'agent_step_started', 'agent_step_completed', 'agent_step_failed',
-  'source_citation', 'agent_turn_summary', 'token_usage',
-  // The composer's context ring and the "earlier work summarized" row (agent/runtime/run_compaction.py), and a
-  // "Compact now" the server could not do (said in words).
-  'context_usage', 'run_compacted', 'compaction_failed',
+// The only frames that may name a conversation other than the one on screen (`_onEvent` drops every other one):
+// - run_finished: the browser notification for a chat the person is not looking at;
+// - run_state: a row of the sessions list changed;
+// - background_task: the background tasks pill counts every chat's tasks (useBackgroundTasks);
+// - memory_saved: passed on; its own case below still keeps only this chat's saves;
+// - video_job, video_plan, video_stage: the video store mirrors every job and plan (its tray filters by chat).
+const CROSS_CONVERSATION_TYPES = new Set([
+  'run_finished', 'run_state', 'background_task', 'memory_saved', 'video_job', 'video_plan', 'video_stage',
 ])
 
 // Frames only a turn that is STILL RUNNING sends. One of these arriving is proof the turn is alive,
@@ -301,9 +297,6 @@ export const useChatStore = defineStore('chat', {
     // A plan the run's older `plan_approval_required` frame paused on (not plan mode, whose plan is answered on its
     // `plan_approval` card). Feeds the "Waiting for approval" header and the WS resume mechanic only.
     pendingPlan: null,
-    // Full-document cost gate (manual mode): a complete-mode KB scope overflowed the model
-    // window. Holds { conversationId, question, cost, actions } while the user decides; cleared on resolve.
-    fullDocCostGate: null,
 
     // Staged attachments (images/files) to send with the next message. Each:
     // { file: File, name, isImage, url }. Uploaded to the conversation on send; the backend
@@ -585,7 +578,7 @@ export const useChatStore = defineStore('chat', {
       // which is closed by default and fetches on open (with its own 60s per-agent cache). Warming it
       // on every agent selection put a /conversations/ round trip on the chat-open critical path for
       // a panel the user usually never opens.
-      this.prewarmAgent()   // warm the newly-selected agent during the idle window before the 1st message
+      this.connectEarly()   // the socket is open before the first message
     },
 
     // Recent chats for the CURRENTLY selected agent — the default (and only sensible) scope for the
@@ -722,7 +715,6 @@ export const useChatStore = defineStore('chat', {
       this.messagesHasMore = false
       this.messagesTotal = 0
       this.pendingPlan = null
-      this.fullDocCostGate = null
       this.newChatProjectId = null
       this.conversationProjectId = null
       this._clearAttachments()
@@ -1362,27 +1354,6 @@ export const useChatStore = defineStore('chat', {
       this.hitlRequests = skipHitlCard(this.hitlRequests, requestId)
     },
 
-    // ── Full-document cost gate resolution ──
-    // Re-send the original question carrying the user's decision. approve → the backend reads the whole
-    // document; reject → targeted top-k on the original question; focus → targeted on the focused question.
-    // (focus is shown as its own user turn so the thread reflects what was actually asked.)
-    resolveFullDocCost(decision, focusQuery = '') {
-      const gate = this.fullDocCostGate
-      this.fullDocCostGate = null
-      if (!gate) return
-      if (!this._conn && this.conversationId) this._connect()
-      const _dec = (decision || '').toLowerCase()
-      const focus = (focusQuery || '').trim()
-      if (_dec === 'focus' && focus) {
-        this.messages.push({ id: nid(), role: 'user', content: focus, status: 'done' })
-      }
-      const outgoing = (_dec === 'focus' && focus) ? focus : (gate.question || '')
-      this._beginAssistant()
-      this._conn?.sendMessage(outgoing, this.selectedAgentId, null, {
-        ragCostDecision: { decision: _dec, focus_query: focus || undefined },
-      })
-    },
-
     retryLast() {
       if (this.isStreaming) return
       const lastUser = [...this.messages].reverse().find((m) => m.role === 'user')
@@ -1579,19 +1550,16 @@ export const useChatStore = defineStore('chat', {
       if (this._conn && this._conn.repoId === repo) {
         this._conn.setConversation(this.conversationId)
         this._conn.connect(repo)   // idempotent: no-op if already OPEN/CONNECTING, reconnects if dead
-        this._conn.prewarm(this.selectedAgentId)
         return
       }
       this._teardown(false)        // repo changed (or first connect) -> (re)create
       this._conn = new ChatConnection(this.conversationId, this._connectionHandlers())
       this._conn.connect(repo)
-      this._conn.prewarm(this.selectedAgentId)
     },
 
-    // Open the chat socket EARLY (when the chat page loads / an agent is selected) and pre-build the
-    // selected agent's server-side runtime, so the FIRST message reuses the runner instead of paying
-    // the ~6.6s cold build. Without this the socket only opens lazily on first send (no idle window).
-    prewarmAgent() {
+    // Open the chat socket EARLY (when the chat page loads / an agent is selected), so the first message does not
+    // wait for the handshake. Without this the socket only opens lazily on first send.
+    connectEarly() {
       if (!this.selectedAgentId) return
       this._connect()
     },
@@ -2139,6 +2107,9 @@ export const useChatStore = defineStore('chat', {
         if (_tl.hasActivity()) m.timeline = _tl.snapshot()
         // The server saves a failed turn's reason as a row (ADM-1421) and hands its id over (`message_saved`): the
         // timeline is saved on it as on an answer, so a reopened chat shows the same "Could not complete" turn.
+        // It waits for that id like an answer does (`message_saved` binds the bubble still waiting in this chat);
+        // a dropped connection is not saved by the server, so it waits for nothing.
+        if (fromServer && m.serverId == null) m.awaitingSavedId = true
         if (fromServer && m.timeline) this._persistTurnMeta(m)
       }
       this.isStreaming = false
@@ -2249,13 +2220,11 @@ export const useChatStore = defineStore('chat', {
       this._lastFrameAt = Date.now()
       const t = msg?.type
       if (t === 'ping') return   // server keepalive heartbeat — nothing to render
-      // A turn the run host runs (LONG_RUN_LIKE_CLAUDE_CODE_PLAN.md phase 1c) has no socket: every frame it sends comes
-      // over the user group, which carries every open tab, marked `via_user_group` by the server. One addressed to
-      // another conversation is dropped BEFORE the surface sees it, so a project chat's changed files, preview link or
-      // permission card never reach another chat's panel. A NEW chat (no conversation yet) has no turn of its own: its
-      // conversation is made before its first message is sent (`ensureConversation`), so every such frame is another
-      // chat's. It used to be let through, and a project chat's resumed turn was drawn in a new chat (live, 2026-11-19).
-      if (msg?.via_user_group === true && msg.conversation_id != null && msg.conversation_id !== '' &&
+      // ONE CONVERSATION PER PAGE (ADM-1420 finding 25): a frame that names another conversation is dropped before
+      // anything sees it, whatever its type and however it came. Only the frames meant to cross chats pass
+      // (CROSS_CONVERSATION_TYPES). A new chat has no turn of its own yet (its conversation is made before its first
+      // message is sent, `ensureConversation`), so a frame that names any conversation is another chat's.
+      if (msg?.conversation_id != null && msg.conversation_id !== '' && !CROSS_CONVERSATION_TYPES.has(t) &&
           String(msg.conversation_id) !== String(this.conversationId ?? '')) {
         return
       }
@@ -2269,36 +2238,10 @@ export const useChatStore = defineStore('chat', {
       if (this.surfaceHandler) {
         try { if (this.surfaceHandler(msg)) return } catch (_e) { /* a surface's card must never break the chat */ }
       }
-      // WORK-MODE ITERATIONS ARRIVE OVER THE USER GROUP, WHICH CARRIES EVERY OPEN TAB.
-      //
-      // Iteration 1 of a Work run executes on this socket; every later iteration runs in a Celery
-      // worker with no socket of its own and is forwarded through `user_<id>`. That group is shared by
-      // all of this user's conversations, so a forwarded frame names the conversation it belongs to and
-      // anything addressed elsewhere is dropped here — otherwise one conversation's tokens would be
-      // appended to another's thread.
-      //
-      // Scoped to the types that can actually be forwarded: `run_finished` also carries a
-      // conversation_id and is deliberately cross-conversation (it fires the browser notification while
-      // the user is looking at a different chat), so a blanket guard would silence it.
-      // (A frame marked `via_user_group` for another conversation was already dropped above, before the surface.)
-      if (msg?.conversation_id != null && this.conversationId != null &&
-          WORK_FORWARDED_TYPES.has(t) && String(msg.conversation_id) !== String(this.conversationId)) {
-        return
-      }
-      // THE TURN'S FIRST STATUS, AT ONCE (turn-start work, 2026-11-25): the server says `agent_status` phase `analyzing`
-      // ("Analyzing your request") on the sending socket as soon as the message is saved, before the run host picks
-      // the turn up; the host later says the same phase, and the timeline relabels that SAME row (useAgentTimeline:
-      // a running row of the same phase is never repeated). A status that names a conversation is this chat's only:
-      // with no conversation open here (a new chat not sent yet) it is another chat's, and it never draws a row.
-      if (t === 'agent_status' && msg?.conversation_id != null && msg.conversation_id !== ''
-          && String(msg.conversation_id) !== String(this.conversationId ?? '')) {
-        return
-      }
       if (TURN_ALIVE_TYPES.has(t) && this.isStreaming) this._turnAliveAt = Date.now()
       // The task list of a conversation, replaced whole by each update. Another conversation's list (the frame can
       // reach every socket of this person) never lands on the one on screen.
       if (t === 'todo_update') {
-        if (msg.conversation_id != null && String(msg.conversation_id) !== String(this.conversationId ?? '')) return
         this.todos = normalizeTodos(msg.todos)
         return
       }
@@ -2424,12 +2367,25 @@ export const useChatStore = defineStore('chat', {
       if (m && t !== 'error') _tl.ingest(msg)
       switch (t) {
         case 'message_saved': {
-          // The answer has been persisted; adopt its DB pk so the thumbs buttons have something to
-          // address. Emitted after `assistant_message_complete`, so the bubble may already be 'done' —
-          // bind to the last assistant message rather than only to a still-streaming one.
-          const target = m || [...this.messages].reverse().find((x) => x.role === 'assistant')
-          if (target && msg.message_id != null) target.serverId = msg.message_id
-          if (target && target.timelineUnsent) this._persistTurnMeta(target)   // it waited for this id
+          // The answer has been persisted; adopt its DB pk so the thumbs buttons have something to address. Bound
+          // only in its own conversation, to the answer whose `assistant_message_complete` named this id. An older
+          // server's frame names no id on the answer: the answer of this chat still waiting for one takes it.
+          if (String(msg.conversation_id ?? '') !== String(this.conversationId ?? '') || msg.message_id == null) break
+          const sid = String(msg.message_id)
+          const target = this.messages.find((x) => x.role === 'assistant' && x.savedMessageId != null
+              && String(x.savedMessageId) === sid)
+            || [...this.messages].reverse().find((x) => x.role === 'assistant' && x.awaitingSavedId === true)
+          if (!target) break
+          target.serverId = msg.message_id
+          target.awaitingSavedId = false
+          if (target.timelineUnsent) this._persistTurnMeta(target)   // it waited for this id
+          break
+        }
+        case 'message_received': {
+          // The server saved the message for its turn (a resent copy is acknowledged, not run twice).
+          const sent = msg.client_message_id
+            && this.messages.find((x) => x.role === 'user' && x.clientMessageId === msg.client_message_id)
+          if (sent) sent.delivered = true
           break
         }
         case 'voice_reply': {
@@ -2685,6 +2641,15 @@ export const useChatStore = defineStore('chat', {
           if (target && msg.stop_reason) { target.stopReason = msg.stop_reason; target.confidence = msg.confidence }
           if (target && Array.isArray(msg.citations)) target.citations = msg.citations // P6: KB sources
           if (target && msg.answer_basis) target.answerBasis = msg.answer_basis
+          // The answer is saved before this frame is sent, and it names the saved row (`saved_message_id`), which
+          // `message_saved` then binds. `saved: false`: shown, but not saved (the error frame that follows says so).
+          if (target && msg.saved_message_id != null) {
+            target.savedMessageId = msg.saved_message_id
+            target.serverId = msg.saved_message_id
+            target.awaitingSavedId = false
+          } else if (target && msg.saved !== false) {
+            target.awaitingSavedId = true
+          }
           // TASK/CRS runs stream an assistant_message_complete after EVERY ReAct step (agent_runner
           // _ask_llm), not just the last one — the run keeps going (planning → 13 steps → tools). Those
           // are INTERMEDIATE: update the bubble text but DON'T end the turn, or the UI shows "Done" while
@@ -2952,10 +2917,8 @@ export const useChatStore = defineStore('chat', {
           // screen the second answer had replaced the first — both rows were correct in the database.
           // Opening the bubble here is what keeps the two answers apart.
           //
-          // Scoped to THIS conversation on purpose. The frame is not in `WORK_FORWARDED_TYPES`, so the
-          // cross-conversation guard in `_onEvent` does not cover it, and a user who navigated to
-          // another chat between the queue and the drain would otherwise get an empty bubble opened in
-          // whatever thread they are now looking at.
+          // Scoped to THIS conversation (also by the guard at the top of `_onEvent`): a user who navigated to
+          // another chat between the queue and the drain would otherwise get an empty bubble opened there.
           if (msg.conversation_id != null && this.conversationId != null &&
               String(msg.conversation_id) !== String(this.conversationId)) break
           // The messages this turn answers are no longer waiting: by their saved ids, else by their words.
@@ -3047,21 +3010,6 @@ export const useChatStore = defineStore('chat', {
           this.pendingPlan = null
           this._resumeAfterRevise(msg.feedback)
           break
-        // ── Full-document cost gate (manual mode): a complete-mode KB scope overflowed the model
-        //    window. The backend already streamed the explanatory note (assistant_message_complete) and
-        //    ended the turn; surface the cost card so the user can approve / reject / ask something focused.
-        case 'full_doc_cost_approval': {
-          const _fcid = msg.conversation_id
-          if (_fcid && this.conversationId && String(_fcid) !== String(this.conversationId)) break
-          this.fullDocCostGate = {
-            conversationId: _fcid || this.conversationId,
-            question: msg.question || '',
-            reason: msg.reason || 'context_overflow',
-            cost: msg.cost || {},
-            actions: msg.actions || [],
-          }
-          break
-        }
         case 'stop_acknowledged':
           this._endAssistant()
           break
@@ -3075,9 +3023,21 @@ export const useChatStore = defineStore('chat', {
           // the Retry button rather than inviting a re-run that fails identically.
           // A refusal by the person's prepaid balance (`wallet_empty`, `model_price_missing`): the bubble offers
           // "Top up" instead of Retry (backend PAYMENTS_TOPUP_PLAN.md §6.5). Read before _errAssistant releases it.
+          // The answer was shown but could not be saved: said on that answer, which keeps its text (no Retry).
+          if (msg.code === 'ANSWER_NOT_SAVED') {
+            const _unsaved = this._cur() || this._lastAssistantOfTurn()
+            if (_unsaved) {
+              _unsaved.status = 'error'
+              _unsaved.error = em
+              _unsaved.retryable = false
+              _unsaved.errorCode = msg.code
+            }
+            break
+          }
           const _errBubble = this._cur()
           if (_errBubble && msg.code) _errBubble.errorCode = msg.code
-          this._errAssistant(em, msg.retryable !== false, true)
+          // An agent the person may no longer use: retrying sends to the same agent, so no Retry.
+          this._errAssistant(em, msg.retryable !== false && msg.code !== 'AGENT_NOT_AVAILABLE', true)
           break
         }
         default:

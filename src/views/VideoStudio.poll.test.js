@@ -18,7 +18,6 @@ import VideoStudio from './VideoStudio.vue'
 const stubs = {
   VideoComposerPanel: { template: '<div><slot /><slot name="actions" /></div>' },
   VideoJobsTray: true, VideoPanel: true, ChatMessageList: true, HITLModal: true, VideoLibrary: true,
-  FullDocCostCard: true,
 }
 let wrapper
 

@@ -126,7 +126,6 @@
          first message). -->
     <VideoLibrary v-if="video.libraryOpen" />
     <HITLModal :requests="chat.hitlRequests" :show-stop="true" @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
-    <FullDocCostCard />
     <ProjectShareDialog v-if="video.project && video.project.project_id" :open="shareOpen" :project-id="String(video.project.project_id)" :title="video.project.title || ''" @close="shareOpen = false" />
   </section>
 </template>
@@ -148,7 +147,6 @@ import VideoPanel from '../components/video/VideoPanel.vue'
 import VideoLibrary from '../components/video/VideoLibrary.vue'
 import ChatMessageList from '../components/chat/ChatMessageList.vue'
 import HITLModal from '../components/HITLModal.vue'
-import FullDocCostCard from '../components/chat/FullDocCostCard.vue'
 import ProjectShareDialog from '../components/studio/ProjectShareDialog.vue'
 import { studioPath } from '../services/studioPaths'
 

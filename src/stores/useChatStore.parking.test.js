@@ -25,7 +25,6 @@ vi.mock('../services/chatService', () => ({
     }
     connect(repo) { this.repoId = repo }
     setConversation(c) { this.conversationId = c }
-    prewarm() {}
     sendIfOpen(obj) { this.sent.push(obj) }
     stop() { this.stopped = true }
     close() { this.closed = true }

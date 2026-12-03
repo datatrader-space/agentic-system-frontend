@@ -629,9 +629,6 @@ function connect() {
     ws.value = sock
     sock.onopen = () => {
       connected.value = true; reconnecting.value = false; reconnectAttempts = 0
-      // Prewarm the agent runtime during the idle window BEFORE the first message, so the first turn
-      // reuses the runner (no ~6.6s cold build). Best-effort — the backend no-ops if it can't.
-      try { sock.send(JSON.stringify({ type: 'agent_prewarm', agent_id: props.agentId })) } catch (e) { /* noop */ }
       if (conversationId.value) {
         try { sock.send(JSON.stringify({ type: 'resume', conversation_id: conversationId.value })) } catch (e) { /* noop */ }
       }

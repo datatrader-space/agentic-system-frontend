@@ -3,7 +3,7 @@
     <header class="rtm-head admin-page-header">
       <div>
         <h1 class="admin-page-title">Runtime Metrics</h1>
-        <p>Live backpressure, circuit-breaker, and thread-pool saturation for the worker process that
+        <p>Live circuit-breaker and thread-pool saturation for the worker process that
           answers this request — the same span-based machinery (Phase F) that already sheds load and
           fails fast in production, read out instead of only acting on it.</p>
       </div>
@@ -76,38 +76,6 @@
         </div>
       </section>
 
-      <!-- Backpressure nodes -->
-      <section class="card admin-surface">
-        <div class="card-head">
-          <h2 class="admin-section-title">Backpressure nodes</h2>
-          <span class="count">{{ bpRows.length }}</span>
-        </div>
-        <div v-if="!bpRows.length" class="state">No backpressure node has been touched in this process yet
-          — nodes are created lazily on first use, so this is expected right after a restart.</div>
-        <div v-else class="tbl-wrap admin-table-scroll">
-          <table class="tbl admin-table">
-            <thead>
-              <tr><th>Node</th><th class="r">Active / Max</th><th class="r">Admitted</th><th class="r">Rejected (lifetime)</th><th>Saturation</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="b in bpRows" :key="b.name">
-                <td><strong>{{ b.name }}</strong></td>
-                <td class="r tabular">{{ n(b.active) }} / {{ b.max ?? '—' }}</td>
-                <td class="r tabular muted admin-muted">{{ n(b.admitted) }}</td>
-                <td class="r tabular" :class="{ warn: b.rejected > 0 }">{{ n(b.rejected) }}</td>
-                <td class="bar-cell">
-                  <div class="bar-track">
-                    <div class="bar-fill" :class="'tier-' + b.tier" :style="{ width: (b.pct ?? 0) + '%' }"></div>
-                  </div>
-                  <span class="bar-pct" :class="'tier-' + b.tier">{{ b.pct == null ? 'n/a' : b.pct + '%' }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="more">Admission is non-blocking by design, so a rejection here <em>is</em> the wait —
-            there is no separate blocking-wait count to add on top.</div>
-        </div>
-      </section>
 
       <!-- Circuit breakers -->
       <section class="card admin-surface">
@@ -152,14 +120,11 @@ import api from '../../services/api'
 import { usePoller } from '@/composables/usePoller'
 import {
   utilizationPct,
-  utilizationTier,
   poolTier,
   breakerTier,
   humanizeUptime,
   countBreakerStates,
   breakerSummaryTier,
-  sumBackpressureRejected,
-  sumBackpressureActive,
   sumPoolQueued,
   aggregatePoolUtilization,
 } from './runtimeMetrics'
@@ -172,19 +137,15 @@ const autoRefresh = ref(false)
 const POOL_LABELS = {
   llm_stream: 'LLM-stream pool',
   asgi_default: 'ASGI default pool',
-  tool_registry: 'Tool-registry executor',
 }
-const POOL_ORDER = ['llm_stream', 'asgi_default', 'tool_registry']
+const POOL_ORDER = ['llm_stream', 'asgi_default']
 
 const pools = computed(() => data.value?.pools || {})
-const backpressure = computed(() => data.value?.backpressure || {})
 const breakers = computed(() => data.value?.breakers || {})
 const counters = computed(() => data.value?.counters || {})
 
 const poolAgg = computed(() => aggregatePoolUtilization(pools.value))
 const queuedTotal = computed(() => sumPoolQueued(pools.value))
-const bpActiveTotal = computed(() => sumBackpressureActive(backpressure.value))
-const bpRejectedTotal = computed(() => sumBackpressureRejected(counters.value))
 const breakerCounts = computed(() => countBreakerStates(breakers.value))
 const breakerTone = computed(() => breakerSummaryTier(breakerCounts.value))
 
@@ -199,9 +160,6 @@ const kpis = computed(() => {
     { label: 'Queued (pools)', value: n(queuedTotal.value),
       note: 'submitted work not yet picked up by a worker thread',
       tone: queuedTotal.value > 0 ? 'amber' : 'green' },
-    { label: 'Backpressure rejections', value: n(bpRejectedTotal.value),
-      note: `${bpActiveTotal.value} admitted right now · lifetime shed/wait count`,
-      tone: bpRejectedTotal.value > 0 ? 'amber' : 'neutral' },
     { label: 'Circuit breakers', value: `${breakerCounts.value.open} open · ${breakerCounts.value.half_open} half-open`,
       note: `${breakerCounts.value.closed} of ${breakerCounts.value.total} closed`,
       tone: breakerTone.value },
@@ -220,15 +178,6 @@ const poolRows = computed(() => {
     }
   })
 })
-
-const bpRows = computed(() => Object.entries(backpressure.value).map(([name, node]) => {
-  const pct = utilizationPct(node?.active, node?.max_concurrent)
-  return {
-    name, active: node?.active, max: node?.max_concurrent, pct, tier: utilizationTier(pct),
-    admitted: Number(counters.value[`bp.${name}.admitted`]) || 0,
-    rejected: Number(counters.value[`bp.${name}.rejected`]) || 0,
-  }
-}))
 
 const breakerRows = computed(() => Object.entries(breakers.value).map(([name, state]) => ({
   name, state, tier: breakerTier(state),

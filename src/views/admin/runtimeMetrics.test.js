@@ -10,8 +10,6 @@ import {
   humanizeUptime,
   countBreakerStates,
   breakerSummaryTier,
-  sumBackpressureRejected,
-  sumBackpressureActive,
   sumPoolQueued,
   aggregatePoolUtilization,
 } from './runtimeMetrics'
@@ -177,35 +175,6 @@ describe('countBreakerStates / breakerSummaryTier', () => {
     const weird = countBreakerStates({ a: 'sideways', b: null })
     expect(weird.total).toBe(2)
     expect(weird.closed + weird.open + weird.half_open).toBe(0) // unrecognized states counted, not misfiled
-  })
-})
-
-describe('sumBackpressureRejected', () => {
-  it('sums only bp.*.rejected counters, ignoring everything else', () => {
-    const counters = {
-      'bp.llm_stream.rejected': 3, 'bp.llm_stream.admitted': 40,
-      'bp.tool:foo.rejected': 2,
-      'breaker.tool:foo.opened': 1, 'tool.executions': 500,
-    }
-    expect(sumBackpressureRejected(counters)).toBe(5)
-  })
-
-  it('tolerates junk/empty counters', () => {
-    expect(sumBackpressureRejected({})).toBe(0)
-    expect(sumBackpressureRejected(null)).toBe(0)
-    expect(sumBackpressureRejected(undefined)).toBe(0)
-    expect(sumBackpressureRejected({ 'bp.a.rejected': 'not-a-number' })).toBe(0)
-  })
-})
-
-describe('sumBackpressureActive', () => {
-  it('sums active across every node', () => {
-    expect(sumBackpressureActive({ a: { active: 2 }, b: { active: 3 } })).toBe(5)
-  })
-  it('tolerates junk', () => {
-    expect(sumBackpressureActive({})).toBe(0)
-    expect(sumBackpressureActive(null)).toBe(0)
-    expect(sumBackpressureActive({ a: { active: 'x' }, b: null })).toBe(0)
   })
 })
 

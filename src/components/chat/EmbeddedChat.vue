@@ -73,7 +73,6 @@
       />
       <div v-if="empty && $slots.below" class="ec-below ec-page"><slot name="below" /></div>
     </div>
-    <FullDocCostCard />
   </div>
 </template>
 
@@ -84,7 +83,6 @@ import { useChatStore } from '../../stores/useChatStore'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatComposer from './ChatComposer.vue'
 import ChatTaskList from './ChatTaskList.vue'
-import FullDocCostCard from './FullDocCostCard.vue'
 import HITLModal from '../HITLModal.vue'
 
 const props = defineProps({

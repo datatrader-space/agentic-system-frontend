@@ -812,7 +812,7 @@ export default {
   // Every provider type the server supports: chat or media, whether its models sync, its address hint.
   getLlmProviderTypes: () => api.get('/llm/provider-types/'),
   getLlmModels: (params = {}) => api.get('/llm/models/', { params }),
-  // Per-user model selection for internal LLM ops (ask_llm / summarize / artifact_summarize)
+  // Per-user model selection for internal LLM ops (ask_llm / summarize)
   getOperationModels: () => api.get('/llm/operation-models/'),
   updateOperationModels: (data) => api.put('/llm/operation-models/', data),
   reindexEmbeddings: () => api.post('/llm/reindex-embeddings/'),

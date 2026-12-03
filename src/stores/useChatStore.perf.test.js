@@ -3,12 +3,11 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useChatStore } from './useChatStore'
 import api from '../services/api'
 
-// setAgent() prewarms the chat socket, which reaches for window.location — stub the transport so these
+// setAgent() opens the chat socket, which reaches for window.location — stub the transport so these
 // store-level tests stay environment-free (the socket itself is covered by the chatService tests).
 vi.mock('../services/chatService', () => ({
   ChatConnection: class {
     connect() {}
-    prewarm() {}
     setConversation() {}
     close() {}
   },
@@ -93,7 +92,7 @@ describe('useChatStore — loadAgents request sharing', () => {
     expect(api.getConversations).not.toHaveBeenCalled()
   })
 
-  it('setAgent does not prefetch history either — only prewarms the socket', () => {
+  it('setAgent does not prefetch history either — only opens the socket', () => {
     const chat = useChatStore()
     chat.setAgent('5')
     expect(chat.selectedAgentId).toBe('5')

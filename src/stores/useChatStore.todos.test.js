@@ -23,7 +23,6 @@ vi.mock('../services/chatService', () => ({
     constructor(cid) { this.conversationId = cid }
     connect() {}
     setConversation(c) { this.conversationId = c }
-    prewarm() {}
     sendIfOpen() {}
     reconnectNow() {}
     close() {}

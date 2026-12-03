@@ -45,7 +45,6 @@ vi.mock('@/components/chat/ChatTaskList.vue', async () => {
   const { h } = await import('vue')
   return { default: { name: 'ChatTaskList', props: ['todos', 'running', 'compact'], render() { return h('div', { 'data-test': 'shared-tasks' }) } } }
 })
-vi.mock('@/components/chat/FullDocCostCard.vue', () => ({ default: { name: 'FullDocCostCard', render() { return null } } }))
 vi.mock('@/components/HITLModal.vue', async () => {
   const { h } = await import('vue')
   return { default: { name: 'HITLModal', props: { requests: Array, inline: Boolean, showStop: Boolean }, render() { return h('div', { 'data-test': 'shared-hitl', 'data-inline': String(this.inline) }) } } }

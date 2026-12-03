@@ -167,9 +167,6 @@ function connect() {
     ws.value = sock
     sock.onopen = () => {
       reconnectAttempts = 0                            // healthy — clear backoff
-      // Prewarm the token-pinned agent runtime before the first message (no agent_id needed — the
-      // backend resolves it from the WS token). Best-effort.
-      try { sock.send(JSON.stringify({ type: 'agent_prewarm' })) } catch (e) { /* noop */ }
     }
     sock.onmessage = (e) => handleEvent(e.data)
     sock.onerror = () => { interruptRich('The connection was interrupted.') }

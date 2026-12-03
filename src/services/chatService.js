@@ -53,7 +53,11 @@ export class ChatConnection {
     this._lastActivity = 0
     this._reconnectAttempts = 0
     this._reconnectTimer = null
-    this._prewarmAgentId = null   // agent to pre-build server-side before the first message
+    // Chat messages sent on a socket and not yet acknowledged (`message_received`), by client_message_id, in send
+    // order. Sent again on the next socket: the server saves a resent message once (it acknowledges the copy).
+    this._unacked = new Map()
+    // Resent only to a server that acknowledges (one that de-duplicates by client_message_id): it said so once.
+    this._serverAcks = false
     this._wakeInstalled = false
     this._installWakeListeners()
   }
@@ -84,16 +88,6 @@ export class ChatConnection {
     window.removeEventListener('focus', this._wake)
     document.removeEventListener('visibilitychange', this._onVisible)
     this._wakeInstalled = false
-  }
-
-  // Pre-build the agent runtime on the server (runner + workspace + KB-exists) during the idle window
-  // before the first message, so the first turn reuses it instead of paying the ~6.6s cold build.
-  // Re-sent on every (re)open below. Best-effort; the backend no-ops if it can't.
-  prewarm(agentId) {
-    this._prewarmAgentId = agentId ? String(agentId) : null
-    if (this._prewarmAgentId && this.isOpen) {
-      try { this._raw({ type: 'agent_prewarm', agent_id: this._prewarmAgentId }) } catch (e) { /* noop */ }
-    }
   }
 
   connect(repoId = 0) {
@@ -127,18 +121,15 @@ export class ChatConnection {
       this._lastActivity = Date.now()
       this._startHeartbeat()
       // No 'subscribe' handshake: the chat consumer routes by conversation_id on the
-      // chat_message itself and rejects unknown types. Just flush anything queued
-      // before the socket opened.
+      // chat_message itself and rejects unknown types. The messages the last socket sent and the server never
+      // acknowledged go first (it runs a resent one once), then anything queued before the socket opened.
+      if (this._serverAcks) for (const m of this._unacked.values()) this._raw(m)
       const pending = this.queue.splice(0)
-      pending.forEach((m) => this._raw(m))
+      pending.forEach((m) => this._send(m))
       // Reopening an existing conversation: ask the server to resume any turn still running for it
       // (live re-stream after a refresh). No-op for a brand-new chat (no conversation id yet).
       if (this.conversationId) {
         try { this._raw({ type: 'resume', conversation_id: this.conversationId }) } catch (e) { /* noop */ }
-      }
-      // Prewarm the selected agent on (re)open so the first message reuses the runner.
-      if (this._prewarmAgentId) {
-        try { this._raw({ type: 'agent_prewarm', agent_id: this._prewarmAgentId }) } catch (e) { /* noop */ }
       }
       this.handlers.onOpen?.()
     }
@@ -151,6 +142,11 @@ export class ChatConnection {
         return
       }
       if (msg.type === 'pong') return   // liveness only — don't surface to the UI
+      // The server saved this message for its turn: it is no longer sent again on a reconnect.
+      if (msg.type === 'message_received' && msg.client_message_id) {
+        this._serverAcks = true
+        this._unacked.delete(String(msg.client_message_id))
+      }
       this.handlers.onEvent?.(msg)
     }
     this.ws.onerror = () => this.handlers.onError?.('Chat connection error')
@@ -229,6 +225,10 @@ export class ChatConnection {
 
   _send(obj) {
     if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
+      // A chat message is kept until the server acknowledges it (see `_unacked`).
+      if (obj && obj.type === 'chat_message' && obj.client_message_id) {
+        this._unacked.set(String(obj.client_message_id), obj)
+      }
       this._raw(obj)
       return
     }
@@ -324,10 +324,6 @@ export class ChatConnection {
       // Chat / Work / Plan: the person's mode for this conversation. The server keeps it on the conversation
       // (agent/services/turn_modes.py); omitted, the turn takes the conversation's kept mode or its default.
       turn_mode: opts.turnMode || undefined,
-      // Full-document cost gate: the user's decision on the re-sent turn — {decision, focus_query}.
-      // approve = read the whole (context-overflowing) doc; reject = targeted on the original question;
-      // focus = targeted on focus_query. Per-turn only; absent on a normal message.
-      rag_cost_decision: opts.ragCostDecision || undefined,
       // 'plan_approval' on the turn that carries out an approved plan. The server runs it once per
       // approval and records it as the approval, not as something the person typed.
       continuation: opts.continuation || undefined,

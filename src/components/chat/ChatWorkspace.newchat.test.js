@@ -35,7 +35,7 @@ const setup = ({ selected = 42, agents = [AGENT, SUPER] } = {}) => {
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
   chat.ensureSuperAgent = vi.fn().mockResolvedValue(SUPER)
-  chat.prewarmAgent = vi.fn()
+  chat.connectEarly = vi.fn()
   chat.setAgent = vi.fn()
   chat.reset = vi.fn()
   // shallow: this component's own template renders; every child is stubbed.

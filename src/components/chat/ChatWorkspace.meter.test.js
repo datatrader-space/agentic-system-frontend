@@ -25,7 +25,7 @@ const mountWith = (messages) => {
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
   chat.ensureSuperAgent = vi.fn().mockResolvedValue(null)
-  chat.prewarmAgent = vi.fn()
+  chat.connectEarly = vi.fn()
   chat.setAgent = vi.fn()
   chat.reset = vi.fn()
   return mount(ChatWorkspace, { shallow: true, attachTo: document.body })

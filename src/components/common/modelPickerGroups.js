@@ -40,7 +40,7 @@ export const SLOT_NEEDS = {
   audio_transcription_model: 'a transcription model',
   inline_completion_model: 'a fill-in-the-middle code model',
   ask_llm_model_id: 'a chat model', summarize_model_id: 'a chat model',
-  artifact_summarize_model_id: 'a chat model', enrichment_model_id: 'a chat model', verifier_model_id: 'a chat model',
+  enrichment_model_id: 'a chat model', verifier_model_id: 'a chat model',
   rag_contextual_model_id: 'a chat model', planning_model_id: 'a chat model',
   embedding_model_id: 'an embedding model',
 }
