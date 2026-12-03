@@ -158,9 +158,13 @@ describe('VideoJobCard', () => {
     } finally { vi.unstubAllGlobals(); vi.useRealTimers() }
   })
 
-  it('an uncertain submission says it was not resent', () => {
-    const w = mount(VideoJobCard, { props: { job: { ...base, state: 'submission_uncertain', phase: 'Checking' } } })
-    expect(w.text()).toContain('NOT sent again')
+  it('a send the provider never confirmed is a failed card with its reason, never a "Checking" card', () => {
+    // Live 2026-12-01, job 2d9f73d9: the card said "It will be checked" for two hours and nothing ever checked it.
+    const message = 'The provider did not answer when this was sent, so it is not known whether it started. Nothing was charged and nothing is held: make it again.'
+    const w = mount(VideoJobCard, { props: { job: { ...base, state: 'failed', phase: 'Failed',
+                                                     error: { code: 'submission_uncertain', message } } } })
+    expect(w.text()).toContain('did not answer when this was sent')
+    expect(w.text()).not.toContain('Checking')
   })
 
   it('an expired estimate says so and offers a new one instead of a Generate that can only fail', async () => {

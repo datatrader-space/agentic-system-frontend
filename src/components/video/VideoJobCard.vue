@@ -55,10 +55,6 @@
     <!-- In flight -->
     <template v-else-if="!terminal">
       <p class="vjc-phase">{{ job.phase || 'Working' }}<span v-if="elapsed"> · {{ elapsed }}</span></p>
-      <p v-if="job.state === 'submission_uncertain'" class="vjc-warn">
-        We could not confirm the provider received this request, so it was NOT sent again. It will be checked;
-        starting a new attempt may be charged twice.
-      </p>
       <p v-if="job.state === 'provider_status_unknown'" class="vjc-warn">
         The provider is not answering about this render right now. It is still tracked; nothing is lost.
       </p>
@@ -139,7 +135,7 @@ const OPS = { generate: 'New clip', change: 'Video change', extend: 'Continue cl
 const KINDS = { video: 'Video', image: 'Image', audio: 'Audio', text: 'Transcript', training: 'Identity training' }
 const STATES = { awaiting_authorization: 'Estimate', queued: 'Queued', submitting: 'Sending', running: 'Rendering',
                  ingesting: 'Saving', ready: 'Ready', failed: 'Failed', cancelled: 'Cancelled',
-                 submission_uncertain: 'Checking', provider_status_unknown: 'Checking' }
+                 provider_status_unknown: 'Checking' }
 const opLabel = computed(() => OPS[props.job.operation] || KINDS[props.job.modality] || 'Video')
 const stateLabel = computed(() => STATES[props.job.state] || props.job.state)
 const terminal = computed(() => ['ready', 'failed', 'cancelled'].includes(props.job.state))

@@ -130,7 +130,7 @@ const segQuote = useLivePrice(() => canFind.value ? { kind: 'media', operation: 
   references: segReferences(), ...(chat.conversationId ? { conversation_id: chat.conversationId } : {}) } : null)
 const findPrice = computed(() => segQuote.loading.value ? 'Working out the price…' : segQuote.problem.value || (segQuote.price.value ? priceAmount(segQuote.price.value) : ''))
 const selectionAmount = computed(() => usd(selection.value?.quote?.estimate_usd))
-const RUNNING = ['queued', 'submitting', 'running', 'ingesting', 'provider_status_unknown', 'submission_uncertain']
+const RUNNING = ['queued', 'submitting', 'running', 'ingesting', 'provider_status_unknown']
 const selectionRunning = computed(() => RUNNING.includes(selection.value?.state))
 const errText = (e, fallback) => e?.response?.data?.error?.message || e?.message || fallback
 async function find() {
