@@ -106,6 +106,8 @@ function enhance() {
   outline.value = items;
   root.querySelectorAll('a[href]').forEach(a => {
     const link = classifyLink(a.getAttribute('href'));
+    // A guide, an app page or an AADML page opens in this tab: never a target a sanitiser hook may have added.
+    if (link.kind === 'guide' || link.kind === 'app' || link.kind === 'aadml') { a.removeAttribute('target'); a.removeAttribute('rel'); }
     if (link.kind === 'guide' || link.kind === 'app') a.setAttribute('href', link.hash);
     else if (link.kind === 'aadml') a.setAttribute('href', link.href);
     else if (link.kind === 'external') { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }

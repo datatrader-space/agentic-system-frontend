@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 
 // DOMPurify needs a DOM: it is given one before guideHtml.js is loaded, as the browser gives it.
 globalThis.window = new JSDOM('').window;
+// markdown.js is loaded first, as on the page: its hook puts target="_blank" on every link of the shared DOMPurify.
+const { safeMarkdown } = await import('../src/markdown.js');
 const { safeGuideHtml } = await import('../src/guideHtml.js');
 const { readHelpHash, helpHref, toGuide, groupGuides, searchGuides, neighbours, classifyLink, listGuides, getGuide, HELP_SECTION } = await import('../src/api/help.js');
 
@@ -77,6 +80,15 @@ test('a guide keeps its document tags and loses anything that could run', () => 
   assert.match(html, /<table>/);
   assert.doesNotMatch(html, /<script|<img|onerror|<iframe|javascript:|<style|<form/i);
   assert.match(safeGuideHtml('<a href="#help/x">x</a><a href="/dashboard/">y</a><a href="https://a.b/">z</a>'), /href="#help\/x".*href="\/dashboard\/".*href="https:\/\/a\.b\/"/);
+});
+
+test('a guide link is never given a new tab by another page\'s sanitiser hook', () => {
+  // Found live on aadml.com, 2026-12-03: every link of a guide opened a new tab.
+  assert.match(safeMarkdown('[a](https://a.b/)'), /target="_blank"/);          // the shared hook is really there
+  const html = safeGuideHtml('<a href="#help/td-costs">costs</a> <a href="#machines">machines</a> <a href="https://a.b/">web</a>');
+  assert.doesNotMatch(html, /target=/);
+  const view = readFileSync(new URL('../src/components/TrainingHelp.vue', import.meta.url), 'utf8');
+  assert.match(view, /link\.kind === 'aadml'\) \{ a\.removeAttribute\('target'\); a\.removeAttribute\('rel'\); \}/);
 });
 
 test('the guides are read from the documentation pages of the Training Data section', async () => {
