@@ -487,6 +487,16 @@ describe('AdminReadyModels', () => {
     expect(w.get('[data-test="rm-row-qwen3-vl-8b"]').text()).toContain('Fetching its files')
   })
 
+  it('says a refused fetch waits, with why, and that AADML asks again by itself (ADM-1445)', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: { machines: fitted, kinds, models: [qwen({ files_ready: false, files_state: 'waiting',
+      files_text: 'Waiting to fetch its files: AADML is preparing the universal-train image (under way). AADML asks again by itself every few minutes.' })] } })
+    await render()
+    expect(w.get('[data-test="rm-fetch-waiting"]').text()).toContain('AADML is preparing the universal-train image')
+    expect(w.find('[data-test="rm-fetching"]').exists()).toBe(false)
+    expect(w.get('[data-test="rm-row-qwen3-vl-8b"]').text()).toContain('Waiting to fetch its files')
+    expect(w.get('[data-test="rm-row-qwen3-vl-8b"]').text()).not.toContain('Fetching its files')
+  })
+
   it('polls every 5 seconds only while a model starts or its files are fetched, and stops when nothing is', async () => {
     vi.useFakeTimers()
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam(), qwen()], machines: fitted, kinds } })

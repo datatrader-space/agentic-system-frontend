@@ -82,6 +82,7 @@
                     <strong>{{ row.name || row.key }}</strong>
                     <span class="rm-row-sub">{{ row.kind_label || 'Model' }}<template v-if="row.state !== 'off' && row.host">, on {{ whereWords(row) }}</template></span>
                     <span v-if="fileState(row) === 'fetching'" class="rm-row-note"><LoaderCircle :size="12" class="rm-spin" aria-hidden="true" />Fetching its files</span>
+                    <span v-else-if="fileState(row) === 'waiting'" class="rm-row-note is-wait"><Clock :size="12" aria-hidden="true" />Waiting to fetch its files</span>
                     <span v-else-if="fileState(row) === 'failed'" class="rm-row-note is-bad"><TriangleAlert :size="12" aria-hidden="true" />Its files could not be fetched</span>
                   </span>
                   <span class="rm-row-side">
@@ -122,6 +123,9 @@
                         :aria-label="`${m.name || m.key} starting: ${m.progress.percent}%`"></progress>
               <progress v-else :aria-label="`${m.name || m.key} is starting`"></progress>
             </div>
+            <p v-if="fileState(m) === 'waiting'" class="rm-waiting" role="status" data-test="rm-fetch-waiting">
+              <Clock :size="14" aria-hidden="true" /><span>{{ m.files_text || 'Waiting to fetch its files. AADML asks again by itself.' }}</span>
+            </p>
             <div v-if="fileState(m) === 'fetching'" class="rm-wait" data-test="rm-fetching">
               <span>{{ m.files_text || 'Being fetched by AADML.' }}</span>
               <progress v-if="percentOf(m) != null" :value="percentOf(m)" max="100"
@@ -437,7 +441,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ArrowLeft, Boxes, Check, ChevronRight, CircleCheck, CircleOff, Cpu, LoaderCircle, Lock, Moon, Play, Plus, RefreshCw, Save,
+import { ArrowLeft, Boxes, Check, ChevronRight, CircleCheck, CircleOff, Clock, Cpu, LoaderCircle, Lock, Moon, Play, Plus, RefreshCw, Save,
   Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-vue-next'
 import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
@@ -652,7 +656,8 @@ function hostHelp(m) {
   if (!hostPick[m.key]) return 'Choose where it runs to start it.'
   return hostPick[m.key] === 'runpod' ? 'RunPod time is paid by AADML.' : 'It runs on your machine until you stop it.'
 }
-// Where a model's files stand: the server's ``files_state`` (ready, fetching, failed), '' when ready or none to fetch.
+// Where a model's files stand: the server's ``files_state`` (ready, fetching, waiting: its fetch was refused and the
+// server asks again by itself, failed), '' when ready or none to fetch.
 // An older server sends no files_state: its sentence is read then.
 function fileState(m) {
   if (!(m.camera_model || m.kind === 'walls') || m.files_ready) return ''
@@ -908,7 +913,7 @@ async function acceptLicence(mc) {
 }
 
 // Every 5 seconds while a model is starting or its files are being fetched; never when nothing is, nor after leaving.
-const inProgress = computed(() => models.value.some(m => m.state === 'starting' || fileState(m) === 'fetching'))
+const inProgress = computed(() => models.value.some(m => m.state === 'starting' || ['fetching', 'waiting'].includes(fileState(m))))
 function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null } }
 watch(inProgress, (on) => {
   if (on && !pollTimer && !disposed) pollTimer = setInterval(() => refresh({ quiet: true }), POLL_MS)
@@ -997,6 +1002,10 @@ onBeforeUnmount(() => { disposed = true; stopPolling(); clearTimeout(searchTimer
 .rm-wait { display: flex; flex-direction: column; gap: 7px; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px;
   background: var(--admin-accent-soft); color: var(--admin-ink); font-size: 12.5px; overflow-wrap: anywhere; }
 .rm-wait progress { width: 100%; height: 6px; accent-color: var(--admin-accent); }
+.rm-waiting { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px;
+  background: var(--admin-surface-2, var(--admin-accent-soft)); border: 1px solid var(--admin-border, transparent); color: var(--admin-ink);
+  font-size: 12.5px; overflow-wrap: anywhere; }
+.rm-waiting svg { flex: none; margin-top: 2px; color: var(--admin-muted, currentColor); }
 .rm-failure { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px;
   background: color-mix(in srgb, var(--admin-danger) 9%, var(--admin-surface)); color: var(--admin-danger); font-size: 12.5px; overflow-wrap: anywhere; }
 .rm-failure svg { flex: none; margin-top: 2px; }

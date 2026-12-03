@@ -14,6 +14,8 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import PipelineResult from './PipelineResult.vue';
 import TaskTry from './TaskTry.vue';
+import CameraTry from './CameraTry.vue';
+import { cameraKind, cameraWhat } from '../api/cameraTry.js';
 import { takesTaskTry } from '../api/taskTry.js';
 import AssistantChat from './AssistantChat.vue';
 import PredictionResult from './PredictionResult.vue';
@@ -160,6 +162,22 @@ async function taskCall(input) {
   try {
     const key = trying.value.key;
     const body = await sendWhenStarted(() => publishedApi.call(key, input));
+    if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
+    return body;
+  } catch (e) {
+    if (hosted.value && freeTriesUsed(e)) { freeUsed.value = e.message; state.value = { ...state.value, free_left: 0 }; }
+    await loadState();
+    throw e;
+  }
+}
+// A camera model AADML hosts (ADM-1445: the detector, face, sound, search and vision models): tried with what its kind
+// takes at its own address (publishedApi.camera), never as a photo to the walls address. An idle one is started by the
+// try (sendWhenStarted), and a free try is counted as for the other forms.
+const cameraTryKind = computed(() => (onPlatform.value && tryCall.value === 'camera' ? cameraKind(trying.value) || cameraKind(state.value) : ''));
+async function cameraCall(fields) {
+  try {
+    const key = trying.value.key;
+    const body = await sendWhenStarted(() => publishedApi.camera(key, fields));
     if (hosted.value) state.value = { ...state.value, free_left: freeLeftAfter(body, state.value.free_left) };
     return body;
   } catch (e) {
@@ -698,7 +716,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
     <div v-if="trying" class="try-backdrop" aria-hidden="true" @click="close"></div>
     <section v-if="trying" id="try-published" class="panel try-panel try-side" :class="{ 'try-side--chat': readyChat || openChat }"
                role="dialog" aria-modal="true" aria-labelledby="try-title">
-      <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="isOpen" data-test="try-open-words">{{ openChat ? `${trying.name} answers your messages.` : readyMedia && tryingOn ? `${trying.name} dresses the person in your photo in the garment you choose.` : readyMedia ? `${trying.name} makes ${isVideo ? 'a short video' : 'an image'} from your words${needsPhoto(mediaTask) ? ' and a photo you choose' : ''}.` : hfForm === 'audio' ? `${trying.name} writes down what it hears in your recording.` : hfForm === 'speech' ? `${trying.name} makes audio from your words.` : `${trying.name} answers your photo as its Hugging Face pipeline does.` }} Your workspace's own model, on a server started when it is needed. Each {{ openUnit }} is charged by the second it takes<template v-if="state?.price">, {{ state.price }}</template>.</p><p v-else-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia && tryingOn">{{ trying.name }} dresses the person in your photo in the garment you choose. It runs on AADML, which alone starts and stops it.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
+      <header class="try-head"><div><h2 id="try-title">Try {{ trying.name }}{{ onPlatform ? '' : ' as it is published' }}</h2><p v-if="isOpen" data-test="try-open-words">{{ openChat ? `${trying.name} answers your messages.` : readyMedia && tryingOn ? `${trying.name} dresses the person in your photo in the garment you choose.` : readyMedia ? `${trying.name} makes ${isVideo ? 'a short video' : 'an image'} from your words${needsPhoto(mediaTask) ? ' and a photo you choose' : ''}.` : hfForm === 'audio' ? `${trying.name} writes down what it hears in your recording.` : hfForm === 'speech' ? `${trying.name} makes audio from your words.` : `${trying.name} answers your photo as its Hugging Face pipeline does.` }} Your workspace's own model, on a server started when it is needed. Each {{ openUnit }} is charged by the second it takes<template v-if="state?.price">, {{ state.price }}</template>.</p><p v-else-if="onPlatform&&readyChat">{{ trying.name }} answers your messages{{ chatTakesVideo ? ', and sees the photos or the video you add' : chatTakesPhotos ? ', and sees the photos you add' : '' }}. It runs on AADML, which alone starts and stops it; each message is a free try.</p><p v-else-if="readyMedia && tryingOn">{{ trying.name }} dresses the person in your photo in the garment you choose. It runs on AADML, which alone starts and stops it.</p><p v-else-if="readyMedia">{{ trying.name }} makes {{ isVideo ? 'a short video' : 'an image' }} from your words{{ needsPhoto(mediaTask) ? ' and a photo you choose' : '' }}. It runs on AADML, which alone starts and stops it.</p><p v-else-if="onPlatform && cameraTryKind">{{ cameraWhat(cameraTryKind, trying.name) }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else-if="onPlatform">{{ readyPipeline ? `${trying.name} answers your photo as its Hugging Face pipeline does.` : findsByName ? `${trying.name} finds what you name in your photo.` : `${trying.name} marks ${trying.marks || 'walls, windows and doors'} in your photo.` }} It runs on AADML, which alone starts and stops it; trying it here is free.</p><p v-else>No training here first: the published model answers your photo. It marks {{ trying.marks || 'walls, windows and doors' }}.</p></div>
         <button id="try-close" class="icon-button" aria-label="Close trying this model" @click="close"><X :size="18"/></button></header>
       <div v-if="said" class="notice" role="status"><Check :size="16"/><span>{{ said }}</span></div>
       <p v-if="tryError" class="field-error" role="alert">{{ tryError }}</p>
@@ -712,7 +730,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           </ol>
           <p v-if="!state" class="muted">Looking at where it stands…</p>
           <template v-else-if="hosted">
-            <p :class="['hosted-phase', { on: hosted.on }]" role="status"><span class="hosted-dot" aria-hidden="true"></span><strong>{{ hosted.phase }}</strong></p>
+            <p :class="['hosted-phase', { on: hosted.on, idle: hosted.idle }]" role="status"><span class="hosted-dot" aria-hidden="true"></span><strong>{{ hosted.phase }}</strong></p>
             <p v-if="waking" class="waiting" role="status" data-test="waking"><span class="spinner" aria-hidden="true"></span>{{ waking }}</p>
             <p class="muted"><strong>{{ hosted.free }}.</strong> {{ hosted.price }}</p>
             <p v-if="freeUsed" class="field-error" role="alert">{{ freeUsed }}</p>
@@ -818,6 +836,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
               <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
             <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
           </form>
+          <CameraTry v-else-if="state && cameraTryKind" :key="trying.key" :kind="cameraTryKind" :name="trying.name" :usable="usable && !waking" :max-mb="state.max_mb || 15" :call="cameraCall" />
           <TaskTry v-else-if="state && taskTry" :key="trying.key" :form="hfForm" :task="tryTask" :name="trying.name" :usable="usable && !waking" :call="taskCall" />
           <template v-else-if="state && audioTry">
             <template v-if="hfForm==='audio'">
@@ -879,7 +898,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           </section>
           <div v-else class="gen-empty" data-test="gen-empty"><component :is="isVideo ? Film : ImageIcon" :size="28" aria-hidden="true"/><p>{{ generating ? genWaiting : `Describe ${isVideo ? 'a video' : 'an image'}, then generate it: what ${trying.name} makes is shown here.` }}</p></div>
         </div>
-        <div v-else-if="taskTry || audioTry"></div>
+        <div v-else-if="taskTry || audioTry || cameraTryKind"></div>
         <div v-else-if="readyPipeline"><PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/></div>
         <div v-else-if="!readyChat&&!openChat"><PredictionResult :answer="answer" :photo-url="photoUrl" :asking="asking" :least="Number(least)" :waiting-text="onPlatform ? `Choose a photo: what ${trying.name} finds is drawn on it.` : 'Once its test server is ready, choose a photo: what the model finds is drawn on it.'"/></div>
       </div>
@@ -1109,7 +1128,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
 .audio-result{display:grid;gap:8px;margin-top:12px}.audio-result h3{margin:0;font-size:14px}.audio-result audio{width:100%;min-height:44px}.audio-result .audio-length{margin:0;font-size:13px;color:#475569}.audio-result .button{justify-self:start;min-height:44px}
 .heard{margin:0;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb;white-space:pre-wrap}
 .hosted-phase{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:13px;color:#b54708}
-.hosted-phase.on{color:#27765a}
+.hosted-phase.on{color:#27765a}.hosted-phase.idle{color:#475569}
 .hosted-dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}
 .find-classes{margin:14px 0 4px}
 .find-classes .field-label{display:block;margin-bottom:6px}

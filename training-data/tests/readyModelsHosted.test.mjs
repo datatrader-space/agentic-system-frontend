@@ -112,8 +112,13 @@ test('the Try panel of a hosted model says its phase, the free tries left and th
   assert.equal(hostedTry({ hosted: false }), null);
   assert.equal(hostedTry(null), null);
   const on = hostedTry({ served: 'platform', hosted: true, phase: 'ready', price_per_image: '$0.002 an image', free_per_day: 20, free_left: 17 });
-  assert.deepEqual(on, { on: true, phase: 'Always on', free: 'Free: 17 of 20 tries left today',
+  assert.deepEqual(on, { on: true, idle: false, phase: 'On', free: 'Free: 17 of 20 tries left today',
     price: 'In a project it is $0.002 an image, paid from your balance.' });
+  // Idle (ADM-1445: an idle model said "Always on"): tried as ready, since the try starts it again, and said as idle.
+  const idle = hostedTry({ hosted: true, phase: 'ready', idle: true, price_per_image: '$0.002 an image', free_per_day: 20, free_left: 17 });
+  assert.equal(idle.on, false);
+  assert.equal(idle.idle, true);
+  assert.equal(idle.phase, 'Idle: your try starts it again, which takes a minute or two');
   const off = hostedTry({ hosted: true, phase: 'off', price_per_image: '', free_per_day: 20, free_left: 20 });
   assert.equal(off.on, false);
   assert.equal(off.phase, 'Not running now: AADML starts it.');

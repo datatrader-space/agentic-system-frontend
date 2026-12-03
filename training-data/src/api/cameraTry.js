@@ -1,0 +1,132 @@
+// Trying a camera model AADML hosts (ADM-1445): the object detector, face, sound, search and vision models of Ready to
+// use. Each is asked at its own address, published/<key>/camera/ (app_api.published_try_camera), with what its kind
+// takes; training_models_data/camera_try.py is the server's contract, and these checks repeat its limits so that a try
+// refused here costs no free try and no request. Before ADM-1445 the panel sent their photo to the walls address,
+// which refused it.
+
+// What each kind's form asks for (camera_try.INPUTS; the catalogue row says it as ``try_input``).
+export const CAMERA_INPUTS = { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts' };
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PROMPT_MAX = 2000;
+export const TEXTS_MAX = 16;
+export const TEXT_MAX = 500;
+export const DETECT_THRESHOLD = 0.5;
+export const AUDIO_RATE = 16000;
+export const AUDIO_MIN_SECONDS = 0.5;
+export const AUDIO_MAX_SECONDS = 10;
+
+// The kind of a camera model as its row or its state says it; '' for any other model.
+export function cameraKind(row) {
+  const kind = row?.camera_kind || '';
+  return CAMERA_INPUTS[kind] ? kind : '';
+}
+
+// What the model does with a try, in one sentence, for the panel's heading (ADM-1445: a detector's said "marks walls,
+// windows and doors in your photo").
+export function cameraWhat(kind, name) {
+  const who = name || 'This model';
+  return {
+    detector: `${who} finds the objects it knows in your photo and draws a box around each.`,
+    faces: `${who} finds each face in your photo and draws a box around it.`,
+    vision: `${who} answers your question about a photo.`,
+    sounds: `${who} names the sounds it hears in a short recording.`,
+    search: `${who} turns each text into a list of numbers (a vector), so that similar texts can be found.`,
+  }[kind] || `${who} answers what you send it.`;
+}
+
+// The lines of a texts box: each line one text, empty lines left out.
+export const textLines = text => String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+
+// The fields one try sends, checked as the server checks them: ``{ fields: [[name, value], ...] }`` (a file is a
+// Blob), or ``{ error, field }`` in words.
+export function cameraFields(kind, { file = null, prompt = '', texts = '', threshold = null, maxMb = 15 } = {}) {
+  const input = CAMERA_INPUTS[kind];
+  if (!input) return { error: 'This model is not tried this way.', field: '' };
+  const fields = [];
+  if (input === 'photo' || input === 'photo_prompt') {
+    if (!file) return { error: 'Choose a photo.', field: 'file' };
+    if (!PHOTO_TYPES.includes(file.type)) return { error: 'Choose a JPEG, PNG or WebP photo.', field: 'file' };
+    if (file.size > maxMb * 1024 * 1024) return { error: `The photo is larger than ${maxMb} MB.`, field: 'file' };
+    fields.push(['file', file]);
+  }
+  if (input === 'photo_prompt') {
+    const asked = String(prompt || '').trim();
+    if (!asked) return { error: 'Write what to ask about the photo.', field: 'prompt' };
+    if (asked.length > PROMPT_MAX) return { error: `The question is longer than ${PROMPT_MAX} characters.`, field: 'prompt' };
+    fields.push(['prompt', asked]);
+  }
+  if (kind === 'detector' && threshold !== null && threshold !== '') {
+    const value = Number(threshold);
+    if (!Number.isFinite(value) || value < 0.05 || value > 0.99) return { error: 'The confidence is from 5% to 99%.', field: 'threshold' };
+    fields.push(['threshold', String(value)]);
+  }
+  if (input === 'audio') {
+    if (!file) return { error: 'Choose a recording.', field: 'file' };
+    if (file.size > maxMb * 1024 * 1024) return { error: `The recording is larger than ${maxMb} MB.`, field: 'file' };
+    fields.push(['file', file]);
+  }
+  if (input === 'texts') {
+    const lines = textLines(texts);
+    if (!lines.length) return { error: 'Write at least one text, one a line.', field: 'texts' };
+    if (lines.length > TEXTS_MAX) return { error: `Write at most ${TEXTS_MAX} texts, one a line.`, field: 'texts' };
+    const long = lines.findIndex(line => line.length > TEXT_MAX);
+    if (long >= 0) return { error: `Text ${long + 1} is longer than ${TEXT_MAX} characters.`, field: 'texts' };
+    fields.push(['texts', lines.join('\n')]);
+  }
+  return { fields };
+}
+
+const score = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const box = value => (Array.isArray(value) && value.length === 4 && value.every(v => typeof v === 'number' && Number.isFinite(v)) ? value : null);
+
+// The answer in the form the panel shows (app_api.published_try_camera: ``{kind, output, image, ...}``): the objects or
+// faces found, most likely first, with their boxes in the photo's own pixels; the vision model's text; the sounds,
+// most likely first; or the vectors' count, size and first numbers.
+export function cameraAnswer(kind, body) {
+  const output = body?.output || {};
+  const image = body?.image && body.image.width > 0 && body.image.height > 0 ? { width: body.image.width, height: body.image.height } : null;
+  if (kind === 'detector' || kind === 'faces') {
+    const items = (Array.isArray(kind === 'detector' ? output.objects : output.faces) ? (kind === 'detector' ? output.objects : output.faces) : [])
+      .map(item => ({ label: kind === 'faces' ? 'Face' : String(item?.class ?? 'Object'), score: score(item?.score), box: box(item?.box) }))
+      .filter(item => item.box)
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    return { kind, image, items };
+  }
+  if (kind === 'vision') return { kind, image, text: typeof output.text === 'string' ? output.text : '' };
+  if (kind === 'sounds') {
+    const labels = Object.entries(output.labels && typeof output.labels === 'object' ? output.labels : {})
+      .map(([label, value]) => ({ label, score: score(value) }))
+      .filter(item => item.score !== null)
+      .sort((a, b) => b.score - a.score);
+    return { kind, image: null, labels };
+  }
+  const vectors = Array.isArray(output.vectors) ? output.vectors.filter(Array.isArray) : [];
+  return { kind, image: null, count: vectors.length, dimensions: Number(output.dimensions) || (vectors[0]?.length ?? 0),
+    preview: vectors.map(vector => vector.slice(0, 6).map(v => Math.round(Number(v) * 1000) / 1000)), vectors };
+}
+
+// Mono samples (numbers from -1 to 1) at ``rate``, as a 16-bit PCM WAV file's bytes.
+export function encodeWav(samples, rate = AUDIO_RATE) {
+  const count = samples.length;
+  const buffer = new ArrayBuffer(44 + count * 2);
+  const view = new DataView(buffer);
+  const text = (at, words) => { for (let i = 0; i < words.length; i += 1) view.setUint8(at + i, words.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + count * 2, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, count * 2, true);
+  for (let i = 0; i < count; i += 1) {
+    const s = Math.max(-1, Math.min(1, Number(samples[i]) || 0));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(buffer);
+}
+
+// Why a recording of ``seconds`` cannot be sent, in words ('' when it can; a longer one is cut to its first 10 s).
+export function audioRefusal(seconds) {
+  if (!Number.isFinite(seconds) || seconds < AUDIO_MIN_SECONDS) return `The recording is shorter than ${AUDIO_MIN_SECONDS} s.`;
+  return '';
+}
+
+// A percent for a score from 0 to 1.
+export const percent = value => `${Math.round((Number(value) || 0) * 1000) / 10}%`;

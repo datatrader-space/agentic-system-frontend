@@ -314,18 +314,21 @@ console.log(await answer.json());`;
 // A ready-to-use model AADML hosts (SAM 3: the Try state's ``hosted``, app_api; FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md
 // section 10): AADML alone starts and stops it, nobody chooses where it runs, Try is free up to ``free_per_day`` photos
 // a person a day, and use in a project is charged per image (``price_per_image``). Its Try panel in words, or null for
-// any other model: ``phase`` "Always on" / "Not running now: AADML starts it", ``free`` the tries left today, ``price``
+// any other model: ``phase`` "On", "Idle" (its server was stopped after a while without a call: a try starts it again,
+// ADM-1445: an idle model said "Always on") or the reason it is not running, ``free`` the tries left today, ``price``
 // what a photo costs in a project.
 export function hostedTry(state) {
   if (!state?.hosted) return null;
-  const on = state.phase === 'ready';
+  const idle = state.phase === 'ready' && state.idle === true;
+  const on = state.phase === 'ready' && !idle;
   const left = Number.isInteger(state.free_left) ? state.free_left : 0;
   const perDay = Number.isInteger(state.free_per_day) ? state.free_per_day : 0;
   // Not running: the reason once (the server's ``refused``, else its ``said``), never also as a heading and a second
   // line, and without "Nothing was charged": nothing was asked of it here.
   return {
     on,
-    phase: on ? 'Always on' : sentence(reasonOnly(state.refused) || reasonOnly(state.said) || 'Not running now: AADML starts it'),
+    idle,
+    phase: on ? 'On' : idle ? 'Idle: your try starts it again, which takes a minute or two' : sentence(reasonOnly(state.refused) || reasonOnly(state.said) || 'Not running now: AADML starts it'),
     free: `Free: ${left} of ${perDay} tries left today`,
     price: state.price_per_image
       ? `In a project it is ${state.price_per_image}, paid from your balance.`
@@ -407,6 +410,14 @@ export const publishedApi = {
       return apiFetch(`${APP}/published/${enc(key)}/call/`, { method: 'POST', body: form, timeoutMs: 180000 });
     }
     return apiFetch(`${APP}/published/${enc(key)}/call/`, { method: 'POST', body: input, timeoutMs: 180000 });
+  },
+  // A camera model AADML hosts (ADM-1445; app_api.published_try_camera): ``fields`` as api/cameraTry.cameraFields makes
+  // them (a photo or a WAV recording as ``file``, a vision model's ``prompt``, a search model's ``texts``, a detector's
+  // ``threshold``) -> ``{kind, output, image, warnings, charged, free_left}``. Nothing sent is kept.
+  camera: (key, fields) => {
+    const form = new FormData();
+    for (const [name, value] of fields) form.append(name, value);
+    return apiFetch(`${APP}/published/${enc(key)}/camera/`, { method: 'POST', body: form, timeoutMs: 180000 });
   },
   // A workspace's open chat model: the conversation so far, its answer back (app_api.published_try_chat).
   chat: (key, body) => apiFetch(`${APP}/published/${enc(key)}/chat/`, { method: 'POST', body, timeoutMs: 180000 }),
