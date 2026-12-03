@@ -32,6 +32,21 @@ describe('a failed turn, reopened', () => {
     expect(m.status).toBe('error')
   })
 
+  // ADM-1435: the Qwen3-0.6B Try showed the error and Retry live, and "I stopped before writing my answer..." as a
+  // plain reply after a reload. The row keeps that account for the model and says it failed in model_info.failure.
+  it('a turn whose model call failed is drawn as the live error, with Retry when it can help', () => {
+    const chat = useChatStore()
+    const m = chat._mapServerMessage({ id: 54, role: 'assistant', kind: 'message',
+      content: 'I stopped before writing my answer: Qwen3-0.6B was idle and is starting again. Nothing was completed.',
+      model_info: { failure: { reason: 'Qwen3-0.6B was idle and is starting again; try again in a minute or two.',
+                               retryable: true } } }, 37)
+    expect(m).toMatchObject({ status: 'error', content: '', retryable: true,
+      error: 'Qwen3-0.6B was idle and is starting again; try again in a minute or two.' })
+    const refused = chat._mapServerMessage({ id: 55, role: 'assistant', kind: 'message', content: 'I stopped…',
+      model_info: { failure: { reason: 'Model not found.', retryable: false } } }, 37)
+    expect(refused).toMatchObject({ status: 'error', retryable: false, error: 'Model not found.' })
+  })
+
   it('leaves an ordinary answer as it was', () => {
     const chat = useChatStore()
     const m = chat._mapServerMessage({ id: 53, role: 'assistant', kind: 'message', content: 'Here they are.' }, 37)

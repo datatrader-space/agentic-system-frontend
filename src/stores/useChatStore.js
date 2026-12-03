@@ -786,7 +786,11 @@ export const useChatStore = defineStore('chat', {
       // A TURN THAT FAILED (backend ChatMessage.KIND_TURN_FAILED, ADM-1421): its saved reason is drawn as the live
       // failure was (the error row, Retry when it can help, the timeline that said "Could not complete"), never as
       // an answer.
-      const failed = m.role === 'assistant' && m.kind === 'turn_failed'
+      // A TURN WHOSE MODEL CALL FAILED keeps its own account of what happened as its content (the model reads it next
+      // turn) and says so in `model_info.failure` {reason, retryable}: drawn as the open page drew it, the error row
+      // with Retry when it can help, never as a plain reply (ADM-1435).
+      const modelFailure = m.role === 'assistant' && info.failure && info.failure.reason ? info.failure : null
+      const failed = (m.role === 'assistant' && m.kind === 'turn_failed') || !!modelFailure
       return {
         id: nid(),
         // The DATABASE pk, kept alongside the client-side id. Message actions that hit the
@@ -798,8 +802,9 @@ export const useChatStore = defineStore('chat', {
         // A message sent with a page's context (withPageContext) shows the person's own words only.
         content: failed ? '' : m.role === 'assistant' ? stripThinkBlocks(m.content || '') : withoutPageContext(stripThinkBlocks(m.content || '')),
         status: failed ? 'error' : 'done',
-        error: failed ? (m.content || '') : '',
-        ...(failed ? { retryable: !(m.metadata && m.metadata.retryable === false) } : {}),
+        error: modelFailure ? String(modelFailure.reason) : failed ? (m.content || '') : '',
+        ...(modelFailure ? { retryable: modelFailure.retryable !== false }
+          : failed ? { retryable: !(m.metadata && m.metadata.retryable === false) } : {}),
         toolCalls: [],
         // The caller's own thumb, restored from the server so it survives a reload.
         feedback: m.feedback || null,
