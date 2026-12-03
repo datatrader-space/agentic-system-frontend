@@ -77,6 +77,22 @@ describe('In zone and Time in zone: zone { name, points, anchor }', () => {
   })
 })
 
+describe('Motion: the whole picture, or only a zone it may draw', () => {
+  it('watches the whole picture until asked to watch a zone, and back', async () => {
+    const ctx = mountStep('vision.motion')
+    await flushPromises()
+    expect(wrapper.text()).toContain('The whole picture is watched.')
+    expect(wrapper.find('.fse').exists()).toBe(false)
+    expect(ctx.editor.data.value).toMatchObject({ image: '{{trigger.image}}', sensitivity: 'medium', zone: null })
+    await button('Watch only a zone').trigger('click')
+    await wrapper.get('input[id$="-shape-name"]').setValue('Door')
+    for (const [x, y] of [[50, 0], [100, 0], [100, 100]]) await board().trigger('click', { clientX: x, clientY: y })
+    expect(saved(ctx).zone).toEqual({ name: 'Door', points: [[0.5, 0], [1, 0], [1, 1]], anchor: 'bottom' })
+    await button('Watch the whole picture').trigger('click')
+    expect(saved(ctx).zone).toBeNull()
+  })
+})
+
 describe('Line counter: line { name, points }', () => {
   it('draws two points and writes no anchor', async () => {
     const ctx = mountStep('vision.line_counter')
@@ -142,7 +158,7 @@ describe('Alert people: who, critical, message', () => {
     await wrapper.get('input[type="radio"][value="everyone"]').setValue(true)
     await wrapper.findAll('input[type="checkbox"]').at(-1).setValue(true)
     await wrapper.get('textarea').setValue('{{trigger.name}} at the gate')
-    expect(saved(ctx)).toEqual({ who: 'everyone', critical: true, message: '{{trigger.name}} at the gate' })
+    expect(saved(ctx)).toEqual({ who: 'everyone', members: '', critical: true, message: '{{trigger.name}} at the gate' })
     expect(api.getWorkspacePeople).not.toHaveBeenCalled()                 // the people are read only to pick them
   })
 
@@ -157,11 +173,11 @@ describe('Alert people: who, critical, message', () => {
     await bilal.setValue(true)
     await ayesha.setValue(true)
     await bilal.setValue(false)
-    expect(saved(ctx)).toEqual({ who: [5], critical: false, message: '' })
+    expect(saved(ctx)).toEqual({ who: 'members', members: '5', critical: false, message: '' })
   })
 
   it('a workflow of another workspace offers none of the active workspace\'s people', async () => {
-    mountStep('action.alert', { data: { who: [], critical: false, message: '' }, workspace: 9 })
+    mountStep('action.alert', { data: { who: 'members', members: '', critical: false, message: '' }, workspace: 9 })
     await flushPromises()
     expect(api.getWorkspacePeople).not.toHaveBeenCalled()
     expect(wrapper.findAll('label.alr-row')).toHaveLength(0)

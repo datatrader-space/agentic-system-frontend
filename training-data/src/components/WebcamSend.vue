@@ -10,7 +10,7 @@ import { Check, LoaderCircle, Play, Square, Video } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { CONSENT_TEXT, SOURCE_NAME_LIMIT, sourceFormProblems } from '../api/streaming.js';
 import { publish, videoInputs, webcamConstraints, REFUSED_TEXT } from '../api/phoneCamera.js';
-import { addWebcam } from '../api/webcam.js';
+import { addWebcam, startWebcam } from '../api/webcam.js';
 
 defineProps({
   consentText: { type: String, default: CONSENT_TEXT },
@@ -82,6 +82,17 @@ async function start() {
       if (e?.field && ['name', 'consent', 'project'].includes(e.field)) problems.value = { ...problems.value, [e.field]: e.message };
       else problem.value = e?.message || 'The webcam could not be added. Try again.';
       if (e?.source) { added.value = { source: e.source, said: e.said || '' }; emit('added', added.value); }
+      return;
+    }
+  } else {
+    // Each Start after the first asks for a fresh credential: the camera's earlier one stops at once (the server's
+    // webcam_start), so a token of an earlier session or another tab never sends again.
+    state.value = 'connecting';
+    try { target = { ...target, ...(await startWebcam(target.source.id)) }; }
+    catch (e) {
+      if (mine !== run) return;
+      letGo(); state.value = 'stopped';
+      problem.value = e?.message || 'The webcam could not be started again. Try again.';
       return;
     }
   }

@@ -74,6 +74,7 @@
              event workflow's Alert people and Camera device -->
         <ShapeStepSettings v-else-if="type === 'vision.zone' || type === 'vision.time_in_zone'" shape-key="zone" />
         <ShapeStepSettings v-else-if="type === 'vision.line_counter'" shape-key="line" />
+        <ShapeStepSettings v-else-if="type === 'vision.motion'" shape-key="zone" optional />
         <StaysSettings v-else-if="type === 'logic.stays'" />
         <ScheduleWindowSettings v-else-if="type === 'logic.schedule_window'" />
         <AlertSettings v-else-if="type === 'action.alert'" />

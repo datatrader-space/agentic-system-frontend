@@ -42,6 +42,7 @@ const CONFIGURED = {
   'vision.draw': (d) => !!String(d.detections ?? '').trim(),
   // A camera's program (ADM-1448, plan §10.3, §10.4): the detections each step works on, its zone or line drawn (3 or
   // more points, or 2), and what each event-workflow step needs.
+  'vision.motion': (d) => isSet(d.image) && (!d.zone || shapeDrawn(d.zone, 3)),
   'vision.track': (d) => isSet(d.detections),
   'vision.zone': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
   'vision.time_in_zone': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
@@ -52,7 +53,7 @@ const CONFIGURED = {
   'logic.schedule_window': (d) => Array.isArray(d.days) && d.days.length > 0 && isSet(d.start) && isSet(d.end) && d.start !== d.end,
   'vision.event': (d) => isSet(d.name),
   'output.frame': (d) => isSet(d.picture) || isSet(d.detections),
-  'action.alert': (d) => (Array.isArray(d.who) ? d.who.length > 0 : ['managers', 'everyone', 'me'].includes(d.who)),
+  'action.alert': (d) => (d.who === 'members' ? /\d/.test(String(d.members ?? '')) : ['managers', 'everyone', 'me'].includes(d.who)),
   'action.camera_device': (d) => isSet(d.endpoint),
   // Data (ADM-1363): a table, or a connection and what it reads (the server's check says the rest on Validate).
   'data.table': (d) => isSet(d.table),
@@ -173,6 +174,10 @@ export function nodeConfigPreview(type, data) {
       return [zone ? `in ${zone}` : '', extra].filter(Boolean).join(' · ')
     }
     if (type === 'vision.line_counter') return String(d.line?.name ?? '').trim() ? `across ${String(d.line.name).trim()}` : ''
+    if (type === 'vision.motion') {
+      return [optionLabel(type, 'sensitivity', d.sensitivity || 'medium'), String(d.zone?.name ?? '').trim() ? `in ${String(d.zone.name).trim()}` : 'whole picture']
+        .filter(Boolean).join(' · ')
+    }
     if (type === 'vision.count') return isSet(d.classes) ? `count ${String(d.classes).trim()}` : 'every class'
     if (type === 'vision.track') return Number(d.max_gap_seconds) > 0 ? `forget after ${d.max_gap_seconds}s` : ''
     if (type === 'logic.stays') return `${d.mode === 'absent' ? 'absent' : 'stays'} ${Number(d.seconds) || 0}s`
@@ -180,7 +185,8 @@ export function nodeConfigPreview(type, data) {
     if (type === 'logic.schedule_window') return isSet(d.start) && isSet(d.end) ? `${d.start}–${d.end}${isSet(d.tz) ? ` ${d.tz}` : ''}` : ''
     if (type === 'vision.event') return isSet(d.name) ? `"${String(d.name).trim()}"` : ''
     if (type === 'action.alert') {
-      const who = Array.isArray(d.who) ? `${d.who.length} ${d.who.length === 1 ? 'person' : 'people'}` : optionLabel(type, 'who', d.who || 'managers')
+      const named = d.who === 'members' ? String(d.members ?? '').split(',').filter((x) => x.trim()).length : 0
+      const who = d.who === 'members' ? `${named} ${named === 1 ? 'person' : 'people'}` : optionLabel(type, 'who', d.who || 'managers')
       return [who, d.critical ? 'critical' : ''].filter(Boolean).join(' · ')
     }
     if (type === 'action.camera_device') return isSet(d.endpoint) ? `device #${d.endpoint}` : ''

@@ -324,12 +324,6 @@ async function saveMine() {
   } catch (e) { mineError.value = e.message; }
   finally { mineBusy.value = false; }
 }
-async function decideActions(e, approve) {
-  verdictBusy.value = e.id; evError.value = '';
-  try { const answer = await streamEvents.actions(e.id, approve); Object.assign(e, answer?.event || {}); }
-  catch (err) { evError.value = err.message; }
-  finally { verdictBusy.value = 0; }
-}
 const answers = computed(() => answersFrames(stream.value));
 watch(tab, now => { if (now === 'events') loadEvents(1); });
 </script>
@@ -582,16 +576,12 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
               <li v-for="e in events" :key="e.id">
                 <img v-if="e.snapshot_url" :src="e.snapshot_url" :alt="`Frame of ${source.name} at the event ${eventName(e)}`" referrerpolicy="no-referrer" loading="lazy">
                 <span v-else class="sp-ev-none"><ImageOff :size="18" aria-hidden="true"/></span>
-                <span class="sp-ev-text"><strong>{{ eventName(e) }}<span v-if="e.unusual" class="sp-tag">Unusual</span><span v-if="e.actions === 'waiting'" class="sp-tag warn">Waiting for approval</span></strong><small>{{ eventTime(e) }}<template v-if="matchedText(e)"> · {{ matchedText(e) }}</template></small>
+                <span class="sp-ev-text"><strong>{{ eventName(e) }}<span v-if="e.unusual" class="sp-tag">Unusual</span></strong><small>{{ eventTime(e) }}<template v-if="matchedText(e)"> · {{ matchedText(e) }}</template></small>
                   <small v-if="eventWorkflow(e)" class="sp-ev-wf">Raised by <a v-if="workflowLinkOf(eventWorkflow(e))" :href="workflowLinkOf(eventWorkflow(e))">{{ eventWorkflow(e).name }}</a><template v-else>{{ eventWorkflow(e).name }}</template></small>
                   <small v-if="e.ai && e.ai.text" class="sp-ai">AI: {{ e.ai.text }}<template v-if="e.ai.importance !== null && e.ai.importance !== undefined"> · importance {{ e.ai.importance }} of 100</template></small>
                   <small v-if="e.model">{{ modelName(e.model) }}<template v-if="e.project"> · {{ e.project.name }}</template><template v-if="e.workflows_started"> · {{ e.workflows_started }} workflow{{ e.workflows_started === 1 ? '' : 's' }} started</template></small></span>
                 <span class="sp-ev-acts">
                   <UiButton v-if="e.recording && rec" class="small" :aria-label="`Open the recording of ${eventName(e)}`" @click="openRecordingOf(e)"><Disc :size="13" aria-hidden="true"/></UiButton>
-                  <template v-if="may.change !== false && e.actions === 'waiting'">
-                    <UiButton variant="primary" class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, true)">Approve</UiButton>
-                    <UiButton class="small" :disabled="verdictBusy === e.id" @click="decideActions(e, false)">Decline</UiButton>
-                  </template>
                   <template v-if="may.change !== false">
                     <UiButton class="small" :class="{ 'sp-on': e.verdict === 'right' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'right'" @click="markEvent(e, 'right')">Right</UiButton>
                     <UiButton class="small" :class="{ 'sp-on': e.verdict === 'wrong' }" :disabled="verdictBusy === e.id" :aria-pressed="e.verdict === 'wrong'" @click="markEvent(e, 'wrong')">Wrong</UiButton>

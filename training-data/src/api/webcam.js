@@ -3,17 +3,15 @@
 // publish), while the page stays open. ONE place talks to AADML about it, so the shape of the answer is adjusted here
 // only.
 //
-// WHAT THIS ASSUMES of the backend (being built beside this page; adjust here when the final shape differs):
-//   1. Adding one is the same POST as a phone camera, workspace/video-sources/, with the phone kind and the device:
-//        { name, kind: 'phone', device: 'webcam', consent: true, project? }
-//      answered as a phone camera is: { said, source: { id, name, kind: 'phone', device: 'webcam',
-//      phone: { url: 'https://<site>/dashboard/training-data/#phonecam=<secret>', ... } } }.
-//   2. The camera's publish credentials are its phone link's secret (the fragment of source.phone.url), and its WHIP
-//      address is read with that secret from GET phone-camera/ ({ whip: '/live-publish/src<id>/whip' }), as the phone
-//      page reads it (src/api/phone.js phoneCameraApi.info).
-// The secret stays in this page's memory only: never stored, never shown, never in an address (publish() sends it as
-// the Bearer credential of the WHIP request).
-import { phoneCamSecret, phoneCameraApi } from './phone.js';
+// THE BACKEND'S SHAPE (training_models_data/phone_camera.py webcam_info / webcam_start, ADM-1448):
+//   1. Adding one: POST workspace/video-sources/ { name, kind: 'phone', device: 'webcam', consent: true, project? }
+//      answers 201 { said, source: { id, name, kind: 'phone', device: 'webcam', webcam: { whip, token, expires_at,
+//      video, note } } }.
+//   2. Each later Start: POST workspace/video-sources/<id>/webcam/ answers { said, source: { ..., webcam: { whip, token,
+//      ... } } }; the camera's earlier token stops at once.
+//   3. Sending: publish() POSTs the SDP offer to `whip` with `token` as the Bearer credential, as the phone page does.
+// The token stays in this page's memory only: never stored, never shown, never in an address.
+import { apiFetch } from './client.js';
 import { whipUrlOk } from './phoneCamera.js';
 import { videoSources } from './streaming.js';
 
@@ -27,24 +25,31 @@ export function webcamBody({ name, project = '', consent = false } = {}) {
   return { name: String(name || '').trim(), kind: 'phone', device: WEBCAM_DEVICE, ...(project ? { project } : {}), consent: consent === true };
 }
 
-// The phone link's secret in an answer's source ('' when there is none).
-export function webcamSecretOf(source) {
-  const url = typeof source?.phone?.url === 'string' ? source.phone.url : '';
-  const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
-  return phoneCamSecret(hash);
+// Where and with what this page sends, from an answer's source: { whipUrl, secret } or null.
+export function webcamTargetOf(source) {
+  const cam = source?.webcam;
+  const token = typeof cam?.token === 'string' ? cam.token : '';
+  return token && whipUrlOk(cam?.whip) ? { whipUrl: cam.whip, secret: token } : null;
+}
+
+function targetOrThrow(answer) {
+  const source = answer?.source || null;
+  const target = webcamTargetOf(source);
+  if (!target) throw Object.assign(new Error(WEBCAM_ANSWER_TEXT), { source, said: answer?.said || '' });
+  return { source, said: answer?.said || '', ...target };
 }
 
 /**
  * Add a webcam source and get what this page sends it with. Resolves { source, said, whipUrl, secret }; throws the
  * server's refusal (an ApiError, with `field` for a field it names), or an Error with WEBCAM_ANSWER_TEXT when the answer
- * does not carry a send address. `api` is for tests.
+ * does not carry a send address. `sources` is for tests.
  */
-export async function addWebcam(form, { sources = videoSources, phone = phoneCameraApi } = {}) {
-  const answer = await sources.add(webcamBody(form));
-  const source = answer?.source || null;
-  const secret = webcamSecretOf(source);
-  if (!source || !secret) throw Object.assign(new Error(WEBCAM_ANSWER_TEXT), { source, said: answer?.said || '' });
-  const info = await phone.info(secret);
-  if (!whipUrlOk(info?.whip)) throw Object.assign(new Error(WEBCAM_ANSWER_TEXT), { source, said: answer?.said || '' });
-  return { source, said: answer?.said || '', whipUrl: info.whip, secret };
+export async function addWebcam(form, { sources = videoSources } = {}) {
+  return targetOrThrow(await sources.add(webcamBody(form)));
+}
+
+/** A fresh send credential for an added webcam (each Start after the first): resolves as addWebcam does. */
+export async function startWebcam(id, { fetcher = apiFetch } = {}) {
+  return targetOrThrow(await fetcher(`/training-data/app/workspace/video-sources/${encodeURIComponent(id)}/webcam/`,
+    { method: 'POST', body: {}, timeoutMs: 30000 }));
 }

@@ -578,7 +578,7 @@
    "type": "trigger.training.stream_event",
    "category": "trigger",
    "label": "Camera event",
-   "sub": "A camera workflow raised an event",
+   "sub": "A Raise event step raised an event",
    "order": 6,
    "trigger": true,
    "executable": true,
@@ -596,21 +596,22 @@
    "fields": [
     {
      "type": "note",
-     "text": "Starts when a camera workflow's Raise event step raises an event, on a camera of this workflow's workspace. Read it as {{trigger.name}}, {{trigger.source.name}}, {{trigger.workflow.name}}, {{trigger.matched}} and {{trigger.frame_time}}. {{trigger.image}} is the snapshot, for a vision step. A step opens it with {{trigger.snapshot_url}} (it works for 15 minutes after the run starts); {{trigger.snapshot_link}} is for a signed-in person."
+     "text": "Starts when a stream's workflow raises an event with a Raise event step. Read the event as {{trigger.name}}, {{trigger.source.name}}, {{trigger.matched}} and {{trigger.frame_time}}. {{trigger.image}} is the event's picture, for a vision step. A step opens the picture with {{trigger.snapshot_url}} (it works for 15 minutes after the run starts); {{trigger.snapshot_link}} is for a signed-in person."
+    },
+    {
+     "key": "event_name",
+     "type": "string",
+     "title": "Event name (optional)",
+     "placeholder": "intrusion",
+     "help": "The name a Raise event step gives its events. Empty: every event."
     },
     {
      "key": "source",
      "type": "number",
      "min": 1,
      "title": "Camera id (optional)",
-     "placeholder": "any camera of the workspace"
-    },
-    {
-     "key": "event_name",
-     "type": "string",
-     "title": "Event name (optional)",
-     "placeholder": "any event",
-     "help": "The name a Raise event step gives, for example intrusion."
+     "placeholder": "any camera of this workspace",
+     "help": "From the camera's page in Training Data. Empty: the events of every camera of this workspace."
     }
    ],
    "hint": "Publish the workflow to have it start. It starts only for a camera of this workflow's workspace.",
@@ -619,8 +620,10 @@
     "name": "intrusion",
     "workflow": {
      "id": 0,
-     "name": "Restricted area"
+     "name": "Gate",
+     "version": 1
     },
+    "step": "raise",
     "source": {
      "id": 0,
      "name": "Camera"
@@ -643,7 +646,7 @@
     },
     "trigger": {
      "kind": "object",
-     "description": "the camera event (event, name, workflow {id, name}, source {id, name}, frame_time, matched, image, snapshot_link, snapshot_url)"
+     "description": "the camera event (event, name, workflow {id, name, version}, step, source {id, name}, frame_time, matched, answer, image, snapshot_link, snapshot_url)"
     }
    },
    "inputs": {},
@@ -3926,11 +3929,90 @@
    "branches": []
   },
   {
+   "type": "vision.motion",
+   "category": "vision",
+   "label": "Motion",
+   "sub": "Whether the picture moved since the last frame",
+   "order": 38,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "sensitivity": "medium",
+    "zone": null
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "The frame ({{trigger.image}}). Each frame is compared with the one before it."
+    },
+    {
+     "key": "sensitivity",
+     "type": "enum",
+     "title": "Sensitivity",
+     "options": [
+      [
+       "low",
+       "Low (large movement only)"
+      ],
+      [
+       "medium",
+       "Medium"
+      ],
+      [
+       "high",
+       "High (small movement too)"
+      ]
+     ]
+    }
+   ],
+   "hint": "The moving handle runs when the picture moved on this frame and the one before it (inside the zone when one is drawn), the still handle otherwise. A change of most of the picture is light, not motion. Connect moving to Raise event to have a motion event.",
+   "output_sample": {
+    "moving": true,
+    "amount": 0.034,
+    "text": "moving"
+   },
+   "outputs": {
+    "moving": {
+     "kind": "boolean",
+     "description": "whether the picture moved"
+    },
+    "amount": {
+     "kind": "number",
+     "description": "the share of the picture (or the zone) that changed, 0 to 1"
+    },
+    "text": {
+     "kind": "text",
+     "description": "moving or still"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "moving",
+    "still"
+   ]
+  },
+  {
    "type": "vision.track",
    "category": "vision",
    "label": "Track objects",
-   "sub": "Give each object an id that stays the same across frames",
-   "order": 36,
+   "sub": "Give each object a number that stays with it",
+   "order": 32,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3951,38 +4033,53 @@
      "mono": true,
      "title": "Detections",
      "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Find objects step found on this frame."
+     "help": "What a Find objects step (or a Filter step) found."
     },
     {
      "key": "max_gap_seconds",
      "type": "number",
      "min": 1,
-     "max": 600,
+     "max": 10,
      "title": "Forget an object after (seconds)",
-     "help": "An object not seen for this long gets a new id when it comes back."
+     "help": "An object not seen for this long gets a new number when it comes back. 1 to 10 seconds."
     }
    ],
-   "hint": "",
+   "hint": "On a stream the numbers go on from frame to frame, and over the stream's restarts. In a Run on one photo every object is new.",
    "output_sample": {
     "detections": {
      "kind": "detections",
-     "items": []
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "polygon": null,
+       "track": 1
+      }
+     ]
     },
-    "new_tracks": [],
-    "count": 0
+    "new_tracks": [
+     1
+    ],
+    "count": 1
    },
    "outputs": {
     "detections": {
      "kind": "detections",
-     "description": "the objects, each with its track id"
+     "description": "the same objects, each with its track number"
     },
     "new_tracks": {
      "kind": "list",
-     "description": "the ids first seen on this frame"
+     "description": "the track numbers first seen on this frame"
     },
     "count": {
      "kind": "number",
-     "description": "how many objects are tracked on this frame"
+     "description": "how many objects"
     }
    },
    "inputs": {
@@ -3996,20 +4093,20 @@
    "type": "vision.zone",
    "category": "vision",
    "label": "In zone",
-   "sub": "Keep or mark the objects inside a zone you draw",
-   "order": 37,
+   "sub": "Keep or mark the objects inside a zone",
+   "order": 33,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": true,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
     "zone": {
-     "name": "",
+     "name": "Zone",
      "points": [],
      "anchor": "bottom"
     },
@@ -4023,13 +4120,13 @@
      "mono": true,
      "title": "Detections",
      "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Find objects step (or a step after it) found."
+     "help": "What a Find objects step (or a Filter step) found."
     },
     {
      "key": "zone",
      "type": "zone",
      "title": "Zone",
-     "help": "Draw it on a still of a camera or a test photo, or use a camera's saved zone."
+     "help": "Draw the zone on a frame of the camera: {name, points: [[x, y], ...] as fractions of the frame (3 to 50 points), anchor: bottom (where a person stands, the default) or center}. Or name one of a camera's zones as {zone_id}: its points are copied in when the workflow is saved."
     },
     {
      "key": "keep",
@@ -4038,15 +4135,15 @@
      "options": [
       [
        "inside",
-       "The objects inside the zone"
+       "The objects inside"
       ],
       [
        "outside",
-       "The objects outside the zone"
+       "The objects outside"
       ],
       [
        "all",
-       "Every object, marking the ones inside"
+       "Every object (mark the ones inside)"
       ]
      ]
     }
@@ -4063,7 +4160,7 @@
    "outputs": {
     "detections": {
      "kind": "detections",
-     "description": "the objects kept (each inside names the zone in zones)"
+     "description": "the objects kept; those inside name the zone in their zones"
     },
     "count": {
      "kind": "number",
@@ -4085,20 +4182,20 @@
    "type": "vision.time_in_zone",
    "category": "vision",
    "label": "Time in zone",
-   "sub": "How long each tracked object has been in a zone",
-   "order": 38,
+   "sub": "How long each object has been in a zone",
+   "order": 34,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": true,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
     "zone": {
-     "name": "",
+     "name": "Zone",
      "points": [],
      "anchor": "bottom"
     },
@@ -4110,24 +4207,25 @@
      "type": "string",
      "insertable": true,
      "mono": true,
-     "title": "Tracked detections",
-     "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Track objects step gave."
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
     },
     {
      "key": "zone",
      "type": "zone",
-     "title": "Zone"
+     "title": "Zone",
+     "help": "Draw the zone on a frame of the camera: {name, points: [[x, y], ...] as fractions of the frame (3 to 50 points), anchor: bottom (where a person stands, the default) or center}. Or name one of a camera's zones as {zone_id}: its points are copied in when the workflow is saved."
     },
     {
      "key": "min_seconds",
      "type": "number",
      "min": 0,
      "title": "At least (seconds)",
-     "help": "An object in the zone this long or longer is listed in over."
+     "help": "The objects in the zone at least this long are listed in over."
     }
    ],
-   "hint": "",
+   "hint": "Needs a Track objects step before it. A break shorter than 5 seconds (a missed frame) does not end a stay.",
    "output_sample": {
     "detections": {
      "kind": "detections",
@@ -4135,12 +4233,15 @@
     },
     "longest_seconds": 0,
     "count": 0,
-    "over": []
+    "over": {
+     "kind": "detections",
+     "items": []
+    }
    },
    "outputs": {
     "detections": {
      "kind": "detections",
-     "description": "the objects, each with its seconds in the zone"
+     "description": "every object; those in the zone carry in_zone_seconds"
     },
     "longest_seconds": {
      "kind": "number",
@@ -4151,8 +4252,8 @@
      "description": "how many objects are in the zone"
     },
     "over": {
-     "kind": "list",
-     "description": "the objects in the zone at least the time set"
+     "kind": "detections",
+     "description": "the objects in the zone at least the seconds set (for Raise event)"
     }
    },
    "inputs": {
@@ -4166,20 +4267,20 @@
    "type": "vision.line_counter",
    "category": "vision",
    "label": "Line counter",
-   "sub": "Count tracked objects crossing a line, in and out",
-   "order": 39,
+   "sub": "Count the objects crossing a line, in and out",
+   "order": 35,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": true,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
    "defaults": {
     "detections": "",
     "line": {
-     "name": "",
+     "name": "Line",
      "points": []
     },
     "classes": ""
@@ -4190,25 +4291,25 @@
      "type": "string",
      "insertable": true,
      "mono": true,
-     "title": "Tracked detections",
-     "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Track objects step gave."
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
     },
     {
      "key": "line",
      "type": "line",
      "title": "Line",
-     "help": "Its in side is on the left of the line from point 1 to point 2."
+     "help": "Draw the line on a frame of the camera: {name, points: [[x1, y1], [x2, y2]] as fractions of the frame}. In is a crossing onto the right-hand side of the line, walking from its first point to its second. Or name one of a camera's lines as {zone_id}."
     },
     {
      "key": "classes",
      "type": "string",
      "title": "Classes to count (optional)",
-     "placeholder": "person, car",
-     "help": "Comma separated. Empty counts every class."
+     "placeholder": "person",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
     }
    ],
-   "hint": "",
+   "hint": "Needs a Track objects step before it. The totals count from the stream's start.",
    "output_sample": {
     "in": 0,
     "out": 0,
@@ -4218,15 +4319,15 @@
    "outputs": {
     "in": {
      "kind": "number",
-     "description": "crossings in since the stream started"
+     "description": "crossings in, since the stream started"
     },
     "out": {
      "kind": "number",
-     "description": "crossings out since the stream started"
+     "description": "crossings out, since the stream started"
     },
     "total": {
      "kind": "number",
-     "description": "in and out together"
+     "description": "every crossing, since the stream started"
     },
     "crossed": {
      "kind": "list",
@@ -4245,7 +4346,7 @@
    "category": "vision",
    "label": "Count",
    "sub": "Objects per class on this frame",
-   "order": 40,
+   "order": 36,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4266,20 +4367,22 @@
      "mono": true,
      "title": "Detections",
      "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Find objects step (or a step after it) found."
+     "help": "What a Find objects step (or a Filter step) found."
     },
     {
      "key": "classes",
      "type": "string",
-     "title": "Classes to count (optional)",
+     "title": "Classes (optional)",
      "placeholder": "person, car",
-     "help": "Comma separated. Empty counts every class."
+     "help": "Comma separated, for example person, car. Empty keeps every class."
     }
    ],
    "hint": "",
    "output_sample": {
-    "count": 0,
-    "classes": {}
+    "count": 1,
+    "classes": {
+     "person": 1
+    }
    },
    "outputs": {
     "count": {
@@ -4302,8 +4405,8 @@
    "type": "logic.stays",
    "category": "logic",
    "label": "Stays / absent",
-   "sub": "True once a condition has held (or not) for a time",
-   "order": 41,
+   "sub": "True once a condition has held for some seconds",
+   "order": 37,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4318,8 +4421,8 @@
      "filters": [
       {
        "left": "",
-       "op": "eq",
-       "right": ""
+       "op": "gte",
+       "right": "1"
       }
      ]
     },
@@ -4329,33 +4432,35 @@
    "fields": [
     {
      "key": "condition",
-     "type": "filters",
-     "title": "Condition"
-    },
-    {
-     "key": "mode",
-     "type": "enum",
-     "title": "Becomes true when",
-     "options": [
-      [
-       "stays",
-       "The condition has held for the time (stays)"
-      ],
-      [
-       "absent",
-       "The condition has not held for the time (absent)"
-      ]
-     ]
+     "type": "condition",
+     "title": "Condition",
+     "insertable": true,
+     "help": "{match: all|any, filters: [{left, op, right}]}, as a Router's route. For example left {{nodes.zone.output.count}}, op gte, right 1."
     },
     {
      "key": "seconds",
      "type": "number",
      "min": 1,
      "max": 86400,
-     "title": "For (seconds)"
+     "title": "For at least (seconds)"
+    },
+    {
+     "key": "mode",
+     "type": "enum",
+     "title": "When",
+     "options": [
+      [
+       "stays",
+       "The condition holds that long (stays)"
+      ],
+      [
+       "absent",
+       "The condition does not hold that long (absent)"
+      ]
+     ]
     }
    ],
-   "hint": "",
+   "hint": "The true handle runs while it has held long enough, the false handle otherwise. A break shorter than 5 seconds (a missed frame) does not start the time again.",
    "output_sample": {
     "active": false,
     "since_seconds": 0
@@ -4363,11 +4468,11 @@
    "outputs": {
     "active": {
      "kind": "boolean",
-     "description": "whether it is true now (the true / false outputs)"
+     "description": "whether it has held for the seconds set"
     },
     "since_seconds": {
      "kind": "number",
-     "description": "how long the condition has held, or not held"
+     "description": "how long it has held now (0 when it does not)"
     }
    },
    "inputs": {},
@@ -4380,8 +4485,8 @@
    "type": "logic.only_every",
    "category": "logic",
    "label": "Only every",
-   "sub": "Let a branch through at most once per N seconds",
-   "order": 42,
+   "sub": "Let a branch through at most once in some seconds",
+   "order": 39,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4391,7 +4496,7 @@
    "retired": false,
    "custom_tail": "",
    "defaults": {
-    "seconds": 10,
+    "seconds": 5,
     "per_track": false,
     "detections": ""
    },
@@ -4406,32 +4511,44 @@
     {
      "key": "per_track",
      "type": "boolean",
-     "title": "Once per tracked object, not once in all"
+     "title": "Once per object (each track on its own)"
     },
     {
      "key": "detections",
      "type": "string",
      "insertable": true,
      "mono": true,
-     "title": "Tracked detections",
-     "placeholder": "{{nodes.find.output.detections}}",
-     "help": "What a Track objects step gave.",
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number.",
      "showIf": {
       "per_track": true
      }
     }
    ],
-   "hint": "",
+   "hint": "The pass handle runs when it lets the frame through, the wait handle otherwise. Once per object passes the objects whose time has come, as its detections.",
    "output_sample": {
-    "passed": true
+    "passed": true,
+    "detections": {
+     "kind": "detections",
+     "items": []
+    }
    },
    "outputs": {
     "passed": {
-     "kind": "any",
-     "description": "what passed: true, or the tracked objects let through"
+     "kind": "boolean",
+     "description": "whether it let this frame through"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "once per object: the objects let through"
     }
    },
-   "inputs": {},
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
    "branches": [
     "pass",
     "wait"
@@ -4441,60 +4558,57 @@
    "type": "logic.schedule_window",
    "category": "logic",
    "label": "Schedule window",
-   "sub": "Pass only on these days and hours",
-   "order": 43,
+   "sub": "Pass only inside chosen days and hours",
+   "order": 40,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": true,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
    "defaults": {
-    "days": [
-     0,
-     1,
-     2,
-     3,
-     4
-    ],
+    "days": [],
     "start": "09:00",
     "end": "18:00",
-    "tz": ""
+    "tz": "Asia/Karachi"
    },
    "fields": [
     {
      "key": "days",
-     "type": "days",
-     "title": "Days"
+     "type": "string",
+     "title": "Days",
+     "help": "A list of numbers, 0 = Monday to 6 = Sunday. Empty: every day."
     },
     {
      "key": "start",
      "type": "string",
-     "title": "From",
+     "title": "From (24-hour time)",
      "placeholder": "09:00"
     },
     {
      "key": "end",
      "type": "string",
-     "title": "To",
-     "placeholder": "18:00"
+     "title": "Until (24-hour time)",
+     "placeholder": "18:00",
+     "help": "An end before the start runs past midnight."
     },
     {
      "key": "tz",
      "type": "string",
-     "title": "Timezone"
+     "title": "Timezone",
+     "placeholder": "Asia/Karachi"
     }
    ],
-   "hint": "",
+   "hint": "The inside handle runs inside the window, the outside handle otherwise. The time is the clock's, now.",
    "output_sample": {
     "inside": true
    },
    "outputs": {
     "inside": {
      "kind": "boolean",
-     "description": "whether now is inside the window (the inside / outside outputs)"
+     "description": "whether now is inside the window"
     }
    },
    "inputs": {},
@@ -4507,8 +4621,8 @@
    "type": "vision.event",
    "category": "vision",
    "label": "Raise event",
-   "sub": "Write a camera event and start its event workflows",
-   "order": 44,
+   "sub": "Write a camera event and start its workflows",
+   "order": 41,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4522,7 +4636,9 @@
     "detections": "",
     "picture": "{{trigger.image}}",
     "cooldown_seconds": 60,
-    "once_per_track": false
+    "once_per_track": false,
+    "critical": false,
+    "share": false
    },
    "fields": [
     {
@@ -4530,7 +4646,7 @@
      "type": "string",
      "title": "Event name",
      "placeholder": "intrusion",
-     "help": "1 to 60 characters. Event workflows listen for this name."
+     "help": "1 to 60 characters. A workflow whose trigger is Camera event with this name starts on it."
     },
     {
      "key": "detections",
@@ -4539,16 +4655,16 @@
      "mono": true,
      "title": "What matched (optional)",
      "placeholder": "{{nodes.find.output.detections}}",
-     "help": "The objects the event is about."
+     "help": "The objects the event is about, e.g. {{nodes.zone.output.detections}}."
     },
     {
      "key": "picture",
      "type": "string",
      "insertable": true,
      "mono": true,
-     "title": "Snapshot",
+     "title": "Picture",
      "placeholder": "{{trigger.image}}",
-     "help": "The frame, or the picture of a Draw step."
+     "help": "The picture kept with the event: the frame ({{trigger.image}}) or a drawing of it."
     },
     {
      "key": "cooldown_seconds",
@@ -4556,15 +4672,28 @@
      "min": 10,
      "max": 86400,
      "title": "Cooldown (seconds)",
-     "help": "At most one event in this time."
+     "help": "At most one event of this step in this time, 10 seconds to a day."
     },
     {
      "key": "once_per_track",
      "type": "boolean",
-     "title": "Once per tracked object"
+     "title": "Once per object",
+     "help": "Each tracked object raises its own event, once; the cooldown does not apply. Needs a Track objects step before it."
+    },
+    {
+     "key": "critical",
+     "type": "boolean",
+     "title": "Critical",
+     "help": "Sent also to the workspace's webhooks that take critical events only, and to its monitoring partner (Training Data, Integrations)."
+    },
+    {
+     "key": "share",
+     "type": "boolean",
+     "title": "Share with partner workspaces",
+     "help": "The camera managers of each workspace in an active sharing agreement are told (with the picture when the agreement allows pictures)."
     }
    ],
-   "hint": "Outside a stream (a Run on a photo, a batch, the endpoint) no event is written.",
+   "hint": "Only a stream raises events. A Run on a photo, a batch or the workflow's endpoint answers raised false, \"not a stream\".",
    "output_sample": {
     "raised": false,
     "event": null,
@@ -4581,7 +4710,7 @@
     },
     "why": {
      "kind": "text",
-     "description": "when not raised: cooldown, once per track, or not a stream"
+     "description": "when not raised: cooldown, once per object, or not a stream"
     }
    },
    "inputs": {
@@ -4598,8 +4727,8 @@
    "type": "output.frame",
    "category": "vision",
    "label": "Outputs",
-   "sub": "Name what the workflow answers for each frame",
-   "order": 45,
+   "sub": "What the workflow answers: the picture, the objects, numbers",
+   "order": 42,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4620,22 +4749,22 @@
      "insertable": true,
      "mono": true,
      "title": "Picture",
-     "placeholder": "{{trigger.image}}",
-     "help": "The picture to show and record: the frame or a drawn one."
+     "placeholder": "{{nodes.draw.output.image}}",
+     "help": "The picture to show and record: the frame or a drawing of it."
     },
     {
      "key": "detections",
      "type": "string",
      "insertable": true,
      "mono": true,
-     "title": "Detections",
+     "title": "Objects",
      "placeholder": "{{nodes.find.output.detections}}",
-     "help": "The objects the Camera events page and the endpoint read."
+     "help": "The objects the stream page, the Camera events page and the endpoint read, about the frame itself (not a crop)."
     },
     {
      "key": "values",
      "type": "kv",
-     "title": "Values",
+     "title": "Values (optional)",
      "addLabel": "+ Add value",
      "insertable": true,
      "cols": [
@@ -4651,7 +4780,7 @@
      ]
     }
    ],
-   "hint": "A frame workflow needs one Outputs step to be published.",
+   "hint": "A workflow that answers a stream's frames needs one Outputs step. When it does not run on a frame (its branch was not taken), the frame found nothing.",
    "output_sample": {
     "picture": {
      "kind": "image",
@@ -4666,23 +4795,23 @@
    "outputs": {
     "picture": {
      "kind": "image",
-     "description": "the picture"
+     "description": "the picture named"
     },
     "detections": {
      "kind": "detections",
-     "description": "the detections"
+     "description": "the objects named"
     },
     "values": {
      "kind": "object",
-     "description": "the named values"
+     "description": "the values named, by name"
     }
    },
    "inputs": {
-    "detections": [
-     "detections"
-    ],
     "picture": [
      "image"
+    ],
+    "detections": [
+     "detections"
     ]
    },
    "branches": []
@@ -4691,18 +4820,19 @@
    "type": "action.alert",
    "category": "action",
    "label": "Alert people",
-   "sub": "Tell workspace members in the bell and by e-mail",
-   "order": 46,
+   "sub": "Tell workspace members, by bell and e-mail",
+   "order": 43,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": false,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
    "defaults": {
     "who": "managers",
+    "members": "",
     "critical": false,
     "message": ""
    },
@@ -4723,35 +4853,50 @@
       [
        "me",
        "Only me"
+      ],
+      [
+       "members",
+       "These people"
       ]
      ]
     },
     {
+     "key": "members",
+     "type": "string",
+     "title": "People (user ids)",
+     "placeholder": "12, 15",
+     "showIf": {
+      "who": "members"
+     },
+     "help": "Members of this workflow's workspace who see its cameras, by user id, comma separated."
+    },
+    {
      "key": "critical",
      "type": "boolean",
-     "title": "Critical: e-mail even in quiet hours"
+     "title": "Critical (e-mail in quiet hours too)"
     },
     {
      "key": "message",
      "type": "textarea",
+     "rows": 4,
      "insertable": true,
      "title": "Message",
-     "placeholder": "{{trigger.name}} on {{trigger.source.name}}"
+     "placeholder": "{{trigger.name}} on {{trigger.source.name}} at {{trigger.frame_time}}"
     }
    ],
-   "hint": "",
+   "hint": "A bell entry each, and an e-mail unless the person turned camera alerts off or it is their quiet hours. Alerts of this step within 5 minutes are grouped. A Test run tells nobody.",
    "output_sample": {
-    "sent": 0,
-    "text": ""
+    "told": 1,
+    "text": "1 person told"
    },
    "outputs": {
-    "sent": {
+    "told": {
      "kind": "number",
      "description": "how many people were told"
     },
     "text": {
      "kind": "text",
-     "description": "what was sent"
+     "description": "what happened"
     }
    },
    "inputs": {},
@@ -4761,13 +4906,13 @@
    "type": "action.camera_device",
    "category": "action",
    "label": "Camera device",
-   "sub": "Call a device: siren, light, relay or gate",
-   "order": 47,
+   "sub": "Call a siren, light, relay or gate",
+   "order": 44,
    "trigger": false,
    "executable": true,
    "billable": false,
    "frame_mode": false,
-   "custom": true,
+   "custom": false,
    "palette": true,
    "retired": false,
    "custom_tail": "",
@@ -4780,26 +4925,37 @@
      "key": "endpoint",
      "type": "number",
      "min": 1,
-     "title": "Device"
+     "title": "Device action id",
+     "help": "A device action of this workflow's workspace (Training Data, Cloud Streaming, Integrations)."
     },
     {
      "key": "payload",
      "type": "textarea",
+     "rows": 4,
      "insertable": true,
      "mono": true,
      "title": "Payload (optional)",
-     "placeholder": "{\"action\": \"on\"}"
+     "placeholder": "{ \"event\": \"{{trigger.event}}\" }",
+     "help": "Sent with the device action's own body. JSON is sent as JSON, other text as text."
     }
    ],
-   "hint": "",
+   "hint": "The call is signed with the device action's own secret. A Test run calls nothing. To decide first, put an Approval step before it.",
    "output_sample": {
-    "status": "",
-    "text": ""
+    "status": "200",
+    "endpoint": {
+     "id": 0,
+     "name": "Siren"
+    },
+    "text": "The device answered 200."
    },
    "outputs": {
     "status": {
      "kind": "text",
-     "description": "the device's answer"
+     "description": "the device's answer status"
+    },
+    "endpoint": {
+     "kind": "object",
+     "description": "the device action {id, name}"
     },
     "text": {
      "kind": "text",

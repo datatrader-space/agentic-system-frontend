@@ -102,12 +102,11 @@ describe("a person's own consent page", () => {
 
 describe('Phase I: outside AADML', () => {
   beforeEach(() => { calls.length = 0; });
-  it('proposes and accepts a sharing agreement, and sends a device and share on a rule', async () => {
+  // ADM-1448: what an event shares and which device it calls are a workflow's (Raise event "Share", Camera device).
+  it('proposes and accepts a sharing agreement', async () => {
     await workplaceApi.propose('Banned visitors', true);
     await workplaceApi.accept(' code-123 ');
     expect(calls.map(c => c.body)).toEqual([{ propose: { purpose: 'Banned visitors', pictures: true } }, { accept: 'code-123' }]);
-    const { ruleBody, ruleForm } = await import('../../../training-data/src/api/streaming.js');
-    expect(ruleBody({ ...ruleForm(['person']), device: '5', share: true })).toMatchObject({ device: 5, share: true });
   });
 });
 

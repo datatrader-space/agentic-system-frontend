@@ -42,23 +42,24 @@ export function overMidnight({ start, end } = {}) {
   return HHMM.test(String(start || '')) && HHMM.test(String(end || '')) && end < start
 }
 
-// ── Alert people (action.alert): who is 'managers' | 'everyone' | 'me', or a list of member ids ──
+// ── Alert people (action.alert), the engine's shape (steps.py): who is 'managers' | 'everyone' | 'me' | 'members';
+// with 'members', `members` is the people's user ids, comma separated ("5, 9") ──
 export const ALERT_GROUPS = Object.freeze([
   { value: 'managers', label: 'The camera managers' },
   { value: 'everyone', label: 'Everyone who sees the cameras' },
   { value: 'me', label: 'Only me' },
 ])
+const ALERT_WHO = new Set([...ALERT_GROUPS.map((g) => g.value), 'members'])
 /** The choice the window shows: a group's value, or 'members' for named people. */
 export function alertChoice(who) {
-  if (Array.isArray(who)) return 'members'
-  return ALERT_GROUPS.some((g) => g.value === who) ? who : 'managers'
+  return ALERT_WHO.has(who) ? who : 'managers'
 }
-/** The named members (ids), or [] when a group is chosen. */
-export function alertMembers(who) {
-  return Array.isArray(who) ? [...new Set(who.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : []
+/** The named members' ids, from the step's `members` text. */
+export function alertMembers(members) {
+  return [...new Set(String(members ?? '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0))]
 }
-/** The members with `id` ticked or not, in the order they were ticked. */
-export function toggleMember(who, id, on) {
-  const now = alertMembers(who).filter((x) => x !== id)
-  return on ? [...now, id] : now
+/** The `members` text with `id` ticked or not, in the order they were ticked. */
+export function toggleMember(members, id, on) {
+  const now = alertMembers(members).filter((x) => x !== id)
+  return (on ? [...now, id] : now).join(', ')
 }

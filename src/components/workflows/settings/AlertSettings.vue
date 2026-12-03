@@ -2,7 +2,7 @@
   An event workflow's Alert people step (ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.4): tells workspace members
   in the bell and by e-mail, through the camera alerts (each person's quiet hours and e-mail switch apply; a critical
   alert e-mails even in quiet hours). Data, exactly:
-    { who: 'managers' | 'everyone' | 'me' | [member ids], critical: bool, message }
+    { who: 'managers' | 'everyone' | 'me' | 'members', members: '5, 9' (with 'members'), critical: bool, message }
   Named members are picked from the people of the workflow's workspace (Training Data's members list); the server
   checks each id again when the workflow is saved and when it runs.
 -->
@@ -27,7 +27,7 @@
       <ul v-if="rows.length" class="alr-list">
         <li v-for="r in rows" :key="r.id">
           <label class="alr-row">
-            <input type="checkbox" :checked="members.includes(r.id)" :disabled="ro" @change="editor.set('who', toggleMember(data.who, r.id, $event.target.checked))">
+            <input type="checkbox" :checked="members.includes(r.id)" :disabled="ro" @change="editor.set('members', toggleMember(data.members, r.id, $event.target.checked))">
             <span class="alr-name">{{ r.name }}<template v-if="r.you"> (you)</template></span>
             <span v-if="r.email && r.email !== r.name" class="alr-email" translate="no">{{ r.email }}</span>
             <span v-if="r.gone" class="alr-gone">No longer in this workspace</span>
@@ -64,7 +64,7 @@ const ro = computed(() => editor.readOnly.value)
 const data = computed(() => editor.data.value)
 const choices = [...ALERT_GROUPS, { value: 'members', label: 'People I pick' }]
 const choice = computed(() => alertChoice(data.value.who))
-const members = computed(() => alertMembers(data.value.who))
+const members = computed(() => alertMembers(data.value.members))
 const foreign = computed(() => otherWorkspace(editor.doc.meta))
 const people = computed(() => peopleState())
 const rows = computed(() => {
@@ -74,7 +74,7 @@ const rows = computed(() => {
   return list
 })
 
-function pick(value) { editor.set('who', value === 'members' ? members.value : value) }
+function pick(value) { editor.set('who', value) }
 function loadIfPicking() { if (choice.value === 'members' && !foreign.value) loadPeople() }
 onMounted(loadIfPicking)
 watch(choice, loadIfPicking)

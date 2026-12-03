@@ -88,6 +88,7 @@ export const WF_ICONS = Object.freeze({
   'data.set_variable': 'lucide:variable',
   'action.webhook_response': 'lucide:reply',
   // ADM-1448 (CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.3, §10.4): a camera's program on the canvas.
+  'vision.motion': 'lucide:activity',
   'vision.track': 'lucide:locate-fixed',
   'vision.zone': 'lucide:square-dashed',
   'vision.time_in_zone': 'lucide:hourglass',

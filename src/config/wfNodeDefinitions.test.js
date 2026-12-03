@@ -69,11 +69,11 @@ describe('the registry taken from the server', () => {
     // ADM-1413: Router, Iterator, the two aggregators and Set variable have no side effects, so they may too; the retired
     // Condition and For-each still may (an old frame workflow keeps running).
     // ADM-1448: a camera's program (Track, In zone, Time in zone, Line counter, Count, Stays, Only every, Schedule window,
-    // Raise event, Outputs) runs on each frame; Alert people and Camera device run only in the event workflow.
+    // Raise event, Outputs, Motion) runs on each frame; Alert people and Camera device run only in the event workflow.
     expect(frame).toEqual(['data.set_variable', 'data.sql', 'data.table', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
       'logic.iterator', 'logic.only_every', 'logic.router', 'logic.schedule_window', 'logic.stays', 'logic.text_aggregator', 'output.frame',
       'trigger.frame', 'vision.count', 'vision.crop', 'vision.draw', 'vision.event', 'vision.filter', 'vision.line_counter', 'vision.model',
-      'vision.time_in_zone', 'vision.track', 'vision.zone'])
+      'vision.motion', 'vision.time_in_zone', 'vision.track', 'vision.zone'])
     expect(wfDef('action.alert').frameMode).toBe(false)
     expect(wfDef('action.camera_device').frameMode).toBe(false)
     const json = fresh()

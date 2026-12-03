@@ -936,8 +936,6 @@ export const streamEvents = {
   },
   // "Wrong? Fix it" (Phase B): a camera manager marks an event right or wrong; '' clears the mark.
   verdict: (event, verdict) => apiFetch(`${APP}/stream-events/${enc(event)}/verdict/`, { method: 'POST', body: { verdict }, timeoutMs: SLOW }),
-  // Phase D: a camera manager approves (its workflows start now) or declines an event's waiting actions.
-  actions: (event, approve) => apiFetch(`${APP}/stream-events/${enc(event)}/actions/`, { method: 'POST', body: { approve: !!approve }, timeoutMs: SLOW }),
 };
 
 // A person's own camera-alert settings: quiet hours (Pakistan time) and whether alerts e-mail them. An Alert people step
