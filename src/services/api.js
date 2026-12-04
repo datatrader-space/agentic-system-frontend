@@ -32,7 +32,7 @@ export function _isLongOperation(config) {
   if (_LONG_OP.test((config && config.url) || '')) return true
   return typeof FormData !== 'undefined' && config && config.data instanceof FormData
 }
-function getCookie(name) {
+export function getCookie(name) {
   let cookieValue = null
   if (document.cookie && document.cookie !== '') {
     const cookies = document.cookie.split(';')

@@ -7,6 +7,8 @@
  *
  * Exported as plain functions so the router afterEach hook can use it outside setup.
  */
+import { getCookie } from '../services/api'
+
 const CONSENT_KEY = 'aadml_consent'   // 'granted' | 'denied' | null
 const VID_KEY = 'aadml_vid_client'
 
@@ -52,10 +54,15 @@ function utmFromUrl() {
 function send(payload) {
   const body = JSON.stringify({ visitor_id: visitorId(), ...payload })
   const url = '/api/analytics/collect/'
+  // A signed-in visitor (or one with any session) must carry the CSRF token, or the server refuses the beacon
+  // with 403 and the visit is lost (ADM-1459).
+  const headers = { 'Content-Type': 'application/json' }
+  const csrf = getCookie('csrftoken')
+  if (csrf) headers['X-CSRFToken'] = csrf
   // Prefer keepalive fetch (sends cookies, lets us hit the proxied /api path); fall back to sendBeacon.
   try {
     if (typeof fetch === 'function') {
-      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      fetch(url, { method: 'POST', headers,
                    body, credentials: 'include', keepalive: true }).catch(() => {})
       return
     }
