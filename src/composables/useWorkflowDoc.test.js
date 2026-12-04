@@ -411,3 +411,21 @@ describe('useWorkflowDoc: the role the server sends (ADM-1339)', () => {
     expect(notify.error).toHaveBeenCalledWith('Only editors and the owner can change this workflow.')
   })
 })
+
+// ADM-1470: a publish refused for steps missing a required input hands the list to the page's dialog.
+describe('a publish refused for missing inputs', () => {
+  it('goes to onMissingInputs, not a notification', async () => {
+    const api = makeApi()
+    const onMissingInputs = vi.fn()
+    let doc
+    const C = defineComponent({ setup() { doc = useWorkflowDoc('7', { api, hydrateNode, serializeNode, onMissingInputs }); return () => h('div') } })
+    mount(C)
+    await doc.load()
+    const errors = [{ node_id: 'fetch', path: 'nodes.fetch.data.params.q', code: 'tool.missing_input', input: 'q', message: 'q is required.' }]
+    api.saveWorkflowGraph.mockRejectedValueOnce({ response: { status: 400, data: { error: 'missing_inputs', message: 'Some steps are missing inputs.', errors } } })
+    expect(await doc.publish()).toBe(false)
+    expect(onMissingInputs).toHaveBeenCalledWith(errors)
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(doc.meta.status).not.toBe('published')
+  })
+})

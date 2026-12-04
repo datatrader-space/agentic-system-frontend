@@ -49,8 +49,39 @@ export function findTool(tools, name) {
   return (tools || []).find((t) => String(t?.name || '').toUpperCase() === n) || null
 }
 
+// A parameter in a wrapper (ADM-1470: a connected service's tool takes { path: {...}, query: {...}, body: {...} }) has
+// `wrapper` ("path") and `field` (its own name); its value is stored NESTED, params[wrapper][field]. Any other
+// parameter is params[name].
+export const WRAPPERS = Object.freeze(['path', 'query', 'headers', 'body'])
+export const WRAPPER_TITLES = Object.freeze({ path: 'Path', query: 'Query', headers: 'Headers', body: 'Body' })
+const own = (o, k) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, k)
+
 /** A parameter's value as the person set it, or undefined when it is not in the params (the tool's default applies). */
-export const paramValue = (params, p) => (Object.prototype.hasOwnProperty.call(params || {}, p.name) ? params[p.name] : undefined)
+export function paramValue(params, p) {
+  const w = p?.wrapper
+  if (w) return own(params, w) && own(params[w], p.field) ? params[w][p.field] : undefined
+  return own(params, p?.name) ? params[p.name] : undefined
+}
+
+/** New params with the parameter set to `value` (undefined removes it; a wrapper left empty is removed). */
+export function withParam(params, p, value) {
+  const next = { ...(params || {}) }
+  const w = p?.wrapper
+  if (!w) {
+    if (value === undefined) delete next[p.name]
+    else next[p.name] = value
+    return next
+  }
+  const inner = { ...(own(next, w) && next[w] && typeof next[w] === 'object' ? next[w] : {}) }
+  if (value === undefined) delete inner[p.field]
+  else inner[p.field] = value
+  if (Object.keys(inner).length) next[w] = inner
+  else delete next[w]
+  return next
+}
+
+/** The top-level keys of the params a parameter list declares: a wrapped parameter declares its wrapper. */
+export const declaredKeys = (parameters) => new Set((parameters || []).map((p) => p.wrapper || p.name))
 
 /** Whether a value is a template the mapping panel made (or anything holding {{ }}). */
 export const isTemplate = (v) => typeof v === 'string' && v.includes('{{')

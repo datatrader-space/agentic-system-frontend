@@ -33,6 +33,11 @@
   toolbar's, a step's Test up to here, or Ctrl/⌘+Enter's) opens the console's Test tab (WfFrameTest.vue, ADM-1448 Phase
   4): the draft on screen runs on a photo, a video, the webcam or a camera, frame by frame, with the trigger's Inputs as
   its Parameters. The picker marks the steps a stream cannot run on a frame (components/workflows/wfFrame.js).
+
+  MISSING INPUTS (ADM-1470). Run, Test, Test up to here and Publish check first that every Tool step has its required
+  inputs (components/workflows/wfMissingInputs.js, from the tools' inputs and the last Validate's findings that still
+  hold); the server's 400 missing_inputs is the same list. Either opens WfMissingInputs ("Go to step" centres the step and
+  opens its settings), marks the cards, and shows each finding under its input in the step window.
 -->
 <template>
   <div class="wfb-root" :class="{ 'is-compact': compact }">
@@ -202,11 +207,12 @@
     />
 
     <WfNodePicker v-if="steps.ready" v-model:open="pickerOpen" :ctx="pickerCtx" :catalog="catalog" :agents="doc.agents.value" :frame="frameWorkflow" @choose="addFromPicker" />
-    <WfNodeModal v-if="steps.ready" v-model:open="modalOpen" :node-id="modalNodeId" :doc="doc" :history="history" :run="run" :catalog="catalog" :validation="validation.data || null" :read-only="editLocked" :can-run="can.run" :ask-inputs="startRun" />
+    <WfNodeModal v-if="steps.ready" v-model:open="modalOpen" :node-id="modalNodeId" :doc="doc" :history="history" :run="run" :catalog="catalog" :validation="modalValidation" :read-only="editLocked" :can-run="can.run" :ask-inputs="startRun" />
     <WfOutline v-if="steps.ready" v-model:open="outlineOpen" :doc="doc" :run="run" @open-node="(id) => { outlineOpen = false; openNode(id) }" @focus-node="(id) => { outlineOpen = false; focusNode(id) }" />
     <WfShortcuts v-model:open="shortcutsOpen" :mod="mod" />
     <WfShareDialog v-if="can.share" v-model:open="shareOpen" :graph-id="graphId" :name="doc.name.value" />
     <WfPublishDialog :flow="publishFlow" />
+    <WfMissingInputs v-model:open="missing.open" :errors="missing.errors" :nodes="doc.nodes.value" @go="goToStep" />
     <WfSettingsPanel v-if="steps.ready" v-model:open="settingsOpen" :doc="doc" :read-only="editLocked" />
     <WfOrganizeDialog v-if="organize" :open="!!organize" :mode="organize" :graph-id="graphId" :doc="doc" @update:open="(v) => { if (!v) organize = '' }" @saved="(v) => Object.assign(doc.meta, v)" />
     <!-- A viewer or runner has no AI panel: Explain's answer is shown here. -->
@@ -351,6 +357,7 @@ import WfAgentBar from '@/components/workflows/WfAgentBar.vue'
 import WfNodeModal from '@/components/workflows/WfNodeModal.vue'
 import WfShareDialog from '@/components/workflows/WfShareDialog.vue'
 import WfPublishDialog from '@/components/workflows/WfPublishDialog.vue'
+import WfMissingInputs from '@/components/workflows/WfMissingInputs.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import AppSheet from '@/components/common/AppSheet.vue'
 import { useWorkflowDoc } from '@/composables/useWorkflowDoc'
@@ -373,6 +380,8 @@ import { WorkflowInputError } from '@/utils/workflowInput'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
+import { withInputPrefill } from '@/components/workflows/settings/stepInput'
+import { issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
 import { FRAME_RUN_NOTE, emptyRequiredInputs, isFrameWorkflow, isRequiredInput, runInputs } from '@/components/workflows/wfFrame'
 import { convertedNote } from '@/components/workflows/settings/flowSteps'
 import { copyText, parseClip, pasteOps } from '@/components/workflows/wfClipboard'
@@ -386,10 +395,16 @@ const route = useRoute()
 const router = useRouter()
 const graphId = route.params.id
 
-const doc = useWorkflowDoc(graphId, { hydrateNode, serializeNode })
+const doc = useWorkflowDoc(graphId, { hydrateNode, serializeNode, onMissingInputs: (errors) => showMissing(errors) })
 const history = useWorkflowHistory(doc)
 const consoleEl = ref(null)
-const run = useWorkflowRun(graphId, { ensureSaved: () => doc.saveIfDirty(), onRunEnd: () => consoleEl.value?.refresh() })
+const run = useWorkflowRun(graphId, {
+  ensureSaved: () => doc.saveIfDirty(),
+  onRunEnd: () => consoleEl.value?.refresh(),
+  // ADM-1470: a step missing a required input is said before the request when the builder can tell.
+  precheck: ({ untilNode }) => checkMissing({ untilNode }),
+  onMissingInputs: (errors) => showMissing(errors),
+})
 const catalog = useWorkflowCatalog()
 const proposal = useWorkflowProposal(doc, history)
 // Publish asks the server what uses the workflow first (ADM-1351 phase 4): WfPublishDialog asks when a live stream does.
@@ -546,7 +561,8 @@ function addFromPicker({ item, agent }) {
   let ops
   try {
     node = createNode(item, { existingIds: nodes.map((n) => n.id), position: placeFor({ ...ctx, position }, nodes, doc.edges.value), agent })
-    ops = connectOps(ctx, node, doc.edges.value)
+    // A Model call or Run agent step connected after another reads that step's output (ADM-1470, stepInput.js).
+    ops = withInputPrefill(connectOps(ctx, node, doc.edges.value), nodes)
   } catch (e) {
     notify.error(e.message)
     return
@@ -771,6 +787,8 @@ async function submitInputs() {
 }
 async function launch({ dryRun, untilNode = null, payload }) {
   const res = await run.start({ payload, dryRun, untilNode })
+  // Missing inputs are in their own dialog, with the steps marked (showMissing).
+  if (!res.ok && (res.reason === 'missing_inputs' || res.error?.code === 'missing_inputs')) return
   if (!res.ok && res.error?.errors?.length) markIssues(res.error.errors)
   // A refusal that names no step (409: a draft that cannot start runs, ADM-1413 live check): the server's sentence is
   // already said (a notification and the console's strip); Validate then runs quietly, so the steps to fix are marked.
@@ -794,10 +812,43 @@ async function markProblems() {
 }
 async function rerunFailed() { if (can.value.run) await run.rerun() }
 
+// ── steps missing a required input (ADM-1470, wfMissingInputs.js) ──
+const missing = reactive({ open: false, errors: [] })
+/** The last Validate's findings and the last refusal's, as the step window shows them under each input. */
+const modalValidation = computed(() => {
+  const data = validation.value.data || null
+  const still = stillMissing(missing.errors, doc.nodes.value)
+  if (!still.length) return data
+  const errors = [...(data?.errors || [])]
+  for (const e of still) if (!errors.some((x) => x?.node_id === e.node_id && x?.input === e.input && x?.code === e.code)) errors.push(e)
+  return { ...(data || {}), ok: false, errors, warnings: data?.warnings || [] }
+})
+function checkMissing({ untilNode = null } = {}) {
+  return precheckMissing({ nodes: doc.nodes.value, edges: doc.edges.value, untilNode, validationErrors: missingOnly(validation.value.data?.errors) })
+}
+function showMissing(errors) {
+  const list = missingOnly(errors)
+  if (!list.length) return
+  missing.errors = list
+  doc.setIssues(issueMap(list))
+  missing.open = true
+  const steps = new Set(list.map((e) => e.node_id)).size
+  announce(`${steps === 1 ? 'One step is' : `${steps} steps are`} missing inputs.`)
+}
+async function goToStep(id) {
+  missing.open = false
+  await nextTick()
+  await focusNode(id)
+  openNode(id)
+}
+
 // ── lifecycle ──
 // Publish: the server is asked what uses the workflow first; the dialog opens only when the person must decide.
-function startPublish() {
+async function startPublish() {
   if (!can.value.edit || actionsDisabled.value) return
+  // ADM-1470: a step missing a required input is said before anything is asked or published.
+  const found = await checkMissing()
+  if (found.length) { showMissing(found); return }
   announce('Checking what uses this workflow…')
   publishFlow.start()
 }

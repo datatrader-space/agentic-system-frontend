@@ -24,6 +24,7 @@
         v-bind="editor.bindText('prompt')"
       />
     </div>
+    <StepInputField v-if="section === 'settings'" />
 
     <fieldset v-if="section === 'agent'" class="ar-schema" :aria-describedby="`${uid}-wf-help`">
       <legend class="ar-label">Workflows this agent may use</legend>
@@ -58,6 +59,7 @@
         <option value="schema">Typed fields (JSON schema)</option>
       </select>
     </div>
+    <MatchNextStep v-if="section === 'settings'" />
 
     <fieldset v-if="section === 'settings' && mode === 'schema'" class="ar-schema">
       <legend class="ar-label">Output fields</legend>
@@ -71,6 +73,7 @@
           <option v-for="t in TYPES" :key="t">{{ t }}</option>
         </select>
         <label class="ar-req"><input type="checkbox" :checked="!!f.required" @change="setField(i, { required: $event.target.checked })">Required</label>
+        <OutputFieldEnum :index="i" />
         <button type="button" class="ar-icon-btn" :aria-label="`Remove field ${i + 1}`" @click="removeField(i)">
           <Icon icon="lucide:x" aria-hidden="true" />
         </button>
@@ -87,6 +90,9 @@ import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import CodeWorkspaceField from './CodeWorkspaceField.vue'
 import { useNodeEditor } from './nodeEditor'
+import StepInputField from './StepInputField.vue'
+import MatchNextStep from './MatchNextStep.vue'
+import OutputFieldEnum from './OutputFieldEnum.vue'
 
 defineProps({ section: { type: String, default: 'settings', validator: (v) => ['agent', 'settings'].includes(v) } })
 
@@ -145,7 +151,7 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 .ar-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
 .ar-warn { margin: 0; font-size: 12px; color: var(--vm-amber-ink); }
 .ar-schema { display: grid; gap: 8px; margin: 0; padding: 10px; border: 1px solid var(--vm-line); border-radius: 8px; }
-.ar-row { display: flex; gap: 6px; align-items: center; }
+.ar-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ar-row .ar-in { flex: 1; min-width: 0; }
 .ar-row .ar-type { flex: 0 0 110px; }
 .ar-req { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--vm-ink-soft); white-space: nowrap; cursor: pointer; }

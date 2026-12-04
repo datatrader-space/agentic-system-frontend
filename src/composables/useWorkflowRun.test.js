@@ -405,3 +405,47 @@ describe('what a held run waits on (run_waiting)', () => {
     expect(waitingFromDetail(d)).toEqual({ approval: false, subworkflow: false, subRunIds: [], resumeAt: '2026-11-20T10:00:00Z' })
   })
 })
+
+// ADM-1470: a Tool step's required input with no value. Known before the request (precheck), or the server's 400.
+describe('steps missing inputs', () => {
+  const missing = [{ node_id: 'v', path: 'nodes.v.data.params.model', code: 'tool.missing_input', input: 'model', message: 'Choose a video model.' }]
+
+  it('parses the 400 missing_inputs list with its message', () => {
+    expect(parseStartError({ response: { status: 400, data: { error: 'missing_inputs', message: 'Some steps are missing inputs.', errors: missing } } }))
+      .toEqual({ code: 'missing_inputs', status: 400, errors: missing, message: 'Some steps are missing inputs.' })
+  })
+
+  it('a precheck that finds one stops the start before the save and the request, and hands the list over', async () => {
+    const socket = fakeSocket()
+    const api = makeApi()
+    const ensureSaved = vi.fn().mockResolvedValue(true)
+    const onMissingInputs = vi.fn()
+    const precheck = vi.fn(async () => missing)
+    scope = effectScope()
+    const run = scope.run(() => useWorkflowRun('5', { api, ensureSaved, socketFactory: socket.factory, precheck, onMissingInputs }))
+    const res = await run.start({ dryRun: true, untilNode: 'v' })
+    expect(precheck).toHaveBeenCalledWith({ dryRun: true, untilNode: 'v' })
+    expect(res).toEqual({ ok: false, reason: 'missing_inputs', errors: missing })
+    expect(onMissingInputs).toHaveBeenCalledWith(missing)
+    expect(ensureSaved).not.toHaveBeenCalled()
+    expect(api.runWorkflowGraph).not.toHaveBeenCalled()
+    expect(run.starting.value).toBe(false)
+    precheck.mockResolvedValue([])
+    expect((await run.start()).ok).toBe(true)
+  })
+
+  it("the server's 400 goes to the dialog, not a notification; another refusal is still notified", async () => {
+    const socket = fakeSocket()
+    const onMissingInputs = vi.fn()
+    const api = makeApi({ runWorkflowGraph: vi.fn().mockRejectedValue({ response: { status: 400, data: { error: 'missing_inputs', message: 'Some steps are missing inputs.', errors: missing } } }) })
+    scope = effectScope()
+    const run = scope.run(() => useWorkflowRun('5', { api, socketFactory: socket.factory, onMissingInputs }))
+    const res = await run.start()
+    expect(res.error.code).toBe('missing_inputs')
+    expect(onMissingInputs).toHaveBeenCalledWith(missing)
+    expect(notify.error).not.toHaveBeenCalled()
+    api.rerunWorkflowGraphRun.mockRejectedValue({ response: { status: 409, data: { error: 'already_running' } } })
+    await run.rerun({ runId: 3 })
+    expect(notify.error).toHaveBeenCalledWith('This run is still going. Wait for it to finish or stop it first.')
+  })
+})

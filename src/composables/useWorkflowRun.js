@@ -47,6 +47,10 @@ const START_ERROR_TEXT = {
 export function parseStartError(e) {
   const status = e?.response?.status || null
   const d = e?.response?.data || {}
+  // ADM-1470: a Tool step's required input has no value. The page shows the list in a dialog (WfMissingInputs).
+  if (d.error === 'missing_inputs') {
+    return { code: 'missing_inputs', status, errors: Array.isArray(d.errors) ? d.errors : [], message: d.message || 'Some steps are missing inputs.' }
+  }
   if (Array.isArray(d.errors) && d.errors.length) {
     return { code: 'invalid_graph', status, errors: d.errors, message: d.error || 'The workflow has problems. Fix the marked steps.' }
   }
@@ -104,6 +108,10 @@ export function useWorkflowRun(graphId, {
   ensureSaved = async () => true,     // save-if-dirty before a run; false stops the run from starting
   socketFactory = reconnectingSocket,
   onRunEnd = null,                    // (runDetail) => void, once per run session
+  // ADM-1470: the steps missing a required input, known before the request ({ dryRun, untilNode }) => [errors]; any
+  // stops the start. They, or the server's own 400 missing_inputs list, go to onMissingInputs(errors) (the dialog).
+  precheck = null,
+  onMissingInputs = null,
 } = {}) {
   const live = shallowRef(null)       // { id, status, dryRun, untilNode, error }
   const liveNodes = shallowRef({})
@@ -262,20 +270,33 @@ export function useWorkflowRun(graphId, {
   }
 
   // ── actions ──
+  /** A refused start: its reason kept and said (missing inputs go to the page's dialog instead of a notification). */
+  function refused(e) {
+    startError.value = parseStartError(e)
+    if (startError.value.code === 'missing_inputs' && onMissingInputs) onMissingInputs(startError.value.errors)
+    else notify.error(startError.value.message)
+    return { ok: false, error: startError.value }
+  }
+
   /** Start a run of the saved draft. Returns { ok, runId } or { ok: false, reason | error }. */
   async function start({ payload = {}, dryRun = false, untilNode = null } = {}) {
     if (starting.value || running.value) return { ok: false, reason: 'running' }
     starting.value = true
     startError.value = null
     try {
+      if (precheck) {
+        const missing = await precheck({ dryRun, untilNode })
+        if (missing?.length) {
+          if (onMissingInputs) onMissingInputs(missing)
+          return { ok: false, reason: 'missing_inputs', errors: missing }
+        }
+      }
       if (!(await ensureSaved())) return { ok: false, reason: 'not_saved' }
       let data
       try {
         ({ data } = await api.runWorkflowGraph(graphId, { payload, dry_run: dryRun, until_node: untilNode }))
       } catch (e) {
-        startError.value = parseStartError(e)
-        notify.error(startError.value.message)
-        return { ok: false, error: startError.value }
+        return refused(e)
       }
       if (!data?.run_id) {
         startError.value = { code: null, status: null, errors: [], message: 'The server did not return a run. Try again.' }
@@ -302,9 +323,7 @@ export function useWorkflowRun(graphId, {
       try {
         ({ data } = await api.rerunWorkflowGraphRun(runId, fromNode))
       } catch (e) {
-        startError.value = parseStartError(e)
-        notify.error(startError.value.message)
-        return { ok: false, error: startError.value }
+        return refused(e)
       }
       if (!data?.run_id) {
         startError.value = { code: null, status: null, errors: [], message: 'The server did not return a run. Try again.' }

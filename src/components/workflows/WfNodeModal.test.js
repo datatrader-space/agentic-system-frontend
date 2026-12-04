@@ -14,7 +14,9 @@ import { wfDef } from '@/config/wfNodeDefinitions'
 
 const people = vi.hoisted(() => ({ results: [] }))
 const peopleApi = vi.hoisted(() => vi.fn(async () => ({ data: { results: people.results } })))
-vi.mock('@/services/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })), getMediaRoutes: vi.fn(), getWorkflowPeople: peopleApi } }))
+// A tool's inputs (ADM-1470: the Run tool step's form reads GET /workflow-graphs/tool-inputs/): every test tool takes `q`.
+const toolInputsApi = vi.hoisted(() => vi.fn(async (tool) => ({ data: { tool, inputs: [{ name: 'q', type: 'string', required: true }] } })))
+vi.mock('@/services/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })), getMediaRoutes: vi.fn(), getWorkflowPeople: peopleApi, getWorkflowToolInputs: toolInputsApi } }))
 
 const tick = async () => { await flushPromises(); await nextTick(); await new Promise((r) => setTimeout(r, 0)); await nextTick() }
 

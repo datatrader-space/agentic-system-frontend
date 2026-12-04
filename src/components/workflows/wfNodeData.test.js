@@ -104,3 +104,14 @@ describe('turning a step off (ADM-1343)', () => {
     expect(offButtonTitle('logic.approval', false)).toMatch(/without asking for approval/)
   })
 })
+
+// ADM-1470: a Tool step with a chosen model shows it on its card, by the label the tool's inputs give it.
+describe('nodeBadge: a Tool step\'s model', () => {
+  it('shows "<TOOL> · <model label>", the id without a label, and nothing for a linked or empty model', () => {
+    const modelLabel = (tool, model) => (tool === 'GENERATE_VIDEO' && model === 'veo-3' ? 'Veo 3' : model)
+    expect(nodeBadge('action.tool', { tool: 'GENERATE_VIDEO', params: { model: 'veo-3' } }, { modelLabel }).text).toBe('GENERATE_VIDEO · Veo 3')
+    expect(nodeBadge('action.tool', { tool: 'GENERATE_VIDEO', params_json: '{ "model": "kling" }' }).text).toBe('GENERATE_VIDEO · kling')
+    expect(nodeBadge('action.tool', { tool: 'GENERATE_VIDEO', params: { model: '{{nodes.a.output.model}}' } }, { modelLabel }).text).toBe('GENERATE_VIDEO')
+    expect(nodeBadge('action.tool', { tool: 'GENERATE_VIDEO', params: {} }, { modelLabel }).text).toBe('GENERATE_VIDEO')
+  })
+})

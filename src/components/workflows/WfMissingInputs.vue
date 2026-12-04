@@ -1,0 +1,65 @@
+<!--
+  "Some steps are missing inputs" (ADM-1470, wfMissingInputs.js): opened when Run, Test, Test up to here or Publish is
+  refused for a Tool step's required input with no value (by the server's 400 missing_inputs, or before the request
+  when the builder can tell). Each row names the step, the input and the reason, with "Go to step", which selects and
+  centres the step and opens its settings (the page does that on `go`).
+
+    <WfMissingInputs v-model:open="open" :errors="errors" :nodes="doc.nodes.value" @go="goToStep" />
+-->
+<template>
+  <AppDialog :open="open" title="Some steps are missing inputs" :description="description" size="md" @update:open="$emit('update:open', $event)">
+    <div class="wfb-root wfb-layer wfb-validate">
+      <ul class="wfb-validate__list" :aria-label="`${rows.length} missing ${rows.length === 1 ? 'input' : 'inputs'}`">
+        <li v-for="r in rows" :key="r.key" class="is-error wfb-missing">
+          <span class="wfb-missing__text">
+            <strong>{{ r.step }}</strong>
+            <span class="wfb-missing__input" translate="no">{{ r.input }}</span>
+            <span class="wfb-missing__msg">{{ r.message }}</span>
+          </span>
+          <button v-if="r.exists" type="button" class="wfb-link-btn" :aria-label="`Go to step ${r.step}`" @click="$emit('go', r.nodeId)">
+            <Icon icon="lucide:locate-fixed" aria-hidden="true" />Go to step
+          </button>
+        </li>
+      </ul>
+    </div>
+    <template #footer>
+      <button type="button" class="wfb-btn" @click="$emit('update:open', false)">Close</button>
+    </template>
+  </AppDialog>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { Icon } from '@iconify/vue'
+import AppDialog from '@/components/common/AppDialog.vue'
+import { nodeTitle } from './wfNodeData'
+import { inputLabel, missingOnly } from './wfMissingInputs'
+
+const props = defineProps({
+  open: { type: Boolean, default: false },
+  errors: { type: Array, default: () => [] },
+  nodes: { type: Array, default: () => [] },
+})
+defineEmits(['update:open', 'go'])
+
+const rows = computed(() => missingOnly(props.errors).map((e, i) => {
+  const n = props.nodes.find((x) => x.id === e.node_id)
+  return {
+    key: `${e.node_id}|${e.input}|${i}`, nodeId: e.node_id, exists: !!n,
+    step: n ? nodeTitle(n.type, n.data) : e.node_id, input: inputLabel(e.input), message: e.message || '',
+  }
+}))
+const description = computed(() => {
+  const steps = new Set(rows.value.map((r) => r.nodeId)).size
+  return `${steps === 1 ? 'One step needs' : `${steps} steps need`} a value for each input below before the workflow can run or be published. Give one, or link it to an earlier step.`
+})
+</script>
+
+<style scoped>
+.wfb-missing { align-items: flex-start; }
+.wfb-missing__text { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.wfb-missing__input { font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 12px; }
+.wfb-missing__msg { font-size: 12.5px; line-height: 1.45; }
+.wfb-link-btn :deep(svg) { width: 14px; height: 14px; }
+.wfb-link-btn:focus-visible { outline: 2px solid var(--vm-focus, var(--wf-accent-ink)); outline-offset: 2px; }
+</style>

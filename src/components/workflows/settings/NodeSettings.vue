@@ -92,7 +92,10 @@
         <!-- ADM-1448 Phase 3: Custom code (frame), its examples and what the code sees -->
         <FrameCodeSettings v-else-if="type === 'action.frame_code'" />
 
-        <SchemaForm v-else-if="type === 'llm.call'" :fields="fields" :exclude="['model_id']" />
+        <!-- ADM-1470: "Input from earlier steps" under the prompt, the same control as the Run agent step's -->
+        <SchemaForm v-else-if="type === 'llm.call'" :fields="withStepInputField(fields)" :exclude="['model_id']">
+          <template #field-input="{ id }"><StepInputField bare :id="id" /></template>
+        </SchemaForm>
 
         <template v-else-if="fields">
           <SchemaForm :fields="fields" :derive="derive" />
@@ -158,6 +161,8 @@ import CameraDeviceSettings from './CameraDeviceSettings.vue'
 import SoundsSettings from './SoundsSettings.vue'
 import FrameCodeSettings from './FrameCodeSettings.vue'
 import FrameTriggerSettings from './FrameTriggerSettings.vue'
+import StepInputField from './StepInputField.vue'
+import { withStepInputField } from './stepInput'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 

@@ -1503,6 +1503,10 @@ export default {
   // The step registry (ADM-1351, D4): every step type's category, settings fields, defaults, outputs and inputs. The
   // builder reads it once per page session (config/wfStepRegistry.js), so it is not in _CACHE_TTL.
   getWorkflowStepTypes: () => api.get('/workflow-graphs/step-types/'),
+  // A tool's inputs (ADM-1470): { tool, inputs: [{ name, type, required, description, enum, enum_labels, default,
+  // required_when, wrapper }] }; `enum` may be the person's own list (their video models). 404 for a tool the person
+  // may not use. Kept per workspace and tool by components/workflows/settings/toolInputs.js, so never cached here.
+  getWorkflowToolInputs: (tool) => api.get('/workflow-graphs/tool-inputs/', { params: { tool }, noCache: true }),
   // A schedule step's settings in words, its next 3 runs (UTC ISO) and its problems, from the rule the scheduler fires
   // (ADM-1354). Reads nothing stored; asked while the person picks, so never cached.
   previewWorkflowSchedule: (data) => api.post('/workflow-graphs/schedule-preview/', { data }),

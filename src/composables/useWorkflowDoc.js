@@ -233,6 +233,9 @@ export function useWorkflowDoc(graphId, {
   api = defaultApi,
   hydrateNode = (type, data) => data,      // stored node data → the shape the node window edits
   serializeNode = (type, data) => data,    // edited shape → stored data; throws WorkflowInputError on bad input
+  // ADM-1470: a publish refused for steps missing a required input (400 missing_inputs) hands the list to the page's
+  // dialog (WfMissingInputs) instead of a notification.
+  onMissingInputs = null,
 } = {}) {
   const loading = ref(false)
   const loadError = ref('')
@@ -418,6 +421,10 @@ export function useWorkflowDoc(graphId, {
     if (s === 409 || s === 428) {
       conflict.value = d.error || 'This workflow changed elsewhere. Reload it before saving.'
       notify.error(conflict.value)
+      return
+    }
+    if (s === 400 && d.error === 'missing_inputs' && onMissingInputs) {
+      onMissingInputs(Array.isArray(d.errors) ? d.errors : [])
       return
     }
     if (s === 400 && Array.isArray(d.errors) && d.errors.length) {

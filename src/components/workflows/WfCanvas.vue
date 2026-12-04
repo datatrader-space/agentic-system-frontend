@@ -73,6 +73,7 @@ import WfEdge from './WfEdge.vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { GRID, tidyOps } from './wfLayout'
 import { nodeTitle } from './wfNodeData'
+import { withInputPrefill } from './settings/stepInput'
 import { WF_TYPES, wfCategory } from '@/config/wfNodeDefinitions'
 import { nodeStatusState, nodeAriaLabel } from '@/utils/wfNodeView'
 import { ancestorIds, newEdgeId } from '@/utils/wfVarExpr'
@@ -302,7 +303,8 @@ function onConnect(c) {
   if (c.sourceHandle) edge.sourceHandle = c.sourceHandle
   if (c.targetHandle) edge.targetHandle = c.targetHandle
   try {
-    props.history.run('Connect', [{ op: 'add_edge', edge }])
+    // A Model call or Run agent step connected after another reads that step's output (ADM-1470, stepInput.js).
+    props.history.run('Connect', withInputPrefill([{ op: 'add_edge', edge }], docNodes.value))
     emit('announce', `Connected ${titleOf(c.source)} to ${titleOf(c.target)}.`)
   } catch (e) {
     notify.error(e.message)

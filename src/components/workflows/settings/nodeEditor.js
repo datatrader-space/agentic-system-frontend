@@ -134,13 +134,22 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   }
 
   // ── problems found on save or Validate for this node ──
+  // A path the server gives from the graph's root (`nodes.<id>.data.params.model`) is read from the step's data, as the
+  // fields name theirs; a missing input (ADM-1470, code tool.missing_input) also carries the input's name in `input`.
+  const stepPath = (p) => {
+    const prefix = `nodes.${nodeId.value}.`
+    return typeof p === 'string' && p.startsWith(prefix) ? p.slice(prefix.length) : (p || '')
+  }
+  const finding = (level, e) => ({ level, code: e.code || null, path: stepPath(e.path), input: e.input || null, message: e.message })
   const issues = computed(() => {
     const out = []
     const msg = doc.issues.value?.[nodeId.value]
-    if (msg) out.push({ level: 'error', code: null, path: '', message: msg })
     const v = validation()
-    for (const e of v?.errors || []) if (e?.node_id === nodeId.value && e.message !== msg) out.push({ level: 'error', code: e.code || null, path: e.path || '', message: e.message })
-    for (const w of v?.warnings || []) if (w?.node_id === nodeId.value) out.push({ level: 'warning', code: w.code || null, path: w.path || '', message: w.message })
+    const errors = (v?.errors || []).filter((e) => e?.node_id === nodeId.value)
+    // The canvas mark of a refused run or publish repeats the findings listed here: it is not said twice.
+    if (msg && !errors.some((e) => e.message && msg.includes(e.message))) out.push({ level: 'error', code: null, path: '', input: null, message: msg })
+    for (const e of errors) if (e.message !== msg) out.push(finding('error', e))
+    for (const w of v?.warnings || []) if (w?.node_id === nodeId.value) out.push(finding('warning', w))
     return out
   })
   const issuesAt = (path) => issues.value.filter((i) => i.path === path)

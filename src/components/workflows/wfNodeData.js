@@ -10,6 +10,7 @@ import { workflowJson } from '@/utils/workflowInput'
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { nodeIsConfigured, nodeConfigPreview } from '@/utils/wfNodeView'
 import { scheduleSummary } from './wfSchedule'
+import { isTemplate, paramsOf } from './settings/toolParams'
 
 // The node types that take retries, a timeout and an `on_error` choice: the reliability settings in the node window,
 // and the same list decides which cards show the `error` output (plan §3.2). One list, used by both.
@@ -79,13 +80,24 @@ const TRIGGER_KIND = {
   'trigger.training.stream_event': (d) => ['Camera', d.source_name || (d.source ? `#${d.source}` : '')].filter(Boolean).join(' · '),
 }
 
+/** The model a Tool step names in its params (a video tool's `model`), or '' when it has none or links it. */
+export function toolModel(data) {
+  const m = paramsOf(data).model
+  return typeof m === 'string' && m.trim() && !isTemplate(m) ? m.trim() : ''
+}
+
 /**
  * The card's ONE badge line (plan §3.2): the model, the trigger kind, the tool, or "Needs setup".
- * Returns { text, needsSetup }.
+ * Returns { text, needsSetup }. `modelLabel(tool, model)` names a Tool step's chosen model (ADM-1470: the label the
+ * tool's inputs give it, "GENERATE_VIDEO · Veo 3"); without it the model's id is shown.
  */
-export function nodeBadge(type, data) {
+export function nodeBadge(type, data, { modelLabel = null } = {}) {
   const d = data || {}
   if (!nodeIsConfigured(type, d)) return { text: 'Needs setup', needsSetup: true }
+  if (type === 'action.tool' && toolModel(d)) {
+    const model = toolModel(d)
+    return { text: `${d.tool} · ${(modelLabel && modelLabel(d.tool, model)) || model}`, needsSetup: false }
+  }
   if (TRIGGER_KIND[type]) return { text: TRIGGER_KIND[type](d), needsSetup: false }
   if (type === 'llm.call') return { text: d.model_id || 'Default model', needsSetup: false }
   if (type === 'agent.run') {

@@ -13,6 +13,11 @@
     `params_json` is removed in the same change (toolParams.js says why).
   - With no parameters declared, the params are edited as key and value rows (with the JSON view); `emptyHelp` says why.
   - Parameters saved that are not declared are kept and shown under "Other parameters", never dropped.
+  - A parameter in a wrapper (ADM-1470: a connected service's tool, `wrapper` "path" / "query" / "headers" / "body"
+    and its own name in `field`) is listed under a Path / Query / Headers / Body heading by its own name, and its value
+    is written NESTED (params.path.issueIdOrKey; toolParams.withParam). A choice may carry labels (`choiceLabels`, the
+    model's name for its id). A step's "missing input" finding (code tool.missing_input, `input` its name) shows under
+    the parameter it names.
 -->
 <template>
   <div class="pf">
@@ -28,45 +33,48 @@
           </button>
         </h4>
         <div v-show="isOpen(sec)" :id="`${uid}-secb-${sec.id}`" class="pf-sec-body">
+          <template v-for="grp in sec.groups" :key="grp.wrapper || '-'">
+          <h5 v-if="grp.wrapper" class="pf-group-h">{{ WRAPPER_TITLES[grp.wrapper] || grp.wrapper }}</h5>
           <FieldShell
-            v-for="p in sec.params" :id="pid(p)" :key="p.name" :title="p.name" :required="!!p.required" :help="helpOf(p)"
-            :group="!mapped(p) && ['list', 'object'].includes(paramControl(p))" :errors="errorsAt(`data.params.${p.name}`)"
+            v-for="p in grp.params" :id="pid(p)" :key="p.name" :title="titleOf(p)" :required="!!p.required" :help="helpOf(p)"
+            :group="!mapped(p) && ['list', 'object'].includes(paramControl(p))" :errors="errorsFor(p)"
             mappable :map="mapped(p)" :disabled="ro" @update:map="(on) => setMapped(p, on)"
           >
             <WfVarField
               v-if="mapped(p) || paramControl(p) === 'text' || paramControl(p) === 'textarea'"
-              :id="pid(p)" :label="p.name" :mappable="mapped(p)" :multiline="paramControl(p) === 'textarea'" :rows="4"
+              :id="pid(p)" :label="titleOf(p)" :mappable="mapped(p)" :multiline="paramControl(p) === 'textarea'" :rows="4"
               :model-value="textOf(p)" :placeholder="placeholderOf(p)" :disabled="ro"
-              :describedby="describedBy(pid(p), { help: helpOf(p) }) || ''"
+              :describedby="describedBy(pid(p), { help: helpOf(p), errors: errorsFor(p) }) || ''"
               @update:model-value="(v) => writeParam(p, v === '' ? undefined : v)"
             />
             <NumberField
               v-else-if="paramControl(p) === 'number'"
-              :id="pid(p)" :label="p.name" :model-value="numberOf(p)" :integer="isIntegerParam(p)" optional
-              :placeholder="p.default != null ? String(p.default) : ''" :describedby="describedBy(pid(p), { help: helpOf(p) }) || ''"
+              :id="pid(p)" :label="titleOf(p)" :model-value="numberOf(p)" :integer="isIntegerParam(p)" optional
+              :placeholder="p.default != null ? String(p.default) : ''" :describedby="describedBy(pid(p), { help: helpOf(p), errors: errorsFor(p) }) || ''"
               @update:model-value="(v) => writeParam(p, v ?? undefined)"
             />
             <label v-else-if="paramControl(p) === 'switch'" class="pf-switch">
               <input
                 :id="pid(p)" type="checkbox" role="switch" :checked="boolOf(p)" :disabled="ro"
-                :aria-describedby="describedBy(pid(p), { help: helpOf(p) })" @change="writeParam(p, $event.target.checked)"
+                :aria-describedby="describedBy(pid(p), { help: helpOf(p), errors: errorsFor(p) })" @change="writeParam(p, $event.target.checked)"
               >
               <span>{{ boolOf(p) ? 'On' : 'Off' }}</span>
             </label>
             <select
               v-else-if="paramControl(p) === 'select'" :id="pid(p)" class="pf-in" :value="choiceOf(p)" :disabled="ro"
-              :aria-describedby="describedBy(pid(p), { help: helpOf(p) })" @change="pickChoice(p, $event.target.value)"
+              :aria-describedby="describedBy(pid(p), { help: helpOf(p), errors: errorsFor(p) })" @change="pickChoice(p, $event.target.value)"
             >
-              <option value="">{{ p.default != null ? `Default (${p.default})` : 'Not set' }}</option>
+              <option value="">{{ p.default != null ? `Default (${choiceText(p, p.default)})` : 'Not set' }}</option>
               <option v-if="choiceOf(p) && !p.choices.map(String).includes(choiceOf(p))" :value="choiceOf(p)">Saved: {{ choiceOf(p) }}</option>
-              <option v-for="c in p.choices" :key="String(c)" :value="String(c)">{{ c }}</option>
+              <option v-for="c in p.choices" :key="String(c)" :value="String(c)">{{ choiceText(p, c) }}</option>
             </select>
             <ParamRows
-              v-else :id="pid(p)" :label="p.name" :kind="paramControl(p)" :model-value="paramValue(params, p)" :disabled="ro"
-              :describedby="describedBy(pid(p), { help: helpOf(p) }) || ''"
+              v-else :id="pid(p)" :label="titleOf(p)" :kind="paramControl(p)" :model-value="paramValue(params, p)" :disabled="ro"
+              :describedby="describedBy(pid(p), { help: helpOf(p), errors: errorsFor(p) }) || ''"
               @update:model-value="(v) => writeParam(p, v)"
             />
           </FieldShell>
+          </template>
         </div>
       </section>
 
@@ -89,7 +97,9 @@ import NumberField from './NumberField.vue'
 import ParamRows from './ParamRows.vue'
 import FieldShell, { describedBy } from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
-import { isIntegerParam, isTemplate, paramControl, paramValue, paramsOf, paramsPatch, rowText } from './toolParams'
+import {
+  WRAPPERS, WRAPPER_TITLES, declaredKeys, isIntegerParam, isTemplate, paramControl, paramValue, paramsOf, paramsPatch, rowText, withParam,
+} from './toolParams'
 
 const props = defineProps({
   parameters: { type: Array, default: () => [] },
@@ -100,15 +110,27 @@ const editor = useNodeEditor()
 const uid = `pf-${useId()}`
 const ro = computed(() => editor.readOnly.value)
 const params = computed(() => paramsOf(editor.data.value))
-const pid = (p) => `${uid}-p-${p.name}`
+// An id is the parameter's name with anything but letters, digits, _ and - made a -: "path.issueIdOrKey" -> "path-issueIdOrKey".
+const pid = (p) => `${uid}-p-${String(p.name).replace(/[^A-Za-z0-9_-]/g, '-')}`
+const titleOf = (p) => p.field || p.name
 const helpOf = (p) => [p.description, p.default != null && p.default !== '' ? `Default: ${typeof p.default === 'string' ? p.default : JSON.stringify(p.default)}.` : ''].filter(Boolean).join(' ')
-const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
+// The findings about a parameter: those at its path (data.params.<name>), and a missing-input finding naming it.
+function errorsFor(p) {
+  const found = (editor.issues?.value || []).filter((i) => i.path === `data.params.${p.name}` || (i.input && i.input === p.name))
+  return [...new Set(found.map((i) => i.message))]
+}
+const choiceText = (p, c) => { const l = p.choiceLabels?.[c]; return typeof l === 'string' && l ? l : String(c) }
 
-// Required first; Optional opens with "Show advanced settings" or when one of its parameters is set.
+// Required first; Optional opens with "Show advanced settings" or when one of its parameters is set. In each, the
+// plain parameters first, then each wrapper's (Path, Query, Headers, Body) under its heading.
+function groupsOf(params) {
+  const order = [null, ...WRAPPERS, ...new Set(params.map((p) => p.wrapper).filter((w) => w && !WRAPPERS.includes(w)))]
+  return order.map((w) => ({ wrapper: w, params: params.filter((p) => (p.wrapper || null) === w) })).filter((g) => g.params.length)
+}
 const sections = computed(() => [
   { id: 'required', title: 'Required', params: props.parameters.filter((p) => p.required) },
   { id: 'optional', title: 'Optional', params: props.parameters.filter((p) => !p.required) },
-].filter((s) => s.params.length))
+].filter((s) => s.params.length).map((s) => ({ ...s, groups: groupsOf(s.params) })))
 const toggled = reactive({})
 function isOpen(sec) {
   if (sec.id in toggled) return toggled[sec.id]
@@ -141,20 +163,15 @@ function pickChoice(p, text) {
   writeParam(p, c === undefined ? text : c)
 }
 function placeholderOf(p) {
-  if (mapped(p) && paramControl(p) !== 'text' && paramControl(p) !== 'textarea') return `{{nodes.<id>.output.${p.name}}}`
+  if (mapped(p) && paramControl(p) !== 'text' && paramControl(p) !== 'textarea') return `{{nodes.<id>.output.${titleOf(p)}}}`
   return p.default != null && p.default !== '' ? String(p.default) : ''
 }
 
 /** One parameter's new value (undefined removes it, so the tool's default applies). */
-function writeParam(p, value) {
-  const next = { ...params.value }
-  if (value === undefined) delete next[p.name]
-  else next[p.name] = value
-  editor.patch(paramsPatch(next))
-}
+function writeParam(p, value) { editor.patch(paramsPatch(withParam(params.value, p, value))) }
 function writeAll(value) { editor.patch(paramsPatch(value || {})) }
 
-const declaredNames = computed(() => new Set(props.parameters.map((p) => p.name)))
+const declaredNames = computed(() => declaredKeys(props.parameters))
 const extraKeys = computed(() => Object.keys(params.value).filter((k) => !declaredNames.value.has(k)))
 const extras = computed(() => Object.fromEntries(extraKeys.value.map((k) => [k, params.value[k]])))
 function writeExtras(value) {
@@ -182,6 +199,7 @@ function writeExtras(value) {
 .pf-sec-btn:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; border-radius: 4px; }
 .pf-count { padding: 0 6px; border-radius: 999px; background: var(--vm-surface-soft); color: var(--vm-ink-soft); font-size: 11px; font-weight: 500; }
 .pf-sec-body { display: grid; gap: 14px; min-width: 0; }
+.pf-group-h { margin: 4px 0 -6px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--vm-ink-faint); }
 .pf-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; color: var(--vm-ink-soft); cursor: pointer; }
 .pf-switch input { width: 16px; height: 16px; accent-color: var(--vm-primary); }
 @media (pointer: coarse) { .pf-in { min-height: 44px; } .pf-switch { min-height: 44px; } }
