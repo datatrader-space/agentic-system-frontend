@@ -20,6 +20,8 @@ export function fakeDoc({ nodes = [], edges = [], vars = {}, triggers = [], agen
     allGraphs: shallowRef(graphs),
     scripts: shallowRef(scripts),
     onReset: () => () => {},
+    // useWorkflowDoc.reloadAgents (ADM-1465): reads the agent list again; tests set `doc.reloadAgents` to change it.
+    reloadAgents: vi.fn(async () => true),
   }
   doc.applyOps = (ops) => {
     const { state, inverse } = applyWorkflowOps(

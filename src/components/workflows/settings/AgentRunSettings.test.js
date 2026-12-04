@@ -7,7 +7,7 @@ import AgentRunSettings from './AgentRunSettings.vue'
 import { editorHarness } from '../wfNodeModal.testHarness'
 import { nodeBadge } from '../wfNodeData'
 
-vi.mock('@/services/api', () => ({ default: { get: vi.fn(), listProjects: vi.fn(async () => ({ data: { projects: [] } })) } }))
+vi.mock('@/services/api', () => ({ default: { get: vi.fn(), listProjects: vi.fn(async () => ({ data: { projects: [] } })), getWorkflowAgentUsage: vi.fn(async () => ({ data: null })) } }))
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null })
@@ -51,12 +51,12 @@ describe('AgentRunSettings: workflows the agent may use (ADM-1399)', () => {
 
   it('the Agent tab holds the agent and its workflows; the Settings tab the prompt and the output', async () => {
     mountStep({ agent_id: 7, prompt: 'Go', workflows: [] })
-    expect(wrapper.find('select[id$="-agent"]').exists()).toBe(true)
+    expect(wrapper.find('input[type="radio"][name$="-agent"]').exists()).toBe(true)
     expect(wrapper.find('textarea[id$="-prompt"]').exists()).toBe(false)
     wrapper.unmount()
     const ctx = editorHarness({ nodeId: 'ask', nodes: [{ id: 'ask', type: 'agent.run', data: { prompt: 'Go' } }], render: () => h(AgentRunSettings, { section: 'settings' }) })
     wrapper = mount(ctx.Host, { attachTo: document.body })
-    expect(wrapper.find('select[id$="-agent"]').exists()).toBe(false)
+    expect(wrapper.find('input[type="radio"][name$="-agent"]').exists()).toBe(false)
     expect(wrapper.find('textarea[id$="-prompt"]').exists()).toBe(true)
     expect(wrapper.find('label.ar-wf').exists()).toBe(false)
   })

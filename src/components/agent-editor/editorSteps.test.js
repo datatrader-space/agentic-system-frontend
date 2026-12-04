@@ -132,6 +132,36 @@ describe('AgentIdentityStep — templates', () => {
   })
 })
 
+describe('AgentIdentityStep — workspace (ADM-1465)', () => {
+  const WS = [{ id: 5, name: 'Sales', org_name: 'Acme' }, { id: 6, name: 'Ops', org_name: 'Acme' }]
+  beforeEach(() => {
+    localStorage.setItem('activeWorkspaceId', '5')
+    tenancyApi.getAllWorkspaces.mockResolvedValue({ data: WS })
+    api.listAgentTemplates.mockResolvedValue({ data: [] })
+  })
+  afterEach(() => { localStorage.removeItem('activeWorkspaceId') })
+  const options = (w) => w.find('select[aria-label="Selected Workspace"]').findAll('option').map((o) => o.text())
+
+  it('a new agent belongs to the active workspace, and the field offers only it', async () => {
+    const agent = reactive({ name: '', tool_ids: [] })
+    const w = mount(AgentIdentityStep, { props: { agent, isNew: true }, global: { stubs } })
+    await flushPromises()
+    expect(agent.workspace).toBe(5)
+    expect(options(w)).toEqual(['Acme · Sales'])
+    expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('A new agent belongs to the workspace you are working in.')
+  })
+
+  it('an existing agent keeps its workspace and may move to any workspace the person can open', async () => {
+    const agent = reactive({ id: 3, name: 'A', workspace: 6, tool_ids: [] })
+    const w = mount(AgentIdentityStep, { props: { agent, isNew: false }, global: { stubs } })
+    await flushPromises()
+    expect(agent.workspace).toBe(6)
+    expect(options(w)).toEqual(['Select a workspace', 'Acme · Sales', 'Acme · Ops'])
+    expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeUndefined()
+  })
+})
+
 describe('rendering a step does not edit the draft', () => {
   it('DefineBrainStep leaves a missing agent_policy missing', async () => {
     const agent = reactive({ id: 1 })

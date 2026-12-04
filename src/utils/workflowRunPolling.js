@@ -17,8 +17,9 @@ export function runStopKind(status) {
   return null
 }
 
-// Every agent the caller can see, for pickers: one /agents/picker/ response (id, name, ...).
-export async function fetchAllAgents(api) {
-  const { data } = await api.getAgentPicker()
+// Every agent the caller can see, for pickers: one /agents/picker/ response (id, name, ...). `config` goes to the
+// request ({ noCache: true } reads past the GET cache).
+export async function fetchAllAgents(api, config = undefined) {
+  const { data } = await (config ? api.getAgentPicker({}, config) : api.getAgentPicker())
   return Array.isArray(data) ? data : (data?.results || [])
 }

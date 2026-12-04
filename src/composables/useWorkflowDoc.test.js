@@ -205,6 +205,21 @@ describe('useWorkflowDoc', () => {
     expect(doc.agentsError.value).toMatch(/Only some of your agents/)
   })
 
+  it('reloadAgents reads the agents again past the GET cache, and keeps the list when it cannot (ADM-1465)', async () => {
+    const api = makeApi({
+      getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: [{ id: 1, name: 'Old' }] } }),
+      getAgentPicker: vi.fn().mockResolvedValue({ data: [{ id: 1, name: 'New', default_model_name: 'GPT', tools_count: 3 }] }),
+    })
+    const { doc } = setup(api)
+    await doc.load()
+    expect(await doc.reloadAgents()).toBe(true)
+    expect(api.getAgentPicker).toHaveBeenCalledWith({}, { noCache: true })
+    expect(doc.agents.value).toEqual([{ id: 1, name: 'New', default_model_name: 'GPT', tools_count: 3 }])
+    api.getAgentPicker.mockRejectedValueOnce(new Error('down'))
+    expect(await doc.reloadAgents()).toBe(false)
+    expect(doc.agents.value.map((a) => a.name)).toEqual(['New'])
+  })
+
   it('is dirty after a change and clean again when the change is undone', async () => {
     const { doc } = setup()
     await doc.load()

@@ -634,6 +634,19 @@ export function useWorkflowDoc(graphId, {
     return { id: node.id, type: node.type, position: { ...(node.position || { x: 0, y: 0 }) }, data: hydrateNode(node.type, clone(node.data || {})) }
   }
 
+  // The agent list again, from the server (ADM-1465): a Run agent step re-reads it when the person comes back to the
+  // builder, so a model or tools changed in the agent editor (another tab) show at once. Past the 30 s GET cache, which
+  // that tab's writes cannot clear. False when it could not be read: the list on screen stays as it was.
+  async function reloadAgents() {
+    try {
+      agents.value = await fetchAllAgents(api, { noCache: true })
+      agentsError.value = ''
+      return true
+    } catch {
+      return false
+    }
+  }
+
   // The shared unsaved-changes guard: route leave and the browser's own "leave site?" question.
   const guard = useUnsavedGuard(() => (dirty.value ? 1 : 0), WORKFLOW_LEAVE_QUESTION)
 
@@ -643,7 +656,7 @@ export function useWorkflowDoc(graphId, {
     name, nodes, edges, vars, notes, viewport, meta,
     agents, agentsError, allGraphs, scripts,
     // actions
-    load, save, saveIfDirty, publish, setStatus, restoreVersion, rollbackVersion, discard,
+    load, reloadAgents, save, saveIfDirty, publish, setStatus, restoreVersion, rollbackVersion, discard,
     applyOps, setViewport, setIssues, currentGraph, toEditableNode, onReset, replaceGraphOp, updateSettings, refreshSettings,
     mayLeave: guard.mayLeave,
   }

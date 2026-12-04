@@ -877,8 +877,9 @@ export default {
   },
   // EVERY agent the caller can see, in ONE response, with only what a dropdown shows: {id, name,
   // description, is_paused, agent_run_mode, effective_run_mode, is_owner, user, is_builtin_agent,
-  // is_platform_super_agent, updated_at}. For pickers that need nothing else (no models, tools or channel
-  // flags); it replaces getAgents()'s page walk there. Params: search, ordering.
+  // is_platform_super_agent, updated_at, default_model, default_model_name, tools_count}. For pickers that need
+  // nothing else (no channel flags, no tool list: the main model's name and a tool COUNT only, ADM-1465); it
+  // replaces getAgents()'s page walk there. Params: search, ordering.
   getAgentPicker: (params = {}, config = {}) => api.get('/agents/picker/', { ...config, params }),
   // `config` carries an AbortSignal (useRequestScope) so a superseded load is cancelled.
   getAgentsPage: (params = {}, config = {}) => api.get('/agents/', { ...config, params }),
@@ -1449,6 +1450,11 @@ export default {
     api.post(`/workflow-graph-runs/${runId}/approve/`, { node_id: nodeId, decision }),
   // C: metrics, version history, export/import, starter templates
   getWorkflowGraphMetrics: (id) => api.get(`/workflow-graphs/${id}/metrics/`),
+  // A Run agent step's "Used by N workflows" (ADM-1465): the active workspace's workflows (X-Workspace-ID) whose Run
+  // agent step uses the agent -> { agent, workflows, this_workflow } (whether `workflowId` is one of them). 404 for an
+  // agent the person may not use.
+  getWorkflowAgentUsage: (agentId, workflowId = null) =>
+    api.get('/workflow-graphs/agent-usage/', { params: { agent: agentId, ...(workflowId ? { workflow: workflowId } : {}) } }),
   // A Webhook / Connector trigger's signing secret, owner only (ADM-1399): reveal it, or rotate it (the old one stops
   // working at once). Each call is audited; the page keeps the value only while it is shown.
   getWorkflowTriggerSecret: (id, nodeId) => api.get(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),

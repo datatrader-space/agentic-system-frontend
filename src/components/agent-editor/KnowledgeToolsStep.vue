@@ -477,6 +477,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileText, FileType, Link2, Globe, Database, Plus, X, ChevronRight, Folder, Search, Sparkles, Terminal, Star, Shield, Braces, RefreshCw, Ban, Zap, Cloud, Bug, Network, Wrench } from 'lucide-vue-next'
 import api from '../../services/api'
+import { loadToolDefinitions, toolSearchText } from '../../utils/toolDefinitions'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { usePoller } from '@/composables/usePoller'
@@ -947,19 +948,8 @@ const modalFilters = [
 async function loadTools() {
   loadingTools.value = true
   try {
-    // The definitions endpoint is paginated — follow `next` so every category/count is complete.
-    let all = []
-    let next = '/tools/definitions/'
-    let guard = 0
-    while (next && guard++ < 60) {
-      const r = await api.get(next)
-      const d = r.data
-      if (Array.isArray(d)) { all = all.concat(d); break }
-      all = all.concat(d.results || [])
-      if (d.next) { const u = new URL(d.next, window.location.origin); next = u.pathname.replace(/^\/api/, '') + u.search }
-      else next = null
-    }
-    toolDefs.value = all
+    // The definitions endpoint is paginated: every page is read, so every category/count is complete.
+    toolDefs.value = await loadToolDefinitions(api)
   }
   catch (e) { toolDefs.value = [] }
   finally { loadingTools.value = false }
@@ -1117,9 +1107,7 @@ function shortDesc(t) {
   const d = t.description || ''
   return d.length > 40 ? d.slice(0, 40) + '…' : d
 }
-function toolText(t) {
-  return [t.display_name, t.name, t.description, t.category, t.category_label, t.permission].filter(Boolean).join(' ').toLowerCase()
-}
+const toolText = toolSearchText
 function toolTags(tool) {
   const source = [tool.category_label, tool.category, tool.permission].filter(Boolean)
   const nameBits = String(tool.display_name || tool.name || '').split(/[\s_/-]+/).filter(Boolean)

@@ -1,20 +1,15 @@
 <!--
   A "Run agent" step's settings (ADM-1333): the agent, the prompt, the workflows the agent may run in this step (ADM-1399),
   and the output (text, a JSON object, or typed schema fields that downstream steps pick as nodes.<id>.output.<field>).
-  The step window (ADM-1413 plan §4.2) shows it in two places: `section="agent"` on the Agent tab (the agent, the
-  workflows it may use, and its Code workspace: ADM-1466, CodeWorkspaceField), `section="settings"` on the Settings tab (the prompt and the output). Changes go into the
-  window's draft; the schema rows and the workflow list are written as a whole list.
+  The step window (ADM-1413 plan §4.2) shows it in two places: `section="agent"` on the Agent tab (the agent, chosen or
+  made in AgentRunPicker (ADM-1465), the workflows it may use, and its Code workspace: ADM-1466, CodeWorkspaceField),
+  `section="settings"` on the Settings tab (the task of this step only: the prompt and the output; the window adds
+  the notes). Nothing of the agent is set per step. Changes go into the window's draft; the schema rows and the
+  workflow list are written as a whole list.
 -->
 <template>
   <div class="ar">
-    <div v-if="section === 'agent'" class="ar-field">
-      <label class="ar-label" :for="`${uid}-agent`">Agent<span class="ar-star" aria-hidden="true">*</span><span class="ar-sr"> (required)</span></label>
-      <select :id="`${uid}-agent`" class="ar-in" :value="agentIndex" @change="pickAgent($event.target.value)">
-        <option v-if="agentIndex === ''" value="" disabled>{{ editor.data.value.agent_id ? `Saved agent #${editor.data.value.agent_id} (not in your list)` : 'Choose an agent…' }}</option>
-        <option v-for="(a, i) in agents" :key="a.id" :value="String(i)">{{ a.name }}</option>
-      </select>
-      <p v-if="editor.doc.agentsError.value" class="ar-warn" role="alert">{{ editor.doc.agentsError.value }}</p>
-    </div>
+    <AgentRunPicker v-if="section === 'agent'" />
 
     <div v-if="section === 'settings'" class="ar-field">
       <label class="ar-label" :for="`${uid}-prompt`">Prompt<span class="ar-star" aria-hidden="true">*</span><span class="ar-sr"> (required)</span></label>
@@ -88,6 +83,7 @@
 import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
+import AgentRunPicker from './AgentRunPicker.vue'
 import CodeWorkspaceField from './CodeWorkspaceField.vue'
 import { useNodeEditor } from './nodeEditor'
 import StepInputField from './StepInputField.vue'
@@ -99,18 +95,8 @@ defineProps({ section: { type: String, default: 'settings', validator: (v) => ['
 const TYPES = ['string', 'number', 'boolean', 'object', 'array']
 const editor = useNodeEditor()
 const uid = `ar-${useId()}`
-const agents = computed(() => editor.lists.value.agents)
 const mode = computed(() => editor.data.value.output_mode || 'text')
 const schema = computed(() => (Array.isArray(editor.data.value.output_schema) ? editor.data.value.output_schema : []))
-
-const agentIndex = computed(() => {
-  const i = agents.value.findIndex((a) => String(a.id) === String(editor.data.value.agent_id))
-  return i === -1 ? '' : String(i)
-})
-function pickAgent(index) {
-  const a = agents.value[Number(index)]
-  if (a) editor.patch({ agent_id: a.id, agent_name: a.name }, 'Agent')
-}
 
 // Workflows (ADM-1399): stored as public ids in data.workflows. One that is no longer listed (deleted, or no longer
 // shared) still shows, marked, so it can be unticked; Publish refuses it.
@@ -149,7 +135,6 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 }
 .ar-in.mono { font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 12px; }
 .ar-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
-.ar-warn { margin: 0; font-size: 12px; color: var(--vm-amber-ink); }
 .ar-schema { display: grid; gap: 8px; margin: 0; padding: 10px; border: 1px solid var(--vm-line); border-radius: 8px; }
 .ar-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ar-row .ar-in { flex: 1; min-width: 0; }

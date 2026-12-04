@@ -121,6 +121,7 @@ import { ChevronRight, ArrowLeft, ArrowRight, Save, Play, Pause as PauseIcon, Ro
 import api from '../services/api'
 import { notify } from '@/composables/useNotify'
 import { changedFields, snapshot, withoutReadOnly, idListsFrom } from '../composables/agentDiff'
+import { drfErrorReason } from '../utils/drfErrorReason'
 import DefineBrainStep from '../components/agent-editor/DefineBrainStep.vue'
 import AgentIdentityStep from '../components/agent-editor/AgentIdentityStep.vue'
 import KnowledgeToolsStep from '../components/agent-editor/KnowledgeToolsStep.vue'
@@ -402,20 +403,6 @@ async function load() {
 }
 function retryLoad() { load() }
 
-// Why a save was refused, in the server's words when it gave any: a duplicate name answers
-// 400 {"name": ["An agent with this name already exists."]}, and "Failed to save" told the user nothing.
-function saveErrorReason(e) {
-  const d = e?.response?.data
-  if (!d || typeof d !== 'object') return ''
-  const first = (v) => (Array.isArray(v) ? v[0] : v)
-  if (typeof first(d.name) === 'string') return first(d.name)
-  if (typeof d.detail === 'string') return d.detail
-  for (const [field, v] of Object.entries(d)) {
-    const msg = first(v)
-    if (typeof msg === 'string' && msg) return field === 'non_field_errors' ? msg : `${field}: ${msg}`
-  }
-  return ''
-}
 
 // A newly created agent moves from /agents/new to its own URL, carrying the step to open on.
 function openAgentRoute(stepKey) {
@@ -481,7 +468,7 @@ async function save({ quiet = false, thenStep = null, holdRoute = false } = {}) 
     if (!quiet) notify.success('Saved')
     return true
   } catch (e) {
-    const reason = saveErrorReason(e)
+    const reason = drfErrorReason(e)
     notify.error(reason || 'Failed to save')
     return false
   } finally {
