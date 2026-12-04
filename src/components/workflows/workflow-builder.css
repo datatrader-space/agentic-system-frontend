@@ -148,6 +148,8 @@
 .wfb-form{display:flex;flex-direction:column;gap:12px}
 .wfb-field{display:flex;flex-direction:column;gap:6px}
 .wfb-field__label{font-size:12px;font-weight:600;color:var(--wf-ink-soft)}
+.wfb-field__req{margin-left:2px;color:var(--wf-danger-ink)}
+.wfb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .wfb-field__help{margin:0;font-size:12px;color:var(--wf-muted)}
 .wfb-input{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--wf-line-2);border-radius:8px;background:var(--wf-surface);color:var(--wf-ink);font:inherit}
 .wfb-input::placeholder{color:var(--wf-muted)}

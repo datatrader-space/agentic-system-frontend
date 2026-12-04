@@ -24,13 +24,14 @@ import { SAVE_EVENT_LABEL, cameraEventOptions, cameraEventsState, loadCameraEven
 import {
   connectionOptions, connectionsState, loadConnections, loadSchema, loadTables, schemaState, schemaTableOptions, tablesState,
 } from './dataLists'
-import { isFrameWorkflow, runInputs } from '../wfFrame'
+import { inputsNeedAsking, isFrameWorkflow, runInputs } from '../wfFrame'
 
 const NODE_EDITOR = Symbol('wfNodeEditor')
 
 // `askInputs(opts)` (the page's Run dialog) is called instead of starting a test when the manual trigger declares an
 // image input, or the workflow starts with "Each camera frame" (its test takes a photo for {{trigger.image}}): a photo
-// cannot have a default, so the person chooses one (ADM-1351).
+// cannot have a default, so the person chooses one (ADM-1351). A required input with no default is asked for the same
+// way (ADM-1466): the server refuses a run with it empty.
 export function createNodeEditor({ nodeId, doc, history, run, catalog = null, validation = () => null, readOnly = () => false, canRun = () => true, askInputs = null }) {
   const isReadOnly = computed(() => !!readOnly())
   const mayRun = computed(() => !!canRun())
@@ -236,10 +237,12 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   /** Each manual input's declared default, the payload a test from the node window uses. */
   function testPayload() { return Object.fromEntries(manualInputs.value.map((i) => [i.key, i.default ?? ''])) }
   const needsPhoto = computed(() => manualInputs.value.some((i) => i.type === 'image'))
+  const needsInputs = computed(() => inputsNeedAsking(manualInputs.value))
   function testUpTo(untilNode) {
     if (!mayRun.value) return Promise.resolve({ ok: false, reason: 'not_allowed' })
-    // An image input has no default: the Run dialog asks for the photo, then starts the same test.
-    if (needsPhoto.value && askInputs) {
+    // An image input has no default, nor has a required input left empty: the Run dialog asks for them, then starts
+    // the same test.
+    if (needsInputs.value && askInputs) {
       askInputs({ dryRun: true, untilNode })
       return Promise.resolve({ ok: false, reason: 'asking_inputs' })
     }
@@ -247,7 +250,7 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
   }
 
   const api = {
-    node, data, type, def, manualInputs, needsPhoto, frameWorkflow, testUpTo, listStates, readOnly: isReadOnly, canRun: mayRun, states, sources, varKeys, checkContext, checkText, tokenState,
+    node, data, type, def, manualInputs, needsPhoto, needsInputs, frameWorkflow, testUpTo, listStates, readOnly: isReadOnly, canRun: mayRun, states, sources, varKeys, checkContext, checkText, tokenState,
     set, patch, save, discard, saveOps, dirty, changedKeys, problems, hasProblems, setProblem, advanced, bindText, bindCustom,
     activeField, mapOpen, registerField, unregisterField, insertIntoActive, announce, announcement,
     issues, issuesAt, lists, doc, history, run, catalog,

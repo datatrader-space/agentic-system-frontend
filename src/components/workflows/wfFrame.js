@@ -37,12 +37,28 @@ export function frameStepLabels() {
 }
 
 /**
- * What a run of the draft asks for before it starts: the manual trigger's inputs ({ key, type, default }), or, for a
- * frame workflow, one photo under `image` (its trigger declares no inputs, but its steps read {{trigger.image}}).
+ * What a run of the draft asks for before it starts: the manual trigger's inputs ({ key, type, default, required }),
+ * or, for a frame workflow, one photo under `image` (its trigger declares no inputs, but its steps read
+ * {{trigger.image}}).
  */
 export function runInputs(nodes) {
   const list = nodes || []
   if (isFrameWorkflow(list)) return [{ key: 'image', type: 'image', default: '' }]
   const manual = list.find((n) => n?.type === 'trigger.manual')
   return (Array.isArray(manual?.data?.inputs) ? manual.data.inputs : []).filter((i) => i && i.key)
+}
+
+/** True when a manual input is marked Required (ADM-1466): a run with it empty is refused before it starts. */
+export const isRequiredInput = (input) => input?.required === true
+
+const blank = (v) => v === undefined || v === null || (typeof v === 'string' && !v.trim())
+
+/** True when a run must ask for its inputs first: a photo (it has no default), or a required input with no default. */
+export function inputsNeedAsking(inputs) {
+  return (inputs || []).some((i) => i.type === 'image' || (isRequiredInput(i) && blank(i.default)))
+}
+
+/** The keys of the required TEXT inputs whose value in `values` is empty, in order (a photo is checked on its own). */
+export function emptyRequiredInputs(inputs, values) {
+  return (inputs || []).filter((i) => i.type !== 'image' && isRequiredInput(i) && blank(values?.[i.key])).map((i) => i.key)
 }

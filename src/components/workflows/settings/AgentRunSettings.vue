@@ -1,8 +1,8 @@
 <!--
   A "Run agent" step's settings (ADM-1333): the agent, the prompt, the workflows the agent may run in this step (ADM-1399),
   and the output (text, a JSON object, or typed schema fields that downstream steps pick as nodes.<id>.output.<field>).
-  The step window (ADM-1413 plan §4.2) shows it in two places: `section="agent"` on the Agent tab (the agent and the
-  workflows it may use), `section="settings"` on the Settings tab (the prompt and the output). Changes go into the
+  The step window (ADM-1413 plan §4.2) shows it in two places: `section="agent"` on the Agent tab (the agent, the
+  workflows it may use, and its Code workspace: ADM-1466, CodeWorkspaceField), `section="settings"` on the Settings tab (the prompt and the output). Changes go into the
   window's draft; the schema rows and the workflow list are written as a whole list.
 -->
 <template>
@@ -48,6 +48,8 @@
       </p>
     </fieldset>
 
+    <CodeWorkspaceField v-if="section === 'agent'" />
+
     <div v-if="section === 'settings'" class="ar-field">
       <label class="ar-label" :for="`${uid}-mode`">Output</label>
       <select :id="`${uid}-mode`" class="ar-in" :value="mode" @change="editor.set('output_mode', $event.target.value, 'Output')">
@@ -83,6 +85,7 @@
 import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
+import CodeWorkspaceField from './CodeWorkspaceField.vue'
 import { useNodeEditor } from './nodeEditor'
 
 defineProps({ section: { type: String, default: 'settings', validator: (v) => ['agent', 'settings'].includes(v) } })

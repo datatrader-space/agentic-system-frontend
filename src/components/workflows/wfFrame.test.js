@@ -3,12 +3,41 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import fixture from '@/config/__fixtures__/wfStepTypes.json'
 import { setStepRegistry } from '@/config/wfNodeDefinitions'
-import { FRAME_RUN_NOTE, FRAME_TRIGGER, frameRefusal, frameStepLabels, isFrameWorkflow, runInputs } from './wfFrame'
+import {
+  FRAME_RUN_NOTE, FRAME_TRIGGER, emptyRequiredInputs, frameRefusal, frameStepLabels, inputsNeedAsking, isFrameWorkflow, isRequiredInput,
+  runInputs,
+} from './wfFrame'
 
 beforeEach(() => { setStepRegistry(JSON.parse(JSON.stringify(fixture))) })
 
 const frame = { id: 'frame', type: FRAME_TRIGGER, data: {} }
 const manual = { id: 'start', type: 'trigger.manual', data: { inputs: [{ key: 'city', default: 'Oslo' }, { key: '', default: 'x' }, { key: 'photo', type: 'image' }] } }
+
+describe('required inputs (ADM-1466)', () => {
+  const task = { key: 'task', type: 'text', default: '', required: true }
+  const repo = { key: 'repo', type: 'text', default: 'shop-api', required: true }
+  const note = { key: 'note', type: 'text', default: '' }
+
+  it('an input is required only when its box is ticked', () => {
+    expect(isRequiredInput(task)).toBe(true)
+    expect(isRequiredInput(note)).toBe(false)
+    expect(isRequiredInput({ key: 'x', required: 'yes' })).toBe(false)
+  })
+
+  it('a run asks first for a photo, or for a required input with no default', () => {
+    expect(inputsNeedAsking([note, repo])).toBe(false)
+    expect(inputsNeedAsking([note, task])).toBe(true)
+    expect(inputsNeedAsking([{ key: 'p', type: 'image' }])).toBe(true)
+    expect(inputsNeedAsking([{ ...task, default: '   ' }])).toBe(true)
+  })
+
+  it('names the required text inputs still empty, in order; a photo is checked on its own', () => {
+    const inputs = [task, note, repo, { key: 'photo', type: 'image', required: true }]
+    expect(emptyRequiredInputs(inputs, { task: '', note: '', repo: '' })).toEqual(['task', 'repo'])
+    expect(emptyRequiredInputs(inputs, { task: '  ', repo: 'x' })).toEqual(['task'])
+    expect(emptyRequiredInputs(inputs, { task: 'fix it', repo: 'x' })).toEqual([])
+  })
+})
 
 describe('a frame workflow', () => {
   it('is one with an "Each camera frame" trigger', () => {

@@ -137,6 +137,38 @@ describe('the builder frame on the page', () => {
     expect(notify.error).toHaveBeenCalledWith('One step has a problem: they are marked on the canvas. Fix them, then publish.')
   })
 
+  // ADM-1466: a manual input marked Required is marked in the Run dialog, and Start waits until it has a value.
+  it('the Run dialog marks a required input, and the run starts only once it has a value', async () => {
+    const manual = JSON.parse(JSON.stringify(GRAPH))
+    manual.graph.nodes[0] = { id: 'start', type: 'trigger.manual', position: { x: 0, y: 0 }, data: { inputs: [
+      { key: 'task', type: 'text', default: '', required: true }, { key: 'note', type: 'text', default: '' }] } }
+    apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: manual, all_graphs: [], scripts: [], agents: [] } }))
+    apiMock.runWorkflowGraph = vi.fn(async () => ({ data: { run_id: 31, status: 'queued' } }))
+    await mountPage()
+    button('Run').click()
+    await flushPromises(); await nextTick()
+    expect(q('label[for="wfb-in-task"]').textContent).toContain('(required)')
+    expect(q('label[for="wfb-in-note"]').textContent).not.toContain('(required)')
+    expect(q('#wfb-in-task').required).toBe(true)
+    expect(q('#wfb-in-task').getAttribute('aria-required')).toBe('true')
+    expect(document.body.textContent).toContain('Inputs marked * are required')
+    expect(button('Start run').disabled).toBe(true)
+    const form = q('#wfb-run-inputs')
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises(); await nextTick()
+    expect(apiMock.runWorkflowGraph).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('This input is required. Give it a value.')
+    const task = q('#wfb-in-task')
+    task.value = 'Fix the login bug'
+    task.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(button('Start run').disabled).toBe(false)
+    expect(document.body.textContent).not.toContain('This input is required. Give it a value.')
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises(); await nextTick()
+    expect(apiMock.runWorkflowGraph).toHaveBeenCalledWith('9', expect.objectContaining({ payload: { task: 'Fix the login bug', note: '' } }))
+  })
+
   it("a failed Explain says the server's sentence, not its code", async () => {
     apiMock.explainWorkflowGraph = vi.fn(async () => { throw { response: { status: 503, data: { error: 'summary_model_unavailable', detail: 'No summary model is set: set one in Platform models.' } } } })
     await mountPage()

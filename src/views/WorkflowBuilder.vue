@@ -223,7 +223,7 @@
     <AppDialog v-model:open="inputsOpen" :title="inputsTitle" :description="inputsDescription" size="sm">
       <form id="wfb-run-inputs" class="wfb-root wfb-layer wfb-form" novalidate @submit.prevent="submitInputs">
         <div v-for="f in inputFields" :key="f.key" class="wfb-field">
-          <label class="wfb-field__label" :for="`wfb-in-${f.key}`" translate="no">{{ f.key }}<template v-if="f.type === 'image'"> (photo)</template></label>
+          <label class="wfb-field__label" :for="`wfb-in-${f.key}`"><span translate="no">{{ f.key }}</span><template v-if="f.type === 'image'"> (photo)</template><template v-if="f.required"><span class="wfb-field__req" aria-hidden="true">*</span><span class="wfb-sr"> (required)</span></template></label>
           <input
             v-if="f.type === 'image'" :id="`wfb-in-${f.key}`" type="file" class="wfb-input wfb-file" :name="f.key"
             :accept="IMAGE_TYPES.join(',')" required :disabled="uploading"
@@ -231,17 +231,23 @@
             :aria-invalid="inputErrors[f.key] ? 'true' : undefined"
             @change="pickFile(f.key, $event)"
           />
-          <input v-else :id="`wfb-in-${f.key}`" v-model="inputValues[f.key]" class="wfb-input" :name="f.key" autocomplete="off" :disabled="uploading" />
+          <input
+            v-else :id="`wfb-in-${f.key}`" v-model="inputValues[f.key]" class="wfb-input" :name="f.key" autocomplete="off" :disabled="uploading"
+            :required="f.required" :aria-required="f.required ? 'true' : undefined"
+            :aria-invalid="inputErrors[f.key] ? 'true' : undefined" :aria-describedby="inputErrors[f.key] ? `wfb-in-${f.key}-err` : undefined"
+            @input="clearInputError(f.key)"
+          />
           <p v-if="f.type === 'image'" :id="`wfb-in-${f.key}-help`" class="wfb-field__help">A JPEG, PNG or WebP photo, up to 15 MB.</p>
           <p v-if="inputErrors[f.key]" :id="`wfb-in-${f.key}-err`" class="wfb-field__error" role="alert">
             <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ inputErrors[f.key] }}</span>
           </p>
         </div>
+        <p v-if="inputFields.some((f) => f.required)" class="wfb-field__help">Inputs marked * are required: the run starts only when they have a value.</p>
         <p v-if="uploading" class="wfb-field__help" role="status">Uploading the photo…</p>
       </form>
       <template #footer>
         <button type="button" class="wfb-btn" @click="inputsOpen = false">Cancel</button>
-        <button type="submit" form="wfb-run-inputs" class="wfb-btn is-primary" :disabled="run.starting.value || uploading">{{ uploading ? 'Uploading…' : pendingRun?.dryRun ? 'Start test' : 'Start run' }}</button>
+        <button type="submit" form="wfb-run-inputs" class="wfb-btn is-primary" :disabled="run.starting.value || uploading || requiredEmpty.length > 0">{{ uploading ? 'Uploading…' : pendingRun?.dryRun ? 'Start test' : 'Start run' }}</button>
       </template>
     </AppDialog>
 
@@ -367,7 +373,7 @@ import { WorkflowInputError } from '@/utils/workflowInput'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
-import { FRAME_RUN_NOTE, isFrameWorkflow, runInputs } from '@/components/workflows/wfFrame'
+import { FRAME_RUN_NOTE, emptyRequiredInputs, isFrameWorkflow, isRequiredInput, runInputs } from '@/components/workflows/wfFrame'
 import { convertedNote } from '@/components/workflows/settings/flowSteps'
 import { copyText, parseClip, pasteOps } from '@/components/workflows/wfClipboard'
 import { activeState, explainErrorText, keepSecrets, newNoteId, readWorkflowJson, triggerChip, workflowJson } from '@/components/workflows/wfFrameBar'
@@ -682,7 +688,7 @@ async function focusNode(id) {
 
 // ── running ──
 const inputsOpen = ref(false)
-const inputFields = ref([])      // [{ key, type: 'text' | 'image' }]
+const inputFields = ref([])      // [{ key, type: 'text' | 'image', required }]
 const inputValues = reactive({})
 const inputFiles = reactive({})  // an image input's chosen file
 const inputErrors = reactive({})
@@ -708,7 +714,7 @@ function startRun(opts) {
     clear(inputValues)
     clear(inputFiles)
     clear(inputErrors)
-    inputFields.value = inputs.map((i) => ({ key: i.key, type: i.type === 'image' ? 'image' : 'text' }))
+    inputFields.value = inputs.map((i) => ({ key: i.key, type: i.type === 'image' ? 'image' : 'text', required: isRequiredInput(i) }))
     for (const i of inputs) if (i.type !== 'image') inputValues[i.key] = i.default ?? ''
     pendingRun.value = opts
     inputsOpen.value = true
@@ -731,8 +737,13 @@ function pickFile(key, e) {
   if (!IMAGE_TYPES.includes(file.type)) inputErrors[key] = 'Choose a JPEG, PNG or WebP photo.'
   else if (file.size > IMAGE_MAX_BYTES) inputErrors[key] = 'The photo is larger than 15 MB. Choose a smaller one.'
 }
+// The required text inputs still empty (ADM-1466): Start waits for them; the server refuses a run with one empty anyway.
+const requiredEmpty = computed(() => emptyRequiredInputs(inputFields.value, inputValues))
+function clearInputError(key) { delete inputErrors[key] }
 async function submitInputs() {
   if (uploading.value) return
+  for (const key of requiredEmpty.value) inputErrors[key] = 'This input is required. Give it a value.'
+  if (requiredEmpty.value.length) return
   const images = inputFields.value.filter((f) => f.type === 'image')
   for (const f of images) if (!inputFiles[f.key] && !inputErrors[f.key]) inputErrors[f.key] = 'Choose a photo for this input.'
   if (images.some((f) => inputErrors[f.key])) return

@@ -108,13 +108,13 @@ describe('SchemaForm', () => {
   it('key/value rows are added, edited and removed in the draft; Save is one entry', async () => {
     const ctx = mountForm({ id: 'start', type: 'trigger.manual', data: {} })
     await wrapper.get('.sf-add').trigger('click')
-    expect(data(ctx).inputs).toEqual([{ key: '', type: 'text', default: '' }])
+    expect(data(ctx).inputs).toEqual([{ key: '', type: 'text', default: '', required: false }])
     const key = wrapper.get('input[aria-label="Inputs 1: key"]')
     await key.trigger('focus')
     key.element.value = 'city'
     await key.trigger('input')
     await key.trigger('blur')
-    expect(data(ctx).inputs).toEqual([{ key: 'city', type: 'text', default: '' }])
+    expect(data(ctx).inputs).toEqual([{ key: 'city', type: 'text', default: '', required: false }])
     await wrapper.get('button[aria-label="Remove Inputs 1"]').trigger('click')
     expect(data(ctx).inputs).toEqual([])
     expect(ctx.history.past.value).toHaveLength(0)
@@ -132,6 +132,20 @@ describe('SchemaForm', () => {
     expect(data(ctx).inputs).toEqual([{ key: 'city', type: 'image', default: 'Oslo' }])
     ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
+  })
+
+  it("a manual input can be marked Required: a checkbox column, off for a row saved before it (ADM-1466)", async () => {
+    const ctx = mountForm({ id: 'start', type: 'trigger.manual', data: { inputs: [{ key: 'task', type: 'text', default: '' }] } })
+    const box = wrapper.get('input[type="checkbox"][aria-label="Inputs 1: Required"]')
+    expect(box.element.checked).toBe(false)
+    expect(box.element.closest('label').textContent).toContain('Required')
+    await box.setValue(true)
+    expect(data(ctx).inputs).toEqual([{ key: 'task', type: 'text', default: '', required: true }])
+    ctx.save()
+    expect(saved(ctx).inputs[0].required).toBe(true)
+    expect(ctx.history.past.value).toHaveLength(1)
+    await wrapper.get('input[type="checkbox"][aria-label="Inputs 1: Required"]').setValue(false)
+    expect(data(ctx).inputs[0].required).toBe(false)
   })
 
   it("showIf is data: a field shows while the step's field has the value (ADM-1351)", async () => {

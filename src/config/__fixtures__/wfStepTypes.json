@@ -148,6 +148,11 @@
       {
        "key": "default",
        "ph": "default (optional)"
+      },
+      {
+       "key": "required",
+       "ph": "Required",
+       "type": "boolean"
       }
      ]
     }
@@ -751,7 +756,8 @@
     "prompt": "",
     "agent_id": null,
     "agent_name": "",
-    "workflows": []
+    "workflows": [],
+    "code_workspace": null
    },
    "fields": [],
    "hint": "",
@@ -767,6 +773,18 @@
     "agent": {
      "kind": "text",
      "description": "the agent's name"
+    },
+    "changes": {
+     "kind": "object",
+     "description": "with a Code workspace: the files this step changed in the project, {files: [{path, status}], total}"
+    },
+    "project": {
+     "kind": "object",
+     "description": "with a Code workspace: the project, {id, name}"
+    },
+    "source_control": {
+     "kind": "text",
+     "description": "with a Code workspace: the link to the project's Source control, where the person reviews, commits and pushes the changes"
     },
     "<field>": {
      "kind": "any",

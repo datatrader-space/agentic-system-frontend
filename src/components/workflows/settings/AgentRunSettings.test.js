@@ -7,7 +7,7 @@ import AgentRunSettings from './AgentRunSettings.vue'
 import { editorHarness } from '../wfNodeModal.testHarness'
 import { nodeBadge } from '../wfNodeData'
 
-vi.mock('@/services/api', () => ({ default: { get: vi.fn() } }))
+vi.mock('@/services/api', () => ({ default: { get: vi.fn(), listProjects: vi.fn(async () => ({ data: { projects: [] } })) } }))
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null })

@@ -953,12 +953,23 @@ function openLinkedProject() {
   const link = linkedProject(projects.value, route.query)
   if (!link) return
   if (link.project) {
+    scmAsked.value = String(route.query.panel || '') === 'scm'
     openProject(link.project)
     return
   }
   notify.error(t('landing.projectGone'))
   router.replace({ query: link.query })
 }
+// `&panel=scm` (a workflow step's Source control link, ADM-1466): the project opens on its Source control list, once its
+// editor is there; the address then drops it, so a reload does not open the list again.
+const scmAsked = ref(false)
+watch(codeBrowser, (browser) => {
+  if (!browser || !scmAsked.value) return
+  scmAsked.value = false
+  onViewChanges()
+  const { panel: _drop, ...rest } = route.query
+  router.replace({ query: rest })
+})
 // The chat the address names, for the open project's chat panel to open first.
 const linkedChatId = computed(() => (route.query.chat ? String(route.query.chat) : null))
 // A background task's chat, opened from the Tasks panel: its tab in the chat panel (ADM-1328).

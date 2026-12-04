@@ -57,8 +57,13 @@ describe('the registry taken from the server', () => {
     expect(wfDefaultData('vision.draw')).toEqual({ detections: '', labels: true })
     expect(wfPaletteItems().map((i) => i.type)).toEqual(expect.arrayContaining(['vision.model', 'vision.filter', 'vision.crop', 'vision.draw']))
     const inputs = wfFields('trigger.manual').find((f) => f.key === 'inputs')
-    expect(inputs.cols.map((c) => c.key)).toEqual(['key', 'type', 'default'])
+    expect(inputs.cols.map((c) => c.key)).toEqual(['key', 'type', 'default', 'required'])
     expect(inputs.cols[1].options).toEqual([['text', 'Text'], ['image', 'Image']])
+    // ADM-1466: a manual input can be marked Required, a checkbox column.
+    expect(inputs.cols[3]).toMatchObject({ key: 'required', type: 'boolean', ph: 'Required' })
+    // ADM-1466: a Run agent step may name a Code workspace, and says what it changed there.
+    expect(wfDefaultData('agent.run')).toMatchObject({ code_workspace: null })
+    expect(Object.keys(wfDef('agent.run').outputs)).toEqual(expect.arrayContaining(['changes', 'project', 'source_control']))
   })
 
   it('maps frame_mode: the frame trigger, the vision steps, the flow steps (ADM-1413) and a Data table or SQL database Insert may run on a camera frame', () => {
