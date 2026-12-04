@@ -11,7 +11,7 @@ import {
   recordingsApi, dayRange, windowText, sizeText, dayPriceText, connectorAddressProblem, CONNECTOR_ADDRESS_HELP,
   historyRows, monthText, spendItems, connectorRows, connectorLine,
   linksFresh, LINKS_FRESH_MS, canUseRecording, recordingWhen, keptUntilText, cameraChoices, storageText, deletionText, deletionWhy, RECORDING_STATES,
-  streamWhat, codesRead, frameCodesText, formFromScan, pairingApi, CODE_VALUE_LIMIT, isPairingLink, PAIRING_SCANNED,
+  streamWhat, formFromScan, pairingApi, isPairingLink, PAIRING_SCANNED, NO_STREAM_WORKFLOW,
 } from '../src/api/streaming.js';
 import { timeAgo } from '../src/api/workspace.js';
 
@@ -145,12 +145,12 @@ test('a start sends an address as JSON and a video as multipart, with the worksp
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 201, headers: { 'content-type': 'application/json' } }); };
   try {
-    await streamingApi.start({ project: 'leads', model: 1, fps: 2, address: 'rtsp://cam.example.com/live' });
+    await streamingApi.start({ project: 'leads', workflow: '12', fps: 2, address: 'rtsp://cam.example.com/live' });
     const file = new File([new Uint8Array([0, 0, 0, 24])], 'walk.mp4', { type: 'video/mp4' });
-    await streamingApi.start({ project: 'leads', model: 1, fps: 1, file });
+    await streamingApi.start({ project: 'leads', workflow: '12', fps: 1, file });
   } finally { globalThis.fetch = realFetch; }
   assert.equal(calls[0].url, '/api/training-data/app/workspace/streams/');
-  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', model: 1, fps: 2, address: 'rtsp://cam.example.com/live' });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: 12, fps: 2, address: 'rtsp://cam.example.com/live' });
   assert.ok(calls[1].init.body instanceof FormData);
   assert.equal(calls[1].init.body.get('fps'), '1');
   assert.equal(calls[1].init.body.get('file').name, 'walk.mp4');
@@ -345,8 +345,8 @@ test('the video sources calls use the contract\'s paths and bodies, with the wor
     await videoSources.update(4, { password: 'new' });
     await videoSources.check(4);
     await videoSources.remove(4);
-    await streamingApi.start({ project: 'leads', model: 2, fps: 1, source: 4, continuous: true });
-    await streamingApi.start({ project: 'leads', model: 2, fps: 2, source: 4 });
+    await streamingApi.start({ project: 'leads', workflow: 2, fps: 1, source: 4, continuous: true });
+    await streamingApi.start({ project: 'leads', workflow: 2, fps: 2, source: 4 });
   } finally {
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
@@ -360,8 +360,8 @@ test('the video sources calls use the contract\'s paths and bodies, with the wor
   for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], '7');
   assert.deepEqual(JSON.parse(calls[2].init.body), { name: 'Door', kind: 'url', address: 'rtsp://cam.example.com/live', consent: true });
   assert.deepEqual(JSON.parse(calls[4].init.body), { password: 'new' });
-  assert.deepEqual(JSON.parse(calls[7].init.body), { project: 'leads', model: 2, fps: 1, source: 4, continuous: true });
-  assert.deepEqual(JSON.parse(calls[8].init.body), { project: 'leads', model: 2, fps: 2, source: 4, continuous: false });
+  assert.deepEqual(JSON.parse(calls[7].init.body), { project: 'leads', workflow: 2, fps: 1, source: 4, continuous: true });
+  assert.deepEqual(JSON.parse(calls[8].init.body), { project: 'leads', workflow: 2, fps: 2, source: 4, continuous: false });
 });
 
 // ── live view ────────────────────────────────────────────────────────────────────────────────────
@@ -537,57 +537,20 @@ test('removing a camera keeps its recordings unless the person chose to delete t
   ]);
 });
 
-// ── barcodes (backend barcodes.py) and scan to add (camera_pairing.py) ────────────────────────────
-test('what runs on a stream is said: the model, the model and the barcode reader, or the reader alone', () => {
-  const model = { number: 1, name: 'walls', version: '1.0.0' };
-  assert.equal(streamWhat({ model, read_codes: false }), 'walls 1.0.0');
-  assert.equal(streamWhat({ model, read_codes: true }), 'walls 1.0.0 and the barcode reader');
-  assert.equal(streamWhat({ model: null, read_codes: true }), 'Barcode reader');
+// ── what a stream shows (ADM-1448 D4: a workflow, never a model or the barcode reader) and scan to add ─────────
+test('what runs on a stream is its workflow and version; a stream from before workflows says so', () => {
+  assert.equal(streamWhat({ workflow: { id: 12, name: 'Desk watch', version: 3 } }), 'Workflow: Desk watch v3');
+  // A row without a model, a detector or barcodes (the server sends none of them now) still says its workflow.
+  assert.equal(streamWhat({ id: 1, workflow: { id: 4, name: 'Gate', version: 1 }, inputs: { classes: ['car'] }, on_machine: false }), 'Workflow: Gate v1');
+  assert.equal(streamWhat({ workflow: null }), NO_STREAM_WORKFLOW);
+  assert.equal(streamWhat(null), NO_STREAM_WORKFLOW);
+  // The retired fields, should an old page still hold them, are not read.
+  assert.equal(streamWhat({ model: { name: 'walls', version: '1.0.0' }, read_codes: true, workflow: null }), NO_STREAM_WORKFLOW);
 });
 
-test('the codes read are listed newest first as the server gives them, as text, cut to their limit', () => {
-  const stream = { codes: [
-    { frame: 9, t: 9, type: 'QR Code', value: 'BOX-2' },
-    { frame: 3, t: 3.5, type: 'EAN-13', value: '4006381333931' },
-    { frame: 1, t: 1, type: 'QR Code', value: '' },
-    null,
-    { frame: 0, t: 0, type: 'QR Code', value: 'X'.repeat(CODE_VALUE_LIMIT + 50) },
-  ] };
-  const rows = codesRead(stream);
-  assert.deepEqual(rows.slice(0, 2).map(r => [r.type, r.value, r.frame, r.t]), [['QR Code', 'BOX-2', 9, 9], ['EAN-13', '4006381333931', 3, 3.5]]);
-  assert.equal(rows.length, 3);                                   // an empty value and a non-row are left out
-  assert.equal(rows[2].value.length, CODE_VALUE_LIMIT);
-  assert.deepEqual(codesRead({}), []);
-  assert.equal(codesRead(stream, 1).length, 1);
-});
-
-test('a frame\'s barcodes are read out with its answer, or alone for the reader alone', () => {
-  assert.equal(frameCodesText({ codes: [{ type: 'QR Code', value: 'A' }, { type: 'Code 128', value: 'B' }] }), 'QR Code A; Code 128 B');
-  assert.equal(frameCodesText({ codes: [] }), 'no code');
-  assert.equal(frameCodesText({ codes_error: 'This frame could not be read for barcodes.' }), 'Not read for barcodes: This frame could not be read for barcodes.');
-  assert.equal(frameCodesText({ classes: { wall: 1 } }), '');
-  assert.equal(countsSaid({ frame: 2, t: 2, codes: [{ type: 'QR Code', value: 'LOT-7' }] }), 'Frame 3 at 0:02: QR Code LOT-7.');
-  assert.equal(countsSaid({ frame: 0, t: 0, classes: { wall: 2 }, codes: [] }), 'Frame 1 at 0:00: wall 2; barcodes: no code.');
+test('a frame read out says what it found, never barcodes', () => {
+  assert.equal(countsSaid({ frame: 0, t: 0, classes: { wall: 2 }, codes: [{ type: 'QR Code', value: 'LOT-7' }] }), 'Frame 1 at 0:00: wall 2.');
   assert.equal(countsSaid({ frame: 0, t: 0, classes: { wall: 2 } }), 'Frame 1 at 0:00: wall 2.');
-});
-
-test('a start that reads barcodes says so, and one without a model sends none', async () => {
-  const calls = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 201, headers: { 'content-type': 'application/json' } }); };
-  try {
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, address: 'rtsp://cam.example.com/live', readCodes: true });
-    await streamingApi.start({ project: 'leads', model: 2, fps: 1, source: 4, continuous: true, readCodes: true });
-    const file = new File([new Uint8Array([0, 0, 0, 24])], 'walk.mp4', { type: 'video/mp4' });
-    await streamingApi.start({ project: 'leads', model: null, fps: 2, file, readCodes: true });
-    await streamingApi.start({ project: 'leads', model: 1, fps: 1, address: 'rtsp://cam.example.com/live', readCodes: false });
-  } finally { globalThis.fetch = realFetch; }
-  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', fps: 1, address: 'rtsp://cam.example.com/live', read_codes: true });
-  assert.deepEqual(JSON.parse(calls[1].init.body), { project: 'leads', model: 2, fps: 1, source: 4, continuous: true, read_codes: true });
-  const form = calls[2].init.body;
-  assert.equal(form.get('model'), null);
-  assert.equal(form.get('read_codes'), 'true');
-  assert.deepEqual(JSON.parse(calls[3].init.body), { project: 'leads', model: 1, fps: 1, address: 'rtsp://cam.example.com/live' });
 });
 
 test('a scan of AADML\'s own pairing code is never taken as a camera (live, 2026-11-18)', () => {
@@ -633,7 +596,7 @@ test('the pairing calls use the contract\'s paths, with the workspace', async ()
 import * as streamingModule from '../src/api/streaming.js';
 import {
   streamEvents, matchedText, eventTime, eventName, eventWorkflow, workflowLinkOf,
-  workflowFromCamera, CAMERA_TRIGGER, readCalls, readPriceText, callsAFrame, chargeText,
+  workflowFromCamera, CAMERA_TRIGGER, chargeText,
 } from '../src/api/streaming.js';
 
 async function asked(call) {
@@ -690,19 +653,10 @@ test('Build a workflow opens the builder with this camera\'s event trigger', () 
   assert.equal(workflowFromCamera({ id: 12, name: 'Gate', workspace: { id: '7&x=1' } }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate');
 });
 
-test('a barcode read costs the server\'s share of a photo call, a tenth by default, and the dialog says it', () => {
-  assert.equal(readCalls({ photo_calls_a_read: '0.1' }), 0.1);
-  assert.equal(readCalls({ photo_calls_a_read: '0.25' }), 0.25);
-  for (const none of [null, {}, { photo_calls_a_read: '0' }, { photo_calls_a_read: 'x' }]) assert.equal(readCalls(none), 0.1);
-  assert.equal(readPriceText(0.1), 'a tenth of a photo call');
-  assert.equal(readPriceText(1), 'one photo call');
-  assert.equal(readPriceText(0.25), '0.25 of a photo call');
-  assert.equal(readPriceText(2), '2 photo calls');
-  const codes = { photo_calls_a_read: '0.1' };
-  assert.equal(callsAFrame({ useModel: true, readCodes: true, codes }), 1.1);
-  assert.equal(chargeText({ useModel: true, readCodes: false, codes, fps: 1 }), 'Each frame is one photo call from your balance: at 1 a second, 3,600 photo calls an hour.');
-  assert.equal(chargeText({ useModel: false, readCodes: true, codes, fps: 2 }), 'Each frame read costs a tenth of a photo call from your balance: at 2 a second, 720 photo calls an hour.');
-  assert.equal(chargeText({ useModel: true, readCodes: true, codes, fps: 1 }), 'Each frame is charged for the model and for reading its barcodes (a tenth of a photo call) from your balance: at 1 a second, 3,960 photo calls an hour.');
+test('a continuous stream says what an hour of it is: frames charged by the workflow\'s paid steps', () => {
+  assert.equal(chargeText({ fps: 1 }), "Each frame is charged by the workflow's paid steps, from your balance: at 1 a second, 3,600 frames an hour, fewer with Skip still frames.");
+  assert.match(chargeText({ fps: 2 }), /7,200 frames an hour/);
+  assert.match(chargeText(), /3,600 frames an hour/);
 });
 
 test('events are asked for on the camera own path, with the workspace', async () => {
@@ -712,9 +666,9 @@ test('events are asked for on the camera own path, with the workspace', async ()
 });
 
 test('a recording used in a project is started by its id, never as a continuous stream', async () => {
-  const seen = await asked(() => streamingApi.start({ project: 'leads', model: 1, fps: 1, recording: 5, continuous: true }));
+  const seen = await asked(() => streamingApi.start({ project: 'leads', workflow: '3', fps: 1, recording: 5, continuous: true }));
   assert.equal(seen.url, '/api/training-data/app/workspace/streams/');
-  assert.deepEqual(JSON.parse(seen.init.body), { project: 'leads', model: 1, fps: 1, recording: 5 });
+  assert.deepEqual(JSON.parse(seen.init.body), { project: 'leads', workflow: 3, fps: 1, recording: 5 });
 });
 
 // ── RTMP streams (CLOUD_STREAMING_PLAN.md §14) ──
@@ -810,54 +764,67 @@ test('a recording scheduled for deletion says when and why (the 14-day recovery 
 
 // ── a workflow answers the frames (VISION_WORKFLOWS_PLAN.md 5.2, ADM-1351 phase 2) ─────────────
 import {
-  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW,
+  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, NO_WORKFLOW_TO_START,
 } from '../src/api/streaming.js';
 
-test('a stream answered by a workflow posts the workflow and the project, never a model, detector or find', async () => {
+const RETIRED = ['model', 'detector', 'find', 'read_codes', 'listen', 'sound_model'];
+
+test('a start sends the workflow, the project and its inputs, and never a retired choice (ADM-1448 D4)', async () => {
   const calls = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 201, headers: { 'content-type': 'application/json' } }); };
+  const inputs = { classes: ['person', 'car'], threshold: 0.4, alarm: true };
   try {
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 4, continuous: true, workflow: '12', detector: '', find: '' });
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, address: 'rtsp://cam.example.com/live', workflow: 12, readCodes: true });
-    await streamingApi.start({ project: 'leads', model: null, fps: 2, file: new File(['x'], 'walk.mp4', { type: 'video/mp4' }), workflow: '12' });
-    await streamingApi.start({ project: 'leads', model: 1, fps: 1, source: 4, workflow: '' });
+    // Retired choices handed in by an older caller are not sent: the server refuses them by name.
+    await streamingApi.start({ project: 'leads', model: 1, fps: 1, source: 4, continuous: true, workflow: '12', detector: 'd', find: 'x',
+      readCodes: true, listen: true, soundModel: 'yamnet', inputs, skipStill: true });
+    await streamingApi.start({ project: 'leads', fps: 1, address: 'rtsp://cam.example.com/live', workflow: 12, listenConsent: true, inputs: {} });
+    await streamingApi.start({ project: 'leads', fps: 2, file: new File(['x'], 'walk.mp4', { type: 'video/mp4' }), workflow: '12', inputs, listenConsent: true });
+    await streamingApi.start({ project: 'leads', fps: 1, recording: 9, workflow: '12', inputs });
   } finally { globalThis.fetch = realFetch; }
-  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', fps: 1, source: 4, continuous: true, workflow: 12 });
-  assert.deepEqual(JSON.parse(calls[1].init.body), { project: 'leads', fps: 1, address: 'rtsp://cam.example.com/live', workflow: 12, read_codes: true });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: 12, fps: 1, source: 4, continuous: true, skip_still: true, inputs });
+  // No inputs set: none sent (the server's defaults).
+  assert.deepEqual(JSON.parse(calls[1].init.body), { project: 'leads', workflow: 12, fps: 1, address: 'rtsp://cam.example.com/live', listen_consent: true });
   const form = calls[2].init.body;
   assert.ok(form instanceof FormData);
   assert.equal(form.get('workflow'), '12');
-  assert.equal(form.get('model'), null);
   assert.equal(form.get('project'), 'leads');
-  // No workflow chosen: none is sent.
-  assert.deepEqual(JSON.parse(calls[3].init.body), { project: 'leads', model: 1, fps: 1, source: 4, continuous: false });
+  assert.equal(form.get('listen_consent'), 'true');
+  // The multipart upload carries the inputs as JSON text.
+  assert.deepEqual(JSON.parse(form.get('inputs')), inputs);
+  assert.deepEqual(JSON.parse(calls[3].init.body), { project: 'leads', workflow: 12, fps: 1, recording: 9, inputs });
+  for (const call of [calls[0], calls[1], calls[3]]) for (const name of RETIRED) assert.equal(name in JSON.parse(call.init.body), false, name);
+  for (const name of RETIRED) assert.equal(form.get(name), null, name);
 });
 
-test('a workflow stream says its workflow and version where the model name is shown, and its counts are shown', () => {
-  const stream = { model: null, detector: null, find: [], workflow: { id: 12, name: 'Desk watch', version: 3 }, read_codes: false };
+test('a workflow stream says its workflow and version, and its counts are shown', () => {
+  const stream = { workflow: { id: 12, name: 'Desk watch', version: 3 }, inputs: {} };
   assert.equal(streamWhat(stream), 'Workflow: Desk watch v3');
-  assert.equal(streamWhat({ ...stream, read_codes: true }), 'Workflow: Desk watch v3 and the barcode reader');
   assert.equal(answersFrames(stream), true);
-  assert.equal(answersFrames({ model: null, detector: { key: 'd', name: 'People' }, find: [] }), true);
-  assert.equal(answersFrames({ model: null, detector: null, find: ['person'] }), true);
-  assert.equal(answersFrames({ model: { number: 1 } }), true);
-  assert.equal(answersFrames({ model: null, detector: null, find: [], workflow: null, read_codes: true }), false);
+  // A stream from before workflows counts when its newest answer has classes.
+  assert.equal(answersFrames({ workflow: null, last: { classes: { wall: 1 } } }), true);
+  assert.equal(answersFrames({ workflow: null, last: { codes: [] } }), false);
   assert.equal(answersFrames(null), false);
   // Its frame answer has a detector's shape: objects with fractional boxes and classes, read as counts.
   const last = { frame: 4, t: 4, objects: [{ class: 'person', score: 0.9, box: [0.1, 0.2, 0.3, 0.4] }], classes: { person: 1 } };
   assert.equal(classesText(last), 'person 1');
 });
 
-test('the dialog lists the published frame workflows as the server gives them, and says how to make one', () => {
+test('the dialog lists the published frame workflows with their Inputs, and says how to make one', () => {
   // `listens` (ADM-1448 Phase 2): a workflow with a Sounds heard step, whose stream asks the listening consent.
-  assert.deepEqual(workflowChoices({ workflows: [{ id: 12, name: 'Desk watch', version: 3 }, null, { id: 13, name: '', version: 1, listens: true }] }),
-    [{ id: '12', label: 'Desk watch v3', listens: false }, { id: '13', label: 'Workflow 13 v1', listens: true }]);
+  // `inputs` (Phase 4): the trigger's Inputs, cleaned; null when the row does not list them (a batch's rows).
+  assert.deepEqual(workflowChoices({ workflows: [
+    { id: 12, name: 'Desk watch', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'bad name', type: 'text' }, { name: 'min', type: 'number', default: '0.5' }] },
+    null, { id: 13, name: '', version: 1, listens: true }] }),
+  [{ id: '12', label: 'Desk watch v3', listens: false, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'min', type: 'number', default: 0.5 }] },
+    { id: '13', label: 'Workflow 13 v1', listens: true, inputs: null }]);
   assert.deepEqual(workflowChoices({}), []);
   assert.deepEqual(workflowChoices(null), []);
   assert.equal(WORKFLOW_BUILDER_PATH, '/dashboard/workflow-builder');
+  assert.equal(WORKFLOW_EXAMPLES_PATH, '/dashboard/workflow-builder?examples=1');
   assert.match(NO_FRAME_WORKFLOW, /starts with "Each camera frame", then publish it/);
-  assert.match(chargeText({ workflow: true, fps: 2 }), /^Each Find objects step of the workflow is charged on each frame.*7,200 frames an hour/);
+  assert.match(NO_FRAME_WORKFLOW, /Start from an example/);
+  assert.match(NO_WORKFLOW_TO_START, /needs a workflow/);
 });
 
 // ── the annotated video (VISION_WORKFLOWS_PLAN.md 5.3, ADM-1351 phase 3) ─────────────────────────────────────────

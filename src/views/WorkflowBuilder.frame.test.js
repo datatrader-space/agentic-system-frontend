@@ -23,18 +23,20 @@ const GRAPH = {
 }
 const apiMock = vi.hoisted(() => ({}))
 vi.mock('@/services/api', () => ({ default: apiMock }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '9' }, query: {} }), useRouter: () => ({ push: vi.fn() }), onBeforeRouteLeave: vi.fn() }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '9' }, query: {} }), useRouter: () => ({ push: routerPush }), onBeforeRouteLeave: vi.fn() }))
 vi.mock('@/composables/useHelpAssistant', () => ({ useHelpAssistant: () => ({ openAssistant: vi.fn() }) }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 const canvasApi = vi.hoisted(() => ({ addNote: vi.fn(() => true), focusNode: vi.fn(async () => true), select: vi.fn(), fit: vi.fn(), selectedIds: () => ({ nodeIds: [], edgeIds: [] }), focusedItem: () => null }))
 vi.mock('@/components/workflows/WfCanvas.vue', () => ({ default: defineComponent({ name: 'WfCanvas', setup(_p, { expose }) { expose(canvasApi); return () => h('div', { class: 'stub-canvas' }) } }) }))
 const stub = (name) => ({ default: defineComponent({ name, props: ['open', 'nodeId', 'explain'], emits: ['update:open'], setup: (p) => () => h('div', { class: `stub-${name}`, 'data-open': String(!!p.open), 'data-node': p.nodeId || '', 'data-explain': p.explain ? p.explain.status : '' }) }) })
-vi.mock('@/components/workflows/WfConsole.vue', () => stub('WfConsole'))
+const consoleApi = vi.hoisted(() => ({ showTab: vi.fn(), refresh: vi.fn() }))
+vi.mock('@/components/workflows/WfConsole.vue', () => ({ default: defineComponent({ name: 'WfConsole', props: ['open', 'frame'], emits: ['update:open'], setup(p, { expose }) { expose(consoleApi); return () => h('div', { class: 'stub-WfConsole', 'data-open': String(!!p.open), 'data-frame': String(!!p.frame) }) } }) }))
 vi.mock('@/components/workflows/WfNodePicker.vue', () => stub('WfNodePicker'))
 vi.mock('@/components/workflows/WfNodeModal.vue', () => stub('WfNodeModal'))
 vi.mock('@/components/workflows/WfAgentBar.vue', () => stub('WfAgentBar'))
 
 const { default: WorkflowBuilder } = await import('./WorkflowBuilder.vue')
+const routerPush = vi.hoisted(() => vi.fn())
 
 let wrapper
 beforeEach(() => {
@@ -152,5 +154,28 @@ describe('the builder frame on the page', () => {
     expect(apiMock.explainWorkflowGraph).toHaveBeenCalledWith('9')
     expect(q('.stub-WfAgentBar').dataset.open).toBe('true')
     expect(q('.stub-WfAgentBar').dataset.explain).toBe('done')
+  })
+
+  // ADM-1448 Phase 4: a frame workflow is tested in the console's Test tab (the run panel), never as a run.
+  it('a frame workflow: Test opens the console on its Test tab, and no run starts', async () => {
+    const frame = JSON.parse(JSON.stringify(GRAPH))
+    frame.graph.nodes = [{ id: 'cam', type: 'trigger.frame', position: { x: 0, y: 0 }, data: { inputs: [] } }]
+    frame.graph.edges = []
+    apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: frame, all_graphs: [], scripts: [], agents: [] } }))
+    apiMock.startWorkflowGraphRun = vi.fn()
+    await mountPage()
+    expect(q('.stub-WfConsole').dataset.frame).toBe('true')
+    expect(document.body.textContent).toContain('Test runs it here on a photo, a video, your webcam or a camera.')
+    wrapper.findComponent({ name: 'WfCanvas' }).vm.$emit('test-until', 'cam')
+    await flushPromises(); await nextTick()
+    expect(q('.stub-WfConsole').dataset.open).toBe('true')
+    expect(consoleApi.showTab).toHaveBeenCalledWith('test')
+    expect(apiMock.startWorkflowGraphRun).not.toHaveBeenCalled()
+  })
+
+  it('Get ideas opens the examples of the Workflows list', async () => {
+    await mountPage()
+    wrapper.findComponent({ name: 'WfAgentBar' }).vm.$emit('ideas')
+    expect(routerPush).toHaveBeenCalledWith({ name: 'dashboard-workflow-builder', query: { examples: '1' } })
   })
 })

@@ -15,9 +15,10 @@ const SLOW = 30000;
 
 export const batchApi = {
   list: () => apiFetch(`${APP}/workspace/batches/`),
-  // One of `model` (its number) and `workflow` (its id): a workflow batch is sent without a model.
-  start: ({ project, model, workflow, source, version, purpose }) => apiFetch(`${APP}/workspace/batches/`, {
-    method: 'POST', body: startBody({ project, model, workflow, source, version, purpose }), timeoutMs: SLOW,
+  // One of `model` (its number) and `workflow` (its id): a workflow batch is sent without a model. `inputs`: the values
+  // of the workflow's frame Inputs ({ name: value }), sent with a workflow only (the server's defaults otherwise).
+  start: ({ project, model, workflow, source, version, purpose, inputs }) => apiFetch(`${APP}/workspace/batches/`, {
+    method: 'POST', body: startBody({ project, model, workflow, source, version, purpose, inputs }), timeoutMs: SLOW,
   }),
   // What a WORKFLOW batch or an evaluation costs before it starts: {purpose, photos, price_usd, estimate_usd, too_many,
   // limit, note}. Refused in the server's words (the same checks as a start); nothing is run or charged.
@@ -29,10 +30,12 @@ export const batchApi = {
 };
 
 export const EVALUATE = 'evaluate';
-export function startBody({ project, model, workflow, source, version, purpose }) {
+export function startBody({ project, model, workflow, source, version, purpose, inputs }) {
   const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
   const head = byWorkflow ? { project, workflow: Number(workflow) } : { project, model };
-  return { ...head, source, ...(source === 'version' ? { version } : {}), ...(purpose === EVALUATE ? { purpose: EVALUATE } : {}) };
+  const values = byWorkflow && inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? inputs : null;
+  return { ...head, source, ...(source === 'version' ? { version } : {}), ...(purpose === EVALUATE ? { purpose: EVALUATE } : {}),
+    ...(values ? { inputs: values } : {}) };
 }
 
 // The results are a file, not JSON: asked for with the person's own session and the selected workspace, as every

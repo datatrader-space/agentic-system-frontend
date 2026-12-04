@@ -31,6 +31,10 @@
           <button type="button" @click="triggerImport" :disabled="creating" class="wf-btn">
             <Upload :size="15" :stroke-width="2" aria-hidden="true" /> Import
           </button>
+          <!-- Start from an example (ADM-1448 Phase 4, D3): the camera examples that replace the built-in templates. -->
+          <button type="button" @click="openExamples" :disabled="creating" class="wf-btn">
+            <Sparkles :size="15" :stroke-width="2" aria-hidden="true" /> Start from an example
+          </button>
           <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" aria-label="Workflow JSON file to import" @change="onImportFile" />
           <button type="button" @click="createNew" :disabled="creating" class="wf-btn wf-btn--primary">
             <Plus :size="15" :stroke-width="2.2" aria-hidden="true" /> {{ creating ? 'Creating…' : 'New workflow' }}
@@ -85,7 +89,12 @@
       <div v-else-if="!graphs.length" class="wf-list__empty rounded-[10px] py-16 text-center">
         <p class="wf-list__soft text-sm font-medium">No workflows yet</p>
         <p class="wf-list__faint text-xs mt-1">Build your first graph: a trigger → an agent → an action.</p>
-        <button type="button" @click="createNew" class="wf-btn wf-btn--soft mt-4">Create your first workflow</button>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button type="button" @click="createNew" :disabled="creating" class="wf-btn wf-btn--soft">Create your first workflow</button>
+          <button type="button" @click="openExamples" :disabled="creating" class="wf-btn">
+            <Sparkles :size="15" :stroke-width="2" aria-hidden="true" /> Start from an example
+          </button>
+        </div>
       </div>
 
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -174,6 +183,7 @@
 
     <WfMoveDialog v-model:open="moveOpen" :workflow="moveTarget" :folders="org.folders.value" :busy="moving" @move="onMoveChosen" />
     <WfLabelsDialog v-model:open="labelsOpen" :workflow="labelsTarget" :org="org" @saved="onLabelsSaved" />
+    <WfExamplesDialog :open="examplesOpen" :busy="creating" @update:open="setExamplesOpen" @copied="onExampleCopied" />
   </div>
 </template>
 
@@ -182,7 +192,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Activity, Archive, ArchiveRestore, ArrowRight, Copy, Download, Folder, FolderInput, LayoutTemplate, MoreVertical, Plus,
-  Table2, Tag, Upload, Users, Workflow,
+  Sparkles, Table2, Tag, Upload, Users, Workflow,
 } from 'lucide-vue-next'
 import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem } from 'reka-ui'
 import api from '../services/api'
@@ -191,6 +201,8 @@ import WfFolderNav from '../components/workflow-list/WfFolderNav.vue'
 import WfLabelChip from '../components/workflow-list/WfLabelChip.vue'
 import WfMoveDialog from '../components/workflow-list/WfMoveDialog.vue'
 import WfLabelsDialog from '../components/workflow-list/WfLabelsDialog.vue'
+import WfExamplesDialog from '../components/workflow-list/WfExamplesDialog.vue'
+import { copiedMessage } from '../components/workflow-list/workflowExamples'
 import { WORKFLOW_DRAG_TYPE } from '../components/workflow-list/workflowDrag'
 import { useWorkflowOrganize } from '@/composables/useWorkflowOrganize'
 import { notify } from '@/composables/useNotify'
@@ -400,6 +412,23 @@ async function createFromCamera(starter) {
   } finally {
     creating.value = false
   }
+}
+
+// ── Start from an example (ADM-1448 Phase 4, D3) ──────────────────────────────────────────────────────────────────
+// The gallery is in the address (?examples=1: Training Data links there), so a reload or a link opens it again.
+const examplesOpen = ref(queryText(route?.query?.examples) === '1')
+function setExamplesOpen(value) {
+  examplesOpen.value = !!value
+  router.replace?.({ query: { ...(route?.query || {}), examples: value ? '1' : undefined } })
+}
+function openExamples() { if (!creating.value) setExamplesOpen(true) }
+// The copy is made in the active workspace as drafts; the first (the frame workflow) opens in the builder, and the
+// notification names every one made and says where the second is.
+function onExampleCopied({ example, workflows }) {
+  // Leave ?examples=1 off this page's history entry, so Back returns to the list, not to the gallery.
+  setExamplesOpen(false)
+  notify.success(copiedMessage(example, workflows), workflows.length > 1 ? { timeout: 10000 } : undefined)
+  router.push(`/dashboard/workflow-builder/${workflows[0].id}`)
 }
 
 // ── Folders and labels (ADM-1413) ─────────────────────────────────────────────────────────────────────────────────

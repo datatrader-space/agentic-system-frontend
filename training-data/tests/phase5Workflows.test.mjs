@@ -226,14 +226,14 @@ test('the video and stream routes have copyable examples with the key never fill
 
 // ── 4. Run on the machine ──────────────────────────────────────────────────────────────────────────
 test('a workflow on a connector camera is started with on_machine and nothing else chosen', async () => {
-  const calls = await capture(() => streamingApi.start({ project: 'yard', model: null, fps: 1, source: 5, continuous: true, workflow: '7',
-    onMachine: true, readCodes: true, skipStill: true }), '{}', 201);
+  const calls = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, continuous: true, workflow: '7',
+    onMachine: true, skipStill: true, listenConsent: true }), '{}', 201);
   assert.deepEqual(sent(calls[0]), { project: 'yard', fps: 1, source: 5, workflow: 7, on_machine: true });
-  const plain = await capture(() => streamingApi.start({ project: 'yard', model: null, fps: 1, source: 5, continuous: true, workflow: '7' }), '{}', 201);
+  const plain = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, continuous: true, workflow: '7' }), '{}', 201);
   assert.equal('on_machine' in sent(plain[0]), false);
-  // Without a workflow it is never sent: a model stream on the machine does not exist.
-  const model = await capture(() => streamingApi.start({ project: 'yard', model: 2, fps: 1, source: 5, onMachine: true }), '{}', 201);
-  assert.equal('on_machine' in sent(model[0]), false);
+  // The workflow's Inputs go with it (ADM-1448 Phase 4).
+  const valued = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, workflow: '7', onMachine: true, inputs: { min: 2 } }), '{}', 201);
+  assert.deepEqual(sent(valued[0]), { project: 'yard', fps: 1, source: 5, workflow: 7, on_machine: true, inputs: { min: 2 } });
 });
 
 test('the offer is for a connector camera only, and a row says it runs on the machine when the server says so', () => {

@@ -143,10 +143,18 @@ test('a workflow batch is sent with the workflow id and no model; a model batch 
   assert.deepEqual(startBody({ project: 'leads', workflow: '12', model: 2, source: 'all', version: '' }), { project: 'leads', workflow: 12, source: 'all' });
   assert.deepEqual(startBody({ project: 'leads', workflow: 12, source: 'version', version: 'test-v1' }), { project: 'leads', workflow: 12, source: 'version', version: 'test-v1' });
   assert.deepEqual(startBody({ project: 'leads', model: 2, workflow: '', source: 'all' }), { project: 'leads', model: 2, source: 'all' });
+  // A workflow's Inputs are sent with it, and never with a model or when none is set.
+  assert.deepEqual(startBody({ project: 'leads', workflow: '12', source: 'all', inputs: { classes: ['car'], min: 0.5 } }),
+    { project: 'leads', workflow: 12, source: 'all', inputs: { classes: ['car'], min: 0.5 } });
+  assert.deepEqual(startBody({ project: 'leads', workflow: '12', source: 'all', inputs: {} }), { project: 'leads', workflow: 12, source: 'all' });
+  assert.deepEqual(startBody({ project: 'leads', model: 2, source: 'all', inputs: { min: 1 } }), { project: 'leads', model: 2, source: 'all' });
 });
 
 test('the workflows a batch may use are listed as "name vN"', () => {
-  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3 }, null] }), [{ id: '12', label: 'Desk check v3', listens: false }]);
+  // A batch's rows carry no `inputs` (backend frames.frame_workflows): null, so no field is shown and the defaults run.
+  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3 }, null] }), [{ id: '12', label: 'Desk check v3', listens: false, inputs: null }]);
+  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'on', type: 'boolean', default: 'yes' }] }] })[0].inputs,
+    [{ name: 'on', type: 'boolean', default: true }]);
   assert.deepEqual(batchWorkflows({}), []);
   assert.deepEqual(batchWorkflows(undefined), []);
 });

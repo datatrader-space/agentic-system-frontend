@@ -1,8 +1,9 @@
 // The workspace Deployments page's Cloud Streaming tab (backend: training_models_data/streaming_api.py —
 // workspace/streams/, workspace/streams/<id>/, …/stop/, …/results/, and workspace/video-sources/ for the saved cameras,
-// CLOUD_STREAMING_PLAN.md section 7). A photo model answers the frames of a video: an uploaded file, a stream address
+// CLOUD_STREAMING_PLAN.md section 7). A workflow answers the frames of a video: an uploaded file, a stream address
 // or a saved video source. Every rule is the backend's; the checks here only say early what it would say.
 import { activeWorkspace, ApiError, apiFetch } from './client.js';
+import { cleanInputs } from '../../../src/utils/frameInputs.js';
 import { timeAgo, usdText } from './workspace.js';
 import { usd } from './costBenchmark.js';
 
@@ -17,53 +18,42 @@ export const POLL_MS = 2000;
 export const streamingApi = {
   list: () => apiFetch(`${APP}/workspace/streams/`, { timeoutMs: SLOW }),
   get: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/`),
-  // An address or a saved source goes as JSON; a video as multipart, with the same fields. Only a saved source may run
-  // continuously (until it is stopped, the balance runs out or the camera stops answering). `readCodes`: read the
-  // barcodes of each frame too, or alone when there is no `model` (null: none is sent).
-  // `detector`: the key of the hosted detector chosen (a camera model AADML hosts, never on AADML's server); `find`:
-  // names SAM 3 finds in each frame ("person, red helmet"); `skipStill`: a frame nearly the same as the last one
-  // answered is not sent (SMART_CAMERA_AI_PLAN.md Phase A). `workflow`: the id of a published frame workflow (one that
-  // starts with "Each camera frame", VISION_WORKFLOWS_PLAN.md 5.2) that answers each frame instead of a model; the
-  // project is still sent. One of model, detector, find and workflow at most. `soundModel`: the hosted sound model it
-  // is listened with. `listenConsent` alone (ADM-1448 Phase 2): the chosen workflow has a Sounds heard step, which
-  // listens with its own sound model; the stream sends only the consent, never a sound model of its own.
-  // `onMachine` (ADM-1448 Phase 5, backend machine_frames.start): the workflow runs ON the machine of a connector camera
-  // (a saved camera of the person's connected machine); sent only with a saved source and a workflow, nothing else.
-  start: ({ project, model, fps, address, file, source, continuous, readCodes, recording, detector, find, skipStill, listen,
-    soundModel, workflow, listenConsent, onMachine }) => {
-    const noModel = model === null || model === undefined || model === '';
-    const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
-    const extra = { ...(byWorkflow ? { workflow: Number(workflow) } : {}), ...(readCodes ? { read_codes: true } : {}), ...(detector ? { detector } : {}),
-      ...(find ? { find } : {}), ...(skipStill ? { skip_still: true } : {}),
-      ...(listen ? { listen: true, listen_consent: true, ...(soundModel ? { sound_model: soundModel } : {}) } : {}),
-      ...(!listen && listenConsent ? { listen_consent: true } : {}) };
-    const head = noModel ? { project } : { project, model };
+  // A stream runs a workflow, and only a workflow (ADM-1448 D4): `workflow` (the id of a published workflow that starts
+  // with "Each camera frame", VISION_WORKFLOWS_PLAN.md 5.2) is required, with the project. An address, a saved source
+  // or a recording goes as JSON; a video as multipart, with the same fields. Only a saved source may run continuously
+  // (until it is stopped, the balance runs out or the camera stops answering). `inputs`: the values of the workflow's
+  // frame Inputs ({ name: value }, frameInputs.inputsPayload; JSON text in the multipart upload). `skipStill`: a frame
+  // nearly the same as the last one answered is not sent. `listenConsent`: the workflow has a Sounds heard step (its row
+  // says `listens`), which listens with its own sound model. `onMachine` (ADM-1448 Phase 5, backend
+  // machine_frames.start): the workflow runs ON the machine of a connector camera (a saved camera of the person's
+  // connected machine); sent only with a saved source. The model, detector, find, barcode and sound choices are retired
+  // (the server refuses them by name): they are steps of the workflow.
+  start: ({ project, workflow, fps, address, file, source, continuous, recording, skipStill, listenConsent, onMachine, inputs }) => {
+    const given = value => value !== undefined && value !== null && value !== '';
+    const values = inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? inputs : null;
+    const head = { project, workflow: Number(workflow), fps };
+    const extra = { ...(skipStill ? { skip_still: true } : {}), ...(listenConsent ? { listen_consent: true } : {}),
+      ...(values ? { inputs: values } : {}) };
     // A kept recording ("Use in project", CLOUD_STREAMING_PLAN.md §3.5): read in place, never continuous.
-    if (recording !== undefined && recording !== null && recording !== '') {
-      return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, fps, recording, ...extra }, timeoutMs: SLOW });
+    if (given(recording)) {
+      return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, recording, ...extra }, timeoutMs: SLOW });
     }
-    if (source !== undefined && source !== null && source !== '') {
-      if (onMachine && byWorkflow) {
-        return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { project, fps, source, workflow: Number(workflow), on_machine: true }, timeoutMs: SLOW });
+    if (given(source)) {
+      if (onMachine) {
+        return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, source, on_machine: true, ...(values ? { inputs: values } : {}) }, timeoutMs: SLOW });
       }
-      return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, fps, source, continuous: !!continuous, ...extra }, timeoutMs: SLOW });
+      return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, source, continuous: !!continuous, ...extra }, timeoutMs: SLOW });
     }
     if (file) {
       const body = new FormData();
-      body.append('project', project); if (!noModel) body.append('model', String(model)); body.append('fps', String(fps));
-      if (byWorkflow) body.append('workflow', String(Number(workflow)));
-      if (readCodes) body.append('read_codes', 'true');
-      if (detector) body.append('detector', detector);
-      if (find) body.append('find', find);
+      body.append('project', project); body.append('workflow', String(Number(workflow))); body.append('fps', String(fps));
       if (skipStill) body.append('skip_still', 'true');
-      if (listen) {
-        body.append('listen', 'true'); body.append('listen_consent', 'true');
-        if (soundModel) body.append('sound_model', soundModel);
-      } else if (listenConsent) body.append('listen_consent', 'true');
+      if (listenConsent) body.append('listen_consent', 'true');
+      if (values) body.append('inputs', JSON.stringify(values));
       body.append('file', file, file.name);
       return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body, timeoutMs: UPLOAD_MS });
     }
-    return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, fps, address, ...extra }, timeoutMs: SLOW });
+    return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, address, ...extra }, timeoutMs: SLOW });
   },
   stop: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/stop/`, { method: 'POST', body: {}, timeoutMs: SLOW }),
   // The annotated video of a stream whose workflow draws its objects (VISION_WORKFLOWS_PLAN.md 5.3): {url, expires_in},
@@ -463,21 +453,16 @@ export function countsSaid(last) {
   if (!last) return '';
   const where = `Frame ${Number(last.frame) + 1} at ${clockText(last.t)}`;
   if (last.error) return `${where}: no answer. ${last.error}`;
-  // A frame read for barcodes says what it read; a frame of the barcode reader alone has no classes.
-  const codes = frameCodesText(last);
-  if (codes && !last.classes && !last.counts) return `${where}: ${codes}.`;
-  return `${where}: ${classesText(last)}${codes ? `; barcodes: ${codes}` : ''}.`;
+  return `${where}: ${classesText(last)}.`;
 }
 
-// ── barcodes (backend barcodes.py) ───────────────────────────────────────────────────────────────
-// What runs on each frame of a stream: "walls 1.0.0", "walls 1.0.0 and the barcode reader", or "Barcode reader".
+// What answers the frames of a stream: its workflow and the version it pinned, "Workflow: Desk watch v3". A stream
+// started before streams ran workflows only (ADM-1448 D4) has none.
+export const NO_STREAM_WORKFLOW = 'An older stream';
 export function streamWhat(stream) {
-  const model = stream?.workflow ? `Workflow: ${stream.workflow.name} v${stream.workflow.version}`
-    : stream?.model ? `${stream.model.name} ${stream.model.version}`
-    : stream?.detector ? stream.detector.name
-      : Array.isArray(stream?.find) && stream.find.length ? `Finding ${stream.find.join(', ')}` : '';
-  if (!stream?.read_codes) return model;
-  return model ? `${model} and the barcode reader` : 'Barcode reader';
+  const workflow = stream?.workflow;
+  if (!workflow || typeof workflow !== 'object') return NO_STREAM_WORKFLOW;
+  return `Workflow: ${String(workflow.name || `Workflow ${workflow.id ?? ''}`.trim())} v${workflow.version}`;
 }
 
 // A workflow on a connector camera's own machine (ADM-1448 Phase 5, backend machine_frames.py): offered for a saved
@@ -487,28 +472,33 @@ export function streamWhat(stream) {
 export const machineCamera = source => source?.kind === 'connector';
 export const runsOnMachine = stream => stream?.on_machine === true || (stream?.machine_job !== undefined && stream?.machine_job !== null && stream?.machine_job !== false);
 export const ON_MACHINE_HELP = "The workflow runs on the machine the camera is on, so its frames never leave your network; only a model step's picture is sent to AADML, and charged as on AADML. It runs until you stop it. The machine's agent must be new enough, and a workflow with secrets, Sounds heard, a Data table or a database step runs on AADML only.";
-export const ON_MACHINE_ALONE = 'On the machine a camera is answered by the workflow alone: barcodes and sounds are read on AADML only.';
 
-// Whether something answers each frame with objects (a model, the ready detector, Find by name or a workflow), so its
-// counts are shown; a stream that only reads barcodes or listens has none. A workflow's frame answer has the shape of
-// a detector's (objects with fractional boxes, classes).
+// Whether the stream's answers are objects to count: a workflow's frame answer has the shape of a detector's (objects
+// with fractional boxes, classes). A stream from before workflows counts when its newest answer has classes.
 export function answersFrames(stream) {
-  return !!(stream?.model || stream?.detector || stream?.workflow || (Array.isArray(stream?.find) && stream.find.length));
+  return !!stream?.workflow || classesOf(stream?.last).length > 0;
 }
 
-// The workflows a stream may answer its frames with (options.workflows: the published frame workflows of the
-// workspace this person may run), as the start dialog lists them: "Desk watch v3".
+// The workflows a stream or a batch may answer with (options.workflows: the published frame workflows of the workspace
+// this person may run), as the start dialogs list them: { id, label: "Desk watch v3", listens, inputs }. `inputs`: the
+// frame Inputs the row declares, cleaned (frameInputs.cleanInputs), or null when the row does not say (a batch's rows:
+// the server then uses the defaults).
 export function workflowChoices(options) {
   const rows = Array.isArray(options?.workflows) ? options.workflows : [];
   return rows.filter(w => w && w.id !== undefined && w.id !== null)
-    .map(w => ({ id: String(w.id), label: `${String(w.name || `Workflow ${w.id}`)} v${w.version}`, listens: w.listens === true }));
+    .map(w => ({ id: String(w.id), label: `${String(w.name || `Workflow ${w.id}`)} v${w.version}`, listens: w.listens === true,
+      inputs: Array.isArray(w.inputs) ? cleanInputs(w.inputs) : null }));
 }
-// Where a frame workflow is made: the Workflow Builder of AADML (another app of the same site).
+// Where a frame workflow is made: the Workflow Builder of AADML (another app of the same site), and its list with the
+// examples to start from open.
 export const WORKFLOW_BUILDER_PATH = '/dashboard/workflow-builder';
+export const WORKFLOW_EXAMPLES_PATH = '/dashboard/workflow-builder?examples=1';
 // A workflow with a Sounds heard step listens to the camera (ADM-1448 Phase 2): its stream asks the listening consent.
 export const WORKFLOW_LISTENS = "This workflow has a Sounds heard step: the stream listens to the camera with that step's sound model. Nothing of the sound is kept, only what was heard.";
 export const LISTEN_CONSENT = 'The people near this camera are told that its sound is analysed.';
-export const NO_FRAME_WORKFLOW = 'No workflow can answer frames yet. In the Workflow Builder, make one that starts with "Each camera frame", then publish it.';
+export const NO_FRAME_WORKFLOW = 'A stream runs a workflow, and you have none that answers frames yet. Start from an example, or make one that starts with "Each camera frame", then publish it.';
+// Why Start is off then (the empty state above it says the rest).
+export const NO_WORKFLOW_TO_START = 'A stream needs a workflow that answers frames. Start from an example, then publish it.';
 
 // ── what one frame of the chosen workflow costs (ADM-1448 Phase 3; backend frames.frame_cost) ─────────────────────
 // Each step says how it is paid (`charged`): per_image (its price a frame is known), per_second (Custom code (frame):
@@ -576,57 +566,10 @@ export function workflowCostReader(onChange, fetchCost = (id, fps) => streamingA
   };
 }
 
-// The codes a stream read, newest first, as the page lists them: [{ key, type, value, frame, t }]. The server gives
-// them newest first (`codes`); a value is untrusted text, shown as text only and cut to its limit.
-export const CODE_VALUE_LIMIT = 512;
-export function codesRead(stream, most = 50) {
-  const rows = Array.isArray(stream?.codes) ? stream.codes : [];
-  return rows.filter(c => c && typeof c.value === 'string' && c.value)
-    .slice(0, most)
-    .map((c, i) => ({ key: `${c.frame}-${i}`, type: String(c.type || 'Barcode').slice(0, 40), value: c.value.slice(0, CODE_VALUE_LIMIT),
-      frame: Number(c.frame) || 0, t: Number(c.t) || 0 }));
-}
-
-// How many photo calls one frame read for barcodes costs: the server's own figure (options.codes.photo_calls_a_read,
-// the super admin's setting); the owner's default, a tenth, when it says none (CLOUD_STREAMING_PLAN.md section 6).
-export const DEFAULT_READ_CALLS = 0.1;
-export function readCalls(codes) {
-  const calls = Number(codes?.photo_calls_a_read);
-  return Number.isFinite(calls) && calls > 0 ? calls : DEFAULT_READ_CALLS;
-}
-// A read's price in words: "a tenth of a photo call", "one photo call", "0.25 of a photo call", "2 photo calls".
-export function readPriceText(calls) {
-  if (calls === 0.1) return 'a tenth of a photo call';
-  if (calls === 1) return 'one photo call';
-  return calls > 1 ? `${calls} photo calls` : `${calls} of a photo call`;
-}
-// What one frame of a stream costs, in photo calls: one for the model's answer, a read's share for its barcodes.
-export function callsAFrame({ useModel = true, readCodes = false, codes = null, detector = false } = {}) {
-  return (useModel ? 1 : 0) + (readCodes ? readCalls(codes) : 0) + (detector ? readCalls(codes) : 0);
-}
-// What the start dialog says a continuous stream costs: per frame, and in photo calls an hour at ``fps``.
-export function chargeText({ useModel = true, readCodes = false, codes = null, fps = 1, detector = false, find = false, workflow = false } = {}) {
-  const price = readPriceText(readCalls(codes));
-  if (workflow) {
-    return `Each Find objects step of the workflow is charged on each frame, as one photo call is, from your balance${readCodes ? `, and reading its barcodes costs ${price}` : ''}: at ${Number(fps) || 1} a second, ${Math.round((Number(fps) || 1) * 3600).toLocaleString('en-US')} frames an hour, fewer with Skip still frames.`;
-  }
-  if (find) {
-    return `Each frame is one SAM 3 image from your balance${readCodes ? `, and reading its barcodes costs ${price}` : ''}: at ${Number(fps) || 1} a second, ${Math.round((Number(fps) || 1) * 3600).toLocaleString('en-US')} images an hour, fewer with Skip still frames.`;
-  }
-  const calls = callsAFrame({ useModel: useModel && !detector, readCodes, codes, detector });
-  const perHour = Math.round((Number(fps) || 1) * 3600 * calls).toLocaleString('en-US');
-  const each = detector ? `Each frame the ready detector answers costs ${price}${readCodes ? ', and reading its barcodes as much again' : ''}`
-    : useModel && readCodes ? `Each frame is charged for the model and for reading its barcodes (${price})`
-      : readCodes ? `Each frame read costs ${price}` : 'Each frame is one photo call';
-  return `${each} from your balance: at ${Number(fps) || 1} a second, ${perHour} photo calls an hour.`;
-}
-
-// One frame's codes in words: "QR Code SN-1; EAN-13 4006381333931", "no code", or why it was not read.
-export function frameCodesText(answer) {
-  if (!answer) return '';
-  if (answer.codes_error) return `Not read for barcodes: ${answer.codes_error}`;
-  if (!Array.isArray(answer.codes)) return '';
-  return answer.codes.length ? answer.codes.map(c => `${c.type} ${c.value}`).join('; ') : 'no code';
+// What the start dialog says a continuous stream costs: each frame is charged by the workflow's steps.
+export function chargeText({ fps = 1 } = {}) {
+  const rate = Number(fps) || 1;
+  return `Each frame is charged by the workflow's paid steps, from your balance: at ${rate} a second, ${Math.round(rate * 3600).toLocaleString('en-US')} frames an hour, fewer with Skip still frames.`;
 }
 
 // Why a stream that ended, ended.
@@ -1097,7 +1040,7 @@ export const cameraZones = {
 };
 export const ZONE_KINDS = [
   { key: 'zone', label: 'Zone', help: 'An area, such as a desk or a door. A camera workflow\'s In zone or Time in zone step can use it.' },
-  { key: 'mask', label: 'Privacy mask', help: 'Painted black on every frame before any model, the detector, a workflow or a snapshot sees it.' },
+  { key: 'mask', label: 'Privacy mask', help: "Painted black on every frame before a workflow's steps or a snapshot see it." },
   { key: 'line', label: 'Line', help: 'Two points. A camera workflow\'s Line counter step can count what crosses it, in and out.' },
 ];
 export { ZONE_POINTS_MAX, zonePoint, zoneSvgPoints, zoneProblems } from '../../../src/utils/frameShapes.js';

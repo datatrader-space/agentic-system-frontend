@@ -1,11 +1,10 @@
 <script setup>
 // One saved camera's own page (the owner, 2026-11-17, with a reference screenshot): opened from a row of the Video
 // sources card, it takes the Cloud Streaming tab's place. Left, the source: its live view through AADML's media relay
-// (LiveView.vue, inline) or, for a source the relay does not play, its newest frame; under it, the model that runs on
-// it (a stream: "Run a model" starts one; "Build a workflow" opens the Workflow Builder with this camera's event as
-// its trigger). Right, the results: the newest answers of the stream on this camera, as the model's own classes, and
-// its newest frames; with "Read barcodes", the barcodes and QR codes it read, newest first, each with its type, its
-// value (shown as text only) and its frame time; its Events (what a camera workflow's Raise event step raised, by its
+// (LiveView.vue, inline) or, for a source the relay does not play, its newest frame; under it, the workflow that runs
+// on it (a stream runs a workflow, and only a workflow, ADM-1448 D4: "Run a workflow" starts one; "Build a workflow"
+// opens the Workflow Builder with this camera's event as its trigger). Right, the results: the newest answers of the
+// stream on this camera, as the objects its workflow found, and its newest frames; its Events (what a camera workflow's Raise event step raised, by its
 // name and workflow, with a snapshot; CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.4); its Zones (privacy masks, and the
 // zones and lines a camera workflow can pick); its Recordings, each of which can be used in a project. Camera rules are
 // gone (ADM-1448): what a rule did is a step of a camera workflow, built in the Workflow Builder. An RTMP stream (§14)
@@ -34,7 +33,7 @@ import {
   streamingApi, POLL_MS, isActive, streamState, classNames, countOf, recentBars, clockText, endedText,
   sourceState, sourceKindLabel, sourceShown, isPublic, thumbnailOf, lastFrameText, canWatch,
   videoSources, recordingsApi, dayRange, windowText, sizeText, dayPriceText, historyRows, spendItems, monthText,
-  streamWhat, codesRead, frameCodesText, pushDetails, phoneLinkDetails, phoneLinkUntil,
+  streamWhat, pushDetails, phoneLinkDetails, phoneLinkUntil,
   streamEvents, matchedText, eventTime, eventName, eventWorkflow, workflowLinkOf,
   workflowFromCamera, linksFresh, refreshAfter, deletionText, deletionWhy, myCameraAlerts,
   answersFrames,
@@ -106,8 +105,6 @@ const bars = computed(() => recentBars(stream.value?.recent, 56));
 const endless = s => !!s?.continuous || !Number(s?.max_frames);
 const started = s => timeAgo(s.started_at || s.created_at);
 const others = computed(() => props.streams.filter(s => s.id !== stream.value?.id).slice(0, 5));
-// The barcodes the stream read, newest first (its own read: the list's copy has none).
-const codes = computed(() => codesRead(stream.value, 50));
 
 // ── cloud recording (CLOUD_STREAMING_PLAN.md §9): the switch in the Source card, the Recordings tab ─────────────────
 const rec = computed(() => props.source.recording || null);           // null: a public camera seen from elsewhere
@@ -272,7 +269,7 @@ async function restoreRecording(row) {
   try { await recordingsApi.restore(row.id); await loadRecordings(); emit('refresh'); }
   catch (e) { recListError.value = e.message; }
 }
-// "Use in project": a project's model runs over the recording, read in place (the tab's start dialog, as Run a model).
+// "Use in project": a workflow runs over the recording, read in place (the tab's start dialog, as Run a workflow).
 const mayUse = computed(() => props.may.stream !== false && props.mayStart);
 
 // ── events (CLOUD_STREAMING_PLAN.md §3.5; ADM-1448): only the workspace's own cameras have them ──────────────────
@@ -484,7 +481,7 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
 
         <!-- Model -->
         <section class="sp-card sp-model" aria-labelledby="sp-model-h">
-          <div class="sp-card-bar"><h3 id="sp-model-h" class="sp-card-title">Model</h3>
+          <div class="sp-card-bar"><h3 id="sp-model-h" class="sp-card-title">Workflow</h3>
             <UiBadge v-if="stream" :tone="streamState(stream)[0]"><LoaderCircle v-if="running" class="spin" :size="12" aria-hidden="true"/>{{ streamState(stream)[1] }}</UiBadge>
           </div>
           <div class="sp-model-body">
@@ -499,12 +496,12 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
               </ul>
               <AnnotatedVideo :stream="stream"/>
             </template>
-            <p v-else class="sp-empty-text">Choose a model to run on this camera, or read its barcodes. What it finds appears alongside as it works.</p>
+            <p v-else class="sp-empty-text">Choose a workflow to run on this camera. What it finds appears alongside as it works.</p>
           </div>
           <p v-if="!mayStart && startWhy" class="sp-why">{{ startWhy }}</p>
           <div class="sp-model-foot">
             <UiButton v-if="running && stream.may && stream.may.stop" @click="emit('stop-stream', stream)"><Square :size="13" aria-hidden="true"/> Stop</UiButton>
-            <UiButton v-else-if="may.stream !== false" variant="primary" :disabled="!mayStart" :title="mayStart ? undefined : startWhy" @click="emit('start')"><Play :size="14" aria-hidden="true"/> Run a model</UiButton>
+            <UiButton v-else-if="may.stream !== false" variant="primary" :disabled="!mayStart" :title="mayStart ? undefined : startWhy" @click="emit('start')"><Play :size="14" aria-hidden="true"/> Run a workflow</UiButton>
             <a v-if="workflowLink" class="button" :href="workflowLink" title="Opens the Workflow Builder with this camera's events as the trigger"><Workflow :size="14" aria-hidden="true"/> Build a workflow</a>
           </div>
         </section>
@@ -629,13 +626,13 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
         <div v-else-if="!stream" class="sp-results-empty" role="status">
           <span class="sp-empty-icon"><ChartLine :size="20" aria-hidden="true"/></span>
           <h4>Results appear here</h4>
-          <p>Run a model or read barcodes on this camera to see what it finds in each frame.</p>
+          <p>Run a workflow on this camera to see what it finds in each frame.</p>
         </div>
         <div v-else class="sp-results-body">
           <p class="sp-frame">
             <template v-if="last">Frame {{ last.frame + 1 }} <span class="sp-at">at {{ clockText(last.t) }}</span></template>
             <template v-else-if="stream.state === 'queued'">Waiting for a worker to read the camera</template>
-            <template v-else-if="stream.state === 'running'">{{ stream.workflow ? 'Starting the workflow and reading the first frame' : stream.model ? 'Placing the model and reading the first frame' : stream.detector ? 'Getting the ready detector ready and reading the first frame' : 'Reading the first frame' }}</template>
+            <template v-else-if="stream.state === 'running'">{{ stream.workflow ? 'Starting the workflow and reading the first frame' : 'Reading the first frame' }}</template>
             <template v-else>No frame was answered</template>
           </p>
           <p v-if="last && last.error" class="sp-frame-error">This frame got no answer: {{ last.error }}</p>
@@ -648,17 +645,6 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
             <ul class="sp-line-counts">
               <li v-for="c in lineCounts" :key="c.line"><strong>{{ c.name }}</strong> <span>in {{ c.in }}</span> <span>out {{ c.out }}</span> <span>inside now {{ Math.max(0, c.in - c.out) }}</span></li>
             </ul>
-          </section>
-          <section v-if="stream.read_codes" class="sp-codes" aria-labelledby="sp-codes-h">
-            <h4 id="sp-codes-h">Barcodes read <small>newest first</small></h4>
-            <p v-if="last && !last.error && frameCodesText(last)" class="sp-muted">This frame: {{ frameCodesText(last) }}</p>
-            <p v-if="!codes.length" class="sp-muted">{{ running ? 'No barcode or QR code read yet. Hold one in front of the camera.' : 'No barcode or QR code was read.' }}</p>
-            <table v-else class="sp-code-table">
-              <thead><tr><th scope="col">Type</th><th scope="col">Value</th><th scope="col">Frame time</th></tr></thead>
-              <tbody>
-                <tr v-for="c in codes" :key="c.key"><td class="sp-code-type">{{ c.type }}</td><td class="sp-code-value">{{ c.value }}</td><td class="sp-code-at">{{ clockText(c.t) }} <small>frame {{ c.frame + 1 }}</small></td></tr>
-              </tbody>
-            </table>
           </section>
           <div v-if="answers && bars.length" class="sp-strip" title="Everything found in each of the newest frames">
             <span v-for="b in bars" :key="b.frame" :class="{ failed: b.failed }" :style="{ height: `${b.h}px` }"></span>
@@ -731,14 +717,6 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
 .sp-codes{display:grid;gap:8px}
 .sp-codes h4{margin:0;font-size:14px;color:#17243b}
 .sp-codes h4 small{font-weight:400;color:#64748b}
-.sp-code-table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
-.sp-code-table th{text-align:left;font-size:12px;font-weight:600;color:#64748b;padding:6px 8px;border-bottom:1px solid #eef1f5}
-.sp-code-table th:first-child{width:110px}.sp-code-table th:last-child{width:120px}
-.sp-code-table td{padding:8px;border-bottom:1px solid #f1f4f8;vertical-align:top}
-.sp-code-type{font-size:12px;font-weight:600;color:#475569}
-.sp-code-value{color:#17243b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
-.sp-code-at{color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sp-code-at small{display:block;color:#94a3b8;font-size:11px}
 .sp-ended.failed{color:#b42318}
 .sp-link{align-self:flex-start;border:0;background:none;padding:0;min-height:32px;color:var(--aadml-primary);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer}
 .sp-rec{display:grid;gap:8px;padding:12px 14px;border-top:1px solid #eef1f5}

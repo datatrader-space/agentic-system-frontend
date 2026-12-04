@@ -29,9 +29,10 @@
   the server returned. A run, or a test from the node window, of a workflow with an image input always asks.
 
   A FRAME WORKFLOW (ADM-1351 phase 2) starts with "Each camera frame": a stream in Training Data runs it on each frame,
-  so the server refuses a Run of it (409 frame_trigger) and the toolbar offers none, saying where it runs. Test asks for
-  a photo that stands in for the frame (`image`, read as {{trigger.image}}). The picker marks the steps a stream cannot
-  run on a frame (components/workflows/wfFrame.js).
+  so the server refuses a Run of it (409 frame_trigger) and the toolbar offers none, saying where it runs. Test (the
+  toolbar's, a step's Test up to here, or Ctrl/⌘+Enter's) opens the console's Test tab (WfFrameTest.vue, ADM-1448 Phase
+  4): the draft on screen runs on a photo, a video, the webcam or a camera, frame by frame, with the trigger's Inputs as
+  its Parameters. The picker marks the steps a stream cannot run on a frame (components/workflows/wfFrame.js).
 -->
 <template>
   <div class="wfb-root" :class="{ 'is-compact': compact }">
@@ -135,7 +136,7 @@
       </div>
 
       <p v-if="frameWorkflow && !locked && can.run" id="wfb-frame-note" class="wfb-stage__note" role="note">
-        <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }} Test asks for a photo.</span>
+        <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }} Test runs it here on a photo, a video, your webcam or a camera.</span>
       </p>
       <!-- ADM-1413 plan §5.4: an old draft's Condition / For-each opened converted; saving stores the new form. -->
       <p v-else-if="convertedNoteText && can.edit && !locked" class="wfb-stage__note" role="note">
@@ -195,6 +196,7 @@
       :graph-id="graphId"
       :sheet="consoleAsSheet"
       :can-run="can.run"
+      :frame="frameWorkflow"
       @focus-node="focusNode"
       @rerun="rerunFailed"
     />
@@ -693,14 +695,14 @@ const clear = (o) => { for (const k of Object.keys(o)) delete o[k] }
 // "Each camera frame" (wfFrame.js): only a stream runs it; a test takes a photo for the frame.
 const frameWorkflow = computed(() => isFrameWorkflow(doc.nodes.value))
 const convertedNoteText = computed(() => convertedNote(doc.meta.converted))
-const inputsTitle = computed(() => (frameWorkflow.value ? 'Test on a photo' : 'Run with inputs'))
-const inputsDescription = computed(() => (frameWorkflow.value
-  ? 'The photo stands in for one camera frame, {{trigger.image}}. A test calls no model, so Find objects finds nothing; Filter, Crop and Draw run.'
-  : 'Values for this run only. The defaults come from the manual trigger.'))
+const inputsTitle = 'Run with inputs'
+const inputsDescription = 'Values for this run only. The defaults come from the manual trigger.'
 function startRun(opts) {
   if (actionsDisabled.value || run.running.value || !can.value.run) return
   // The keyboard's Run (Ctrl/⌘+Enter) says why, as the disabled button does.
   if (!opts?.dryRun && frameWorkflow.value) { announce(FRAME_RUN_NOTE); notify.info(FRAME_RUN_NOTE); return }
+  // A frame workflow is tested frame by frame in the console's Test tab (ADM-1448 Phase 4), not as a run.
+  if (frameWorkflow.value) { openFrameTest(); return }
   const inputs = runInputs(doc.nodes.value)
   if (inputs.length) {
     clear(inputValues)
@@ -713,6 +715,13 @@ function startRun(opts) {
     return
   }
   launch({ ...opts, payload: {} })
+}
+async function openFrameTest() {
+  modalOpen.value = false
+  setConsoleOpen(true)
+  await nextTick()
+  consoleEl.value?.showTab('test')
+  announce('The Test tab is open: choose a photo, a video, your webcam or a camera.')
 }
 function pickFile(key, e) {
   const file = e?.target?.files?.[0] || null
@@ -929,8 +938,8 @@ async function explain() {
     Object.assign(explainState, { status: 'error', error: explainErrorText(e) })
   }
 }
-// "Get ideas": the Templates page (WorkflowTemplatesPage.vue, route dashboard-workflow-templates).
-function openIdeas() { router.push({ name: 'dashboard-workflow-templates' }) }
+// "Get ideas": the examples gallery of the Workflows list (ADM-1448 Phase 4: the examples replace the built-in templates).
+function openIdeas() { router.push({ name: 'dashboard-workflow-builder', query: { examples: '1' } }) }
 
 // ── validate (F12: the reason and the JSON are always shown) ──
 const validateOpen = ref(false)

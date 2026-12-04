@@ -111,4 +111,44 @@ describe('a batch answered by a workflow', () => {
     expect(w.find('#bt-why').text()).toContain('Office has no trained model yet. Choose a workflow instead');
     w.unmount();
   });
+
+  // ADM-1448 Phase 4: a workflow row that lists its frame Inputs shows them as fields and sends them; a row that does
+  // not (the server's batch rows carry none yet) shows none and sends none, so the server's defaults run.
+  it('a workflow with Inputs shows them with their defaults and sends inputs; one without sends none', async () => {
+    state.workflows = [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] },
+      { name: 'min', type: 'number', default: 2 }, { name: 'strict', type: 'boolean', default: true }] }, { id: 14, name: 'Door count', version: 1 }];
+    const w = await openDialog();
+    expect(w.find('#bt-input-classes').element.value).toBe('person');
+    expect(w.find('#bt-input-min').attributes('type')).toBe('number');
+    expect(w.find('#bt-input-strict').element.checked).toBe(true);
+    await w.find('#bt-input-classes').setValue('car, bus');
+    await w.find('#bt-input-strict').setValue(false);
+    await w.find('form.bt-form').trigger('submit');
+    await flushPromises();
+    expect(sent[0].body).toEqual({ project: 'p1', workflow: 12, source: 'all', inputs: { classes: ['car', 'bus'], min: 2, strict: false } });
+    await w.findAll('button').find(b => b.text().includes('New batch')).trigger('click');
+    await flushPromises();
+    await w.find('[data-test="bt-workflow"]').setValue('14');
+    expect(w.find('[data-test="frame-inputs"]').exists()).toBe(false);
+    await w.find('form.bt-form').trigger('submit');
+    await flushPromises();
+    expect(sent[1].body).toEqual({ project: 'p1', workflow: 14, source: 'all' });
+    w.unmount();
+  });
+
+  it('an input that cannot be sent is said at its field, and the server refusal of the inputs under them', async () => {
+    state.workflows = [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
+    state.refuse = Object.assign(new Error('note is too long.'), { status: 400, field: 'inputs' });
+    const w = await openDialog();
+    await w.find('#bt-input-note').setValue('x'.repeat(2001));
+    expect(w.find('#bt-input-note-error').text()).toBe('note is at most 2000 characters.');
+    await w.find('form.bt-form').trigger('submit');
+    await flushPromises();
+    expect(sent).toHaveLength(0);
+    await w.find('#bt-input-note').setValue('ok');
+    await w.find('form.bt-form').trigger('submit');
+    await flushPromises();
+    expect(w.find('[data-test="fi-server-error"]').text()).toBe('note is too long.');
+    w.unmount();
+  });
 });

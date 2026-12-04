@@ -10,6 +10,7 @@ import { Check, LoaderCircle, Play, Square, Video } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { CONSENT_TEXT, SOURCE_NAME_LIMIT, sourceFormProblems } from '../api/streaming.js';
 import { publish, videoInputs, webcamConstraints, REFUSED_TEXT } from '../api/phoneCamera.js';
+import { cameraProblem } from '../../../src/utils/webcamDevices.js';
 import { addWebcam, startWebcam } from '../api/webcam.js';
 
 defineProps({
@@ -40,12 +41,6 @@ async function listCameras() {
 }
 onMounted(listCameras);
 
-function cameraProblem(e) {
-  if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') return 'The camera was not allowed. Allow the camera for this site in the browser\'s settings, then press Start webcam again.';
-  if (e?.name === 'NotReadableError') return 'The camera is in use by another app. Close it, then press Start webcam again.';
-  if (e?.name === 'OverconstrainedError' || e?.name === 'NotFoundError') return 'This camera could not be opened. Choose another one.';
-  return 'The camera could not be opened. Press Start webcam to try again.';
-}
 function show(next) {
   stream = next;
   if (preview.value) { preview.value.srcObject = next; preview.value.play?.()?.catch?.(() => { /* a muted preview */ }); }

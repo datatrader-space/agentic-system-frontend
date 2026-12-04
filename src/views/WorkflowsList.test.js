@@ -26,13 +26,17 @@ const api = vi.hoisted(() => ({
   createWorkflowGraph: vi.fn(),
   exportWorkflowGraph: vi.fn(),
   importWorkflowGraph: vi.fn(),
+  getWorkflowExamples: vi.fn(),
+  getWorkflowExample: vi.fn(),
+  copyWorkflowExample: vi.fn(),
 }))
 const confirmMock = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))
 const push = vi.hoisted(() => vi.fn())
 const replace = vi.hoisted(() => vi.fn())
+const route = vi.hoisted(() => ({ query: {} }))
 const notifyMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('../services/api', () => ({ default: api }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push, replace }), useRoute: () => ({ query: {} }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push, replace }), useRoute: () => route }))
 vi.mock('@/composables/useNotify', () => ({ notify: notifyMock }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: confirmMock }))
 vi.mock('../utils/saveBlob', () => ({ saveBlob: vi.fn() }))
@@ -55,6 +59,7 @@ function mountPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  route.query = {}
   api.getWorkflowGraphs.mockResolvedValue(page([graph(1), graph(2)]))
   api.getWorkflowFolders.mockResolvedValue({ data: { can_edit: true, folders: [] } })
   api.getWorkflowLabels.mockResolvedValue({ data: { can_edit: true, colors: ['gray', 'red'], labels: [] } })
@@ -565,5 +570,103 @@ describe('WorkflowsList — theme tokens and icons (F2 / F15)', () => {
     const template = source.slice(0, source.indexOf('<script'))
     expect(template).not.toMatch(/[×←↻]/)
     expect(template).not.toMatch(/Open builder →/)
+  })
+})
+
+// ── Start from an example (ADM-1448 Phase 4, D3) ─────────────────────────────────────────────────────────────────
+describe('WorkflowsList — Start from an example (ADM-1448)', () => {
+  const EXAMPLES = [
+    { key: 'restricted-area', name: 'Restricted area', description: 'After hours.', group: 'Security',
+      requires: { zone: 'Redraw the zone over your camera.' },
+      workflows: [{ role: 'frame', name: 'Restricted area - intrusion', steps: ['Each camera frame', 'Raise event'], node_count: 2 },
+        { role: 'event', name: 'Intrusion - verify and alert', steps: ['Camera event', 'Alert people'], node_count: 2 }] },
+    { key: 'blur-people', name: 'Blur people', description: 'Blur them.', group: 'Privacy', requires: {},
+      workflows: [{ role: 'frame', name: 'Blur people', steps: ['Each camera frame', 'Blur'], node_count: 2 }] },
+  ]
+  const gallery = () => document.body.querySelector('[role="dialog"]')
+  const inGallery = (label) => [...gallery().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent.trim()) === label)
+  const pageButton = (w, text) => w.findAll('button').filter((b) => b.text().includes(text))
+
+  beforeEach(() => { api.getWorkflowExamples.mockResolvedValue({ data: { examples: EXAMPLES } }) })
+
+  it('opens from the header, lists the groups and the requires checklist, and puts ?examples=1 in the address', async () => {
+    const w = mountPage()
+    await tick()
+    expect(gallery()).toBeNull()
+    await pageButton(w, 'Start from an example')[0].trigger('click')
+    await tick()
+    expect(gallery().textContent).toContain('Start from an example')
+    expect([...gallery().querySelectorAll('.wfx-group__title')].map((h) => h.textContent.trim())).toEqual(['Security', 'Privacy'])
+    expect([...gallery().querySelectorAll('.wfx-req li')].map((l) => l.textContent.trim())).toEqual(['Redraw the zone over your camera.'])
+    expect(replace).toHaveBeenLastCalledWith({ query: { examples: '1' } })
+  })
+
+  it('opens from the empty state', async () => {
+    api.getWorkflowGraphs.mockResolvedValue(page([]))
+    const w = mountPage()
+    await tick()
+    const empty = w.find('.wf-list__empty')
+    expect(empty.text()).toContain('No workflows yet')
+    await empty.findAll('button').find((b) => b.text().includes('Start from an example')).trigger('click')
+    await tick()
+    expect(gallery()).not.toBeNull()
+    expect(api.getWorkflowExamples).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens by itself when the address has ?examples=1 (the link from Training Data)', async () => {
+    route.query = { examples: '1' }
+    mountPage()
+    await tick()
+    expect(gallery()).not.toBeNull()
+    expect(gallery().querySelectorAll('.wfx-card')).toHaveLength(2)
+  })
+
+  it('a copy opens the first workflow and the notification names both and where the second is', async () => {
+    api.copyWorkflowExample.mockResolvedValue({ status: 201, data: { workflows: [
+      { id: 'w-frame', name: 'Restricted area - intrusion' }, { id: 'w-event', name: 'Intrusion - verify and alert' }], requires: {} } })
+    route.query = { examples: '1' }
+    mountPage()
+    await tick()
+    inGallery('Use the example Restricted area').click()
+    await tick()
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area')
+    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/w-frame')
+    const [msg] = notifyMock.success.mock.calls[0]
+    expect(msg).toContain('Made 2 workflows')
+    expect(msg).toContain('“Restricted area - intrusion” is open now')
+    expect(msg).toContain('“Intrusion - verify and alert” is in your Workflows list')
+    // ?examples=1 is taken off before leaving, so Back returns to the list.
+    expect(replace).toHaveBeenCalledWith({ query: { examples: undefined } })
+    expect(gallery()).toBeNull()
+  })
+
+  it('a Viewer 403 shows the words in the gallery and opens nothing', async () => {
+    api.copyWorkflowExample.mockRejectedValue({ response: { status: 403, data: { error: 'folders and labels', code: 'forbidden_role' } } })
+    route.query = { examples: '1' }
+    mountPage()
+    await tick()
+    inGallery('Use the example Blur people').click()
+    await tick()
+    expect(gallery().querySelector('[role="alert"]').textContent).toBe('You cannot create workflows in this workspace. Ask one of its Admins for the Member role.')
+    expect(push).not.toHaveBeenCalled()
+    expect(notifyMock.success).not.toHaveBeenCalled()
+  })
+
+  it('the Use buttons are disabled while a copy is in flight, and a second click makes no second copy', async () => {
+    let resolve
+    api.copyWorkflowExample.mockImplementation(() => new Promise((r) => { resolve = r }))
+    route.query = { examples: '1' }
+    mountPage()
+    await tick()
+    inGallery('Use the example Blur people').click()
+    await nextTick()
+    expect(inGallery('Use the example Blur people').disabled).toBe(true)
+    expect(inGallery('Use the example Restricted area').disabled).toBe(true)
+    inGallery('Use the example Restricted area').click()
+    expect(api.copyWorkflowExample).toHaveBeenCalledTimes(1)
+    resolve({ data: { workflows: [{ id: 'w-1', name: 'Blur people' }] } })
+    await tick()
+    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/w-1')
+    expect(notifyMock.success.mock.calls[0][0]).toContain('Made 1 workflow')
   })
 })

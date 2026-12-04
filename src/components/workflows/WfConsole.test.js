@@ -7,6 +7,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 vi.mock('@/services/api', () => ({ default: {} }))
 vi.mock('@/components/studio/StudioJobList.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./WfFrameTest.vue', () => ({ default: { name: 'WfFrameTest', props: ['graphId', 'canRun'], emits: ['focus-node'], methods: { go() { this.$emit('focus-node', 'find') } }, template: '<div class="stub-frame-test" @click="go" />' } }))
 const { default: WfConsole } = await import('./WfConsole.vue')
 
 function makeRun({ status = 'waiting', states = {}, waitingOn = null } = {}) {
@@ -214,5 +215,23 @@ describe('WfConsole runs', () => {
     await flushPromises()
     expect(api.getWorkflowGraphRuns).toHaveBeenCalledWith(5, { limit: 50 })
     expect(w.find('[role="alert"]').text()).toContain('a shape this page does not read')
+  })
+})
+
+// ADM-1448 Phase 4: a frame workflow's console starts on its Test tab (the run panel, WfFrameTest).
+describe('WfConsole for a frame workflow', () => {
+  it('shows the Test tab first, draws the run panel in it, and passes a step to show on', async () => {
+    const w = mountConsole(makeRun({ status: 'success' }), {}, { open: true, frame: true })
+    const tabs = w.findAll('[role="tab"]').map((t) => t.text())
+    expect(tabs).toEqual(['Test', 'Log', 'Runs', 'Timeline'])
+    expect(w.get('#wfb-tab-test').attributes('aria-selected')).toBe('true')
+    await w.get('.stub-frame-test').trigger('click')
+    expect(w.emitted('focus-node')[0]).toEqual(['find'])
+    await w.get('#wfb-tab-log').trigger('click')
+    expect(w.find('.stub-frame-test').exists()).toBe(false)
+  })
+  it('has no Test tab for another workflow', () => {
+    const w = mountConsole(makeRun({ status: 'success' }), {}, { open: true })
+    expect(w.findAll('[role="tab"]').map((t) => t.text())).toEqual(['Log', 'Runs', 'Timeline'])
   })
 })

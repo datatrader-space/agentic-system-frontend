@@ -9,12 +9,15 @@
 // "Evaluate a workflow" (ADM-1448 Phase 5, purpose ``evaluate``): a workflow over the labelled photos of a dataset
 // version, measured when it ends; its row shows precision, recall and mAP@0.5 (BatchEvaluation). A workflow batch says
 // what it costs before it starts (batchApi.estimate, the server's figures and words).
+// A workflow's frame Inputs (ADM-1448 Phase 4) are fields of the dialog (FrameInputFields.vue) when its row lists them
+// (`inputs`), sent as `inputs`; a row that does not list them is run with the server's defaults.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Activity, Ban, Check, Download, ExternalLink, Images, Info, Layers, LoaderCircle, Plus, RefreshCw } from 'lucide-vue-next';
 import DeploymentHeader from './DeploymentHeader.vue';
 import DeploymentMetrics from './DeploymentMetrics.vue';
 import DeploymentToolbar from './DeploymentToolbar.vue';
 import BatchEvaluation from './BatchEvaluation.vue';
+import FrameInputFields from './FrameInputFields.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -25,6 +28,7 @@ import {
   batchWorkflows, batchWhat, NO_BATCH_WORKFLOW, EVALUATE, evaluationChoices, NO_LABELLED_VERSION, estimateText, isEvaluation,
 } from '../api/batch.js';
 import { WORKFLOW_BUILDER_PATH } from '../api/streaming.js';
+import { inputFormValues, inputsPayload } from '../../../src/utils/frameInputs.js';
 
 // projectRef: the project whose Deploy page this is ('' on the workspace Deployments page).
 const props = defineProps({ projectRef: { type: String, default: '' } });
@@ -74,6 +78,13 @@ const form = ref({ project: '', purpose: 'answer', by: 'model', model: '', workf
 const evaluating = computed(() => form.value.purpose === EVALUATE);
 const byWorkflow = computed(() => evaluating.value || form.value.by === 'workflow');
 const chosenWorkflow = computed(() => workflows.value.find(w => w.id === String(form.value.workflow)) || null);
+// The chosen workflow's frame Inputs, when its row lists them (null: the server's defaults), each at its default.
+const frameInputs = computed(() => (byWorkflow.value ? chosenWorkflow.value?.inputs || [] : []));
+const inputValues = ref({}); const inputsError = ref('');
+watch(() => [byWorkflow.value, String(form.value.workflow || '')], () => { inputValues.value = inputFormValues(frameInputs.value); inputsError.value = ''; });
+watch(inputValues, () => { inputsError.value = ''; });
+const inputsSent = computed(() => inputsPayload(frameInputs.value, inputValues.value));
+const inputErrors = computed(() => (inputsSent.value.ok ? {} : inputsSent.value.errors));
 const chosenProject = computed(() => projects.value.find(p => p.ref === form.value.project) || null);
 const models = computed(() => chosenProject.value?.models || []);
 const chosenModel = computed(() => models.value.find(m => String(m.number) === String(form.value.model)) || null);
@@ -81,7 +92,8 @@ const choices = computed(() => (evaluating.value ? evaluationChoices(chosenProje
 const chosenPhotos = computed(() => choices.value.find(c => c.value === form.value.photos) || null);
 const projectProblem = computed(() => batchProjectProblem(page.value?.options, props.projectRef));
 const why = computed(() => projectProblem.value || startProblem({ may: may.value, project: chosenProject.value, by: form.value.by, model: chosenModel.value,
-  workflow: chosenWorkflow.value, workflows: workflows.value, choice: chosenPhotos.value, limit: limit.value, purpose: form.value.purpose }));
+  workflow: chosenWorkflow.value, workflows: workflows.value, choice: chosenPhotos.value, limit: limit.value, purpose: form.value.purpose })
+  || (byWorkflow.value && !inputsSent.value.ok ? 'An input of the workflow cannot be sent: fix the one marked.' : ''));
 const summary = computed(() => (why.value ? '' : batchSummary(chosenProject.value, byWorkflow.value ? chosenWorkflow.value : chosenModel.value,
   chosenPhotos.value, { byWorkflow: byWorkflow.value, purpose: form.value.purpose })));
 
@@ -125,24 +137,26 @@ function openCreate() {
   form.value = { project: first?.ref || '', purpose: 'answer', by, model: first?.models?.[0] ? String(first.models[0].number) : '', workflow: workflows.value[0]?.id || '', photos: 'all' };
   const fits = photoChoices(first).find(c => !limitProblem(c.photos, limit.value));
   if (fits) form.value.photos = fits.value;
+  inputValues.value = inputFormValues(workflows.value.find(w => w.id === form.value.workflow)?.inputs || []); inputsError.value = '';
   formError.value = ''; fieldErrors.value = {}; said.value = '';
   creating.value = true;
 }
 const FIELDS = { project: 'project', model: 'model', workflow: 'workflow', source: 'photos', version: 'photos' };
 async function startBatch() {
-  formError.value = ''; fieldErrors.value = {};
+  formError.value = ''; fieldErrors.value = {}; inputsError.value = '';
   if (why.value || starting.value) return;
   starting.value = true;
   try {
     const { source, version } = sourceOf(form.value.photos);
     const body = await batchApi.start({ project: form.value.project, source, version, purpose: form.value.purpose,
-      ...(byWorkflow.value ? { workflow: form.value.workflow } : { model: Number(form.value.model) }) });
+      ...(byWorkflow.value ? { workflow: form.value.workflow, inputs: inputsSent.value.inputs } : { model: Number(form.value.model) }) });
     take(body);
     said.value = body?.said || 'The batch has started.';
     announce.value = said.value;
     creating.value = false;
   } catch (e) {
-    if (e.field && FIELDS[e.field]) fieldErrors.value = { [FIELDS[e.field]]: e.message };
+    if (e.field === 'inputs') inputsError.value = e.message;
+    else if (e.field && FIELDS[e.field]) fieldErrors.value = { [FIELDS[e.field]]: e.message };
     else formError.value = e.message;
     if (e.code === 'timeout' || e.code === 'network') load();       // a start whose answer was lost may have been made
   } finally { starting.value = false; schedule(); }
@@ -311,6 +325,8 @@ function whenText(b) {
             <p id="bt-model-error" class="field-error" aria-live="polite">{{ fieldErrors.model }}</p>
           </div>
         </div>
+
+        <FrameInputFields v-if="byWorkflow && chosenWorkflow" v-model="inputValues" :inputs="frameInputs" :errors="inputErrors" :server-error="inputsError" id-prefix="bt-input"/>
 
         <fieldset class="bt-field">
           <legend>{{ evaluating ? 'Labelled dataset version' : 'Photos' }}</legend>

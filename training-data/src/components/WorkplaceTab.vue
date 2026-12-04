@@ -190,7 +190,7 @@ const ready = computed(() => !!settings.value?.accepted);
           <small v-if="!d.live">no stream running</small>
         </li>
       </ul>
-      <p v-else class="wp-muted">Draw desks as zones on a camera (its Zones tab) and run the ready detector on it.</p>
+      <p v-else class="wp-muted">Draw desks as zones on a camera (its Zones tab) and run a workflow that finds people on it.</p>
     </div>
 
     <!-- Space use -->

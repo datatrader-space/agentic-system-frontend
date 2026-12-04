@@ -46,7 +46,8 @@ import VideoSourcePage from '../../../training-data/src/components/VideoSourcePa
 
 const HLS = { id: 1, name: 'Test stream (Mux)', kind: 'url', state: 'online', shown_address: 'https://test-streams.mux.dev',
   last_frame_at: new Date().toISOString(), may: {} };
-const RUNNING = { id: 9, state: 'running', model: { name: 'fmw-walls', version: '1.0.0' }, project: { name: 'Vision test' },
+// A stream row as the server sends it now (ADM-1448 D4): its workflow, no model, detector or barcodes.
+const RUNNING = { id: 9, state: 'running', workflow: { id: 4, name: 'fmw-walls', version: 1 }, inputs: {}, project: { name: 'Vision test' },
   fps: 1, frames: 12, frames_failed: 0, max_frames: 0, continuous: true, has_results: true, may: { stop: true },
   last: { frame: 11, t: 11, classes: { walls: 3, doors: 1 } }, recent: [] };
 
@@ -55,17 +56,18 @@ function page(props = {}) {
 }
 
 describe('a video source page', () => {
-  it('reads like the reference: breadcrumb, name and kind, Source, Model and Results', () => {
+  it('reads like the reference: breadcrumb, name and kind, Source, Workflow and Results', () => {
     const w = page();
     expect(w.find('.sp-crumbs').text()).toContain('Deployments');
     expect(w.find('.sp-crumbs').text()).toContain('Cloud Streaming');
     expect(w.find('h2').text()).toBe('Test stream (Mux)');
     expect(w.find('.sp-kind').text()).toContain('HLS stream');
-    expect(w.findAll('.sp-card-title').map(h => h.text())).toEqual(['Source', 'Model']);
+    expect(w.findAll('.sp-card-title').map(h => h.text())).toEqual(['Source', 'Workflow']);
     // Events and Zones on the camera's own page (phase 6, SMART_CAMERA_AI_PLAN Phase A); Recordings only where it can
     // record. Rules are gone (ADM-1448): what a rule did is a step of a camera workflow.
     expect(w.findAll('[role="tab"]').map(t => t.text())).toEqual(['Results', 'Events', 'Zones']);
-    expect(w.text()).toContain('Choose a model to run on this camera, or read its barcodes.');
+    expect(w.text()).toContain('Choose a workflow to run on this camera.');
+    expect(w.text()).not.toMatch(/barcode/i);
     expect(w.text()).toContain('Results appear here');
     expect(w.text()).not.toMatch(/Roboflow|Workflow to run/);
   });
@@ -77,9 +79,9 @@ describe('a video source page', () => {
     expect(rtsp.find('.sp-kind').text()).toContain('RTSP camera');
   });
 
-  it('runs a model from the page and goes back by the breadcrumb', async () => {
+  it('runs a workflow from the page and goes back by the breadcrumb', async () => {
     const w = page();
-    const run = w.findAll('button').find(b => b.text().includes('Run a model'));
+    const run = w.findAll('button').find(b => b.text().includes('Run a workflow'));
     await run.trigger('click');
     expect(w.emitted('start')).toHaveLength(1);
     await w.find('.sp-back').trigger('click');
@@ -216,21 +218,22 @@ describe('a video source page', () => {
     vi.useRealTimers();
   });
 
-  it('shows the running stream: its model, the newest counts by class, and Stop', async () => {
+  it('shows the running stream: its workflow, the newest counts by class, and Stop', async () => {
     const w = page({ streams: [RUNNING] });
     await flushPromises();
-    expect(w.text()).toContain('fmw-walls');
+    expect(w.find('.sp-model-name').text()).toBe('Workflow: fmw-walls v1');
     expect(w.text()).toContain('Frame 12');
     const counts = Object.fromEntries(w.findAll('.sp-count').map(c => [c.find('.sp-what').text(), c.find('.sp-num').text()]));
     expect(counts).toMatchObject({ walls: '3', doors: '1' });
     const stop = w.findAll('button').find(b => b.text().trim() === 'Stop');
     await stop.trigger('click');
     expect(w.emitted('stop-stream')[0][0].id).toBe(9);
-    expect(w.findAll('button').some(b => b.text().includes('Run a model'))).toBe(false);
+    expect(w.findAll('button').some(b => b.text().includes('Run a workflow'))).toBe(false);
+    expect(w.find('#sp-codes-h').exists()).toBe(false);             // no barcode panel: barcodes are a workflow step
     w.unmount();
   });
   it('shows a stream a workflow answers: "Workflow: <name> v<version>" and its counts, as for a detector (ADM-1351)', async () => {
-    const byWorkflow = { ...RUNNING, model: null, workflow: { id: 12, name: 'Desk watch', version: 3 },
+    const byWorkflow = { ...RUNNING, workflow: { id: 12, name: 'Desk watch', version: 3 },
       last: { frame: 11, t: 11, objects: [{ class: 'person', score: 0.9, box: [0.1, 0.2, 0.3, 0.4] }], classes: { person: 2 } } };
     read.stream = byWorkflow;
     const w = page({ streams: [byWorkflow] });

@@ -1,0 +1,126 @@
+// "Start from an example" (ADM-1448 Phase 4, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §3.5, D3): the pure logic of the
+// examples gallery (WfExamplesDialog.vue). The server's catalog (GET /api/workflow-graphs/examples/) is
+//   {examples: [{key, name, description, group, requires: {need: sentence}, workflows: [{role, name, description,
+//                steps: [labels in layout order], node_count}]}]}
+// and one example (GET /api/workflow-graphs/examples/<key>/) adds each workflow's `graph` {nodes, edges} and
+// `to_set` [{node, field, need}]: the fields left empty on purpose, which the person sets after the copy.
+import { serverSentence } from '../../utils/workflowAccess'
+
+// The groups in the order the server's examples module names them; a group it adds later is shown after these.
+export const EXAMPLE_GROUPS = Object.freeze(['Getting started', 'Security', 'Counting', 'Operations', 'People', 'Privacy'])
+
+// The trigger each workflow of an example starts from, as the builder names it.
+export const ROLE_LABELS = Object.freeze({ frame: 'Each camera frame', event: 'On the event' })
+export const roleLabel = (role) => ROLE_LABELS[role] || 'Workflow'
+
+/** The examples by group: [{group, examples}], groups in EXAMPLE_GROUPS order, examples in the server's order. */
+export function groupExamples(examples) {
+  const rows = Array.isArray(examples) ? examples.filter((e) => e && e.key && e.name) : []
+  const byGroup = new Map()
+  for (const e of rows) {
+    const g = typeof e.group === 'string' && e.group.trim() ? e.group.trim() : 'Other'
+    if (!byGroup.has(g)) byGroup.set(g, [])
+    byGroup.get(g).push(e)
+  }
+  const known = EXAMPLE_GROUPS.filter((g) => byGroup.has(g))
+  const rest = [...byGroup.keys()].filter((g) => !EXAMPLE_GROUPS.includes(g))
+  return [...known, ...rest].map((group) => ({ group, examples: byGroup.get(group) }))
+}
+
+/** `requires` ({need: sentence}) as a checklist: [{need, text}], in the server's order. */
+export function requiresList(requires) {
+  if (!requires || typeof requires !== 'object' || Array.isArray(requires)) return []
+  return Object.entries(requires)
+    .filter(([, text]) => typeof text === 'string' && text.trim())
+    .map(([need, text]) => ({ need, text: text.trim() }))
+}
+
+/** A graph's nodes in the order they are laid out: left to right, then top to bottom (the server's `steps` order). */
+export function orderedNodes(graph) {
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes.filter((n) => n && n.id != null) : []
+  const pos = (n) => [Number(n.position?.x) || 0, Number(n.position?.y) || 0]
+  return nodes.map((n, i) => ({ n, i })).sort((a, b) => {
+    const [ax, ay] = pos(a.n)
+    const [bx, by] = pos(b.n)
+    return ax - bx || ay - by || a.i - b.i
+  }).map(({ n }) => n)
+}
+
+const humanize = (key) => {
+  const s = String(key || '').replace(/[_.-]+/g, ' ').trim()
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
+}
+
+/**
+ * The steps of one workflow of the example, in layout order: [{id, type, label, toSet}]. The label is the step
+ * registry's (`stepDef(type)?.label`), else the catalog's label at the same place (`steps`, the same order), else the
+ * type. `toSet` is true for a step with a field the person sets after the copy.
+ */
+export function previewSteps(workflow, { stepDef = () => null, catalogSteps = [] } = {}) {
+  const open = new Set((Array.isArray(workflow?.to_set) ? workflow.to_set : []).map((t) => String(t?.node)))
+  return orderedNodes(workflow?.graph).map((n, i) => ({
+    id: String(n.id),
+    type: n.type,
+    label: stepDef(n.type)?.label || catalogSteps[i] || n.type || 'Step',
+    toSet: open.has(String(n.id)),
+  }))
+}
+
+/**
+ * "What to set after you copy it": one row per `to_set` item, naming the step (by its label) and the field (by the
+ * registry field's title), with the `requires[need]` sentence: [{key, step, field, text}].
+ */
+export function toSetRows(workflow, requires, { stepDef = () => null, catalogSteps = [] } = {}) {
+  const items = Array.isArray(workflow?.to_set) ? workflow.to_set : []
+  const steps = previewSteps(workflow, { stepDef, catalogSteps })
+  const nodes = new Map(orderedNodes(workflow?.graph).map((n) => [String(n.id), n]))
+  return items.filter((t) => t && t.node != null && t.field).map((t) => {
+    const node = nodes.get(String(t.node))
+    const fields = Array.isArray(stepDef(node?.type)?.fields) ? stepDef(node?.type).fields : []
+    const f = fields.find((x) => x && x.key === t.field)
+    const sentence = requires && typeof requires[t.need] === 'string' ? requires[t.need].trim() : ''
+    return {
+      key: `${t.node}:${t.field}`,
+      step: steps.find((s) => s.id === String(t.node))?.label || humanize(t.node),
+      field: (f && (f.title || f.label)) || humanize(t.field),
+      text: sentence,
+    }
+  })
+}
+
+/** The steps of a catalog workflow as one sentence for a screen reader: "Each camera frame, then Find objects, …". */
+export const stepsSentence = (steps) => (Array.isArray(steps) ? steps.filter(Boolean).join(', then ') : '')
+
+/** The notification after a copy: how many workflows were made, their names, and where the second one is. */
+export function copiedMessage(example, workflows) {
+  const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
+  const from = example?.name ? ` from the example “${example.name}”` : ''
+  if (!rows.length) return ''
+  if (rows.length === 1) return `Made 1 workflow${from}: “${rows[0].name}”. Set what it asks for, then publish it.`
+  const others = rows.slice(1).map((w) => `“${w.name}”`).join(', ')
+  return `Made ${rows.length} workflows${from}: “${rows[0].name}” is open now, and ${others} is in your Workflows list. `
+    + 'Set what each asks for, then publish them.'
+}
+
+/** A copy that failed, in the server's words where they fit. */
+export function copyErrorText(e) {
+  const status = e?.response?.status
+  const d = e?.response?.data || {}
+  // The server's 403 sentence is the folders' one ("folders and labels"); a Viewer is told what this button needs.
+  if (status === 403 || d.code === 'forbidden_role') {
+    return 'You cannot create workflows in this workspace. Ask one of its Admins for the Member role.'
+  }
+  if (status === 404) {
+    return typeof d.error === 'string' && d.error.trim()
+      ? d.error.trim()
+      : 'This example or this workspace could not be found. Reload the page and try again.'
+  }
+  const base = serverSentence(e, 'The example could not be copied')
+  const details = (Array.isArray(d.errors) ? d.errors : [])
+    .map((x) => (typeof x === 'string' ? x : x?.message || x?.error || ''))
+    .filter((x) => typeof x === 'string' && x.trim())
+  return details.length ? `${base} ${details.join(' ')}` : base
+}
+
+/** Any read that failed (the catalog, one example), in the server's words where it sent some. */
+export const loadErrorText = (e, what) => serverSentence(e, `${what} could not be loaded`)

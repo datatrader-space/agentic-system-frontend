@@ -34,6 +34,8 @@
         </template>
 
         <ScheduleSettings v-else-if="type === 'trigger.schedule'" />
+        <!-- ADM-1448 Phase 4: Each camera frame, its typed Inputs (the run panel's Parameters) -->
+        <FrameTriggerSettings v-else-if="type === 'trigger.frame'" />
 
         <template v-else-if="type === 'trigger.webhook'">
           <p class="ns-note">Starts the workflow when a signed HTTP POST request arrives at this address.</p>
@@ -155,6 +157,7 @@ import AlertSettings from './AlertSettings.vue'
 import CameraDeviceSettings from './CameraDeviceSettings.vue'
 import SoundsSettings from './SoundsSettings.vue'
 import FrameCodeSettings from './FrameCodeSettings.vue'
+import FrameTriggerSettings from './FrameTriggerSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 

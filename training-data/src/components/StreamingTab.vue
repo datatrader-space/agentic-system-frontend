@@ -1,16 +1,18 @@
 <script setup>
-// The Deployments page's Cloud Streaming tab: the workspace's saved cameras (VideoSources.vue), and a project's photo
-// model answering the frames of a video, an uploaded file, a stream address or a saved camera, sampled 1 or 2 a
-// second; the answers show live, as the model's own classes, and are kept in a results file. A stream on a saved
-// camera may run continuously, until it is stopped (CLOUD_STREAMING_PLAN.md section 7).
+// The Deployments page's Cloud Streaming tab: the workspace's saved cameras (VideoSources.vue), and a workflow answering
+// the frames of a video, an uploaded file, a stream address or a saved camera, sampled 1 or 2 a second; the answers
+// show live, as the objects the workflow found, and are kept in a results file. A stream on a saved camera may run
+// continuously, until it is stopped (CLOUD_STREAMING_PLAN.md section 7).
 // Backend: streaming_api.py workspace/streams/ (list, start), workspace/streams/<id>/ (one), …/stop/, …/results/.
-// Every frame the model answers is charged as one photo call, from the balance of the person who started the stream.
-// "Read barcodes" (backend barcodes.py) reads the barcodes and QR codes of each frame, alone or after the model; each
-// frame read costs a share of a photo call (a tenth unless the platform changes it: options.codes.photo_calls_a_read),
-// and the codes read show newest first.
-// "A workflow" (VISION_WORKFLOWS_PLAN.md 5.2): a published workflow that starts with "Each camera frame" answers each
-// frame instead of a model (options.workflows lists the ones this person may run); its answer has the shape of a
-// detector's, so the counts, the zones, the lines and the rules read it the same way.
+// A stream runs a workflow, and only a workflow (ADM-1448 D4, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §3.6): a published
+// workflow that starts with "Each camera frame" (options.workflows lists the ones this person may run) answers each
+// frame; its answer has the shape of a detector's, so the counts, the zones, the lines and the rules read it the same
+// way. A model, the ready detector, finding by name, barcodes and sounds are steps of the workflow, never choices of
+// the stream (the server refuses them by name). With no such workflow, the dialog says so, links to the Workflow
+// Builder's examples, and Start stays off.
+// The workflow's frame Inputs (its row's `inputs`) are fields of the dialog (FrameInputFields.vue), sent as `inputs`.
+// A workflow with a Sounds heard step (its row's `listens`) asks the listening consent first (`listen_consent`).
+// What one frame costs is read from the server (workflowCostReader), and charged from the starter's balance.
 // "Run on the machine" (ADM-1448 Phase 5): a workflow on a saved camera of the person's connected machine may run on that
 // machine (on_machine); the server's refusals (an agent too old, a step that runs on AADML only) are said in its words.
 import { computed, onUnmounted, provide, ref, watch } from 'vue';
@@ -24,18 +26,20 @@ import CameraEvents from './CameraEvents.vue';
 import WorkplaceTab from './WorkplaceTab.vue';
 import CameraRecordings from './CameraRecordings.vue';
 import StreamingTermsDialog from './StreamingTermsDialog.vue';
+import FrameInputFields from './FrameInputFields.vue';
 import AnnotatedVideo from './AnnotatedVideo.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
-import { modelName, timeAgo } from '../api/workspace.js';
+import { timeAgo } from '../api/workspace.js';
 import {
   streamingApi, downloadResults, POLL_MS, addressProblem, addressShown, fileProblem, megabytes, streamState, isActive,
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
-  sourceShown, streamWhat, codesRead, frameCodesText, windowText, readCalls, readPriceText, chargeText, termsRequired,
-  answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo,
-  workflowCostReader, machineCamera, runsOnMachine, ON_MACHINE_HELP, ON_MACHINE_ALONE,
+  sourceShown, streamWhat, windowText, chargeText, termsRequired, answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH,
+  WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo, workflowCostReader,
+  machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START,
 } from '../api/streaming.js';
+import { inputFormValues, inputsPayload } from '../../../src/utils/frameInputs.js';
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────
 const page = ref(null); const error = ref(''); const loading = ref(false);
@@ -83,8 +87,6 @@ const answered = computed(() => !!last.value && !last.value.error);
 const names = computed(() => classNames(viewing.value, 8));
 const bars = computed(() => recentBars(viewing.value?.recent, 40));
 const endless = stream => !!stream?.continuous || !Number(stream?.max_frames);
-// The codes the open stream read, newest first.
-const codes = computed(() => codesRead(viewing.value, 20));
 function mergeRow(row) {
   if (!page.value || !row) return;
   page.value = { ...page.value, streams: page.value.streams.map(s => (s.id === row.id ? { ...s, ...row } : s)) };
@@ -166,62 +168,48 @@ const notifying = ref(false);
 
 // ── "New stream" ─────────────────────────────────────────────────────────────────────────────────
 const creating = ref(false); const starting = ref(false);
-const form = ref({ project: '', model: '', source: 'file', address: '', fps: 1, saved: '', continuous: false, useModel: true, readCodes: false, recording: null,
-  useDetector: false, detector: '', useFind: false, find: '', useWorkflow: false, workflow: '', skipStill: false, listen: false,
-  listenConsent: false, soundModel: '', workflowConsent: false, onMachine: false });
+const form = ref({ project: '', source: 'file', address: '', fps: 1, saved: '', continuous: false, recording: null,
+  workflow: '', skipStill: false, workflowConsent: false, onMachine: false });
 const listenOption = computed(() => options.value.listen || null);
-// The hosted sound models that run now (backend camera_models.py), each with its price.
-const soundChoices = computed(() => listenOption.value?.choices || []);
 // Whether the chosen camera gives sound (backend VideoSource.has_sound: its audio track, its phone's microphone, or what
-// a stream heard); null while not known. A camera known to have none cannot be listened to.
+// a stream heard); null while not known. Said for a workflow that listens: the server decides.
 const cameraSound = computed(() => (form.value.source === 'saved' && chosenSource.value ? chosenSource.value.has_sound ?? null : null));
 const noSoundWhy = computed(() => (cameraSound.value === false
   ? (chosenSource.value.kind === 'phone' ? 'This phone sends no sound: it has no microphone, or the browser was not allowed to use it.'
     : "This camera's stream has no sound.") : ''));
-// The ready detector (people, vehicles, pets and 77 more, on AADML's server) and finding objects by name (SAM 3): each
-// in place of the project's model, one of the three at most (SMART_CAMERA_AI_PLAN.md Phase A).
-const detectorsOption = computed(() => options.value.detectors || null);
-const detectorChoices = computed(() => detectorsOption.value?.choices || []);
-const findOption = computed(() => options.value.find || null);
-// A published frame workflow of the workspace (options.workflows), in place of the three: one of the four at most.
+// The published frame workflows of the workspace this person may run (options.workflows): one answers the frames.
 const workflows = computed(() => workflowChoices(options.value));
-// A chosen workflow with a Sounds heard step listens (ADM-1448 Phase 2): the dialog asks the listening consent and
-// sends it with no sound model (the step chooses it). The server says it listens by `listens` on the workflow, or by
-// refusing a start without the consent (field `listen`): either shows the consent.
+// A chosen workflow with a Sounds heard step listens (ADM-1448 Phase 2): the dialog asks the listening consent. The
+// server says it listens by `listens` on the workflow, or by refusing a start without the consent (field `listen`):
+// either shows the consent.
 const chosenWorkflow = computed(() => workflows.value.find(w => w.id === String(form.value.workflow)) || null);
 const askedConsentFor = ref('');
-const workflowListens = computed(() => form.value.useWorkflow && !!chosenWorkflow.value
+const workflowListens = computed(() => !!chosenWorkflow.value
   && (chosenWorkflow.value.listens || askedConsentFor.value === chosenWorkflow.value.id));
-watch(workflowListens, on => { if (on) form.value.listen = false; });
+// The chosen workflow's frame Inputs, each starting at its default; a value that cannot be sent is said at its field.
+const frameInputs = computed(() => chosenWorkflow.value?.inputs || []);
+const inputValues = ref({}); const inputsError = ref('');
+watch(() => String(form.value.workflow || ''), () => { inputValues.value = inputFormValues(frameInputs.value); inputsError.value = ''; });
+watch(inputValues, () => { inputsError.value = ''; });
+const inputsSent = computed(() => inputsPayload(frameInputs.value, inputValues.value));
+const inputErrors = computed(() => (inputsSent.value.ok ? {} : inputsSent.value.errors));
 // What one frame of the chosen workflow costs at the chosen fps (ADM-1448 Phase 3, backend frames.frame_cost), read
 // again whenever the workflow or the fps changes while the dialog is open; a refusal is shown in the server's words.
 const workflowCost = ref({ loading: false, view: null, error: '' });
 const costReader = workflowCostReader(state => { workflowCost.value = state; });
-watch(() => [creating.value, form.value.useWorkflow, String(form.value.workflow || ''), Number(form.value.fps)], ([open, use, id, fps]) => {
-  if (open && use && id) costReader.read(id, fps); else costReader.clear();
+watch(() => [creating.value, String(form.value.workflow || ''), Number(form.value.fps)], ([open, id, fps]) => {
+  if (open && id) costReader.read(id, fps); else costReader.clear();
 });
-const ANSWERERS = ['useModel', 'useDetector', 'useFind', 'useWorkflow'];
-for (const key of ANSWERERS) {
-  watch(() => form.value[key], on => { if (on) for (const other of ANSWERERS) if (other !== key) form.value[other] = false; });
-}
-const answering = computed(() => ANSWERERS.some(key => form.value[key]));
 const chosenSource = computed(() => savedSources.value.find(s => String(s.id) === String(form.value.saved)) || null);
-// Offered for a workflow on a camera of the person's connected machine only; anything else turns it off.
-const machineOffered = computed(() => form.value.source === 'saved' && machineCamera(chosenSource.value) && form.value.useWorkflow);
+// Offered on a camera of the person's connected machine only; anything else turns it off.
+const machineOffered = computed(() => form.value.source === 'saved' && machineCamera(chosenSource.value));
 watch(machineOffered, on => { if (!on) form.value.onMachine = false; });
 const onMachine = computed(() => machineOffered.value && form.value.onMachine);
-watch(onMachine, on => { if (on) { form.value.readCodes = false; form.value.listen = false; } });
-// A continuous stream answers a frame or two every second until it is stopped: say what an hour of it is. A frame both
-// answered and read for barcodes is charged for each.
-const codesOption = computed(() => options.value.codes || null);
-const readPrice = computed(() => readPriceText(readCalls(codesOption.value)));
-const continuousCharge = computed(() => chargeText({ useModel: form.value.useModel, readCodes: form.value.readCodes,
-  codes: codesOption.value, fps: form.value.fps, detector: form.value.useDetector, find: form.value.useFind, workflow: form.value.useWorkflow }));
+// A continuous stream answers a frame or two every second until it is stopped: say what an hour of it is.
+const continuousCharge = computed(() => chargeText({ fps: form.value.fps }));
 const capMinutes = computed(() => Math.round((Number(options.value.cap?.seconds) || 600) / 60));
 const file = ref(null); const fileInput = ref(null);
 const fieldErrors = ref({}); const formError = ref(''); const addressTouched = ref(false);
-const chosenProject = computed(() => options.value.projects.find(p => p.ref === form.value.project) || null);
-const models = computed(() => chosenProject.value?.models || []);
 const uploadLimit = computed(() => options.value.upload?.bytes || 200 * 1024 * 1024);
 const runsOn = computed(() => form.value.source === 'saved' && (form.value.continuous || onMachine.value));
 const cap = computed(() => (runsOn.value
@@ -236,24 +224,11 @@ const sourceProblem = computed(() => {
 });
 const startWhy = computed(() => {
   if (!may.value.start) return may.value.reason || (options.value.projects.length ? 'You may not start a stream.' : 'You need the Train right in a photo project to start a stream.');
-  if (!answering.value && !form.value.readCodes && !form.value.listen) return 'Choose what runs on each frame: the model, the ready detector, Find by name, a workflow, Read barcodes, or Listen for sounds.';
-  if (form.value.useWorkflow && !workflows.value.length) return NO_FRAME_WORKFLOW;
-  if (form.value.useWorkflow && !form.value.workflow) return 'Choose the workflow that answers each frame.';
-  if (onMachine.value && (form.value.readCodes || form.value.listen)) return ON_MACHINE_ALONE;
-  if (form.value.listen && !form.value.listenConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
+  if (!workflows.value.length) return NO_WORKFLOW_TO_START;
+  if (!chosenWorkflow.value) return 'Choose the workflow that answers each frame.';
   if (workflowListens.value && !form.value.workflowConsent) return 'Confirm that the people near this camera are told its sound is analysed.';
-  if (form.value.useModel && !models.value.length) return 'Choose a project with a trained model, or the ready detector.';
-  if (form.value.useDetector && detectorsOption.value && detectorsOption.value.available === false) return 'No ready detector runs now: AADML starts them. Try again later.';
-  if (form.value.listen && listenOption.value && !soundChoices.value.length) return 'No sound model runs now: AADML starts them. Try again later.';
-  if (form.value.listen && noSoundWhy.value) return noSoundWhy.value;
-  if (form.value.useFind && !form.value.find.trim()) return 'Name what to find, for example "person, forklift".';
-  if (form.value.useFind && findOption.value && findOption.value.available === false) return findOption.value.note || 'Finding objects by name is not offered right now.';
-  if (form.value.readCodes && codesOption.value && codesOption.value.available === false) return 'Barcodes cannot be read on AADML right now. Run the model on its own, or try again later.';
+  if (!inputsSent.value.ok) return 'An input of the workflow cannot be sent: fix the one marked.';
   return '';
-});
-watch(() => form.value.project, () => {
-  if (!models.value.some(m => String(m.number) === String(form.value.model))) form.value.model = models.value[0] ? String(models.value[0].number) : '';
-  if (!models.value.length) form.value.useModel = false;          // a project without a model can still read barcodes
 });
 // "Use in project" on the Recordings view: the stream it starts is followed under Cameras and streams.
 function startFromRecording(recording) {
@@ -264,19 +239,15 @@ function startFromRecording(recording) {
 // or from one of its recordings' "Use in project" (that recording, read in place: never continuous).
 function openCreate(saved = null, recording = null) {
   if (!ensureTerms(() => openCreate(saved, recording))) return;
-  const own = saved?.project?.ref ? options.value.projects.find(p => p.ref === saved.project.ref && p.models.length) : null;
-  const first = own || options.value.projects.find(p => p.models.length) || options.value.projects[0];
+  const own = saved?.project?.ref ? options.value.projects.find(p => p.ref === saved.project.ref) : null;
+  const first = own || options.value.projects[0];
   form.value = {
-    project: first?.ref || '', model: first?.models[0] ? String(first.models[0].number) : '',
-    source: recording?.id ? 'recording' : saved ? 'saved' : 'file', address: '', fps: options.value.default_fps || 1,
-    saved: saved ? String(saved.id) : '', continuous: false, recording: recording?.id ? recording : null,
-    useModel: !!first?.models?.length, readCodes: false,
-    useDetector: !first?.models?.length && detectorsOption.value?.available !== false,
-    detector: detectorsOption.value?.default || detectorChoices.value[0]?.key || '', useFind: false, find: '',
-    useWorkflow: false, workflow: workflows.value[0]?.id || '', skipStill: false,
-    listen: false, listenConsent: false, soundModel: listenOption.value?.default || soundChoices.value[0]?.key || '',
+    project: first?.ref || '', source: recording?.id ? 'recording' : saved ? 'saved' : 'file', address: '',
+    fps: options.value.default_fps || 1, saved: saved ? String(saved.id) : '', continuous: false,
+    recording: recording?.id ? recording : null, workflow: workflows.value[0]?.id || '', skipStill: false,
     workflowConsent: false, onMachine: false,
   };
+  inputValues.value = inputFormValues(workflows.value[0]?.inputs || []); inputsError.value = '';
   askedConsentFor.value = '';
   file.value = null; fieldErrors.value = {}; formError.value = ''; addressTouched.value = false; said.value = '';
   creating.value = true;
@@ -291,7 +262,7 @@ function checkAddress() {
   fieldErrors.value = { ...fieldErrors.value, address: addressProblem(form.value.address) };
 }
 async function startStream() {
-  formError.value = '';
+  formError.value = ''; inputsError.value = '';
   if (fieldErrors.value.listen) fieldErrors.value = { ...fieldErrors.value, listen: '' };
   if (form.value.source === 'address') checkAddress();
   else if (form.value.source === 'saved') fieldErrors.value = { ...fieldErrors.value, saved: sourceProblem.value };
@@ -300,14 +271,9 @@ async function startStream() {
   starting.value = true;
   try {
     const body = await streamingApi.start({
-      project: form.value.project, model: form.value.useModel ? Number(form.value.model) : null, fps: Number(form.value.fps),
-      readCodes: form.value.readCodes,
-      detector: form.value.useDetector ? form.value.detector : '', find: form.value.useFind ? form.value.find.trim() : '',
-      workflow: form.value.useWorkflow ? form.value.workflow : '',
-      skipStill: form.value.skipStill && answering.value,
-      listen: !workflowListens.value && form.value.listen && form.value.listenConsent, soundModel: workflowListens.value ? '' : form.value.soundModel,
-      listenConsent: workflowListens.value && form.value.workflowConsent,
-      onMachine: onMachine.value,
+      project: form.value.project, workflow: form.value.workflow, fps: Number(form.value.fps),
+      inputs: inputsSent.value.inputs, skipStill: form.value.skipStill,
+      listenConsent: workflowListens.value && form.value.workflowConsent, onMachine: onMachine.value,
       ...(form.value.source === 'file' ? { file: file.value }
         : form.value.source === 'saved' ? { source: chosenSource.value.id, continuous: form.value.continuous }
           : form.value.source === 'recording' ? { recording: form.value.recording.id }
@@ -323,9 +289,10 @@ async function startStream() {
   } catch (e) {
     if (termsRequired(e)) { creating.value = false; termsNeeded(); return; }
     // A workflow that listens, started without the consent: the server says so; the dialog asks it now.
-    if (e.field === 'listen' && form.value.useWorkflow && chosenWorkflow.value && !workflowListens.value) askedConsentFor.value = chosenWorkflow.value.id;
+    if (e.field === 'listen' && chosenWorkflow.value && !workflowListens.value) askedConsentFor.value = chosenWorkflow.value.id;
     const field = e.field === 'source' ? ({ file: 'file', saved: 'saved' }[form.value.source] || 'address') : e.field;
-    if (field && ['project', 'model', 'fps', 'address', 'file', 'saved', 'read_codes', 'detector', 'find', 'workflow', 'listen', 'sound_model'].includes(field)) fieldErrors.value = { ...fieldErrors.value, [field]: e.message };
+    if (field === 'inputs') inputsError.value = e.message;
+    else if (field && ['project', 'fps', 'address', 'file', 'saved', 'workflow', 'listen'].includes(field)) fieldErrors.value = { ...fieldErrors.value, [field]: e.message };
     else formError.value = e.message;
     if (e.code === 'timeout' || e.code === 'network') load();
   } finally { starting.value = false; }
@@ -367,7 +334,7 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
 <template>
   <section class="streaming" role="tabpanel" aria-labelledby="st-heading" :aria-busy="loading">
     <template v-if="!sourceOpen">
-    <DeploymentHeader title="Cloud Streaming" heading-id="st-heading" eyebrow="VIDEO IN. INSIGHTS OUT." :icon="Video" description="Run your models on live video from your cameras, stream addresses or test videos, and watch them from the cloud.">
+    <DeploymentHeader title="Cloud Streaming" heading-id="st-heading" eyebrow="VIDEO IN. INSIGHTS OUT." :icon="Video" description="Run your workflows on live video from your cameras, stream addresses or test videos, and watch them from the cloud.">
       <div class="st-head-acts">
         <UiButton @click="notifying = true"><Bell :size="15" aria-hidden="true"/> Offline notifications</UiButton>
         <UiButton variant="primary" :disabled="!sourcesRef?.ready || !!sourcesRef?.addWhy" :title="sourcesRef?.addWhy || undefined" @click="addSource"><Plus :size="15" aria-hidden="true"/> Add video source</UiButton>
@@ -418,11 +385,10 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
           <p class="st-frame">
             <template v-if="last">Frame {{ last.frame + 1 }} <span class="st-at">at {{ clockText(last.t) }}</span></template>
             <template v-else-if="viewing.state === 'queued'">Waiting for a worker to read the video</template>
-            <template v-else-if="viewing.state === 'running'">{{ viewing.workflow ? 'Starting the workflow and reading the first frame' : viewing.model ? 'Placing the model and reading the first frame' : 'Reading the first frame' }}</template>
+            <template v-else-if="viewing.state === 'running'">{{ viewing.workflow ? 'Starting the workflow and reading the first frame' : 'Reading the first frame' }}</template>
             <template v-else>No frame was answered</template>
           </p>
           <p v-if="last && last.error" class="st-frame-error">This frame got no answer: {{ last.error }}</p>
-          <p v-else-if="last && viewing.read_codes" class="st-frame-codes">Barcodes in this frame: {{ frameCodesText(last) }}</p>
           <div v-if="!endless(viewing)" class="st-bar" role="progressbar" aria-label="Frames read of the most a stream reads" :aria-valuenow="viewing.frames" aria-valuemin="0" :aria-valuemax="viewing.max_frames">
             <span :style="{ transform: `scaleX(${progressOf(viewing)})` }"></span>
           </div>
@@ -431,13 +397,6 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
         </div>
       </div>
 
-      <section v-if="viewing.read_codes" class="st-codes" aria-labelledby="st-codes-h">
-        <h4 id="st-codes-h">Barcodes read <small>newest first</small></h4>
-        <p v-if="!codes.length" class="st-meta">No barcode or QR code read yet.</p>
-        <ol v-else class="st-code-list">
-          <li v-for="c in codes" :key="c.key"><span class="st-code-type">{{ c.type }}</span><span class="st-code-value">{{ c.value }}</span><span class="st-code-at">frame {{ c.frame + 1 }}, {{ clockText(c.t) }}</span></li>
-        </ol>
-      </section>
       <div v-if="answersFrames(viewing) && bars.length" class="st-strip" aria-hidden="true" title="Everything found in each of the newest frames">
         <span v-for="b in bars" :key="b.frame" :class="{ failed: b.failed }" :style="{ height: `${b.h}px` }"></span>
       </div>
@@ -457,31 +416,30 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
     <DeploymentToolbar v-if="page" title="Streams" v-model:query="listQuery" v-model:status="listStatus" :states="listStates" :count="visibleStreams.length" :total="streams.length" :loading="loading" @refresh="load">
       <UiButton variant="primary" :disabled="may.start === false" @click="openCreate()"><Plus :size="15" aria-hidden="true"/> New stream</UiButton>
     </DeploymentToolbar>
-    <div v-if="page && streams.length && !visibleStreams.length" class="deployment-no-results" role="status"><h3>No matching streams</h3><p>Try a different video, project, or status.</p></div>
+    <div v-if="page && streams.length && !visibleStreams.length" class="deployment-no-results" role="status"><h3>No matching streams</h3><p>Try a different video, workflow, project, or status.</p></div>
     <p v-if="!page && !error" class="muted">Loading streams…</p>
     <div v-else-if="page && !streams.length" class="list-empty">
       <span class="empty-icon"><Video :size="22" aria-hidden="true"/></span>
       <h3>No stream yet</h3>
-      <p>Upload a video, give a stream address or pick a saved camera, and a model of one of your projects answers its frames as it plays.</p>
+      <p>Upload a video, give a stream address or pick a saved camera, and one of your workflows answers its frames as it plays.</p>
       <div class="empty-actions"><UiButton variant="primary" :disabled="may.start === false" @click="openCreate()"><Plus :size="15" aria-hidden="true"/> New stream</UiButton></div>
     </div>
     <div v-else-if="page && visibleStreams.length" class="table-wrap">
       <table class="ws-table st-table">
-        <thead><tr><th>Video</th><th>Project and model</th><th>State</th><th>Frames</th><th>Started</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Video</th><th>Project and workflow</th><th>State</th><th>Frames</th><th>Started</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           <tr v-for="s in visibleStreams" :key="s.id" :class="{ open: viewing && viewing.id === s.id }">
             <td data-label="Video"><span class="st-src"><FileVideo v-if="s.source_kind === 'file'" :size="15" aria-hidden="true"/><Radio v-else :size="15" aria-hidden="true"/><strong>{{ s.source }}</strong></span>
               <small>{{ s.source_kind_label }}, {{ s.fps }} frame{{ s.fps === 1 ? '' : 's' }} a second</small>
               <small v-if="runsOnMachine(s)" data-test="st-row-machine">Runs on the camera's machine</small></td>
-            <td data-label="Project and model">{{ s.project.name }}<small>{{ streamWhat(s) }}</small></td>
+            <td data-label="Project and workflow">{{ s.project.name }}<small>{{ streamWhat(s) }}</small></td>
             <td data-label="State">
               <UiBadge :tone="streamState(s)[0]"><LoaderCircle v-if="isActive(s)" class="spin" :size="12" aria-hidden="true"/>{{ streamState(s)[1] }}</UiBadge>
               <small v-if="!isActive(s) && endedText(s)" :class="{ 'failed-why': s.state === 'failed' }">{{ endedText(s) }}</small>
               <small v-if="annotatedVideo(s)" :class="{ 'failed-why': annotatedVideo(s).state === 'failed' }" data-test="st-row-video">{{ annotatedVideo(s).text }}</small>
             </td>
             <td data-label="Frames">{{ s.frames }} <small v-if="endless(s)">runs until stopped, {{ clockText(s.video_seconds) }} of video</small><small v-else>of at most {{ s.max_frames }}, {{ clockText(s.video_seconds) }} of video</small>
-              <small v-if="s.last && !s.last.error && answersFrames(s)" class="st-found">Newest: {{ classesText(s.last) }}</small>
-              <small v-if="s.last && !s.last.error && s.read_codes" class="st-found">Barcodes: {{ frameCodesText(s.last) }}</small></td>
+              <small v-if="s.last && !s.last.error && answersFrames(s)" class="st-found">Newest: {{ classesText(s.last) }}</small></td>
             <td data-label="Started">{{ started(s) }}</td>
             <td class="row-actions"><div class="st-acts">
               <UiButton class="small" :aria-label="`Open the stream of ${streamWhat(s)} on ${s.source}`" @click="openStream(s)">Open</UiButton>
@@ -498,102 +456,55 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
 
     <UiDialog class="st-dialog" :open="creating" title="New stream" @close="creating=false">
       <form class="st-form" novalidate @submit.prevent="startStream">
-        <p class="dialog-description">Choose what runs on each frame and a video for it. Nothing starts until you press Start stream.</p>
+        <p class="dialog-description">Choose the workflow that answers each frame and a video for it. Nothing starts until you press Start stream.</p>
         <p v-if="page && page.cost_note" class="st-billing"><Wallet :size="16" aria-hidden="true"/><span>{{ page.cost_note }}</span></p>
 
         <div class="st-row">
           <div class="st-field">
-            <label for="st-project">Project</label>
-            <select id="st-project" v-model="form.project" class="text-input" :aria-invalid="!!fieldErrors.project" aria-describedby="st-project-error">
-              <option v-if="!options.projects.length" value="">No project you may train in</option>
-              <option v-for="p in options.projects" :key="p.ref" :value="p.ref">{{ p.name }}</option>
-            </select>
-            <p id="st-project-error" class="field-error" aria-live="polite">{{ fieldErrors.project }}</p>
-          </div>
-          <div class="st-field">
-            <label for="st-model">Model</label>
-            <select id="st-model" v-model="form.model" class="text-input" :disabled="!models.length || !form.useModel" :aria-invalid="!!fieldErrors.model" aria-describedby="st-model-error">
-              <option v-if="!models.length" value="">No trained model</option>
-              <option v-for="m in models" :key="m.number" :value="String(m.number)">{{ modelName(m) }}</option>
-            </select>
-            <p id="st-model-error" class="field-error" aria-live="polite">{{ fieldErrors.model }}</p>
-          </div>
-        </div>
-
-        <fieldset class="st-field">
-          <legend>On each frame</legend>
-          <div class="st-cards">
-            <label class="st-card" :class="{ chosen: form.useModel }">
-              <input v-model="form.useModel" type="checkbox" :disabled="!models.length" aria-describedby="st-use-model-help">
-              <span><strong>Run the model</strong><small id="st-use-model-help">{{ models.length ? 'The model answers each frame with what it finds.' : 'This project has no trained model yet.' }}</small></span>
-            </label>
-            <label v-if="detectorChoices.length" class="st-card" :class="{ chosen: form.useDetector }">
-              <input v-model="form.useDetector" type="checkbox" :disabled="detectorsOption.available === false" aria-describedby="st-detector-help">
-              <span><strong>Ready detector</strong><small id="st-detector-help">Finds people, vehicles, pets and {{ Math.max(0, (detectorsOption.classes || []).length - 3) }} more everyday things, with no model of your own. {{ detectorsOption.note }}</small></span>
-            </label>
-            <label v-if="findOption" class="st-card" :class="{ chosen: form.useFind }">
-              <input v-model="form.useFind" type="checkbox" :disabled="findOption.available === false" aria-describedby="st-find-help">
-              <span><strong>Find by name</strong><small id="st-find-help">{{ findOption.available === false ? findOption.note : `${findOption.what} ${findOption.note}` }}</small></span>
-            </label>
-            <label class="st-card" :class="{ chosen: form.useWorkflow }">
-              <input v-model="form.useWorkflow" type="checkbox" :disabled="!workflows.length" aria-describedby="st-workflow-help" data-test="st-use-workflow">
-              <span><strong>A workflow</strong><small id="st-workflow-help">{{ workflows.length ? 'A published workflow that starts with "Each camera frame" answers each frame: the objects of its last Find or Filter step are the answer. On an uploaded video or a recording, a Draw objects step in it also makes an annotated video to watch and download.' : NO_FRAME_WORKFLOW }}</small></span>
-            </label>
-            <label class="st-card" :class="{ chosen: form.readCodes }">
-              <input v-model="form.readCodes" type="checkbox" :disabled="!!codesOption && codesOption.available === false" aria-describedby="st-codes-help">
-              <span><strong>Read barcodes</strong><small id="st-codes-help">Finds the barcodes and QR codes in each frame{{ answering ? ', after the model' : ', on its own' }}. Each frame read costs {{ readPrice }}.</small></span>
-            </label>
-          </div>
-          <div v-if="form.useDetector && detectorChoices.length" class="st-field">
-            <label for="st-detector">Detector</label>
-            <select id="st-detector" v-model="form.detector" class="text-input" :aria-invalid="!!fieldErrors.detector">
-              <option v-for="d in detectorChoices" :key="d.key" :value="d.key">{{ d.name }}{{ d.price ? ` · ${d.price}` : '' }}</option>
-            </select>
-          </div>
-          <div v-if="form.useWorkflow && workflows.length" class="st-field">
             <label for="st-workflow">Workflow</label>
-            <select id="st-workflow" v-model="form.workflow" class="text-input" :aria-invalid="!!fieldErrors.workflow" aria-describedby="st-workflow-error" data-test="st-workflow">
-              <option value="" disabled>Choose a workflow</option>
+            <select id="st-workflow" v-model="form.workflow" class="text-input" :disabled="!workflows.length" :aria-invalid="!!fieldErrors.workflow"
+                    :aria-describedby="workflows.length ? 'st-workflow-help st-workflow-error' : 'st-no-workflow st-workflow-error'" data-test="st-workflow">
+              <option v-if="!workflows.length" value="">No workflow answers frames yet</option>
+              <option v-else value="" disabled>Choose a workflow</option>
               <option v-for="w in workflows" :key="w.id" :value="w.id">{{ w.label }}</option>
             </select>
             <p id="st-workflow-error" class="field-error" aria-live="polite">{{ fieldErrors.workflow }}</p>
           </div>
-          <p v-if="!workflows.length" class="st-help" data-test="st-no-workflow">
-            <a :href="WORKFLOW_BUILDER_PATH" target="_blank" rel="noopener noreferrer" class="st-link">Open the Workflow Builder<span class="sr-only"> (opens in a new tab)</span><ExternalLink :size="13" aria-hidden="true"/></a>
-          </p>
-          <div v-if="form.useFind" class="st-field">
-            <label for="st-find">What to find</label>
-            <input id="st-find" v-model="form.find" class="text-input" maxlength="400" placeholder="person, forklift, red helmet" :aria-invalid="!!fieldErrors.find">
+          <div class="st-field">
+            <label for="st-project">Project</label>
+            <select id="st-project" v-model="form.project" class="text-input" :aria-invalid="!!fieldErrors.project" aria-describedby="st-project-help st-project-error">
+              <option v-if="!options.projects.length" value="">No project you may train in</option>
+              <option v-for="p in options.projects" :key="p.ref" :value="p.ref">{{ p.name }}</option>
+            </select>
+            <p id="st-project-help" class="st-help">The stream and its results are kept in this project.</p>
+            <p id="st-project-error" class="field-error" aria-live="polite">{{ fieldErrors.project }}</p>
           </div>
-          <label v-if="answering" class="st-check">
+        </div>
+        <p v-if="workflows.length" id="st-workflow-help" class="st-help">A published workflow that starts with "Each camera frame" answers each frame: the objects of its last Find or Filter step are the answer. Models, barcodes and sounds are steps of the workflow. On an uploaded video or a recording, a Draw objects step in it also makes an annotated video to watch and download.</p>
+        <div v-else id="st-no-workflow" class="st-empty" data-test="st-no-workflow">
+          <p>{{ NO_FRAME_WORKFLOW }}</p>
+          <div class="st-empty-links">
+            <a :href="WORKFLOW_EXAMPLES_PATH" target="_blank" rel="noopener noreferrer" class="st-link" data-test="st-examples-link">Start from an example<span class="sr-only"> (opens in a new tab)</span><ExternalLink :size="13" aria-hidden="true"/></a>
+            <a :href="WORKFLOW_BUILDER_PATH" target="_blank" rel="noopener noreferrer" class="st-link" data-test="st-builder-link">Open the Workflow Builder<span class="sr-only"> (opens in a new tab)</span><ExternalLink :size="13" aria-hidden="true"/></a>
+          </div>
+        </div>
+
+        <FrameInputFields v-if="chosenWorkflow" v-model="inputValues" :inputs="frameInputs" :errors="inputErrors" :server-error="inputsError" id-prefix="st-input"/>
+
+        <div v-if="chosenWorkflow" class="st-field">
+          <label class="st-check">
             <input v-model="form.skipStill" type="checkbox"> <span>{{ options.skip_still_note || 'Skip still frames: a frame nearly the same as the last one answered is not sent, and is not charged.' }}</span>
           </label>
           <template v-if="workflowListens">
             <p class="st-help" data-test="st-workflow-listens">{{ WORKFLOW_LISTENS }}</p>
+            <p v-if="form.source === 'saved' && chosenSource" class="st-help" data-test="st-camera-sound">
+              {{ noSoundWhy || (cameraSound ? 'This camera gives sound.' : 'Whether this camera gives sound is not known yet: a stream that listens finds out.') }}</p>
             <label class="st-check">
               <input v-model="form.workflowConsent" type="checkbox" data-test="st-workflow-consent"> <span>{{ listenOption?.consent || LISTEN_CONSENT }}</span>
             </label>
           </template>
-          <label v-if="listenOption && !workflowListens" class="st-check">
-            <input v-model="form.listen" type="checkbox" :disabled="!!noSoundWhy" data-test="st-listen"> <span><strong>Listen for sounds</strong>: {{ (listenOption.sounds || []).join(', ') }}. {{ listenOption.note }}</span>
-          </label>
-          <p v-if="listenOption && form.source === 'saved' && chosenSource" class="st-help" data-test="st-camera-sound">
-            {{ noSoundWhy || (cameraSound ? 'This camera gives sound.' : 'Whether this camera gives sound is not known yet: a stream that listens finds out.') }}</p>
-          <label v-if="form.listen" class="st-check">
-            <input v-model="form.listenConsent" type="checkbox"> <span>{{ listenOption.consent }}</span>
-          </label>
-          <div v-if="form.listen && soundChoices.length" class="st-field">
-            <label for="st-sound-model">Sound model</label>
-            <select id="st-sound-model" v-model="form.soundModel" class="text-input" :aria-invalid="!!fieldErrors.sound_model">
-              <option v-for="d in soundChoices" :key="d.key" :value="d.key">{{ d.name }}{{ d.price ? ` · ${d.price}` : '' }}</option>
-            </select>
-          </div>
-          <p v-if="fieldErrors.sound_model" class="field-error" role="alert">{{ fieldErrors.sound_model }}</p>
           <p v-if="fieldErrors.listen" class="field-error" role="alert">{{ fieldErrors.listen }}</p>
-          <p v-if="fieldErrors.detector" class="field-error" role="alert">{{ fieldErrors.detector }}</p>
-          <p v-if="fieldErrors.find" class="field-error" role="alert">{{ fieldErrors.find }}</p>
-          <p v-if="fieldErrors.read_codes" class="field-error" role="alert">{{ fieldErrors.read_codes }}</p>
-        </fieldset>
+        </div>
 
         <fieldset class="st-field">
           <legend>Video</legend>
@@ -655,7 +566,7 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
           <p v-if="fieldErrors.fps" class="field-error" role="alert">{{ fieldErrors.fps }}</p>
         </fieldset>
 
-        <section v-if="form.useWorkflow && form.workflow" class="st-cost" aria-labelledby="st-cost-h" aria-live="polite" :aria-busy="workflowCost.loading" data-test="st-workflow-cost">
+        <section v-if="chosenWorkflow" class="st-cost" aria-labelledby="st-cost-h" aria-live="polite" :aria-busy="workflowCost.loading" data-test="st-workflow-cost">
           <h4 id="st-cost-h"><Wallet :size="15" aria-hidden="true"/> What a frame costs</h4>
           <p v-if="workflowCost.loading" class="st-help"><LoaderCircle class="spin" :size="13" aria-hidden="true"/> Reading what a frame of this workflow costs…</p>
           <p v-else-if="workflowCost.error" class="field-error" data-test="st-cost-error">{{ workflowCost.error }}</p>
@@ -691,7 +602,7 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
 
     <UiDialog :open="!!stopping" title="Stop this stream?" @close="stopping=null">
       <template v-if="stopping">
-        <p class="dialog-description">The model stops reading {{ stopping.source }} after the frame it is on. The answers so far stay in its results file{{ stopping.source_kind === 'file' ? ', and the uploaded video is deleted' : '' }}.</p>
+        <p class="dialog-description">The workflow stops reading {{ stopping.source }} after the frame it is on. The answers so far stay in its results file{{ stopping.source_kind === 'file' ? ', and the uploaded video is deleted' : '' }}.</p>
         <p v-if="stopError" class="field-error" role="alert">{{ stopError }}</p>
         <div class="dialog-actions">
           <UiButton @click="stopping=null">Keep it running</UiButton>
@@ -809,17 +720,13 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
 .st-continuous{margin-top:12px}
 .st-link{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--aadml-primary);font-weight:600;text-decoration:underline}
 .st-link:hover{color:var(--aadml-primary-dark)}
+.st-link:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
+.st-empty{margin:12px 0 0;padding:12px 14px;border:1px dashed #c3ccda;border-radius:9px;background:#f8f9fb}
+.st-empty p{margin:0!important;font-size:13px!important;line-height:1.5!important;color:#22304a!important}
+.st-empty-links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}
+.st-empty-links .st-link{min-height:44px}
 .st-found{color:#33415a!important;overflow-wrap:anywhere}
-.st-frame-codes{margin:4px 0 0!important;font-size:12px!important;color:#33415a!important;overflow-wrap:anywhere}
 .st-check{display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:13px;color:#33415a}
-.st-codes{margin-top:16px;padding-top:12px;border-top:1px solid #dfe5ee}
-.st-codes h4{margin:0 0 8px;font-size:13px;color:#162139}
-.st-codes h4 small{font-weight:400;color:#5f6d82}
-.st-code-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:260px;overflow:auto}
-.st-code-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:8px 10px;border:1px solid #dfe5ee;border-radius:8px;background:#fff;font-size:13px}
-.st-code-type{font-size:11px;font-weight:600;color:#4c5d74;white-space:nowrap}
-.st-code-value{color:#162139;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
-.st-code-at{font-size:11px;color:#5f6d82;white-space:nowrap;font-variant-numeric:tabular-nums}
 .st-cost{margin:18px 0 0;padding:10px 14px;border:1px solid #dfe4ee;border-radius:9px}
 .st-cost h4{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:#1d2a42}
 .st-cost-head{margin:6px 0 0;font-size:14px;font-weight:600;color:#1d2a42;font-variant-numeric:tabular-nums}

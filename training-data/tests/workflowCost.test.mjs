@@ -94,6 +94,6 @@ test('a refusal is shown in the server\'s own words', async () => {
 
 test('the start dialog reads the cost for the chosen workflow and fps and shows the view, the gap and a refusal', () => {
   const vue = readFileSync(new URL('../src/components/StreamingTab.vue', import.meta.url), 'utf8');
-  assert.match(vue, /form\.value\.useWorkflow, String\(form\.value\.workflow \|\| ''\), Number\(form\.value\.fps\)/);
+  assert.match(vue, /creating\.value, String\(form\.value\.workflow \|\| ''\), Number\(form\.value\.fps\)/);
   for (const shown of ['workflowCost.view.headline', 'workflowCost.view.left', 'workflowCost.error', 'l.step', 'l.paid']) assert.ok(vue.includes(shown), shown);
 });

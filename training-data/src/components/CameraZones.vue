@@ -1,9 +1,9 @@
 <script setup>
 // A camera's zones, privacy masks and lines (SMART_CAMERA_AI_PLAN.md Phase A; backend camera_zones_api.py), the Zones
 // tab of the camera's page. Drawn by clicking points on the camera's newest frame: a zone or a mask takes 3 or more, a
-// line 2. A privacy mask is painted black on every frame before any model, the ready detector or an event's snapshot
-// sees it; a zone or a line is picked in a camera workflow's In zone, Time in zone or Line counter step (ADM-1448), which
-// copies its points in. Listed to anyone who may see the workspace's cameras, changed by its camera managers (the
+// line 2. A privacy mask is painted black on every frame before a workflow's steps or an event's snapshot see it; a
+// zone or a line is picked in a camera workflow's In zone, Time in zone or Line counter step (ADM-1448), which copies
+// its points in. Listed to anyone who may see the workspace's cameras, changed by its camera managers (the
 // server checks; the page only offers). The shape rules are shared with the Workflow Builder (src/utils/frameShapes.js).
 import { computed, onMounted, ref, watch } from 'vue';
 import { ImageOff, Plus, Trash2, Undo2 } from 'lucide-vue-next';

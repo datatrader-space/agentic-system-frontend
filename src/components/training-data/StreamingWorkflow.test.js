@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-// A stream answered by a workflow (VISION_WORKFLOWS_PLAN.md 5.2, ADM-1351 phase 2): "A workflow" in the New stream
-// dialog lists the published frame workflows the server offers (options.workflows) and posts the chosen one with the
-// project, never a model; the server's refusal of the workflow is shown next to its field; with none, the dialog says
-// how to make one and links to the Workflow Builder. A stream row names its workflow where a model's name is shown.
+// A stream runs a workflow, and only a workflow (ADM-1448 D4; VISION_WORKFLOWS_PLAN.md 5.2): the New stream dialog
+// always shows the workflow select, lists the published frame workflows the server offers (options.workflows) and posts
+// the chosen one with the project and its frame Inputs, never a model, detector, find, barcodes or sounds; the server's
+// refusal of the workflow or of its inputs is shown next to its field; with none, the dialog says how to make one,
+// links to the builder's examples and Start stays off. A stream row names its workflow.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const started = [];
 const state = { workflows: [], refuse: null };
-const ROW = { id: 31, state: 'running', model: null, detector: null, find: [], read_codes: false,
+// A row as the server sends it now: no model, detector, find, read_codes or codes.
+const ROW = { id: 31, state: 'running', inputs: {}, on_machine: false, listen: false, sound_model: '',
   workflow: { id: 12, name: 'Desk watch', version: 3 }, project: { ref: 'p1', name: 'Office' }, source: 'Desk camera',
   source_kind: 'saved', source_kind_label: 'Saved camera', fps: 1, frames: 4, frames_failed: 0, max_frames: 600,
   video_seconds: 4, continuous: false, has_results: true, may: { stop: true },
@@ -16,7 +18,7 @@ const ROW = { id: 31, state: 'running', model: null, detector: null, find: [], r
 function listPage() {
   return {
     streams: [ROW], may: { start: true }, terms: { accepted: true },
-    options: { projects: [{ ref: 'p1', name: 'Office', models: [{ number: 1, name: 'walls', version: '1.0.0' }] }],
+    options: { projects: [{ ref: 'p1', name: 'Office' }], listen: { consent: 'The people near this camera are told that its sound is analysed.' },
       fps: [1, 2], default_fps: 1, cap: { seconds: 600 }, upload: { bytes: 100 * 1024 * 1024, extensions: ['mp4'] },
       workflows: state.workflows },
   };
@@ -52,7 +54,12 @@ async function openDialog() {
   await flushPromises();
   return w;
 }
-const card = w => w.find('[data-test="st-use-workflow"]');
+const RETIRED = ['model', 'detector', 'find', 'readCodes', 'listen', 'soundModel'];
+async function byAddress(w) {
+  await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
+  await w.find('#st-address').setValue('rtsp://cam.example.com/live');
+}
+async function submit(w) { await w.find('form.st-form').trigger('submit'); await flushPromises(); }
 
 describe('a stream answered by a workflow', () => {
   beforeEach(() => { started.length = 0; state.workflows = []; state.refuse = null; document.body.innerHTML = ''; });
@@ -60,30 +67,85 @@ describe('a stream answered by a workflow', () => {
   it('names the workflow and its version where a model name is shown, with its counts', async () => {
     const w = mount(StreamingTab, { attachTo: document.body, global: { stubs: STUBS } });
     await flushPromises();
-    expect(w.find('td[data-label="Project and model"]').text()).toContain('Workflow: Desk watch v3');
+    expect(w.find('td[data-label="Project and workflow"]').text()).toContain('Workflow: Desk watch v3');
     expect(w.find('.st-found').text()).toBe('Newest: person 1');
     w.unmount();
   });
 
-  it('lists the published frame workflows and posts the chosen one with the project, never the model', async () => {
+  it('lists the published frame workflows and posts the chosen one with the project, never a retired choice', async () => {
     state.workflows = [{ id: 12, name: 'Desk watch', version: 3 }, { id: 14, name: 'Door count', version: 1 }];
     const w = await openDialog();
-    expect(card(w).attributes('disabled')).toBeUndefined();
-    await card(w).setValue(true);
+    // The model, ready detector, Find by name, Read barcodes and Listen for sounds choices are gone.
+    for (const gone of ['#st-model', '#st-detector', '#st-find', '#st-sound-model', '[data-test="st-use-workflow"]', '[data-test="st-listen"]']) expect(w.find(gone).exists()).toBe(false);
+    expect(w.text()).not.toContain('Read barcodes');
+    expect(w.text()).not.toContain('Ready detector');
     const select = w.find('[data-test="st-workflow"]');
     expect(select.findAll('option').map(o => o.text())).toEqual(['Choose a workflow', 'Desk watch v3', 'Door count v1']);
     await select.setValue('14');
-    // Choosing the workflow turns the model off: one of the four answers each frame.
-    expect(w.find('#st-model').attributes('disabled')).toBeDefined();
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await submit(w);
     expect(started).toHaveLength(0);                            // no video chosen yet: the dialog says so first
-    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
-    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await byAddress(w);
+    await submit(w);
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ project: 'p1', model: null, workflow: '14', detector: '', find: '', address: 'rtsp://cam.example.com/live' });
+    expect(started[0]).toMatchObject({ project: 'p1', workflow: '14', address: 'rtsp://cam.example.com/live' });
+    for (const name of RETIRED) expect(started[0]).not.toHaveProperty(name);
+    w.unmount();
+  });
+
+  it('shows the chosen workflow\'s Inputs with their defaults, typed, and sends them as inputs', async () => {
+    state.workflows = [{ id: 12, name: 'Desk watch', version: 3, inputs: [
+      { name: 'classes', type: 'list', default: ['person', 'chair'] }, { name: 'threshold', type: 'number', default: 0.5 },
+      { name: 'alarm', type: 'boolean', default: false }, { name: 'note', type: 'text', default: 'desk' }] }];
+    const w = await openDialog();
+    expect(w.find('[data-test="frame-inputs"] legend').text()).toBe('Inputs');
+    const list = w.find('#st-input-classes'); const number = w.find('#st-input-threshold');
+    const yes = w.find('#st-input-alarm'); const text = w.find('#st-input-note');
+    expect(list.element.value).toBe('person, chair');
+    expect(number.attributes('type')).toBe('number');
+    expect(number.attributes('inputmode')).toBe('decimal');
+    expect(number.element.value).toBe('0.5');
+    expect(yes.attributes('type')).toBe('checkbox');
+    expect(yes.element.checked).toBe(false);
+    expect(text.element.value).toBe('desk');
+    // Every field has its label.
+    for (const id of ['classes', 'threshold', 'alarm', 'note']) expect(w.find(`label[for="st-input-${id}"]`).exists()).toBe(true);
+    expect(w.find('label[for="st-input-classes"]').text()).toContain('comma separated');
+    await list.setValue('car, truck ,');
+    await number.setValue('0.8');
+    await yes.setValue(true);
+    await byAddress(w);
+    await submit(w);
+    expect(started).toHaveLength(1);
+    expect(started[0].inputs).toEqual({ classes: ['car', 'truck'], threshold: 0.8, alarm: true, note: 'desk' });
+    w.unmount();
+  });
+
+  it('an input that cannot be sent is said at its field and keeps Start off; the server\'s refusal is said under the Inputs', async () => {
+    state.workflows = [{ id: 12, name: 'Desk watch', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
+    const w = await openDialog();
+    await w.find('#st-input-note').setValue('x'.repeat(2001));
+    expect(w.find('#st-input-note-error').text()).toBe('note is at most 2000 characters.');
+    expect(w.find('#st-input-note').attributes('aria-invalid')).toBe('true');
+    expect(w.find('#st-start-why').text()).toContain('An input of the workflow cannot be sent');
+    await byAddress(w);
+    await submit(w);
+    expect(started).toHaveLength(0);
+    await w.find('#st-input-note').setValue('ok');
+    state.refuse = Object.assign(new Error('note is not one of the inputs.'), { status: 400, field: 'inputs', code: 'invalid' });
+    await submit(w);
+    expect(started).toHaveLength(1);
+    expect(w.find('[data-test="fi-server-error"]').text()).toBe('note is not one of the inputs.');
+    w.unmount();
+  });
+
+  it('a stream row without a model, a detector or barcodes shows its workflow and no barcode panel', async () => {
+    const w = mount(StreamingTab, { attachTo: document.body, global: { stubs: STUBS } });
+    await flushPromises();
+    expect(w.find('td[data-label="Project and workflow"] small').text()).toBe('Workflow: Desk watch v3');
+    await w.findAll('button').find(b => b.text() === 'Open').trigger('click');
+    await flushPromises();
+    expect(w.find('#st-view-title').text()).toContain('Workflow: Desk watch v3');
+    expect(w.text()).not.toContain('Barcodes');
     w.unmount();
   });
 
@@ -91,11 +153,8 @@ describe('a stream answered by a workflow', () => {
     state.workflows = [{ id: 12, name: 'Desk watch', version: 3 }];
     state.refuse = Object.assign(new Error('Find objects (find) cannot run on a frame.'), { status: 400, field: 'workflow', code: 'frame.step_not_allowed' });
     const w = await openDialog();
-    await card(w).setValue(true);
-    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
-    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await byAddress(w);
+    await submit(w);
     expect(w.find('#st-workflow-error').text()).toBe('Find objects (find) cannot run on a frame.');
     expect(w.find('[data-test="st-workflow"]').attributes('aria-invalid')).toBe('true');
     w.unmount();
@@ -119,21 +178,18 @@ describe('a stream answered by a workflow', () => {
   it('a workflow that listens asks the listening consent and sends it, with no sound model', async () => {
     state.workflows = [{ id: 12, name: 'Glass watch', version: 2, listens: true }, { id: 14, name: 'Door count', version: 1 }];
     const w = await openDialog();
-    await card(w).setValue(true);
     await w.find('[data-test="st-workflow"]').setValue('14');
     expect(w.find('[data-test="st-workflow-consent"]').exists()).toBe(false);   // a workflow that does not listen asks nothing
     await w.find('[data-test="st-workflow"]').setValue('12');
     expect(w.find('[data-test="st-workflow-listens"]').text()).toContain('Sounds heard step');
-    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
-    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await byAddress(w);
+    await submit(w);
     expect(started).toHaveLength(0);                            // not without the consent
     await w.find('[data-test="st-workflow-consent"]').setValue(true);
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await submit(w);
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ workflow: '12', listen: false, listenConsent: true, soundModel: '' });
+    expect(started[0]).toMatchObject({ workflow: '12', listenConsent: true });
+    expect(started[0]).not.toHaveProperty('soundModel');
     w.unmount();
   });
 
@@ -141,19 +197,15 @@ describe('a stream answered by a workflow', () => {
     state.workflows = [{ id: 12, name: 'Glass watch', version: 2 }];
     state.refuse = Object.assign(new Error('Confirm that the people near this camera are told its sound is analysed.'), { status: 400, field: 'listen', code: 'invalid' });
     const w = await openDialog();
-    await card(w).setValue(true);
-    await w.findAll('button[role="radio"]').find(b => b.text().includes('Stream address')).trigger('click');
-    await w.find('#st-address').setValue('rtsp://cam.example.com/live');
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await byAddress(w);
+    await submit(w);
     expect(started[0].listenConsent).toBe(false);
     expect(w.text()).toContain('Confirm that the people near this camera are told its sound is analysed.');
     state.refuse = null;
     await w.find('[data-test="st-workflow-consent"]').setValue(true);
-    await w.find('form.st-form').trigger('submit');
-    await flushPromises();
+    await submit(w);
     expect(started).toHaveLength(2);
-    expect(started[1]).toMatchObject({ workflow: '12', listenConsent: true, listen: false });
+    expect(started[1]).toMatchObject({ workflow: '12', listenConsent: true });
     w.unmount();
   });
 
@@ -163,22 +215,32 @@ describe('a stream answered by a workflow', () => {
     const fetchStub = vi.fn(async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { 'content-type': 'application/json' } }); });
     vi.stubGlobal('fetch', fetchStub);
     try {
-      await real.start({ project: 'p1', model: null, fps: 1, address: 'rtsp://cam.example.com/live', workflow: '12', listenConsent: true, soundModel: '' });
+      await real.start({ project: 'p1', fps: 1, address: 'rtsp://cam.example.com/live', workflow: '12', listenConsent: true });
     } finally { vi.unstubAllGlobals(); }
     expect(sent[0]).toMatchObject({ project: 'p1', workflow: 12, listen_consent: true });
     expect(sent[0]).not.toHaveProperty('listen');
     expect(sent[0]).not.toHaveProperty('sound_model');
   });
 
-  it('with no frame workflow, the card cannot be chosen and says how to make one, with a link to the builder', async () => {
+  it('with no frame workflow, Start is off with the reason and the dialog links to the builder\'s examples', async () => {
     const w = await openDialog();
-    expect(card(w).attributes('disabled')).toBeDefined();
-    expect(w.find('#st-workflow-help').text()).toContain('starts with "Each camera frame", then publish it');
-    const link = w.find('[data-test="st-no-workflow"] a');
-    expect(link.attributes('href')).toBe('/dashboard/workflow-builder');
-    expect(link.attributes('target')).toBe('_blank');
-    expect(link.attributes('rel')).toBe('noopener noreferrer');
-    expect(link.text()).toContain('Open the Workflow Builder');
+    expect(w.find('[data-test="st-workflow"]').attributes('disabled')).toBeDefined();
+    expect(w.find('[data-test="st-no-workflow"]').text()).toContain('starts with "Each camera frame", then publish it');
+    const examples = w.find('[data-test="st-examples-link"]');
+    expect(examples.attributes('href')).toBe('/dashboard/workflow-builder?examples=1');
+    expect(examples.text()).toContain('Start from an example');
+    const builder = w.find('[data-test="st-builder-link"]');
+    expect(builder.attributes('href')).toBe('/dashboard/workflow-builder');
+    for (const link of [examples, builder]) {
+      expect(link.attributes('target')).toBe('_blank');
+      expect(link.attributes('rel')).toBe('noopener noreferrer');
+    }
+    const start = w.findAll('button[type="submit"]').at(-1);
+    expect(start.attributes('disabled')).toBeDefined();
+    expect(w.find('#st-start-why').text()).toContain('A stream needs a workflow that answers frames');
+    await byAddress(w);
+    await submit(w);
+    expect(started).toHaveLength(0);
     w.unmount();
   });
 });

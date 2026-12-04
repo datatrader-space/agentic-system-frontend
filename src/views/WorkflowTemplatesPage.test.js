@@ -229,11 +229,15 @@ describe('Templates page — states', () => {
     expect(wrapper.find('[role="alert"]').text()).toContain('Could not read the templates.')
   })
 
-  it('no public templates says so', async () => {
+  it('no public templates says so and offers the camera examples (ADM-1448 D3: the built-in templates were removed)', async () => {
     api.getWorkflowTemplates.mockResolvedValue({ data: [] })
     mountPage()
     await tick()
     expect(wrapper.text()).toContain('No templates are available yet.')
+    const links = wrapper.findAllComponents(RouterLinkStub).filter((l) => l.text().includes('Start from an example'))
+    // One in the header, one in the empty state; both open the gallery on the Workflows list.
+    expect(links).toHaveLength(2)
+    for (const l of links) expect(l.props('to')).toEqual({ name: 'dashboard-workflow-builder', query: { examples: '1' } })
   })
 })
 

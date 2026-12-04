@@ -668,11 +668,41 @@
    "palette": true,
    "retired": false,
    "custom_tail": "",
-   "defaults": {},
+   "defaults": {
+    "inputs": []
+   },
    "fields": [
     {
      "type": "note",
      "text": "Runs on every frame of a stream that uses this workflow. {{trigger.image}} is the frame (its privacy masks already applied), {{trigger.frame}} its number, {{trigger.t}} its time in the video (seconds) and {{trigger.source.name}} the camera. Only the vision, tracking and zone steps, Raise event, Outputs, Router, Iterator, the aggregators, Set variable, Stays, Only every, Schedule window and a Data table Insert can follow it. The Outputs step names the frame's answer: its objects and its picture."
+    },
+    {
+     "key": "inputs",
+     "type": "kv",
+     "title": "Inputs (optional)",
+     "addLabel": "+ Add input",
+     "help": "Named values set when a stream starts, a batch or the endpoint runs, or in the run panel's Parameters. A step reads one as {{trigger.inputs.<name>}}. Type: text, number, boolean or list (comma separated).",
+     "cols": [
+      {
+       "key": "name",
+       "ph": "classes",
+       "mono": true
+      },
+      {
+       "key": "type",
+       "ph": "text",
+       "options": [
+        "text",
+        "number",
+        "boolean",
+        "list"
+       ]
+      },
+      {
+       "key": "default",
+       "ph": "person, car"
+      }
+     ]
     }
    ],
    "hint": "Add an Outputs step, publish the workflow, then choose it when you start a stream in Training Data (Cloud Streaming). Each Find objects call of each frame is paid from the balance of the person who started the stream.",
@@ -682,12 +712,13 @@
      "id": "(frame)"
     },
     "frame": 0,
-    "t": 0,
+    "t": 0.0,
     "stream": 0,
     "source": {
      "id": 0,
      "name": "Camera"
-    }
+    },
+    "inputs": {}
    },
    "outputs": {
     "text": {
@@ -696,7 +727,7 @@
     },
     "trigger": {
      "kind": "object",
-     "description": "the frame (image, frame, t, stream, source {id, name} or null)"
+     "description": "the frame (image, frame, t, stream, source {id, name} or null, inputs {name: value})"
     }
    },
    "inputs": {},
@@ -4375,7 +4406,7 @@
       {
        "class": "QR Code",
        "text": "LOT-42",
-       "score": 1,
+       "score": 1.0,
        "box": [
         10,
         10,
@@ -5349,8 +5380,8 @@
         50
        ],
        "polygon": null,
-       "present_seconds": 42,
-       "gone_seconds": 5,
+       "present_seconds": 42.0,
+       "gone_seconds": 5.0,
        "zones": [
         "Desk"
        ]
@@ -5472,8 +5503,8 @@
         50
        ],
        "polygon": null,
-       "present_seconds": 75,
-       "alone_seconds": 61
+       "present_seconds": 75.0,
+       "alone_seconds": 61.0
       }
      ]
     },

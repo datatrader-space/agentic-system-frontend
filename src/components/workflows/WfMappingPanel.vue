@@ -156,11 +156,11 @@ const runLine = computed(() => {
   return lastRun.value.draftChangedSince ? `${base} The draft has changed since.` : base
 })
 
-// A test from here uses each manual input's declared default value; with an image input, or in a frame workflow, it
-// asks for the values (the photo) first.
+// A test from here uses each manual input's declared default value; with an image input it asks for the values (the
+// photo) first; a frame workflow is tested in the console's Test tab (WfFrameTest.vue).
 const testInputsNote = computed(() => {
   if (!editor.manualInputs.value.length) return ''
-  if (editor.frameWorkflow.value) return 'The test asks for a photo first: it stands in for the camera frame, {{trigger.image}}.'
+  if (editor.frameWorkflow.value) return "The test opens the console's Test tab: a photo, a video, your webcam or a camera stands in for the camera frame, {{trigger.image}}."
   if (editor.needsPhoto.value) return "The test asks for the trigger's inputs first, including a photo."
   return `The test uses each input's default: ${editor.manualInputs.value.map((i) => `${i.key} = ${JSON.stringify(i.default ?? '')}`).join(', ')}.`
 })

@@ -16,6 +16,10 @@
             <input v-model="query" type="search" name="template-search" autocomplete="off" spellcheck="false"
               placeholder="Search by apps or name…" @input="syncQuery" />
           </label>
+          <!-- The camera examples (ADM-1448 Phase 4, D3) replaced the built-in templates; they open in the Workflows list. -->
+          <router-link :to="EXAMPLES_LINK" class="wt-btn">
+            <Icon icon="lucide:sparkles" aria-hidden="true" /> Start from an example
+          </router-link>
           <!-- A team template is saved from one of your workflows; the workspace's people can then start from it. -->
           <button type="button" class="wt-btn wt-btn--primary" @click="openNew">
             <Icon icon="lucide:plus" aria-hidden="true" /> New template
@@ -45,7 +49,10 @@
             <p>Your team has no templates yet.</p>
             <button type="button" class="wt-btn mt-3" @click="openNew">Save a workflow as a template</button>
           </template>
-          <p v-else>No templates are available yet.</p>
+          <template v-else>
+            <p>No templates are available yet. Start from one of the camera examples instead.</p>
+            <router-link :to="EXAMPLES_LINK" class="wt-btn mt-3">Start from an example</router-link>
+          </template>
         </div>
         <div v-else-if="!shown.length" class="wt-state" role="status">
           <p>No template matches “{{ query.trim() }}”.</p>
@@ -132,6 +139,7 @@ const route = useRoute()
 const t = useWorkflowTemplates({ router })
 const needs = templateNeeds
 
+const EXAMPLES_LINK = { name: 'dashboard-workflow-builder', query: { examples: '1' } }
 const SCOPES = [{ value: 'public', label: 'Public templates' }, { value: 'team', label: 'Team templates' }]
 const queryText = (v) => String((Array.isArray(v) ? v[0] : v) || '')
 

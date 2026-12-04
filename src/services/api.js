@@ -1516,6 +1516,44 @@ export default {
     return api.post(`/workflow-graphs/${id}/images/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
   getWorkflowImage: (imageId) => api.get(`/workflow-graphs/images/${encodeURIComponent(imageId)}/`),
+  // The run panel of a frame workflow (ADM-1448 Phase 4; backend workflow_preview_views.py): File / Webcam / Stream tests
+  // of the DRAFT on screen (`graph`, the whole draft) with its Parameters (`inputs`). A test raises no event and writes
+  // nothing; its model calls are charged to the person testing. Never cached.
+  previewWorkflowPhoto: (id, { file, graph, inputs }) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (graph) form.append('graph', JSON.stringify(graph))
+    if (inputs) form.append('inputs', JSON.stringify(inputs))
+    return api.post(`/workflow-graphs/${id}/preview/photo/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  openWorkflowPreviewSession: (id, { graph, inputs }) => api.post(`/workflow-graphs/${id}/preview/sessions/`, { graph, inputs }),
+  sendWorkflowPreviewFrame: (id, session, blob) => {
+    const form = new FormData()
+    form.append('file', blob, 'frame.jpg')
+    return api.post(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/frames/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  closeWorkflowPreviewSession: (id, session) => api.delete(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/`),
+  getWorkflowPreviewCameras: (id) => api.get(`/workflow-graphs/${id}/preview/cameras/`, { noCache: true }),
+  previewWorkflowVideo: (id, { file, graph, inputs, fps, listenConsent }) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (graph) form.append('graph', JSON.stringify(graph))
+    if (inputs) form.append('inputs', JSON.stringify(inputs))
+    if (fps) form.append('fps', String(fps))
+    if (listenConsent) form.append('listen_consent', 'true')
+    return api.post(`/workflow-graphs/${id}/preview/video/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  previewWorkflowStream: (id, { source, graph, inputs, fps, listenConsent }) => api.post(`/workflow-graphs/${id}/preview/stream/`, {
+    source, graph, inputs, ...(fps ? { fps } : {}), ...(listenConsent ? { listen_consent: true } : {}),
+  }),
+  getWorkflowPreviewTest: (id, test, after) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/`, { params: after != null ? { after } : {}, noCache: true }),
+  stopWorkflowPreviewTest: (id, test) => api.post(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/stop/`),
+  getWorkflowPreviewVideo: (id, test) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/video/`, { noCache: true }),
+  // Start from an example (ADM-1448 Phase 4; backend workflow_example_views.py): the camera examples, one with its
+  // graphs, and its copy as drafts in the ACTIVE workspace (X-Workspace-ID): 201 { workflows: [rows], requires }.
+  getWorkflowExamples: () => api.get('/workflow-graphs/examples/'),
+  getWorkflowExample: (key) => api.get(`/workflow-graphs/examples/${encodeURIComponent(key)}/`),
+  copyWorkflowExample: (key) => api.post(`/workflow-graphs/examples/${encodeURIComponent(key)}/copy/`, {}),
   // Camera workflows (ADM-1448): what the camera steps' windows pick from, read from the Training Data API of the
   // page's ACTIVE workspace (the X-Workspace-ID header; the builder refuses to read them for a workflow of another
   // workspace). The workspace's cameras ({ sources: [{ id, name, thumbnail, ... }] }: `thumbnail` is the newest still,

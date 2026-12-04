@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Phase A of the smart camera (SMART_CAMERA_AI_PLAN.md; backend camera_zones_api.py, ready_detector.py): drawing a
-// camera's zones and privacy masks, what an event matched, and what a stream of the ready detector or of SAM 3 sends.
+// camera's zones and privacy masks, what an event matched, and what a stream sends now that the ready detector, SAM 3
+// and listening are steps of its workflow (ADM-1448 D4).
 // Camera rules are gone (ADM-1448): what a rule did is a step of a camera workflow; the Zones tab stays.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,20 +44,17 @@ describe('the zone helpers', () => {
   });
 });
 
-describe('a stream of the ready detector or of SAM 3', () => {
+describe('a stream runs a workflow, never the ready detector or SAM 3 of its own (ADM-1448 D4)', () => {
   beforeEach(() => { calls.length = 0; });
-  it('sends no model, the detector or the names, and skip_still', async () => {
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-nano', skipStill: true });
-    expect(calls[0].body).toEqual({ project: 'leads', fps: 1, source: 3, continuous: false, detector: 'rfdetr-nano', skip_still: true });
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, find: 'person, red helmet' });
-    expect(calls[1].body).toEqual({ project: 'leads', fps: 1, source: 3, continuous: false, find: 'person, red helmet' });
+  it('sends the workflow and skip_still, and drops a detector or names an older caller hands in', async () => {
+    await streamingApi.start({ project: 'leads', workflow: '5', fps: 1, source: 3, detector: 'rfdetr-nano', skipStill: true });
+    expect(calls[0].body).toEqual({ project: 'leads', workflow: 5, fps: 1, source: 3, continuous: false, skip_still: true });
+    await streamingApi.start({ project: 'leads', workflow: '5', fps: 1, source: 3, find: 'person, red helmet' });
+    expect(calls[1].body).toEqual({ project: 'leads', workflow: 5, fps: 1, source: 3, continuous: false });
   });
-  it('names what runs and what it costs', () => {
-    expect(streamWhat({ detector: { key: 'rfdetr-nano', name: 'Ready detector (fast)' } })).toBe('Ready detector (fast)');
-    expect(streamWhat({ find: ['person', 'forklift'] })).toBe('Finding person, forklift');
-    expect(chargeText({ detector: true, codes: { photo_calls_a_read: '0.1' }, fps: 1 }))
-      .toBe('Each frame the ready detector answers costs a tenth of a photo call from your balance: at 1 a second, 360 photo calls an hour.');
-    expect(chargeText({ find: true, fps: 2 })).toMatch(/^Each frame is one SAM 3 image.*7,200 images an hour/);
+  it('names what runs and what an hour of it is', () => {
+    expect(streamWhat({ workflow: { id: 5, name: 'People', version: 2 } })).toBe('Workflow: People v2');
+    expect(chargeText({ fps: 2 })).toMatch(/^Each frame is charged by the workflow's paid steps.*7,200 frames an hour/);
   });
 });
 
@@ -135,17 +133,14 @@ describe('searching the camera events (Phase E)', () => {
   });
 });
 
-describe('Phase G: listening', () => {
+describe('Phase G: listening is a step of the workflow', () => {
   beforeEach(() => { calls.length = 0; });
-  it('sends listening only with the consent', async () => {
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-nano', listen: true });
-    expect(calls[0].body).toMatchObject({ listen: true, listen_consent: true, detector: 'rfdetr-nano' });
-    // The hosted sound model chosen goes with it (backend camera_models.py), and only when listening.
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-small', listen: true,
-      soundModel: 'ast-audioset' });
-    expect(calls[1].body).toMatchObject({ detector: 'rfdetr-small', listen: true, sound_model: 'ast-audioset' });
-    await streamingApi.start({ project: 'leads', model: null, fps: 1, source: 3, detector: 'rfdetr-nano', listen: false,
-      soundModel: 'ast-audioset' });
-    expect(calls[2].body.sound_model).toBeUndefined();
+  it('sends the listening consent alone, never listen or a sound model', async () => {
+    await streamingApi.start({ project: 'leads', workflow: '5', fps: 1, source: 3, listen: true, soundModel: 'ast-audioset', listenConsent: true });
+    expect(calls[0].body).toMatchObject({ workflow: 5, listen_consent: true });
+    expect(calls[0].body).not.toHaveProperty('listen');
+    expect(calls[0].body).not.toHaveProperty('sound_model');
+    await streamingApi.start({ project: 'leads', workflow: '5', fps: 1, source: 3 });
+    expect(calls[1].body).not.toHaveProperty('listen_consent');
   });
 });

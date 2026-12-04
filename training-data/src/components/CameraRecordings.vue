@@ -24,7 +24,7 @@ import {
 } from '../api/streaming.js';
 
 // "Use in project" (runbook P5, 2026-11-24: a recording could only be downloaded and uploaded again): opens the New stream
-// form on this recording, read in place, for a project's model, a detector, SAM 3 or a workflow. ``mayStart`` is
+// form on this recording, read in place, for a workflow (a stream runs a workflow only, ADM-1448 D4). ``mayStart`` is
 // Cloud Streaming's own start permission.
 const props = defineProps({ mayStart: { type: Boolean, default: false } });
 const emit = defineEmits(['start']);
@@ -163,7 +163,7 @@ async function restore(row) {
         <span class="recs-acts">
           <UiButton class="small" :disabled="!r.play_url" @click="play(r)"><Play :size="13" aria-hidden="true"/> Play</UiButton>
           <a v-if="r.download_url" class="button small" :href="r.download_url" rel="noopener"><Download :size="13" aria-hidden="true"/> Download</a>
-          <UiButton v-if="canUseRecording(r, props.mayStart)" class="small" :aria-label="`Use the recording of ${r.source.name}, ${recordingWhen(r)}, in a project`" title="Run a project's model or a workflow over this recording" @click="emit('start', r)"><FolderInput :size="13" aria-hidden="true"/> Use in project</UiButton>
+          <UiButton v-if="canUseRecording(r, props.mayStart)" class="small" :aria-label="`Use the recording of ${r.source.name}, ${recordingWhen(r)}, in a project`" title="Run a workflow over this recording" @click="emit('start', r)"><FolderInput :size="13" aria-hidden="true"/> Use in project</UiButton>
           <UiButton v-if="mayDelete && r.deletion" class="small recs-restore" :disabled="busy" :aria-label="`Cancel the deletion of ${recordingWhen(r)}`" @click="restore(r)"><RotateCcw :size="13" aria-hidden="true"/> Cancel deletion</UiButton>
           <UiButton v-if="mayDelete && !r.deletion && !r.live" class="small recs-danger" :disabled="busy" :aria-label="confirming === r.id ? `Confirm: delete the recording ${recordingWhen(r)}` : `Delete the recording ${recordingWhen(r)}`" @click="remove(r)">
             <Trash2 :size="13" aria-hidden="true"/><template v-if="confirming === r.id"> Delete? Kept {{ grace }} days first</template>
