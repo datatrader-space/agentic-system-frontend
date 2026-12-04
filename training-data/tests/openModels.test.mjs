@@ -124,7 +124,7 @@ test('the page shows the Hub\'s words as text only and is mounted on the Models 
   const page = readFileSync(new URL('../src/components/WorkspaceModels.vue', import.meta.url), 'utf8');
   assert.match(page, /import OpenModels from '\.\/OpenModels\.vue';/);
   assert.match(page, /\{[^}]*name: 'Open models', icon: Globe[^}]*\}/);
-  assert.match(page, /<OpenModels\b[^>]*v-else-if="active==='Open models'"[^>]*:usable="openRows" @use="openUse" @try="startTrying" @changed="load"\/>/);
+  assert.match(page, /<OpenModels\b[^>]*v-else-if="active==='Open models'"[^>]*:usable="openRows" :initial-words="askedRepo" @use="openUse" @try="startTrying" @changed="load"\/>/);
 });
 
 test('a workspace\'s open models are listed once, on the Open models tab, with Use model and Try it there', () => {
@@ -297,4 +297,19 @@ test('an added model being fetched shows its fetch words and an accessible progr
   assert.match(component, /v-if="m\.state==='fetching' && m\.fetch_words"/);
   assert.match(component, /role="progressbar" :aria-valuenow="m\.fetch_percent"/);
   assert.match(component, /aria-live="polite">\{\{ m\.fetch_words \}\}/);
+});
+
+test('a Train page hands its kind\'s proven base model to Open models, read once (ADM-1462 A6)', async () => {
+  const { askToAdd, takeAddAsk } = await import('../src/api/openModels.js');
+  const kept = {};
+  const store = { setItem: (k, v) => { kept[k] = v; }, getItem: k => kept[k] ?? null, removeItem: k => { delete kept[k]; } };
+  const went = [];
+  assert.equal(askToAdd('openai/whisper-tiny', { store, go: hash => went.push(hash) }), true);
+  assert.deepEqual(went, ['models']);
+  assert.equal(takeAddAsk(store), 'openai/whisper-tiny');
+  assert.equal(takeAddAsk(store), '');                                   // read once
+  assert.equal(askToAdd('not a repo', { store, go: hash => went.push(hash) }), false);
+  assert.deepEqual(went, ['models']);                                    // nothing asked, nowhere to go
+  kept['tmd.openmodels.add'] = '<script>';
+  assert.equal(takeAddAsk(store), '');                                   // only a repository name is ever taken
 });

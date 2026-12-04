@@ -18,18 +18,21 @@ import {
   trainNote, gpuFacts, kindLabel, sizeShown,
 } from '../api/openModels.js';
 
-const props = defineProps({ usable: { type: Array, default: () => [] } });
+// ``initialWords``: a search to open with (a Train page asked for its kind's proven base model, api/openModels askToAdd).
+const props = defineProps({ usable: { type: Array, default: () => [] }, initialWords: { type: String, default: '' } });
 const emit = defineEmits(['use', 'try', 'changed']);
 // The Models page's row of an added model, by its id: present only once it is ready in this workspace.
 const usableById = computed(() => new Map(props.usable.map(row => [row.id, row])));
 const usableOf = m => usableById.value.get(m.id) || null;
 
-const kind = ref('all'); const words = ref('');
+const kind = ref('all'); const words = ref(props.initialWords || '');
 // Search as you type (owner, 2026-11-26): the search is asked a moment after the last key, or at once on Enter.
 const shown = ref(SHOWN);
 let pause = null;
 watch(words, () => { clearTimeout(pause); pause = setTimeout(() => search(), TYPE_PAUSE_MS); });
 watch(kind, () => { clearTimeout(pause); search(); });
+// Opened with a search (a Train page's ask): asked once setup is done (search reads state defined below).
+if (props.initialWords) queueMicrotask(() => search());
 const visible = computed(() => results.value.slice(0, shown.value));
 const results = ref([]); const next = ref(''); const hidden = ref({}); const reasons = ref({});
 const mayAdd = ref(false); const gatedEnabled = ref(false); const searching = ref(false); const more = ref(false); const searched = ref(false);

@@ -150,6 +150,9 @@ test('the Source step counts the photos for the purpose chosen, never another pu
   assert.equal(sourceLine({ kind: 'train_val', photos: 9, new: 2, latest: 'v3' }, 'test'), null);   // a late answer for another purpose
   assert.equal(sourceLine({ kind: 'train_val', photos: 1, new: 0, latest: 'v3' }, 'train_val'), '1 photo with an approved label can go into a Training / validation version (0 new since v3).');
   assert.equal(sourceLine(null, 'test'), null);
+  // A caption project (image and video generation): a captioned photo goes in without an approval (ADM-1462 A8).
+  assert.equal(sourceLine({ kind: 'train_val', photos: 12, new: 12, latest: null }, 'train_val', undefined, { captions: true }),
+               '12 photos with a caption can go into a Training / validation version (12 new since the start).');
 });
 
 test('a new version is offered the next number of its purpose, never a second "Version 1"', async () => {

@@ -223,3 +223,22 @@ export function gpuFacts(row) {
   if (row?.need_gb_train) facts.push(['To train', `about ${row.need_gb_train} GB GPU`]);
   return facts;
 }
+
+// ── a Train page asking for a kind's proven base model (ADM-1462 A6) ─────────────────────────────────────────────────
+// A project whose kind trains from a model the workspace adds first (training() ``suggested``: the model that trained
+// this kind on AADML) hands its name to the Models page's Open models tab, which opens with that search, so the person
+// adds it through the one Add dialog (where it is downloaded, its price). Kept for this tab only, read once.
+const ADD_ASK = 'tmd.openmodels.add';
+export function askToAdd(repo, { store = globalThis.sessionStorage, go = hash => { globalThis.location.hash = hash; } } = {}) {
+  if (!REPO.test(String(repo || ''))) return false;
+  try { store?.setItem(ADD_ASK, repo); } catch { /* no storage: the search is typed by hand */ }
+  go('models');
+  return true;
+}
+export function takeAddAsk(store = globalThis.sessionStorage) {
+  try {
+    const repo = store?.getItem(ADD_ASK) || '';
+    store?.removeItem(ADD_ASK);
+    return REPO.test(repo) ? repo : '';
+  } catch { return ''; }
+}

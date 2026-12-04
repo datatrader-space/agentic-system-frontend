@@ -166,3 +166,20 @@ describe('Only the newest read changes the picker (ADM-1460)', () => {
     expect(last(wrapper)).toEqual(['machine:7']);
   });
 });
+
+describe('A project that keeps its data off the machines AADML rents (ADM-1462 A7)', () => {
+  const WHY = 'The project\'s data-use answers keep its data off the GPU machines AADML rents. Train on one of your own machines, or the Owner allows them in the project\'s Settings › Data use.';
+  it('offers only the person\'s own machines and says why, with no Auto and no rented GPU or CPU', async () => {
+    const wrapper = await picker([GPU, CPU, BUSY, MINE], {}, { rentedRefused: WHY });
+    expect(groups(wrapper)).toEqual(['Your machines']);
+    expect(option(wrapper, '__auto')).toBeUndefined();
+    expect(wrapper.find('[data-test="rented-refused"]').text()).toBe(WHY);
+    expect(last(wrapper)).toEqual(['machine:7']);                    // the machine of theirs that can run it
+  });
+
+  it('chooses nothing, never Auto, when none of the person\'s machines can run it', async () => {
+    const wrapper = await picker([GPU, CPU, OFF], {}, { rentedRefused: WHY });
+    expect(last(wrapper)).toEqual(['']);
+    expect(wrapper.text()).not.toContain('At Start, the cheapest machine');
+  });
+});

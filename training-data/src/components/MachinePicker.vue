@@ -34,6 +34,10 @@ const props = defineProps({
   // would take now, or the one Auto found (api/train.js machineCostLine). Without both, nothing is said of it.
   maxRuntime: { type: Number, default: 0 },
   startAllowance: { type: Number, default: null },
+  // Why this project's data may not go to the machines AADML rents (its data-use answers; training() ``rented_refused``),
+  // '' when it may. Set: only the person's own machines are offered, no Auto and no rented GPU or CPU, and the reason
+  // is said with how to change it (ADM-1462 A7; before, they were offered and the start was refused).
+  rentedRefused: { type: String, default: '' },
 });
 const emit = defineEmits(['update:modelValue']);
 const machines = ref(null); const note = ref(''); const gpuOnly = ref(''); const error = ref(''); const loading = ref(false);
@@ -91,6 +95,9 @@ async function read() {
     if (still || mine) {
       mode.value = 'pick'; said.value = '';
       emit('update:modelValue', (still || mine).key);
+    } else if (props.rentedRefused) {
+      mode.value = 'pick'; said.value = '';
+      emit('update:modelValue', '');
     } else {
       mode.value = 'auto';
       emit('update:modelValue', autoValue());
@@ -172,12 +179,12 @@ defineExpose({ read, confirm, costText });
           <option v-for="m in own" :key="m.key" :value="m.key" :disabled="!fits(m)">{{ ownText(m) }}</option>
           <option v-if="!own.length" disabled value="">None connected for this model</option>
         </optgroup>
-        <optgroup :label="aadml ? aadml.title : 'RunPod'">
+        <optgroup v-if="!rentedRefused" :label="aadml ? aadml.title : 'RunPod'">
           <option :value="AUTO">{{ autoText }}</option>
           <option v-for="m in byKind('gpu')" :key="m.key" :value="m.key">{{ rentedText(m) }}</option>
           <option v-if="!byKind('gpu').length" disabled value="">GPU: {{ none }}</option>
         </optgroup>
-        <optgroup label="CPU">
+        <optgroup v-if="!rentedRefused" label="CPU">
           <option v-for="m in byKind('cpu')" :key="m.key" :value="m.key">{{ rentedText(m) }}</option>
           <option v-if="!byKind('cpu').length" disabled value="">{{ cpuNone }}</option>
         </optgroup>
@@ -185,9 +192,10 @@ defineExpose({ read, confirm, costText });
       <ul v-if="ownNoneFits && mode === 'auto'" class="machine-own-why" aria-label="Why none of your machines can run it now">
         <li v-for="m in own" :key="m.key"><HardDrive :size="14" aria-hidden="true"/><span><strong>{{ machineLabel(m) }}</strong>: {{ m.why_not }}</span></li>
       </ul>
-      <p v-if="gpuOnly && !byKind('cpu').length" class="machine-gpu-only" role="note">{{ gpuOnly }}</p>
-      <p v-if="mode === 'auto' && aadml" class="machine-auto">{{ aadml.text }}</p>
-      <p v-else-if="mode === 'auto'" class="machine-auto">At Start, the cheapest machine free now that can run this model, where its files already are, is found and shown to you; it starts only when you approve it.</p>
+      <p v-if="rentedRefused" class="machine-rented-off" role="note" data-test="rented-refused">{{ rentedRefused }}</p>
+      <p v-if="gpuOnly && !byKind('cpu').length && !rentedRefused" class="machine-gpu-only" role="note">{{ gpuOnly }}</p>
+      <p v-if="mode === 'auto' && aadml && !rentedRefused" class="machine-auto">{{ aadml.text }}</p>
+      <p v-else-if="mode === 'auto' && !rentedRefused" class="machine-auto">At Start, the cheapest machine free now that can run this model, where its files already are, is found and shown to you; it starts only when you approve it.</p>
 
       <div v-if="pending" class="machine-found" role="alertdialog" aria-labelledby="found-title" aria-describedby="found-text">
         <strong id="found-title">Auto found a machine</strong>

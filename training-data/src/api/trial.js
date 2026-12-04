@@ -17,6 +17,14 @@ export const trialApi = {
     form.append('file', file);
     return apiFetch(`${base(ref)}/models/${enc(number)}/try/predict/`, { method: 'POST', body: form, timeoutMs: 180000 });
   },
+  // One input of a model that does not take a photo alone (a recording, a clip, a text, table rows, a series): a file
+  // as the form field ``file``, anything else as JSON, sent as it is to its test server (backend trials.call, the
+  // form TaskTry.vue makes; ADM-1462 A2). A clip or a long recording can take minutes.
+  call: (ref, number, input) => {
+    let body = input;
+    if (input instanceof Blob) { body = new FormData(); body.append('file', input, input.name || 'input'); }
+    return apiFetch(`${base(ref)}/models/${enc(number)}/try/call/`, { method: 'POST', body, timeoutMs: 300000 });
+  },
 };
 
 export const START_MS = 120000;

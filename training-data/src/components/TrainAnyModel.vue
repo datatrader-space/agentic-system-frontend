@@ -9,6 +9,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { Cpu, Play, Sparkles, WandSparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
+import SuggestedBases from './SuggestedBases.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import MachinePicker from './MachinePicker.vue';
@@ -22,6 +23,15 @@ const emit = defineEmits(['started']);
 const uid = Math.random().toString(36).slice(2, 8);
 
 // ── an added photo model ──
+// What one item of this project is (training().item_words: photo, recording, clip, text, table, series). A project of
+// recordings, clips or texts is never told about photos: no "photo model", no photo side, no horizontal flip
+// (ADM-1462 A8; before, an audio or text project's form said "Train an added photo model" and asked for a photo side).
+const itemOne = computed(() => props.training.item_words?.one || 'photo');
+const itemMany = computed(() => props.training.item_words?.many || 'photos');
+const ofPhotos = computed(() => itemOne.value === 'photo');
+const hfAbout = computed(() => (ofPhotos.value
+  ? "Any photo model your workspace added from Hugging Face trains here for one task, with a new head for this project's classes, from the commit it was added at."
+  : `A model your workspace added from Hugging Face for this project's task trains here on its ${itemMany.value}, from the commit it was added at.`));
 const models = computed(() => props.training.open_models || []);
 const tasks = computed(() => props.training.hf_tasks || []);
 const versions = computed(() => props.training.versions || []);
@@ -83,7 +93,7 @@ const allowance = computed(() => props.training.costs?.start_allowance_seconds ?
 const reviewRows = computed(() => (made && !made.generation ? [
   ['Model', `${chosen.value?.name || made.model} by ${chosen.value?.publisher || ''}`],
   ['Task', taskOf.value?.label || made.task], ['Version', made.version],
-  ['Settings', `${made.settings.epochs} epochs, learning rate ${made.settings.learning_rate}, batch ${made.settings.batch_size}, ${made.settings.resolution} px, weight decay ${made.settings.weight_decay}${made.settings.lora ? `, LoRA rank ${made.settings.lora.r}` : ''}${made.settings.freeze_backbone ? ', backbone frozen' : ''}${made.settings.augmentation ? `, flip chance ${made.settings.augmentation.horizontal_flip}` : ''}`],
+  ['Settings', `${made.settings.epochs} epochs, learning rate ${made.settings.learning_rate}, batch ${made.settings.batch_size}${ofPhotos.value ? `, ${made.settings.resolution} px` : ''}, weight decay ${made.settings.weight_decay}${made.settings.lora ? `, LoRA rank ${made.settings.lora.r}` : ''}${made.settings.freeze_backbone ? ', backbone frozen' : ''}${made.settings.augmentation ? `, flip chance ${made.settings.augmentation.horizontal_flip}` : ''}`],
   ['Maximum runtime', runtimes.value.find(r => r.value === made.max_runtime)?.label || `${made.max_runtime} s`],
   ['Runs on', compute.value ? (compute.value.startsWith('machine:') ? 'Your machine chosen under “Where it trains”' : 'The GPU chosen under “Where it trains”') : 'Auto: the machine it finds is shown for your approval'],
   ['Most it can cost', picker.value?.costText || COST_LATER],
@@ -177,7 +187,7 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
         <label class="field-label wide" :for="`gen-sample_prompts-${uid}`">Sample prompts<textarea :id="`gen-sample_prompts-${uid}`" v-model="genForm.sample_prompts" class="text-input" rows="3" maxlength="4200" placeholder="One a line, e.g. a photo of sks mug on a beach" :aria-describedby="`gen-prompts-help-${uid}`"/><small :id="`gen-prompts-help-${uid}`" class="field-help">At most 8. The run makes a picture of each at the end, for you to judge it by.</small></label></template>
       </div>
       <div v-if="genCanAsk">
-        <MachinePicker ref="genPicker" v-model="genCompute" :load="loadGenPlaces" :disabled="genBusy" legend="Where it trains" :max-runtime="Number(genRuntime)" :start-allowance="allowance"/>
+        <MachinePicker ref="genPicker" v-model="genCompute" :load="loadGenPlaces" :disabled="genBusy" legend="Where it trains" :rented-refused="props.training.rented_refused || ''" :max-runtime="Number(genRuntime)" :start-allowance="allowance"/>
         <p v-if="needsLine(genNeeds)" class="any-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(genNeeds) }}</p>
         <p v-if="genTooSmall" class="field-error" role="note">{{ genTooSmall }}</p>
       </div>
@@ -188,9 +198,10 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 
     <!-- Any open photo model the workspace added: trained by hf-train for the task chosen. -->
     <section v-else class="panel training-config" :aria-labelledby="`hf-title-${uid}`" data-test="hf-train">
-      <h2 :id="`hf-title-${uid}`"><Sparkles :size="18" aria-hidden="true"/> Train an added photo model</h2>
-      <p>Any photo model your workspace added from Hugging Face trains here for one task, with a new head for this project's classes, from the commit it was added at.</p>
-      <p v-if="!models.length">No photo model is added to this workspace yet. Add one on Open models, then train it here.</p>
+      <h2 :id="`hf-title-${uid}`"><Sparkles :size="18" aria-hidden="true"/> {{ ofPhotos ? 'Train an added photo model' : 'Train an added model' }}</h2>
+      <p>{{ hfAbout }}</p>
+      <p v-if="!models.length">{{ ofPhotos ? 'No photo model is added to this workspace yet.' : `No model for ${itemMany} is added to this workspace yet.` }} Add one on Open models, then train it here.</p>
+      <SuggestedBases v-if="!models.length" :suggested="props.training.suggested || []"/>
       <template v-else>
         <fieldset class="open-models">
           <legend>Model</legend>
@@ -203,15 +214,15 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
         </fieldset>
         <p v-if="chosen?.walls" class="any-note">{{ chosen.walls_trainable ? `${chosen.name} can also be trained by the walls trainer: choose it under Architecture above.` : chosen.walls_why_not }}</p>
         <div class="form-grid">
-          <label class="field-label">Dataset version<select v-model="version" class="text-input"><option v-if="!versions.length" value="">No version can be trained yet</option><option v-for="v in versions" :key="v.name" :value="v.name">{{ v.title ? `${v.title} · ` : '' }}{{ v.name }} · {{ v.photos }} photos</option></select></label>
+          <label class="field-label">Dataset version<select v-model="version" class="text-input"><option v-if="!versions.length" value="">No version can be trained yet</option><option v-for="v in versions" :key="v.name" :value="v.name">{{ v.title ? `${v.title} · ` : '' }}{{ v.name }} · {{ v.photos }} {{ v.photos === 1 ? itemOne : itemMany }}</option></select></label>
           <label class="field-label">Task<select v-model="task" class="text-input" :aria-describedby="trainedElse ? `hf-task-note-${uid}` : undefined"><option v-for="t in tasks" :key="t.value" :value="t.value">{{ t.label }}</option></select>
             <small v-if="trainedElse" :id="`hf-task-note-${uid}`" class="field-help">{{ chosen.name }} is made for {{ chosen.train_task_label || chosen.train_task }}: another task may be refused.</small></label>
           <label class="field-label" :for="`hf-epochs-${uid}`">Epochs<input :id="`hf-epochs-${uid}`" v-model.lazy="form.epochs" class="text-input" type="number" min="1" max="1000" step="1" inputmode="numeric" :aria-invalid="errorField==='epochs'"></label>
           <label class="field-label" :for="`hf-learning_rate-${uid}`">Learning rate<input :id="`hf-learning_rate-${uid}`" v-model.lazy="form.learning_rate" class="text-input" type="number" min="0.00000001" max="1" step="any" inputmode="decimal" :aria-invalid="errorField==='learning_rate'"></label>
           <label class="field-label" :for="`hf-batch_size-${uid}`">Batch size<input :id="`hf-batch_size-${uid}`" v-model.lazy="form.batch_size" class="text-input" type="number" min="1" max="512" step="1" inputmode="numeric" :aria-invalid="errorField==='batch_size'"></label>
-          <label class="field-label" :for="`hf-resolution-${uid}`">Photo side (px)<input :id="`hf-resolution-${uid}`" v-model.lazy="form.resolution" class="text-input" type="number" min="32" max="4096" step="1" inputmode="numeric" :aria-invalid="errorField==='resolution'"></label>
+          <label v-if="ofPhotos" class="field-label" :for="`hf-resolution-${uid}`">Photo side (px)<input :id="`hf-resolution-${uid}`" v-model.lazy="form.resolution" class="text-input" type="number" min="32" max="4096" step="1" inputmode="numeric" :aria-invalid="errorField==='resolution'"></label>
           <label class="field-label" :for="`hf-weight_decay-${uid}`">Weight decay<input :id="`hf-weight_decay-${uid}`" v-model.lazy="form.weight_decay" class="text-input" type="number" min="0" max="1" step="any" inputmode="decimal" :aria-invalid="errorField==='weight_decay'"></label>
-          <label class="field-label" :for="`hf-flip-${uid}`">Chance of a horizontal flip<input :id="`hf-flip-${uid}`" v-model.lazy="form.flip" class="text-input" type="number" min="0" max="1" step="0.1" inputmode="decimal" placeholder="The trainer's own" :aria-invalid="errorField==='flip'"></label>
+          <label v-if="ofPhotos" class="field-label" :for="`hf-flip-${uid}`">Chance of a horizontal flip<input :id="`hf-flip-${uid}`" v-model.lazy="form.flip" class="text-input" type="number" min="0" max="1" step="0.1" inputmode="decimal" placeholder="The trainer's own" :aria-invalid="errorField==='flip'"></label>
           <label class="field-label">Maximum runtime<select v-model="runtime" class="text-input"><option v-for="r in runtimes" :key="r.value" :value="r.value">{{ r.label }}</option></select></label>
           <fieldset class="any-switches wide">
             <legend>Less GPU memory</legend>
@@ -225,7 +236,7 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
           </fieldset>
         </div>
         <div v-if="canAsk">
-          <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
+          <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :rented-refused="props.training.rented_refused || ''" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
           <p v-if="needsLine(needs)" class="any-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(needs) }}</p>
           <p v-if="tooSmall" class="field-error" role="note">{{ tooSmall }}</p>
         </div>

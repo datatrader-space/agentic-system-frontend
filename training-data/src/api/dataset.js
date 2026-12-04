@@ -62,11 +62,13 @@ export function forTraining(version, kinds) {
 // live, 2026-11-17: it said 9 for a test version that held 3). null while the count for this purpose is not in.
 // ``noun`` names the project's items for a count (allKinds.mediaNoun): photos, or clips, recordings, texts…
 const photoNoun = n => (n === 1 ? 'photo' : 'photos');
-export function sourceLine(preview, purpose, noun = photoNoun) {
+// ``captions``: the project labels with captions (image and video generation): a captioned photo goes in without an
+// approval, so the line says "with a caption", never "with an approved label" (ADM-1462 A8).
+export function sourceLine(preview, purpose, noun = photoNoun, { captions = false } = {}) {
   if (!preview || (preview.kind && preview.kind !== purpose)) return null;
   const words = PURPOSES[purpose] || purpose;
   const n = Number(preview.photos) || 0;
-  return `${n} ${noun(n)} with an approved label can go into a ${words} version (${Number(preview.new) || 0} new since ${preview.latest || 'the start'}).`;
+  return `${n} ${noun(n)} ${captions ? 'with a caption' : 'with an approved label'} can go into a ${words} version (${Number(preview.new) || 0} new since ${preview.latest || 'the start'}).`;
 }
 
 export const datasetApi = {

@@ -136,7 +136,7 @@ onUnmounted(() => clearTimeout(timer));
             <label class="field-label">LoRA rank<input v-model="form.rank" class="text-input" type="number" min="1" max="256" placeholder="as configured"></label>
           </div>
         </details>
-        <MachinePicker v-if="form.version" ref="picker" v-model="compute" :load="loadMachines" legend="GPU it trains on" :max-runtime="Number(form.runtime)" :start-allowance="allowance"/>
+        <MachinePicker v-if="form.version" ref="picker" v-model="compute" :load="loadMachines" legend="GPU it trains on" :max-runtime="Number(form.runtime)" :start-allowance="allowance" :rented-refused="page?.rented_refused || ''"/>
         <div class="dialog-actions"><UiButton variant="primary" :disabled="busy || !form.version || !form.config || !compute" @click="review"><Play :size="15" /> {{ busy ? 'Starting…' : 'Review training' }}</UiButton></div>
         <p v-if="busy" class="field-help" role="status">Starting the run. Getting a machine for it can take up to a minute or two; keep this page open.</p>
       </section>

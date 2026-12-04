@@ -9,6 +9,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { Cpu, Play, RefreshCw, Sparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
+import SuggestedBases from './SuggestedBases.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import MachinePicker from './MachinePicker.vue';
@@ -128,7 +129,7 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
       <p v-if="!versions.length" class="field-error" role="note">No dataset version can be trained yet: label the items, then create a dataset version for training.</p>
       <fieldset v-if="needsBase" class="open-models">
         <legend>{{ words.base }}</legend>
-        <p v-if="!bases.length">{{ words.noBase }}</p>
+        <p v-if="!bases.length">{{ words.noBase }}</p><SuggestedBases v-if="!bases.length && words.noBase" :suggested="props.training?.suggested || []"/>
         <label v-for="b in bases" :key="b.key" :class="['model-choice', { active: baseKey === b.key, unavailable: !b.trainable }]">
           <input v-model="baseKey" type="radio" :name="`kind-base-${uid}`" :value="b.key" :disabled="!b.trainable" :aria-describedby="`kind-base-${b.key}-${uid}`">
           <span class="open-model-text"><strong>{{ b.repo }}</strong>
@@ -152,7 +153,7 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
         </div>
       </fieldset>
       <div v-if="canAsk">
-        <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :aadml="cpuOnly ? AADML_CPU : null" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
+        <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :aadml="cpuOnly ? AADML_CPU : null" :rented-refused="cpuOnly ? '' : (props.training?.rented_refused || '')" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
         <p v-if="needsLine(needs)" class="kind-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(needs) }}</p>
       </div>
       <p v-if="base?.research_only" class="kind-note">{{ base.repo }} is published for research or evaluation only ({{ base.licence }}): a model trained from it is marked research-only; check the licence before commercial use.</p>

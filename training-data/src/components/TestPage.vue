@@ -10,6 +10,8 @@ import MachinePicker from './MachinePicker.vue';
 import DownloadBar from './DownloadBar.vue';
 import PredictionResult from './PredictionResult.vue';
 import PipelineResult from './PipelineResult.vue';
+import TaskTry from './TaskTry.vue';
+import { takesTaskTry } from '../api/taskTry.js';
 import { isLoraModel, loraBody, loraMedia, LORA_SCALE, tryGenerateApi } from '../api/anyModel.js';
 import { generateBody, makesVideo, needsPhoto, sizeChoices, defaultSize, VIDEO_SECONDS, VIDEO_FPS } from '../api/workspace.js';
 import { trialApi, PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
@@ -66,6 +68,11 @@ async function act(action) {
 }
 
 const model = computed(() => (models.value || []).find(m => m.number === chosen.value) || null);
+// A model of a kind that is not tried with a photo (speech, sounds, voice, action, text, entities, tables, forecasts):
+// the form of its input (TaskTry.vue, the one the workspace Try uses), sent to its own test server (ADM-1462 A2;
+// before, the page took a photo only and these models could not be tried in their project).
+const taskForm = computed(() => (model.value && takesTaskTry(model.value.input_form, model.value.hf_task) ? model.value.input_form : ''));
+const callTask = input => trialApi.call(props.projectRef, chosen.value, input).finally(loadState);
 const ready = computed(() => state.value?.phase === 'ready');
 async function choose(event) {
   const picked = event.target.files?.[0]; event.target.value = '';
@@ -82,10 +89,12 @@ async function choose(event) {
 
 // ── a generation model's LoRA (served_form diffusers-lora; ADM-1365): asked with a prompt on the person's own machine,
 // with how strongly the LoRA counts (``lora_scale``, 0 to 2). The answer is the machine's own (base64 PNG or MP4),
-// shown as it came (anyModel.loraMedia); nothing asked or made is kept. ``served_form`` and ``task`` on the test/ list or
-// the try state are hooks the backend fills; a model without them is tried with a photo as before.
+// shown as it came (anyModel.loraMedia); nothing asked or made is kept. ``served_form`` and ``hf_task`` (a LoRA's trained
+// task: text-to-image, image-to-image, text-to-video, image-to-video) come with the test/ list and the try state
+// (app_api._served_as). Live, 2026-12-04 (ADM-1462 A3): this read ``task``, which the backend never sends, so an Image to
+// image LoRA was tried as text-to-image, with no "Photo to start from".
 const lora = computed(() => isLoraModel(model.value) || isLoraModel(state.value));
-const loraTask = computed(() => model.value?.task || state.value?.task || 'text-to-image');
+const loraTask = computed(() => model.value?.hf_task || state.value?.hf_task || 'text-to-image');
 const isVideo = computed(() => makesVideo(loraTask.value));
 const gen = ref({ prompt: '', negative: '', size: defaultSize(loraTask.value), seconds: VIDEO_SECONDS.start, fps: VIDEO_FPS.start, seed: '', scale: LORA_SCALE.start, photo: null });
 // An image-to-image LoRA keeps the photo's own size unless another is chosen (sizeChoices).
@@ -173,7 +182,7 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
 
         <form v-if="lora" class="lora-form" novalidate :aria-busy="generating" data-test="lora-form" @submit.prevent="generate">
           <p class="test-meta">A LoRA of a generation model is tried on one of your own machines with an NVIDIA GPU: choose Your machine above. What you ask and what it makes are not kept.</p>
-          <label class="field-label" for="lora-prompt">Prompt<textarea id="lora-prompt" v-model="gen.prompt" class="text-input" rows="3" maxlength="2000" :disabled="!ready" placeholder="Use the trigger words it learnt, e.g. sks mug on a beach at sunset"/></label>
+          <label class="field-label" for="lora-prompt">{{ loraTask === 'image-to-image' ? 'Instruction' : 'Prompt' }}<textarea id="lora-prompt" v-model="gen.prompt" class="text-input" rows="3" maxlength="2000" :disabled="!ready" :placeholder="loraTask === 'image-to-image' ? 'What to change in the photo, as in your pairs, e.g. Paint the walls light blue' : 'Use the trigger words it learnt, e.g. sks mug on a beach at sunset'"/></label>
           <label class="field-label" for="lora-negative_prompt">Leave out (optional)<input id="lora-negative_prompt" v-model="gen.negative" class="text-input" maxlength="2000" :disabled="!ready"></label>
           <label v-if="needsPhoto(loraTask)" class="field-label" for="lora-image">Photo to start from<input id="lora-image" type="file" class="text-input" accept="image/jpeg,image/png,image/webp" :disabled="!ready" @change="gen.photo=$event.target.files?.[0]||null"></label>
           <label class="field-label" for="lora-size">Shape<select id="lora-size" v-model="gen.size" class="text-input" :disabled="!ready"><option v-for="z in sizes" :key="z.id" :value="z.id">{{ z.width ? `${z.label}, ${z.width} × ${z.height}` : `${z.label} size` }}</option></select></label>
@@ -189,6 +198,10 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
           <UiButton type="submit" variant="primary" :disabled="!ready||generating"><Play :size="14" aria-hidden="true"/> {{ generating ? 'Making it…' : isVideo ? 'Make the video' : 'Make the image' }}</UiButton>
           <p v-if="!ready&&state" class="test-meta">Start the test server first.</p>
         </form>
+        <template v-else-if="taskForm">
+          <TaskTry :form="taskForm" :task="model.hf_task" :name="`${model.name} ${model.version}`" :usable="ready" :call="callTask"/>
+          <p v-if="!ready&&state" class="test-meta">Start the test server first.</p>
+        </template>
         <template v-else>
         <label class="test-input" :class="{off:!ready}">
           <Upload :size="28"/>
@@ -205,7 +218,7 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
         </template>
       </section>
 
-      <section class="panel">
+      <section v-if="!taskForm" class="panel">
         <h2>{{ lora ? 'What it made' : 'Prediction results' }}</h2>
         <div v-if="lora" class="lora-result" aria-live="polite" data-test="lora-result">
           <p v-if="generating" class="test-meta" role="status">{{ isVideo ? `Making the video on your machine… this can take a few minutes (${genSeconds} s so far).` : `Making the image on your machine… (${genSeconds} s so far)` }}</p>

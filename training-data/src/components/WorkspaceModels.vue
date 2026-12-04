@@ -20,6 +20,7 @@ import { takesTaskTry } from '../api/taskTry.js';
 import AssistantChat from './AssistantChat.vue';
 import PredictionResult from './PredictionResult.vue';
 import OpenModels from './OpenModels.vue';
+import { takeAddAsk } from '../api/openModels.js';
 import { anySnippet, callCostText, catalogue, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../api/models.js';
 import { PHOTO_TYPES, percent, confidenceFloor } from '../api/trial.js';
 import { workspaceApi, publishedApi, modelKeysApi, projectLink, trySteps, modelName, timeAgo, hostedTry, freeLeftAfter, freeTriesUsed, whenStarted, startingLine,
@@ -30,7 +31,9 @@ const emit = defineEmits(['create', 'navigate']);
 // "Ready-to-use models" are AADML's own: used as they are, never trained here (a base model a run trains from is in
 // its project's Train tab; the owner, 2026-10-28).
 const tabs = [{ id: 'mine', name: 'My models', icon: Boxes }, { id: 'ready', name: 'Ready-to-use models', icon: WandSparkles }, { id: 'open', name: 'Open models', icon: Globe }, { id: 'usage', name: 'Usage', icon: ChartNoAxesCombined }];
-const active = ref('My models');
+// A Train page asked for its kind's proven base model (api/openModels askToAdd): the Open models tab opens with it searched.
+const askedRepo = takeAddAsk();
+const active = ref(askedRepo ? 'Open models' : 'My models');
 const data = ref(null); const error = ref(''); const loading = ref(false); const statusFilter = ref('');
 const words = ref(''); const project = ref(''); const kindFilter = ref(''); const familyFilter = ref('');
 
@@ -675,7 +678,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
       <p v-if="data&&!data.may.try" class="muted">Your role in this workspace reads only, so it starts no model here.</p>
     </section>
 
-    <OpenModels v-else-if="active==='Open models'" id="models-panel-open" role="tabpanel" aria-labelledby="models-tab-open" :usable="openRows" @use="openUse" @try="startTrying" @changed="load"/>
+    <OpenModels v-else-if="active==='Open models'" id="models-panel-open" role="tabpanel" aria-labelledby="models-tab-open" :usable="openRows" :initial-words="askedRepo" @use="openUse" @try="startTrying" @changed="load"/>
 
     <section v-else id="models-panel-usage" role="tabpanel" aria-labelledby="models-tab-usage" :aria-busy="usageLoading">
       <DeploymentHeader title="Model Usage" heading-id="usage-heading" eyebrow="UNDERSTAND YOUR INFERENCE ACTIVITY." :icon="ChartNoAxesCombined" description="Monitor calls and successful predictions across your projects over the last 7 days.">
