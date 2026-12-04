@@ -69,6 +69,19 @@ describe('DeploySettings access key', () => {
   })
 })
 
+// An outside caller names the agent by its UUID only (ADM-1458): the webhook and chat-token URLs shown to copy carry
+// `public_id`, never the agent's number.
+describe('DeploySettings outside URLs', () => {
+  it('shows the webhook and chat-token URLs with the agent UUID', async () => {
+    const uuid = '3f1c9a2e-5b7d-4e8a-9c21-7d4e5f6a8b90'
+    const agent = reactive({ id: 7, public_id: uuid, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk-signal-x' })
+    const w = await openPanel(agent)
+    expect(w.html()).toContain(`/api/agents/${uuid}/webhook/`)
+    expect(w.html()).toContain(`/api/agents/${uuid}/chat-token/`)
+    expect(w.html()).not.toContain('/api/agents/7/')
+  })
+})
+
 // On the Integrations & Deploy page the settings are part of the page (owner, 2026-10-16): no drawer to open,
 // one channel per tab, and the widget switch updates the agent the page shows.
 describe('DeploySettings inline', () => {

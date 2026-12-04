@@ -275,8 +275,10 @@ const shareToken = computed(() => share.value.public_share_token || '')
 const shareUrl = computed(() => (shareToken.value ? `${publicOrigin}/a/${share.value.public_slug || shareToken.value}` : ''))
 const embedUrl = computed(() => (shareToken.value ? `${publicOrigin}/embed/${shareToken.value}` : ''))
 const widgetSrc = computed(() => `${publicOrigin}/webchat/widget.js`)
-const webhookUrl = computed(() => `${apiBase}/api/agents/${agentId.value}/webhook/`)
-const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentId.value}/chat-token/`)
+// An outside caller names the agent by its UUID only (ADM-1458): the URLs shown for one carry `public_id`.
+const agentUuid = computed(() => (props.agent && props.agent.public_id) || '<AGENT_UUID>')
+const webhookUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/webhook/`)
+const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/chat-token/`)
 const wsChatUrl = computed(() => {
   let host, scheme
   try { const u = new URL(apiBase); host = u.host; scheme = u.protocol === 'https:' ? 'wss' : 'ws' }

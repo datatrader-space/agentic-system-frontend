@@ -241,9 +241,11 @@ const generatingKey = ref(false)
 const publicOrigin = window.location.origin
 const apiBase = (import.meta.env.VITE_PUBLIC_API_BASE || window.location.origin).replace(/\/+$/, '')
 
-const webhookUrl = computed(() => `${apiBase}/api/agents/${agentId.value}/webhook/`)
-const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentId.value}/chat-token/`)
-const resultUrl = computed(() => `${apiBase}/api/agents/${agentId.value}/signals/<SIGNAL_ID>/`)
+// An outside caller names the agent by its UUID only (ADM-1458): every URL shown for one carries `public_id`.
+const agentUuid = computed(() => agent.value?.public_id || '<AGENT_UUID>')
+const webhookUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/webhook/`)
+const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/chat-token/`)
+const resultUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/signals/<SIGNAL_ID>/`)
 const wsChatUrl = computed(() => {
   let host, scheme
   try { const u = new URL(apiBase); host = u.host; scheme = u.protocol === 'https:' ? 'wss' : 'ws' }
@@ -311,7 +313,7 @@ const curlWh = computed(() => `curl -X POST "${webhookUrl.value}" \\
   -H "Authorization: Bearer ${apiKey.value}" \\
   -H "Content-Type: application/json" \\
   -d '{"signal_type":"order.created","payload":{"order_id":987}}'
-# -> 202 { "signal_id": 123, "result_url": "/api/agents/${agentId.value}/signals/123/" }`)
+# -> 202 { "signal_id": 123, "result_url": "/api/agents/${agentUuid.value}/signals/123/" }`)
 
 const curlWhFlow = computed(() => `# Reuse the SAME flow_key every turn -> the agent keeps context.
 curl -X POST "${webhookUrl.value}" \\

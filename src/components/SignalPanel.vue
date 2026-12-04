@@ -418,7 +418,8 @@ const testResultError = ref(false)
 // VITE_PUBLIC_API_BASE=http://192.168.18.10:8000
 const apiBase = (import.meta.env.VITE_PUBLIC_API_BASE || window.location.origin).replace(/\/+$/, '')
 
-const webhookUrl = computed(() => `${apiBase}/api/agents/${agent.value.id}/webhook/`)
+// An outside caller names the agent by its UUID only (ADM-1458).
+const webhookUrl = computed(() => `${apiBase}/api/agents/${agent.value.public_id || '<AGENT_UUID>'}/webhook/`)
 
 // WebSocket chat endpoint (repo_id 0 = standalone "Free Agent" mode).
 // Authenticated by the agent's signal_api_key via ?token= or Bearer header.
