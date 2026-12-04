@@ -25,6 +25,17 @@ const base = {
 describe('VideoJobCard', () => {
   beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
 
+  it('a card the agent replaced says Replaced, and one the person declined stays Cancelled (ADM-1469)', () => {
+    let w = mount(VideoJobCard, { props: { job: { ...base, state: 'cancelled', phase: 'Replaced', replaced_by: 'j2' } } })
+    expect(w.find('.vjc-state').text()).toBe('Replaced')
+    expect(w.find('[data-test="video-job-replaced"]').exists()).toBe(true)
+    w.unmount()
+    w = mount(VideoJobCard, { props: { job: { ...base, state: 'cancelled', phase: 'Declined', replaced_by: null } } })
+    expect(w.find('.vjc-state').text()).toBe('Cancelled')
+    expect(w.find('[data-test="video-job-replaced"]').exists()).toBe(false)
+    w.unmount()
+  })
+
   it('an estimate shows the price and the changes to accept, and Generate starts it', async () => {
     const job = { ...base, state: 'awaiting_authorization', allowed_actions: ['start', 'decline'],
                   quote: { estimate_usd: '1.120000', max_usd: '1.120000', pricing_status: 'exact',

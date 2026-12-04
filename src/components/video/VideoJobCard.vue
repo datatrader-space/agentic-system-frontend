@@ -99,6 +99,8 @@
       <div class="vjc-actions"><button type="button" class="vjc-btn" @click="video.dismiss(job.job_id)">Dismiss</button></div>
     </template>
     <template v-else>
+      <!-- A card the agent replaced with a newer one for the same clip (ADM-1469), told apart from one the person declined. -->
+      <p v-if="replaced" class="vjc-note" data-test="video-job-replaced">Replaced by a newer estimate for the same clip: use that card.</p>
       <div class="vjc-actions"><button type="button" class="vjc-btn" @click="video.dismiss(job.job_id)">Dismiss</button></div>
     </template>
     <div v-if="otherActions.length" class="vjc-actions" data-test="video-job-other-actions">
@@ -140,7 +142,8 @@ const STATES = { awaiting_authorization: 'Estimate', queued: 'Queued', submittin
                  ingesting: 'Saving', ready: 'Ready', failed: 'Failed', cancelled: 'Cancelled',
                  provider_status_unknown: 'Checking' }
 const opLabel = computed(() => OPS[props.job.operation] || KINDS[props.job.modality] || 'Video')
-const stateLabel = computed(() => STATES[props.job.state] || props.job.state)
+const replaced = computed(() => props.job.state === 'cancelled' && props.job.phase === 'Replaced')
+const stateLabel = computed(() => (replaced.value ? 'Replaced' : (STATES[props.job.state] || props.job.state)))
 const terminal = computed(() => ['ready', 'failed', 'cancelled'].includes(props.job.state))
 // What the person may do is the server's call (job.allowed_actions): no list, no buttons.
 const allowed = computed(() => (Array.isArray(props.job.allowed_actions) ? props.job.allowed_actions : []))
