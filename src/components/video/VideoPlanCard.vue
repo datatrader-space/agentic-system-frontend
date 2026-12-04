@@ -17,6 +17,9 @@
         <span class="vpc-what">
           <strong>{{ s.title || `Scene ${s.order + 1}` }}</strong>
           <small>{{ seconds(s.planned_ms) }}<template v-if="s.estimate_usd"> · about {{ usd(s.estimate_usd) }}</template><template v-if="s.continues_previous"> · continues the scene before</template></small>
+          <!-- ADM-1458: its model cannot start from the last frame and also use the scene's pictures, so it renders
+               from its pictures on its own (the server says why). -->
+          <small v-if="s.on_its_own" class="vpc-own" data-test="video-plan-scene-on-its-own">{{ s.on_its_own }}</small>
         </span>
         <span class="vpc-scene-state" :class="sceneClass(s)">{{ sceneLabel(s) }}</span>
       </li>
@@ -91,6 +94,7 @@ async function act(action) {
 .vpc-what { display: grid; gap: 2px; min-width: 0; font-size: 12.5px; }
 .vpc-what strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vpc-what small { color: var(--vm-ink-soft, #64748b); font-size: 11.5px; }
+.vpc-what .vpc-own { overflow-wrap: anywhere; }
 .vpc-scene-state { font-size: 11.5px; font-weight: 600; color: var(--vm-ink-soft, #64748b); }
 .vpc-scene-state.bad { color: var(--vs-bad-ink, #991b1b); }
 .vpc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -44,6 +44,15 @@ describe('VideoPlanCard', () => {
     expect(w.text()).toContain('Rendering')
     expect(w.find('[data-test="video-plan-stop"]').exists()).toBe(true)
   })
+
+  it('says when a scene renders on its own instead of continuing the scene before (ADM-1458)', () => {
+    const why = "bytedance/seedance-2.0-mini cannot start from the last frame of the scene before and also use this scene's pictures, so it renders from its pictures on its own (joined after the scene before)."
+    const w = mount(VideoPlanCard, { props: { plan: plan({ scenes: [scene(0), scene(1, { on_its_own: why })] }) } })
+    const own = w.findAll('[data-test="video-plan-scene-on-its-own"]')
+    expect(own).toHaveLength(1)
+    expect(own[0].text()).toBe(why)
+    expect(w.text()).not.toContain('continues the scene before')
+  })
 })
 
 describe('VideoJobsTray with a plan', () => {
