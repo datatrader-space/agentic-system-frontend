@@ -75,7 +75,7 @@
     "vue-eslint-parser": "10.3.0"
   },
   "overrides": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "axe-core": "4.14.0",
     "js-beautify": {
       "glob": "14.0.2"
