@@ -58,7 +58,7 @@
       <template v-if="can.edit">
         <button type="button" class="wfb-icon-btn" :disabled="disabled || !canUndo" :aria-label="undoLabel ? `Undo ${undoLabel}` : 'Undo'" :title="`Undo (${mod}+Z)`" @click="emit('undo')"><Icon icon="lucide:undo-2" aria-hidden="true" /></button>
         <button type="button" class="wfb-icon-btn" :disabled="disabled || !canRedo" :aria-label="redoLabel ? `Redo ${redoLabel}` : 'Redo'" :title="`Redo (${mod}+Shift+Z)`" @click="emit('redo')"><Icon icon="lucide:redo-2" aria-hidden="true" /></button>
-        <button type="button" class="wfb-icon-btn" :disabled="disabled" aria-label="Tidy up" title="Tidy up (Shift+Alt+T)" @click="emit('tidy')"><Icon icon="lucide:network" aria-hidden="true" /></button>
+        <button type="button" class="wfb-btn wfbb-tidy" :disabled="disabled" aria-label="Tidy up" title="Lay the steps out neatly, left to right (Shift+Alt+T)" @click="emit('tidy')"><Icon icon="lucide:network" aria-hidden="true" />Tidy up</button>
       </template>
       <button type="button" class="wfb-icon-btn" :disabled="loading || explaining" :aria-label="explaining ? 'Explaining the workflow' : 'Explain the workflow'" title="Explain in plain words" @click="emit('explain')">
         <Icon :icon="explaining ? 'lucide:loader-circle' : 'lucide:message-square-text'" :class="{ 'wf-spin': explaining }" aria-hidden="true" />

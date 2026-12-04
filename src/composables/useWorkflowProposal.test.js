@@ -105,6 +105,33 @@ describe('useWorkflowProposal', () => {
     expect(doc.nodes.value.filter((n) => n.id !== 'wait').map((n) => ({ id: n.id, ...n.position }))).toEqual(before)
   })
 
+  // Live 2026-12-04: the AI rebuilt a pipeline as 10 new steps with error branches; placed one by one beside "their"
+  // steps they landed between the old ones and every error line crossed the canvas.
+  it('several new steps are laid out together, in order, under the existing ones, never overlapping', async () => {
+    const { doc, proposal } = setup()
+    const before = doc.nodes.value.map((n) => ({ id: n.id, ...n.position }))
+    const step = (id) => ({ op: 'add_node', node: { id, type: 'logic.delay', position: { x: 300, y: 0 }, data: { seconds: 1 } } })
+    const link = (source, target, sourceHandle) => ({ op: 'add_edge', edge: { id: `e_${source}_${target}`, source, target, ...(sourceHandle ? { sourceHandle } : {}) } })
+    await proposal.receive(frame([
+      step('s1'), step('s2'), step('s3'), step('s4'), step('failed'),
+      link('a', 's1'), link('s1', 's2'), link('s2', 's3'), link('s3', 's4'),
+      link('s1', 'failed', 'error'), link('s3', 'failed', 'error'),
+    ]))
+    const at = Object.fromEntries(proposal.ghostNodes.value.map((g) => [g.id, g.position]))
+    const lowest = Math.max(...before.map((n) => n.y)) + 64
+    for (const id of ['s1', 's2', 's3', 's4', 'failed']) expect(at[id].y).toBeGreaterThan(lowest)
+    expect(at.s1.x).toBeLessThan(at.s2.x)
+    expect(at.s2.x).toBeLessThan(at.s3.x)
+    expect(at.s3.x).toBeLessThan(at.s4.x)
+    const ids = Object.keys(at)
+    for (const p of ids) for (const q of ids) {
+      if (p >= q) continue
+      const apart = Math.abs(at[p].x - at[q].x) >= 200 || Math.abs(at[p].y - at[q].y) >= 64
+      expect(apart, `${p} and ${q} overlap`).toBe(true)
+    }
+    expect(doc.nodes.value.map((n) => ({ id: n.id, ...n.position }))).toEqual(before)
+  })
+
   it('a position the agent gives in free space is kept exactly', async () => {
     const { doc, proposal } = setup()
     await proposal.receive(frame([

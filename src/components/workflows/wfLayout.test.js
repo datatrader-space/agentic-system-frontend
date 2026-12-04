@@ -38,3 +38,40 @@ describe('backwards connections', () => {
     expect(labelY).toBe(192)
   })
 })
+
+// ADM-1465: Tidy up like n8n's canvases.
+describe('tidy up lays a workflow out the way n8n does', () => {
+  const at = (ops, id, nodes) => (ops.find((o) => o.op === 'move_node' && o.id === id)?.position) || nodes.find((n) => n.id === id).position
+  const n = (id, x = 0, y = 0) => ({ id, position: { x, y } })
+
+  it('stacks two flows (two triggers) one under the other, each laid out left to right', () => {
+    const nodes = [n('t1', 500, 500), n('a', 10, 10), n('t2', 900, 40), n('b', 30, 700)]
+    const edges = [{ id: 'e1', source: 't1', target: 'a' }, { id: 'e2', source: 't2', target: 'b' }]
+    const ops = tidyOps(nodes, edges)
+    const p = (id) => at(ops, id, nodes)
+    expect(p('a').x).toBeGreaterThan(p('t1').x)
+    expect(p('a').y).toBe(p('t1').y)
+    expect(p('b').x).toBeGreaterThan(p('t2').x)
+    expect(p('t2').y).toBeGreaterThan(p('t1').y + 64)
+  })
+
+  it('keeps the main path in a straight row and drops an error branch below it', () => {
+    const nodes = [n('t'), n('a'), n('b'), n('c'), n('fail')]
+    const edges = [{ id: '1', source: 't', target: 'a' }, { id: '2', source: 'a', target: 'b' }, { id: '3', source: 'b', target: 'c' },
+      { id: '4', source: 'a', target: 'fail', sourceHandle: 'error' }]
+    const ops = tidyOps(nodes, edges)
+    const p = (id) => at(ops, id, nodes)
+    expect(new Set(['t', 'a', 'b', 'c'].map((id) => p(id).y)).size).toBe(1)
+    expect(p('fail').y).not.toBe(p('a').y)
+  })
+
+  it('moves a note a step would cover to above the graph, and leaves a clear one where it is', () => {
+    const nodes = [n('t', 0, 0), n('a', 300, 0)]
+    const edges = [{ id: '1', source: 't', target: 'a' }]
+    const notes = [{ id: 'covered', x: 10, y: 10 }, { id: 'clear', x: 2000, y: 2000 }]
+    const ops = tidyOps(nodes, edges, () => null, { notes })
+    const moved = ops.filter((o) => o.op === 'update_note')
+    expect(moved.map((o) => o.id)).toEqual(['covered'])
+    expect(moved[0].patch.y).toBeLessThan(0)
+  })
+})

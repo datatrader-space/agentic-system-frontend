@@ -447,7 +447,7 @@ function addNote(id) {
 
 const sizeOf = (id) => wf.nodeSize(flow.getInternalNode(id))
 function tidy() {
-  const ops = tidyOps(docNodes.value, docEdges.value, (n) => sizeOf(n.id))
+  const ops = tidyOps(docNodes.value, docEdges.value, (n) => sizeOf(n.id), { notes: docNotes.value })
   if (!ops.length) return 0
   props.history.run('Tidy up', ops)
   nextTick(() => flow.fitView(wf.FIT_VIEW))

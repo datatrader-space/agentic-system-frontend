@@ -23,33 +23,113 @@ export function loopPath(sx, sy, tx, ty) {
  * Move operations that lay `nodes` out left to right. `sizeOf(node)` returns the measured { width, height } or
  * null (then the card's own size is used). Nodes with no connection keep the order they have.
  */
-export function tidyOps(nodes, edges, sizeOf = () => null) {
-  if (!nodes.length) return []
-  const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 48, ranksep: 96, marginx: 0, marginy: 0 })
-  g.setDefaultEdgeLabel(() => ({}))
-  const ids = new Set(nodes.map((n) => n.id))
-  for (const n of nodes) {
-    const s = sizeOf(n) || { width: NODE_WIDTH, height: NODE_HEIGHT }
-    g.setNode(n.id, { width: s.width, height: s.height })
-  }
-  for (const e of edges) if (ids.has(e.source) && ids.has(e.target)) g.setEdge(e.source, e.target)
-  dagre.layout(g)
+// Room between two flows (two triggers' graphs) stacked on the canvas, and between the graph and a note moved clear.
+const FLOW_GAP = 96
+const NOTE_GAP = 32
+const NOTE_W = 220
+const NOTE_H = 110
 
-  // Keep the graph where it was on the canvas: the laid-out box starts at the old top-left corner.
+/** The flows of a graph: groups of steps joined by connections (in either direction), first-seen order. */
+function flowsOf(nodes, edges) {
+  const next = new Map(nodes.map((n) => [n.id, []]))
+  for (const e of edges) {
+    if (next.has(e.source) && next.has(e.target)) { next.get(e.source).push(e.target); next.get(e.target).push(e.source) }
+  }
+  const seen = new Set()
+  const flows = []
+  for (const n of nodes) {
+    if (seen.has(n.id)) continue
+    const flow = []
+    const stack = [n.id]
+    seen.add(n.id)
+    while (stack.length) {
+      const id = stack.pop()
+      flow.push(id)
+      for (const m of next.get(id)) if (!seen.has(m)) { seen.add(m); stack.push(m) }
+    }
+    flows.push(flow)
+  }
+  return flows
+}
+
+/** One flow laid out left to right: `{id: {x, y}}` from its own top-left corner, and its width and height. A step reached
+ *  only by error branches is left out of the main layout and placed in a row under it, below the step it catches, so
+ *  the main path stays straight (n8n's look). */
+function layOut(ids, edges, sizes) {
+  const inFlow = new Set(ids)
+  const own = edges.filter((e) => inFlow.has(e.source) && inFlow.has(e.target))
+  const errorOnly = new Set(ids.filter((id) => {
+    const into = own.filter((e) => e.target === id)
+    return into.length > 0 && into.every((e) => e.sourceHandle === 'error')
+  }))
+  const main = ids.filter((id) => !errorOnly.has(id))
+  const g = new dagre.graphlib.Graph()
+  g.setGraph({ rankdir: 'LR', nodesep: 40, ranksep: 88, marginx: 0, marginy: 0 })
+  g.setDefaultEdgeLabel(() => ({}))
+  for (const id of main) g.setNode(id, { width: sizes[id].width, height: sizes[id].height })
+  for (const e of own) {
+    if (e.sourceHandle === 'error' || errorOnly.has(e.source) || errorOnly.has(e.target)) continue
+    g.setEdge(e.source, e.target)
+  }
+  dagre.layout(g)
+  const laid = {}
+  for (const id of main) { const p = g.node(id); laid[id] = { x: p.x - p.width / 2, y: p.y - p.height / 2 } }
+  const lx = main.length ? Math.min(...main.map((id) => laid[id].x)) : 0
+  const ly = main.length ? Math.min(...main.map((id) => laid[id].y)) : 0
+  for (const id of main) laid[id] = { x: laid[id].x - lx, y: laid[id].y - ly }
+  const mainBottom = main.length ? Math.max(...main.map((id) => laid[id].y + sizes[id].height)) : 0
+  // Error handlers: one row under the main path, each below the first step it catches, never overlapping.
+  let nextFree = 0
+  const handlers = [...errorOnly].map((id) => {
+    const from = own.find((e) => e.target === id && laid[e.source])
+    return { id, x: from ? laid[from.source].x + 40 : 0 }
+  }).sort((a, b) => a.x - b.x)
+  for (const h of handlers) {
+    const x = Math.max(h.x, nextFree)
+    laid[h.id] = { x, y: mainBottom + 72 }
+    nextFree = x + sizes[h.id].width + 40
+  }
+  return {
+    laid,
+    width: Math.max(...ids.map((id) => laid[id].x + sizes[id].width)),
+    height: Math.max(...ids.map((id) => laid[id].y + sizes[id].height)),
+  }
+}
+
+/**
+ * The operations that tidy the graph (plan §3.1, ADM-1465): each flow (a trigger and the steps it reaches) laid out
+ * left to right on its own, branches fanning out, an error branch below the main path; the flows stacked top to
+ * bottom; the whole kept where the graph was (its old top-left corner). With `notes`, a note a step now covers is
+ * moved clear, above the graph. `move_node` and `update_note` operations, for the places that change.
+ */
+export function tidyOps(nodes, edges, sizeOf = () => null, { notes = [] } = {}) {
+  if (!nodes.length) return []
+  const sizes = Object.fromEntries(nodes.map((n) => [n.id, sizeOf(n) || { width: NODE_WIDTH, height: NODE_HEIGHT }]))
   const minX = Math.min(...nodes.map((n) => n.position.x))
   const minY = Math.min(...nodes.map((n) => n.position.y))
-  const laid = nodes.map((n) => {
-    const p = g.node(n.id)
-    return { id: n.id, x: p.x - p.width / 2, y: p.y - p.height / 2 }
-  })
-  const lx = Math.min(...laid.map((p) => p.x))
-  const ly = Math.min(...laid.map((p) => p.y))
+  const placed = {}
+  let top = 0
+  for (const flow of flowsOf(nodes, edges)) {
+    const { laid, height } = layOut(flow, edges, sizes)
+    for (const id of flow) placed[id] = { x: snap(minX + laid[id].x), y: snap(minY + top + laid[id].y) }
+    top += height + FLOW_GAP
+  }
   const ops = []
-  for (const p of laid) {
-    const position = { x: snap(minX + p.x - lx), y: snap(minY + p.y - ly) }
-    const old = nodes.find((n) => n.id === p.id).position
-    if (old.x !== position.x || old.y !== position.y) ops.push({ op: 'move_node', id: p.id, position })
+  for (const n of nodes) {
+    const position = placed[n.id]
+    if (n.position.x !== position.x || n.position.y !== position.y) ops.push({ op: 'move_node', id: n.id, position })
+  }
+  // Notes a step now covers go above the graph, side by side from its left edge.
+  const covers = (note) => nodes.some((n) => {
+    const p = placed[n.id]; const s = sizes[n.id]
+    return note.x < p.x + s.width && p.x < note.x + NOTE_W && note.y < p.y + s.height && p.y < note.y + NOTE_H
+  })
+  let noteX = minX
+  for (const note of notes) {
+    if (!covers(note)) continue
+    const at = { x: snap(noteX), y: snap(minY - NOTE_H - NOTE_GAP) }
+    noteX += NOTE_W + NOTE_GAP
+    ops.push({ op: 'update_note', id: note.id, patch: at })
   }
   return ops
 }

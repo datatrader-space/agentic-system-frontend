@@ -28,6 +28,7 @@ import { applyWorkflowOps, cleanNote } from '@/composables/useWorkflowDoc'
 import { confirm as askConfirm } from '@/composables/useConfirm'
 import { notify as defaultNotify } from '@/composables/useNotify'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
+import { tidyOps, NODE_HEIGHT } from '@/components/workflows/wfLayout'
 
 export const REDACTED = '__redacted__'
 // The operations a proposal may carry (the backend's workflow_builder_tools.OPERATIONS).
@@ -36,6 +37,10 @@ export const OPERATIONS = ['add_node', 'update_node', 'remove_node', 'add_edge',
 const OPERATION_PATH = /^operations\[(\d+)\]$/
 // Room between a step and a new one placed after it, when the agent gave no position.
 const NEXT_STEP_DX = 280
+// A proposal that adds this many steps or more is laid out as one group (below).
+const GROUP_FROM = 3
+// Room between the person's steps and a proposed group placed under them.
+const GROUP_GAP_Y = 140
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -352,6 +357,8 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
   // both, the cards being 200 px wide). Without a position: after the step that connects to it, else right of the
   // graph. The person's existing steps are never moved.
   function placeNewSteps(ops, list) {
+    const adding = list.filter((h) => h.op.op === 'add_node' && h.state === 'pending')
+    if (adding.length >= GROUP_FROM) return placeAsGroup(ops, adding)
     const placed = []
     const positionOf = (id) => doc.nodes.value.find((n) => n.id === id)?.position || placed.find((n) => n.id === id)?.position
     for (const hunk of list) {
@@ -371,6 +378,24 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
       }
       hunk.position = freeWorkflowPosition([...doc.nodes.value, ...placed], preferred)
       placed.push({ id: node.id, position: hunk.position })
+    }
+  }
+
+  // Several new steps (live 2026-12-04: the AI rebuilt a 6-step pipeline as 10 steps with error branches) are laid out
+  // TOGETHER with the same layered layout as Tidy up, in clear space under the person's steps, starting at their left
+  // edge. Placed one by one, each beside "its" step and nudged to a free spot, they landed between the old steps and
+  // every error branch crossed the canvas. The person's existing steps are never moved.
+  function placeAsGroup(ops, adding) {
+    const ids = new Set(adding.map((h) => h.op.node.id))
+    const nodes = adding.map((h) => ({ id: h.op.node.id, position: { x: 0, y: 0 } }))
+    const edges = ops.filter((o) => o?.op === 'add_edge' && ids.has(o.edge?.source) && ids.has(o.edge?.target)).map((o) => o.edge)
+    const laid = Object.fromEntries(tidyOps(nodes, edges).filter((m) => m.op === 'move_node').map((m) => [m.id, m.position]))
+    const existing = doc.nodes.value
+    const left = existing.length ? Math.min(...existing.map((n) => n.position?.x ?? 0)) : 0
+    const top = existing.length ? Math.max(...existing.map((n) => (n.position?.y ?? 0) + NODE_HEIGHT)) + GROUP_GAP_Y : 120
+    for (const hunk of adding) {
+      const p = laid[hunk.op.node.id] || { x: 0, y: 0 }
+      hunk.position = { x: left + p.x, y: top + p.y }
     }
   }
 
