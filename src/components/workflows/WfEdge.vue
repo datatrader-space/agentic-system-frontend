@@ -51,7 +51,7 @@
 <script setup>
 import { computed, inject, ref, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath } from '@/utils/wfFlow'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath } from '@xyflow/vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { isBackwards, loopPath } from './wfLayout'
 

@@ -63,12 +63,13 @@ describe('workflow tokens', () => {
     expect(wf({ ...tokens, ...block(css, '[data-theme="dark"] .wf-tokens') })).toEqual(wf(dark))
   })
 
-  it('maps Vue Flow onto our tokens in one block', () => {
-    const blocks = css.match(/--vf-[\w-]+\s*:/g)
+  it('maps the @xyflow/vue 2.x theme (--xy-*) onto our tokens in one block, with no 1.x --vf-* left', () => {
+    const blocks = css.match(/--xy-[\w-]+\s*:/g)
     expect(blocks.length).toBeGreaterThan(0)
-    const first = css.indexOf('--vf-')
-    const last = css.lastIndexOf('--vf-')
+    const first = css.indexOf('--xy-')
+    const last = css.lastIndexOf('--xy-')
     expect(css.slice(first, last).includes('}')).toBe(false)
+    expect(css).not.toMatch(/--vf-/)
   })
 
   it.each(CATEGORIES)('category %s text is 4.5:1 or more on its tile and the surface, light and dark', (id) => {

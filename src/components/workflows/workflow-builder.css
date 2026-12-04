@@ -71,15 +71,18 @@
   --wf-cat-vision:#F472B6;--wf-cat-vision-soft:#3A1D2E;
   --wf-cat-data:#22D3EE;--wf-cat-data-soft:#123139;
 }
-/* Vue Flow's theme, mapped onto our tokens in this ONE block (D1 rule 5). On the move to @xyflow/vue 2.x
-   (ADM-1336) these become --xy-* names and the .vue-flow__* selectors below change here only. */
+/* The canvas theme (@xyflow/vue 2.x --xy-* variables), mapped onto our tokens in this one block. */
 .wfb-root{
-  --vf-node-bg:var(--wf-surface);
-  --vf-node-text:var(--wf-ink);
-  --vf-node-color:var(--wf-line-2);
-  --vf-connection-path:var(--wf-accent);
-  --vf-handle:var(--wf-muted);
-  --vf-box-shadow:var(--wf-accent);
+  --xy-node-background-color:var(--wf-surface);
+  --xy-node-color:var(--wf-ink);
+  --xy-node-border:1px solid var(--wf-line-2);
+  --xy-node-boxshadow-selected:0 0 0 1px var(--wf-accent);
+  --xy-connectionline-stroke:var(--wf-accent);
+  --xy-handle-background-color:var(--wf-muted);
+  --xy-handle-border-color:var(--wf-surface);
+  --xy-edge-label-color:var(--wf-ink);
+  --xy-selection-background-color:color-mix(in srgb,var(--wf-accent) 8%,transparent);
+  --xy-selection-border:1px dashed var(--wf-accent);
 }
 
 /* ── page ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -194,7 +197,7 @@
 .wfb-root .vue-flow__edge:focus{outline:none}
 .wfb-root .vue-flow__edge:focus-visible .wf-edge{stroke:var(--wf-focus);stroke-width:3}
 .wfb-root .vue-flow__connection-path{stroke:var(--wf-accent);stroke-width:2}
-.wfb-root .vue-flow__edge-labels{z-index:4}
+.wfb-root .vue-flow__edgelabel-renderer{z-index:4}
 .wfb-root .vue-flow__node-toolbar{z-index:30}
 .wfb-root .vue-flow__selection,.wfb-root .vue-flow__nodesselection-rect{background:color-mix(in srgb,var(--wf-accent) 8%,transparent);border:1px dashed var(--wf-accent)}
 .wfb-minimap{opacity:0;pointer-events:none;transition:opacity .2s ease-out;border:1px solid var(--wf-line);border-radius:8px;overflow:hidden;box-shadow:0 4px 14px var(--wf-shadow-tint)}

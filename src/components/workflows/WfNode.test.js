@@ -4,15 +4,13 @@ import { describe, it, expect, vi } from 'vitest'
 import { h } from 'vue'
 import { mount } from '@vue/test-utils'
 
-vi.mock('@vue-flow/core', () => ({
-  Handle: { name: 'Handle', props: ['id', 'type', 'position', 'connectable'], render() { return h('span', { class: ['vf-handle', `vf-handle--${this.type}`], 'data-handle': this.id ?? '' }) } },
+vi.mock('@xyflow/vue', () => ({
+  Handle: { name: 'Handle', props: ['id', 'type', 'position', 'isConnectable'], render() { return h('span', { class: ['vf-handle', `vf-handle--${this.type}`], 'data-handle': this.id ?? '' }) } },
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
+  NodeToolbar: { name: 'NodeToolbar', props: ['isVisible', 'position', 'offset'], render() { return this.isVisible ? h('div', { class: 'vf-toolbar' }, this.$slots.default?.()) : null } },
 }))
 vi.mock('@iconify/vue', () => ({
   Icon: { name: 'Icon', props: ['icon'], render() { return h('i', { 'data-icon': this.icon }) } },
-}))
-vi.mock('@vue-flow/node-toolbar', () => ({
-  NodeToolbar: { name: 'NodeToolbar', props: ['isVisible', 'position', 'offset'], render() { return this.isVisible ? h('div', { class: 'vf-toolbar' }, this.$slots.default?.()) : null } },
 }))
 
 const { default: WfNode } = await import('./WfNode.vue')

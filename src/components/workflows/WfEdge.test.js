@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { h } from 'vue'
 import { mount } from '@vue/test-utils'
 
-vi.mock('@/utils/wfFlow', () => ({
+vi.mock('@xyflow/vue', () => ({
   BaseEdge: { name: 'BaseEdge', props: ['id', 'path', 'markerEnd', 'interactionWidth'], render() { return h('path', { class: 'base-edge', d: this.path }) } },
   EdgeLabelRenderer: { name: 'EdgeLabelRenderer', render() { return h('div', { class: 'labels' }, this.$slots.default?.()) } },
   getBezierPath: () => ['M 0 0 C 1 1 2 2 3 3', 50, 60],

@@ -1,11 +1,13 @@
 <!--
-  The workflow canvas (plan §3.1, §3.2, D1). Vue Flow only DRAWS the document: nodes and edges are copied from
-  useWorkflowDoc on every change and every edit goes back through useWorkflowHistory, so nothing is changed in place
-  and every change can be undone (D1 rules 1 and 6). Run state comes only from useWorkflowRun.
+  The workflow canvas (plan §3.1, §3.2, D1), on @xyflow/vue 2.x (ADM-1336). The canvas only DRAWS the document: the
+  nodes and edges bound with v-model are rebuilt from useWorkflowDoc on every change (keeping each node's selection,
+  and its place while it is being dragged), and every edit goes back through useWorkflowHistory, so every change can
+  be undone. Nothing is deleted by the canvas itself: `onBeforeDelete` sends any deletion to the builder's confirm and
+  history and refuses it here. Run state comes only from useWorkflowRun.
 
-  Large graphs render only what is visible (F18). Connections are strict (source to target, D1 rule 3) and carry ids of
-  our own (D1 rule 4). The agent's proposed steps are drawn as "ghosts" next to the document's own: not draggable,
-  not editable, each with Accept and Reject.
+  Large graphs render only what is visible (F18). Connections are strict (2.x's default: source to target) and carry
+  ids of our own. The agent's proposed steps are drawn as "ghosts" next to the document's own: not draggable, not
+  editable, each with Accept and Reject.
 
   NOTES (ADM-1413 plan §10.1) are drawn as their own node type (WfNote, ids `note:<uuid>`): they pan, zoom and drag
   with the steps but are never a step. Every note change is a history operation (add_note / update_note /
@@ -14,11 +16,11 @@
 <template>
   <div ref="wrap" class="wfb-canvas" :style="{ '--wf-label-boost': labelBoost }" @focusin="onFocusIn">
     <VueFlow
-      :id="flowId"
+      v-model:nodes="nodes"
+      v-model:edges="edges"
       class="wfb-flow"
       :node-types="nodeTypes"
       :edge-types="edgeTypes"
-      connection-mode="strict"
       :snap-to-grid="true"
       :snap-grid="[GRID, GRID]"
       :only-render-visible-elements="true"
@@ -29,10 +31,11 @@
       :max-zoom="2"
       :nodes-focusable="true"
       :edges-focusable="true"
-      :edges-updatable="false"
+      :edges-reconnectable="false"
       :is-valid-connection="isValidConnection"
+      :on-before-delete="onBeforeDelete"
+      :aria-label-config="ARIA_LABELS"
       @connect="onConnect"
-      @connect-start="onConnectStart"
       @connect-end="onConnectEnd"
       @node-drag-start="onDragStart"
       @node-drag-stop="onDragStop"
@@ -62,11 +65,8 @@
 
 <script setup>
 import { computed, markRaw, nextTick, onBeforeUnmount, provide, ref, unref, useId, watch } from 'vue'
-import { VueFlow, useVueFlow } from '@vue-flow/core'
-import { Background } from '@vue-flow/background'
-import { MiniMap } from '@vue-flow/minimap'
-import '@vue-flow/core/dist/style.css'
-import '@vue-flow/minimap/dist/style.css'
+import { Background, MiniMap, VueFlow, setupVueFlow } from '@xyflow/vue'
+import '@xyflow/vue/style.css'
 import WfNode from './WfNode.vue'
 import WfNote from './WfNote.vue'
 import WfEdge from './WfEdge.vue'
@@ -93,11 +93,16 @@ const props = defineProps({
 const emit = defineEmits(['open', 'pick', 'test-until', 'rename', 'duplicate', 'remove', 'toggle-off', 'announce'])
 
 const uid = useId()
-const flowId = `wfb-${uid}`
 const helpId = `wfb-node-help-${uid}`
-const flow = useVueFlow(flowId)
+// This component renders the <VueFlow>: setupVueFlow() makes its store and gives this setup the instance (actions,
+// computed getters, event hooks); the <VueFlow> below uses the same store.
+const flow = setupVueFlow({ id: `wfb-${uid}` })
 const wrap = ref(null)
 
+// A connection dot is not a control of its own (it is dragged with the pointer; the keyboard connects through the step
+// window): 2.x's default aria-label "Handle" on a role-less <div> is a prohibited ARIA attribute (axe, serious), so it
+// is left out, as in 1.x. Each step card carries its own label.
+const ARIA_LABELS = { 'handle.ariaLabel': undefined }
 const NOTE_TYPE = 'wf-note'
 const NOTE_PREFIX = 'note:'
 const isNoteId = (id) => String(id || '').startsWith(NOTE_PREFIX)
@@ -222,10 +227,20 @@ const flowEdges = computed(() => [
     selectable: false, focusable: false, ariaLabel: `Proposed connection from ${titleOf(e.source)} to ${titleOf(e.target)}`,
   })),
 ])
-// Nodes first, then edges, in one pass: an edge set before its nodes is refused by Vue Flow.
-watch([flowNodes, flowEdges], ([nodes, edges], old) => {
-  if (!old || nodes !== old[0]) wf.setNodes(flow, nodes)
-  if (!old || edges !== old[1]) wf.setEdges(flow, edges)
+// What <VueFlow> draws (v-model): rebuilt from the document on every change. The canvas's own state of a node is kept
+// across a rebuild: its selection, its measured size, and its place while it is being dragged (a run's status can
+// change the document's view of a node mid-drag; the drag ends in one history entry, onDragStop).
+const nodes = ref([])
+const edges = ref([])
+watch([flowNodes, flowEdges], ([nextNodes, nextEdges]) => {
+  const was = new Map(nodes.value.map((n) => [n.id, n]))
+  nodes.value = nextNodes.map((n) => {
+    const p = was.get(n.id)
+    if (!p) return n
+    return { ...n, selected: p.selected, measured: p.measured, ...(p.dragging ? { position: p.position, dragging: true } : {}) }
+  })
+  const selectedEdges = new Set(edges.value.filter((e) => e.selected).map((e) => e.id))
+  edges.value = nextEdges.map((e) => (selectedEdges.has(e.id) ? { ...e, selected: true } : e))
 }, { immediate: true })
 
 // ── the context the cards read ──
@@ -233,7 +248,7 @@ provide(WF_CANVAS, {
   nodeView: (id) => nodeViews.value[id] || EMPTY_VIEW,
   edgeView: (id) => edgeViews.value[id] || { ghost: false, readOnly: true, ran: false, items: null, mark: null, hunk: null },
   singleSelected: (id) => {
-    const sel = flow.getSelectedNodes.value
+    const sel = nodes.value.filter((n) => n.selected)
     return sel.length === 1 && sel[0].id === id
   },
   open: (id) => emit('open', id),
@@ -271,10 +286,17 @@ function isValidConnection(c) {
   return !ancestorIds(c.source, docEdges.value).has(c.target)
 }
 
-let connecting = null
-function onConnectStart({ nodeId, handleId, handleType }) { connecting = { nodeId, handleId: handleId || null, handleType, made: false } }
+// ── deleting: never by the canvas itself ──
+// A deletion @xyflow/vue would start goes to the builder (which asks, then records it in the history, so it can be
+// undone) and is refused here; the step leaves the canvas when it leaves the document.
+function onBeforeDelete({ nodes: asked = [], edges: askedEdges = [] }) {
+  const nodeIds = asked.map((n) => n.id).filter((id) => !ghostNodeIds.value.has(id) && !isNoteId(id))
+  const edgeIds = askedEdges.map((e) => e.id).filter((id) => !ghostEdgeIds.value.has(id))
+  if (!props.readOnly && (nodeIds.length || edgeIds.length)) emit('remove', { nodeIds, edgeIds })
+  return false
+}
+
 function onConnect(c) {
-  if (connecting) connecting.made = true
   if (!isValidConnection(c)) return
   const edge = { id: newEdgeId(c.source, c.target, docEdges.value.map((e) => e.id), c.sourceHandle || null), source: c.source, target: c.target }
   if (c.sourceHandle) edge.sourceHandle = c.sourceHandle
@@ -286,21 +308,22 @@ function onConnect(c) {
     notify.error(e.message)
   }
 }
-// A connection dropped on the empty canvas opens the picker there and connects the new step (plan §3.1).
-function onConnectEnd(event) {
-  const start = connecting
-  connecting = null
-  if (!start || start.made || props.readOnly || !event) return
+// A connection dropped on the empty canvas opens the picker there and connects the new step (plan §3.1). 2.x hands
+// the final connection state: where it started (`fromHandle`) and the handle it ended on (`toHandle`, null on the pane).
+function onConnectEnd({ event, connectionState } = {}) {
+  const from = connectionState?.fromHandle
+  if (!from || connectionState.toHandle || props.readOnly || !event) return
   const target = event.target instanceof Element ? event.target : null
   if (!target || !target.closest('.vue-flow__pane') || target.closest('.vue-flow__node, .vue-flow__handle')) return
   const pt = event.changedTouches?.[0] || event
-  const p = wf.toFlowPosition(flow, { x: pt.clientX, y: pt.clientY })
+  const p = flow.screenToFlowPosition({ x: pt.clientX, y: pt.clientY })
   // The picker opens beside the point the connection was dropped on.
   const anchor = { left: pt.clientX, top: pt.clientY, width: 0, height: 0 }
-  if (start.handleType === 'source') {
-    emit('pick', { mode: 'from', source: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x, y: p.y - 32 }, anchor })
+  const handle = from.id || null
+  if (from.type === 'source') {
+    emit('pick', { mode: 'from', source: { nodeId: from.nodeId, handle }, position: { x: p.x, y: p.y - 32 }, anchor })
   } else {
-    emit('pick', { mode: 'into', target: { nodeId: start.nodeId, handle: start.handleId }, position: { x: p.x - 200, y: p.y - 32 }, anchor })
+    emit('pick', { mode: 'into', target: { nodeId: from.nodeId, handle }, position: { x: p.x - 200, y: p.y - 32 }, anchor })
   }
 }
 
@@ -356,8 +379,9 @@ function holdMinimap(on) {
   if (on) showMinimap()
   else hideMinimapSoon()
 }
-function onMoveEnd() {
-  props.doc.setViewport(wf.viewport(flow))
+function onMoveEnd({ viewport } = {}) {
+  const v = viewport || flow.viewport.value
+  props.doc.setViewport({ x: v.x, y: v.y, zoom: v.zoom })
   hideMinimapSoon()
 }
 onBeforeUnmount(() => clearTimeout(minimapTimer))
@@ -371,8 +395,8 @@ function onNodesInitialized() {
   if (!initialViewPending) return
   initialViewPending = false
   const saved = props.doc.viewport.value
-  if (saved && window.innerWidth >= 1000) wf.setViewport(flow, saved)
-  else wf.openView(flow)
+  if (saved && window.innerWidth >= 1000) flow.setViewport({ x: saved.x, y: saved.y, zoom: saved.zoom })
+  else wf.openView(flow, nodes.value, wrap.value)
 }
 
 // ── focus, selection, announcements ──
@@ -381,7 +405,7 @@ function onFocusIn(event) {
   const el = event.target instanceof Element ? event.target.closest('.vue-flow__node') : null
   if (el?.dataset.id) emit('announce', el.getAttribute('aria-label') || '')
 }
-watch(() => flow.getSelectedNodes.value.map((n) => n.id).join(','), (ids) => {
+watch(() => nodes.value.filter((n) => n.selected).map((n) => n.id).join(','), (ids) => {
   if (!ids) return
   const list = ids.split(',')
   emit('announce', list.length === 1 ? `Selected ${titleOf(list[0])}.` : `${list.length} steps selected.`)
@@ -398,7 +422,7 @@ function focusedItem(el) {
 }
 
 async function focusNode(id) {
-  const n = wf.allNodes(flow).find((x) => x.id === id)
+  const n = nodes.value.find((x) => x.id === id)
   if (!n) return false
   if (!nodeEl(id)) {
     await wf.centerOn(flow, n)
@@ -414,38 +438,39 @@ async function focusNode(id) {
 function addNote(id) {
   if (props.readOnly) return null
   let c
-  try { c = wf.visibleCenter(flow) } catch { c = { x: 0, y: 0 } }
+  try { c = wf.centerOf(flow, wrap.value) } catch { c = { x: 0, y: 0 } }
   const note = { id, text: '', x: Math.round(c.x - 110), y: Math.round(c.y - 50), color: 'yellow' }
   if (!runNote('Add note', [{ op: 'add_note', note }])) return null
   nextTick(() => wrap.value?.querySelector(`.vue-flow__node[data-id="${CSS.escape(`${NOTE_PREFIX}${id}`)}"] textarea`)?.focus())
   return id
 }
 
+const sizeOf = (id) => wf.nodeSize(flow.getInternalNode(id))
 function tidy() {
-  const ops = tidyOps(docNodes.value, docEdges.value, (n) => wf.nodeSize(wf.findNode(flow, n.id)))
+  const ops = tidyOps(docNodes.value, docEdges.value, (n) => sizeOf(n.id))
   if (!ops.length) return 0
   props.history.run('Tidy up', ops)
-  nextTick(() => wf.fitView(flow))
+  nextTick(() => flow.fitView(wf.FIT_VIEW))
   return ops.length
 }
 
 defineExpose({
   flow,
-  fit: () => wf.fitView(flow),
-  zoomIn: () => wf.zoomIn(flow),
-  zoomOut: () => wf.zoomOut(flow),
-  resetZoom: () => wf.resetZoom(flow),
+  fit: () => flow.fitView(wf.FIT_VIEW),
+  zoomIn: () => flow.zoomIn({ duration: 150 }),
+  zoomOut: () => flow.zoomOut({ duration: 150 }),
+  resetZoom: () => flow.zoomTo(1, { duration: 150 }),
   tidy,
-  selectAll: () => wf.selectAll(flow),
-  clearSelection: () => wf.clearSelection(flow),
-  select: (ids) => wf.selectNodes(flow, ids),
+  selectAll: () => flow.addSelectedNodes(nodes.value.filter((n) => n.selectable !== false)),
+  clearSelection: () => flow.resetSelectedElements(),
+  select: (ids) => wf.selectNodes(flow, nodes.value, ids),
   // The document's own selected ids (never a proposed ghost).
   selectedIds: () => {
     const { nodeIds, edgeIds } = wf.selectedIds(flow)
     return { nodeIds: nodeIds.filter((id) => !ghostNodeIds.value.has(id) && !isNoteId(id)), edgeIds: edgeIds.filter((id) => !ghostEdgeIds.value.has(id)) }
   },
-  visibleCenter: () => wf.visibleCenter(flow),
-  sizeOf: (id) => wf.nodeSize(wf.findNode(flow, id)),
+  visibleCenter: () => wf.centerOf(flow, wrap.value),
+  sizeOf,
   focusNode,
   focusedItem,
   addNote,

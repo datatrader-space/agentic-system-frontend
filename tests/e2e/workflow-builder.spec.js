@@ -365,9 +365,10 @@ test('the apps picker: the best app with its actions and Show more, its page wit
   await expect(pickRow(dlg, 'Delete a repository')).toHaveCount(0)   // the page keeps the search: issue
   await dlg.getByRole('searchbox').fill('')
   await expect(dlg.locator('.wfp-group')).toHaveText(['Repositories', 'Issues'])
-  // A tool that needs approval is a step like any other; a run waits at it for the person (owner, 2026-12-02).
+  // A tool that needs approval is a step like any other, and a workflow runs on its own authorization with no approval
+  // card (owner, 2026-12-03): the picker no longer marks it.
   await expect(pickRow(dlg, 'Delete a repository')).not.toHaveAttribute('aria-disabled', 'true')
-  await expect(pickRow(dlg, 'Delete a repository')).toContainText('Asks for your approval each run')
+  await expect(pickRow(dlg, 'Delete a repository')).not.toContainText('Asks for your approval')
   await expect(pickRow(dlg, 'Lock an issue')).toContainText('Switched off on the Tools page')
   await dlg.getByRole('button', { name: 'Star List issues' }).click()
   await expect(dlg.getByRole('button', { name: 'Star List issues' })).toHaveAttribute('aria-pressed', 'true')
@@ -904,17 +905,13 @@ test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the 
   await page.keyboard.press('Control+Enter')
   expect(mutations(state, '/run/')).toHaveLength(0)
 
-  // Test asks for one photo, `image`, uploads it and sends its reference as the trigger payload.
+  // Test opens the console's Test tab (ADM-1448 Phase 4, WfFrameTest): the draft is tested on a File, the Webcam or a
+  // Stream, frame by frame; nothing is sent as a run.
   await barMenu(page, 'More ways to run', 'Test the draft')
-  const dlg = page.getByRole('dialog', { name: 'Test on a photo' })
-  await expect(dlg).toBeVisible()
-  const photo = dlg.getByLabel('image (photo)')
-  await photo.setInputFiles({ name: 'desk.png', mimeType: 'image/png', buffer: PNG })
-  await dlg.getByRole('button', { name: 'Start test' }).click()
-  await expect.poll(() => mutations(state, '/run/').length).toBe(1)
-  expect(state.uploads).toBe(1)
-  expect(mutations(state, '/run/')[0].body).toMatchObject({ dry_run: true, payload: { image: { kind: 'image', id: 'img-1' } } })
-  await expect(dlg).toHaveCount(0)
+  const tabs = page.getByRole('tablist', { name: 'Test with' })
+  await expect(tabs).toBeVisible()
+  await expect(tabs.getByRole('tab')).toHaveText(['File', 'Webcam', 'Stream'])
+  expect(mutations(state, '/run/')).toHaveLength(0)
 
   // The picker lists what a stream cannot run on a frame as disabled, with the reason, and names what can follow.
   await page.getByRole('button', { name: 'Add a step', exact: true }).click()

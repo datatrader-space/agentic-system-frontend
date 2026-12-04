@@ -1,58 +1,53 @@
 import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
-import {
-  toFlowPosition, visibleCenter, nodeSize, findNode, fitView, openView, READABLE_ZOOM, updateNodeData, replaceNodeData, updateNode,
-  setNodes, setEdges, selectedIds, deletionSet, deleteSelection,
-} from './wfFlow'
+import { FIT_VIEW, centerOf, nodeSize, openView, centerOn, selectNodes, READABLE_ZOOM, selectedIds, deletionSet, deleteSelection } from './wfFlow'
 
-function fakeFlow({ nodes = [], edges = [] } = {}) {
+// A stand-in for the @xyflow/vue 2.x instance (setupVueFlow): actions are functions, getters are computed refs.
+function fakeFlow({ nodes = [], edges = [], measured = {} } = {}) {
   return {
-    screenToFlowCoordinate: vi.fn((p) => ({ x: p.x / 2, y: p.y / 2 })),
-    vueFlowRef: ref({ getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 200 }) }),
-    findNode: vi.fn((id) => nodes.find((n) => n.id === id)),
-    fitView: vi.fn(),
-    updateNodeData: vi.fn(),
-    updateNode: vi.fn(),
-    setNodes: vi.fn(),
-    setEdges: vi.fn(),
+    screenToFlowPosition: vi.fn((p) => ({ x: p.x / 2, y: p.y / 2 })),
+    getInternalNode: vi.fn((id) => (measured[id] ? { id, measured: measured[id] } : undefined)),
+    fitView: vi.fn(async () => true),
+    setViewport: vi.fn(),
+    setCenter: vi.fn(),
+    resetSelectedElements: vi.fn(),
+    addSelectedNodes: vi.fn(),
+    viewport: ref({ x: 0, y: 0, zoom: 0.8 }),
     getSelectedNodes: ref(nodes.filter((n) => n.selected)),
     getSelectedEdges: ref(edges.filter((e) => e.selected)),
     getEdges: ref(edges),
   }
 }
+const el = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 200 }) }
 
-describe('wfFlow adapter', () => {
-  it('converts screen points and finds the visible centre', () => {
-    const flow = fakeFlow()
-    expect(toFlowPosition(flow, { x: 10, y: 20 })).toEqual({ x: 5, y: 10 })
-    expect(visibleCenter(flow)).toEqual({ x: 150, y: 75 })
+describe('wfFlow on @xyflow/vue 2.x', () => {
+  it('fits with a 10 % margin (2.x reads a bare number as pixels) and never past 100 %', () => {
+    expect(FIT_VIEW).toEqual({ padding: '10%', maxZoom: 1 })
   })
-  it('visibleCenter fails with a reason while the canvas is not mounted', () => {
+  it('finds the canvas position at the centre of the canvas element', () => {
     const flow = fakeFlow()
-    flow.vueFlowRef.value = null
-    expect(() => visibleCenter(flow)).toThrow(/not on screen/)
+    expect(centerOf(flow, el)).toEqual({ x: 150, y: 75 })
+    expect(flow.screenToFlowPosition).toHaveBeenCalledWith({ x: 300, y: 150 })
   })
-  it('reads a measured size, null before measuring', () => {
-    expect(nodeSize({ dimensions: { width: 200, height: 64 } })).toEqual({ width: 200, height: 64 })
-    expect(nodeSize({ dimensions: { width: 0, height: 0 } })).toBeNull()
-    expect(nodeSize({})).toBeNull()
+  it('centerOf fails with a reason while the canvas is not on screen', () => {
+    expect(() => centerOf(fakeFlow(), null)).toThrow(/not on screen/)
+  })
+  it('reads the 2.x measured size, null before measuring', () => {
+    expect(nodeSize({ measured: { width: 200, height: 64 } })).toEqual({ width: 200, height: 64 })
+    expect(nodeSize({ measured: { width: 0, height: 0 } })).toBeNull()
+    expect(nodeSize({ dimensions: { width: 200, height: 64 } })).toBeNull()
     expect(nodeSize(null)).toBeNull()
   })
-  it('forwards lookups and immutable updates', () => {
-    const flow = fakeFlow({ nodes: [{ id: 'a' }] })
-    expect(findNode(flow, 'a')).toEqual({ id: 'a' })
-    fitView(flow, { nodes: ['a'] })
-    expect(flow.fitView).toHaveBeenCalledWith({ padding: 0.2, maxZoom: 1, nodes: ['a'] })
-    updateNodeData(flow, 'a', { label: 'x' })
-    expect(flow.updateNodeData).toHaveBeenCalledWith('a', { label: 'x' })
-    replaceNodeData(flow, 'a', { only: 1 })
-    expect(flow.updateNodeData).toHaveBeenLastCalledWith('a', { only: 1 }, { replace: true })
-    updateNode(flow, 'a', { position: { x: 1, y: 2 } })
-    expect(flow.updateNode).toHaveBeenCalledWith('a', { position: { x: 1, y: 2 } })
-    setNodes(flow, [])
-    setEdges(flow, [])
-    expect(flow.setNodes).toHaveBeenCalledWith([])
-    expect(flow.setEdges).toHaveBeenCalledWith([])
+  it('centres a node by its measured size, keeping the zoom', () => {
+    const flow = fakeFlow({ measured: { a: { width: 200, height: 60 } } })
+    centerOn(flow, { id: 'a', position: { x: 100, y: 40 } })
+    expect(flow.setCenter).toHaveBeenCalledWith(200, 70, { zoom: 0.8, duration: 150 })
+  })
+  it('selects exactly the nodes asked for', () => {
+    const flow = fakeFlow()
+    selectNodes(flow, [{ id: 'a' }, { id: 'b' }, { id: 'c' }], ['a', 'c'])
+    expect(flow.resetSelectedElements).toHaveBeenCalled()
+    expect(flow.addSelectedNodes).toHaveBeenCalledWith([{ id: 'a' }, { id: 'c' }])
   })
   it('reads the selection', () => {
     const flow = fakeFlow({ nodes: [{ id: 'a', selected: true }, { id: 'b' }], edges: [{ id: 'e1', selected: true }] })
@@ -110,23 +105,21 @@ describe('deleting', () => {
 
 // ADM-1399 live test: a 13-step chain opened at about 25 %, every card unreadable.
 describe('openView', () => {
-  function flowAt(zoom, nodes) {
-    const flow = { nodes: ref(nodes), viewport: ref({ x: 0, y: 0, zoom }), fitView: vi.fn(async () => true), setViewport: vi.fn(),
-      vueFlowRef: ref({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 1400, height: 800 }) }) }
-    return flow
-  }
-  const chain = Array.from({ length: 13 }, (_, i) => ({ id: `n${i}`, position: { x: i * 304, y: 120 }, dimensions: { width: 200, height: 64 } }))
+  const wide = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1400, height: 800 }) }
+  const chain = Array.from({ length: 13 }, (_, i) => ({ id: `n${i}`, position: { x: i * 304, y: 120 } }))
+  const measured = Object.fromEntries(chain.map((n) => [n.id, { width: 200, height: 64 }]))
 
   it('keeps the whole-graph fit when it is readable', async () => {
-    const flow = flowAt(0.8, chain.slice(0, 3))
-    await openView(flow)
-    expect(flow.fitView).toHaveBeenCalled()
+    const flow = fakeFlow({ measured })
+    await openView(flow, chain.slice(0, 3), wide)
+    expect(flow.fitView).toHaveBeenCalledWith(FIT_VIEW)
     expect(flow.setViewport).not.toHaveBeenCalled()
   })
 
   it('opens a long graph at a readable zoom with its first step at the left, its row in the middle', async () => {
-    const flow = flowAt(0.25, chain)
-    await openView(flow)
+    const flow = fakeFlow({ measured })
+    flow.viewport.value = { x: 0, y: 0, zoom: 0.25 }
+    await openView(flow, chain, wide)
     expect(flow.setViewport).toHaveBeenCalledWith({ x: 48, y: 400 - 152 * READABLE_ZOOM, zoom: READABLE_ZOOM })
   })
 })

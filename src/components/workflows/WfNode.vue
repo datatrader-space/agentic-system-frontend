@@ -16,7 +16,7 @@
     @focusin="setHover(true)"
     @focusout="setHover(false)"
   >
-    <Handle v-if="!isTrigger" type="target" :position="Position.Left" class="wf-h wf-h--in" :connectable="!view.ghost" />
+    <Handle v-if="!isTrigger" type="target" :position="Position.Left" class="wf-h wf-h--in" :is-connectable="!view.ghost" />
 
     <span class="wf-node__tile" aria-hidden="true"><Icon :icon="icon" /></span>
     <span class="wf-node__body">
@@ -44,7 +44,7 @@
          fallback, wfRouter.wfOutputHandles) has one output per branch, each labelled. -->
     <template v-if="branchHandles.length">
       <template v-for="h in branchHandles" :key="h.id">
-        <Handle :id="h.id" type="source" :position="Position.Right" class="wf-h wf-h--out" :class="h.cls" :style="{ top: h.top }" :connectable="!view.ghost" />
+        <Handle :id="h.id" type="source" :position="Position.Right" class="wf-h wf-h--out" :class="h.cls" :style="{ top: h.top }" :is-connectable="!view.ghost" />
         <span v-if="h.showLabel" class="wf-h-label" :class="h.labelCls" :style="{ top: h.top }" :title="h.label" aria-hidden="true">{{ h.label }}</span>
         <button
           v-if="canAdd && !view.connected.has(h.id)"
@@ -55,7 +55,7 @@
       </template>
     </template>
     <template v-else>
-      <Handle type="source" :position="Position.Right" class="wf-h wf-h--out" :connectable="!view.ghost" />
+      <Handle type="source" :position="Position.Right" class="wf-h wf-h--out" :is-connectable="!view.ghost" />
       <button
         v-if="canAdd && !view.connected.has('')"
         type="button" class="wf-plus nodrag nopan" :aria-label="`Add a step after ${title}`" title="Add the next step"
@@ -63,7 +63,7 @@
       ><Icon icon="lucide:plus" aria-hidden="true" /></button>
     </template>
     <template v-if="hasErrorOutput">
-      <Handle id="error" type="source" :position="Position.Bottom" class="wf-h wf-h--error" :connectable="!view.ghost" />
+      <Handle id="error" type="source" :position="Position.Bottom" class="wf-h wf-h--error" :is-connectable="!view.ghost" />
       <span class="wf-h-label wf-h-label--error" aria-hidden="true">on error</span>
       <button
         v-if="canAdd && !view.connected.has('error')"
@@ -100,8 +100,7 @@
 <script setup>
 import { computed, inject, ref, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
-import { Handle, Position } from '@vue-flow/core'
-import { NodeToolbar } from '@vue-flow/node-toolbar'
+import { Handle, NodeToolbar, Position } from '@xyflow/vue'
 import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
 import { ROUTER_TYPE, wfOutputHandles } from '@/utils/wfRouter'
 import { NODE_STATUS_LABELS, NODE_STATUS_ICONS } from '@/utils/wfNodeView'
