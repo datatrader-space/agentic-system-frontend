@@ -640,14 +640,15 @@ describe('WorkflowsList — Start from an example (ADM-1448)', () => {
     expect(gallery()).toBeNull()
   })
 
-  it('a Viewer 403 shows the words in the gallery and opens nothing', async () => {
-    api.copyWorkflowExample.mockRejectedValue({ response: { status: 403, data: { error: 'folders and labels', code: 'forbidden_role' } } })
+  it('a Viewer 403 shows the server words in the gallery and opens nothing', async () => {
+    const said = 'Your role in this workspace cannot make workflows. Ask an owner or an editor to copy the example, or to give you the editor role.'
+    api.copyWorkflowExample.mockRejectedValue({ response: { status: 403, data: { error: said, code: 'forbidden_role' } } })
     route.query = { examples: '1' }
     mountPage()
     await tick()
     inGallery('Use the example Blur people').click()
     await tick()
-    expect(gallery().querySelector('[role="alert"]').textContent).toBe('You cannot create workflows in this workspace. Ask one of its Admins for the Member role.')
+    expect(gallery().querySelector('[role="alert"]').textContent).toBe(said)
     expect(push).not.toHaveBeenCalled()
     expect(notifyMock.success).not.toHaveBeenCalled()
   })

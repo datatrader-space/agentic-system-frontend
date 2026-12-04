@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import source from './WfExamplesDialog.vue?raw'
+import gallerySource from './WfExamplesGallery.vue?raw'
 
 const api = vi.hoisted(() => ({ getWorkflowExamples: vi.fn(), getWorkflowExample: vi.fn(), copyWorkflowExample: vi.fn() }))
 const registry = vi.hoisted(() => ({ loadStepRegistry: vi.fn(() => Promise.resolve(true)) }))
@@ -141,15 +142,26 @@ describe('WfExamplesDialog — Use this example', () => {
     expect(btn('Use the example Detect and draw').disabled).toBe(false)
   })
 
-  it('a Viewer 403 says they cannot create workflows here, and nothing is emitted', async () => {
-    api.copyWorkflowExample.mockRejectedValueOnce({ response: { status: 403, data: { error: 'folders and labels', code: 'forbidden_role' } } })
+  it('a role that cannot make workflows sees the server 403 sentence, and nothing is emitted', async () => {
+    const said = 'Your role in this workspace cannot make workflows. Ask an owner or an editor to copy the example, or to give you the editor role.'
+    api.copyWorkflowExample.mockRejectedValueOnce({ response: { status: 403, data: { error: said, code: 'forbidden_role' } } })
     const w = mountDialog()
     await tick()
     btn('Use the example Detect and draw').click()
     await tick()
-    expect(dialog().querySelector('[role="alert"]').textContent)
-      .toBe('You cannot create workflows in this workspace. Ask one of its Admins for the Member role.')
+    expect(dialog().querySelector('[role="alert"]').textContent).toBe(said)
     expect(w.emitted('copied')).toBeUndefined()
+  })
+
+  it('emits the frame workflow first, whatever order the server sends (each row names its role)', async () => {
+    api.copyWorkflowExample.mockResolvedValueOnce({ data: { workflows: [
+      { id: 'e1', name: 'Intrusion - verify and alert', role: 'event' }, { id: 'f1', name: 'Restricted area - intrusion', role: 'frame' },
+    ] } })
+    const w = mountDialog()
+    await tick()
+    btn('Use the example Restricted area').click()
+    await tick()
+    expect(w.emitted('copied')[0][0].workflows.map((x) => x.id)).toEqual(['f1', 'e1'])
   })
 
   it('no copy starts while the page is making a workflow another way', async () => {
@@ -172,7 +184,10 @@ describe('WfExamplesDialog — Use this example', () => {
 
   it('uses the app dialog, never a native one, and says "notification", never "notice"', () => {
     expect(source).toMatch(/<AppDialog/)
-    expect(source).not.toMatch(/window\.(alert|confirm|prompt)|<dialog/)
-    expect(source.toLowerCase()).not.toContain('notice')
+    expect(source).toMatch(/<WfExamplesGallery/)
+    for (const s of [source, gallerySource]) {
+      expect(s).not.toMatch(/window\.(alert|confirm|prompt)|<dialog/)
+      expect(s.toLowerCase()).not.toContain('notice')
+    }
   })
 })

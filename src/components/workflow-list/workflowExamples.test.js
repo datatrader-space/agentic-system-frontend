@@ -1,8 +1,8 @@
 // The pure logic of "Start from an example" (ADM-1448 Phase 4): groups, the requires checklist, the steps of a
 // preview in layout order, the "What to set after you copy it" rows, the notification and the error sentences.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
-  EXAMPLE_GROUPS, copiedMessage, copyErrorText, groupExamples, orderedNodes, previewSteps, requiresList, roleLabel,
+  EXAMPLE_GROUPS, copiedMessage, copyErrorText, filterExamples, frameFirst, groupExamples, openCopiedExample, orderedNodes, previewSteps, requiresList, roleLabel,
   stepsSentence, toSetRows,
 } from './workflowExamples'
 
@@ -97,9 +97,13 @@ describe('copiedMessage', () => {
 })
 
 describe('copyErrorText', () => {
-  it('a Viewer (403) is told they cannot create workflows here, never the folders sentence', () => {
-    const t = copyErrorText({ response: { status: 403, data: { error: "You can see this workspace's folders and labels but not change them.", code: 'forbidden_role' } } })
-    expect(t).toBe('You cannot create workflows in this workspace. Ask one of its Admins for the Member role.')
+  it('a role that cannot make workflows (403) gets the copy\'s own server sentence', () => {
+    const said = 'Your role in this workspace cannot make workflows. Ask an owner or an editor to copy the example, or to give you the editor role.'
+    expect(copyErrorText({ response: { status: 403, data: { error: said, code: 'forbidden_role' } } })).toBe(said)
+  })
+  it('a 403 with no words still says what the role lacks', () => {
+    expect(copyErrorText({ response: { status: 403, data: {} } }))
+      .toBe('Your role in this workspace cannot make workflows. Ask an owner or an editor for the editor role.')
   })
   it('a 404 is in the server words', () => {
     expect(copyErrorText({ response: { status: 404, data: { error: 'No such workspace, or you cannot open it.', code: 'not_found' } } }))
@@ -111,5 +115,48 @@ describe('copyErrorText', () => {
   })
   it('no answer at all asks to check the connection', () => {
     expect(copyErrorText(new Error('Network Error'))).toBe('The example could not be copied. Check your connection and try again.')
+  })
+})
+
+describe('frameFirst (each copied row names its role)', () => {
+  it('moves the frame workflow to the front, the rest in the server order', () => {
+    const rows = [{ id: 'e1', role: 'event' }, { id: 'f1', role: 'frame' }, { id: 'e2', role: 'event' }]
+    expect(frameFirst(rows).map((w) => w.id)).toEqual(['f1', 'e1', 'e2'])
+  })
+  it('keeps the server order when the frame is first or no row is a frame', () => {
+    expect(frameFirst([{ id: 'f1', role: 'frame' }, { id: 'e1', role: 'event' }]).map((w) => w.id)).toEqual(['f1', 'e1'])
+    expect(frameFirst([{ id: 'a' }, { id: 'b', role: 'event' }]).map((w) => w.id)).toEqual(['a', 'b'])
+  })
+  it('drops rows without an id and reads anything else as no workflows', () => {
+    expect(frameFirst([null, { name: 'x', role: 'frame' }, { id: 'e1', role: 'event' }]).map((w) => w.id)).toEqual(['e1'])
+    expect(frameFirst(undefined)).toEqual([])
+  })
+})
+
+describe('filterExamples', () => {
+  const rows = [
+    { key: 'a', name: 'Restricted area', description: 'After hours', group: 'Security', workflows: [{ name: 'Intrusion', steps: ['Find objects', 'Raise event'] }] },
+    { key: 'b', name: 'Count people', description: '', group: 'Counting', workflows: [{ name: 'Line count', steps: ['Count crossings'] }] },
+  ]
+  it('keeps every example for an empty search', () => { expect(filterExamples(rows, '  ')).toHaveLength(2) })
+  it('needs every word, in the name, description, group, workflow names or steps, case ignored', () => {
+    expect(filterExamples(rows, 'RAISE').map((e) => e.key)).toEqual(['a'])
+    expect(filterExamples(rows, 'counting crossings').map((e) => e.key)).toEqual(['b'])
+    expect(filterExamples(rows, 'security crossings')).toEqual([])
+  })
+})
+
+describe('openCopiedExample', () => {
+  it('says what was made and opens the first workflow in the builder', () => {
+    const router = { push: vi.fn() }
+    const notify = { success: vi.fn() }
+    openCopiedExample({ example: { name: 'Ex' }, workflows: [{ id: 'f1', name: 'A' }, { id: 'e1', name: 'B' }] }, { router, notify })
+    expect(router.push).toHaveBeenCalledWith('/dashboard/workflow-builder/f1')
+    expect(notify.success).toHaveBeenCalledWith(expect.stringContaining('“A” is open now'), { timeout: 10000 })
+  })
+  it('does nothing without a workflow', () => {
+    const router = { push: vi.fn() }
+    openCopiedExample({ example: {}, workflows: [] }, { router, notify: { success: vi.fn() } })
+    expect(router.push).not.toHaveBeenCalled()
   })
 })

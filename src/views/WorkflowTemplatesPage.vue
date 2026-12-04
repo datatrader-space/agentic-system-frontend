@@ -11,15 +11,11 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <label class="wt-search">
-            <span class="wt-sr">Search templates</span>
+            <span class="wt-sr">{{ tab === 'examples' ? 'Search examples' : 'Search templates' }}</span>
             <Icon icon="lucide:search" aria-hidden="true" class="wt-search__icon" />
             <input v-model="query" type="search" name="template-search" autocomplete="off" spellcheck="false"
-              placeholder="Search by apps or name…" @input="syncQuery" />
+              :placeholder="tab === 'examples' ? 'Search by name or step…' : 'Search by apps or name…'" @input="syncQuery" />
           </label>
-          <!-- The camera examples (ADM-1448 Phase 4, D3) replaced the built-in templates; they open in the Workflows list. -->
-          <router-link :to="EXAMPLES_LINK" class="wt-btn">
-            <Icon icon="lucide:sparkles" aria-hidden="true" /> Start from an example
-          </router-link>
           <!-- A team template is saved from one of your workflows; the workspace's people can then start from it. -->
           <button type="button" class="wt-btn wt-btn--primary" @click="openNew">
             <Icon icon="lucide:plus" aria-hidden="true" /> New template
@@ -27,7 +23,8 @@
         </div>
       </div>
 
-      <!-- Public templates come with AADML; team templates are the workspace's own (ADM-1413, plan §10.1). -->
+      <!-- Examples come with AADML: the camera examples that replaced the built-in templates (ADM-1448 D3), the same
+           gallery as the Workflows list's "Start from an example". Team templates are the workspace's own (ADM-1413). -->
       <div class="wt-tabs" role="tablist" aria-label="Templates" @keydown="onTabKey">
         <button v-for="s in SCOPES" :id="`wt-tab-${s.value}`" :key="s.value" type="button" role="tab" class="wt-tab"
           :aria-selected="tab === s.value ? 'true' : 'false'" :aria-controls="`wt-panel-${s.value}`" :tabindex="tab === s.value ? 0 : -1"
@@ -36,23 +33,23 @@
         </button>
       </div>
 
-      <section :id="`wt-panel-${tab}`" role="tabpanel" :aria-labelledby="`wt-tab-${tab}`" class="mt-4">
+      <section v-if="tab === 'examples'" id="wt-panel-examples" role="tabpanel" aria-labelledby="wt-tab-examples" class="mt-4">
+        <h2 class="wt-h2">{{ examplePreview ? examplePreview.name : 'Examples' }}</h2>
+        <WfExamplesGallery :query="query" :busy="t.creating.value" @update:preview="examplePreview = $event"
+          @clear-query="clearQuery" @copied="onExampleCopied" />
+      </section>
+
+      <section v-else :id="`wt-panel-${tab}`" role="tabpanel" :aria-labelledby="`wt-tab-${tab}`" class="mt-4">
         <h2 class="wt-h2">{{ tabLabel }}<span v-if="!list.loading.value && !list.error.value && list.loaded.value" class="wt-count">{{ countText }}</span></h2>
 
         <p v-if="list.loading.value" class="wt-state" role="status">Loading templates…</p>
         <div v-else-if="list.error.value" class="wt-state" role="alert">
           <p>{{ list.error.value }}</p>
-          <button type="button" class="wt-btn mt-3" @click="t.load(tab)">Try again</button>
+          <button type="button" class="wt-btn mt-3" @click="t.load()">Try again</button>
         </div>
         <div v-else-if="!list.items.value.length" class="wt-state">
-          <template v-if="tab === 'team'">
-            <p>Your team has no templates yet.</p>
-            <button type="button" class="wt-btn mt-3" @click="openNew">Save a workflow as a template</button>
-          </template>
-          <template v-else>
-            <p>No templates are available yet. Start from one of the camera examples instead.</p>
-            <router-link :to="EXAMPLES_LINK" class="wt-btn mt-3">Start from an example</router-link>
-          </template>
+          <p>Your team has no templates yet.</p>
+          <button type="button" class="wt-btn mt-3" @click="openNew">Save a workflow as a template</button>
         </div>
         <div v-else-if="!shown.length" class="wt-state" role="status">
           <p>No template matches “{{ query.trim() }}”.</p>
@@ -88,7 +85,7 @@
               </button>
               <!-- Beside the card's button, never inside it. Shown when the server says this person may delete it
                    (`can_delete`: its creator or a workspace admin); the server still checks on DELETE. -->
-              <button v-if="tab === 'team' && tpl.id != null && tpl.can_delete" type="button" class="wt-card__delete"
+              <button v-if="tpl.id != null && tpl.can_delete" type="button" class="wt-card__delete"
                 :aria-label="`Delete template ${tpl.name}`" @click="removeTemplate(tpl)">
                 <Icon icon="lucide:trash-2" aria-hidden="true" />
               </button>
@@ -131,27 +128,30 @@ import { Icon, iconLoaded, loadIcon } from '@iconify/vue'
 import api from '@/services/api'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { confirm } from '@/composables/useConfirm'
-import { useWorkflowTemplates, templateNeeds, TEMPLATE_SCOPES } from '@/composables/useWorkflowTemplates'
+import { notify } from '@/composables/useNotify'
+import { useWorkflowTemplates, templateNeeds } from '@/composables/useWorkflowTemplates'
 import { personName } from '@/utils/workflowAccess'
+import WfExamplesGallery from '@/components/workflow-list/WfExamplesGallery.vue'
+import { openCopiedExample } from '@/components/workflow-list/workflowExamples'
 
 const router = useRouter()
 const route = useRoute()
 const t = useWorkflowTemplates({ router })
 const needs = templateNeeds
 
-const EXAMPLES_LINK = { name: 'dashboard-workflow-builder', query: { examples: '1' } }
-const SCOPES = [{ value: 'public', label: 'Public templates' }, { value: 'team', label: 'Team templates' }]
+const SCOPES = [{ value: 'examples', label: 'Examples' }, { value: 'team', label: 'Team templates' }]
 const queryText = (v) => String((Array.isArray(v) ? v[0] : v) || '')
 
-// The tab and the search are in the address (?tab=team, ?q=), so a link or a reload keeps them.
-const tab = ref(TEMPLATE_SCOPES.includes(queryText(route?.query?.tab)) ? queryText(route?.query?.tab) : 'public')
+// The tab and the search are in the address (?tab=team, ?q=), so a link or a reload keeps them. Any other tab (an old
+// ?tab=public link among them) is the Examples tab.
+const tab = ref(queryText(route?.query?.tab) === 'team' ? 'team' : 'examples')
 const query = ref(queryText(route?.query?.q))
-const list = computed(() => t.lists[tab.value])
+const list = computed(() => t.lists.team)
 const tabLabel = computed(() => SCOPES.find((s) => s.value === tab.value).label)
 
 function syncAddress() {
   const q = query.value.trim()
-  router.replace({ query: { ...(route?.query || {}), q: q || undefined, tab: tab.value === 'public' ? undefined : tab.value } })
+  router.replace({ query: { ...(route?.query || {}), q: q || undefined, tab: tab.value === 'team' ? 'team' : undefined } })
 }
 const syncQuery = syncAddress
 function clearQuery() { query.value = ''; syncAddress() }
@@ -159,8 +159,12 @@ function clearQuery() { query.value = ''; syncAddress() }
 function selectTab(value) {
   tab.value = value
   syncAddress()
-  if (!t.lists[value].loaded.value && !t.lists[value].loading.value) t.load(value)
+  if (value === 'team' && !t.lists.team.loaded.value && !t.lists.team.loading.value) t.load()
 }
+// The example being previewed names the panel (null: the gallery). A copied example opens in the builder, as it does
+// from the Workflows list.
+const examplePreview = ref(null)
+const onExampleCopied = (copied) => openCopiedExample(copied, { router, notify })
 // Arrow keys move between the tabs (the WAI-ARIA tabs pattern); Tab leaves the tab list.
 function onTabKey(e) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
@@ -172,7 +176,7 @@ function onTabKey(e) {
   document.getElementById(`wt-tab-${SCOPES[next].value}`)?.focus()
 }
 
-const cardId = (tpl) => `wt-${tab.value}-${String(tpl.id ?? tpl.key).replace(/[^a-zA-Z0-9_-]/g, '_')}`
+const cardId = (tpl) => `wt-team-${String(tpl.id ?? tpl.key).replace(/[^a-zA-Z0-9_-]/g, '_')}`
 const MAX_ICONS = 3
 const firstApps = (tpl) => t.appsOf(tpl).slice(0, MAX_ICONS)
 // Never an empty circle (ADM-1413 live check): a logo that does not load, or an app icon this page cannot draw (one
@@ -281,7 +285,7 @@ async function saveNew() {
   }
 }
 
-onMounted(() => t.load(tab.value))
+onMounted(() => { if (tab.value === 'team') t.load() })
 </script>
 
 <style scoped>

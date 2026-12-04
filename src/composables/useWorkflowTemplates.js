@@ -1,11 +1,10 @@
-// The workflow templates (ADM-1413, plan §10.1 "Templates gallery"): the public ones and the workspace's own (team)
-// ones, the apps each uses, making a workflow from one, and saving a workflow as a team template. The Templates page
-// reads it; it holds the logic the Workflows list's old template dialog had, so there is one copy.
+// The workflow templates (ADM-1413, plan §10.1 "Templates gallery"): the workspace's own (team) ones (the built-in
+// public ones were removed for the camera examples, ADM-1448 D3: WfExamplesGallery.vue), the apps each uses, making a
+// workflow from one, and saving a workflow as a team template. The Templates page reads it; it holds the logic the Workflows list's old template dialog had, so there is one copy.
 //
 //   const t = useWorkflowTemplates({ router })
-//   await t.load('public')                 // GET /api/workflow-graph-templates/ (+ GET /api/workflow-apps/ once)
-//   await t.load('team')                   // GET /api/workflow-graph-templates/?scope=team
-//   t.lists.public.items.value             // [{ key, name, description, requires, apps: [app keys], used }]
+//   await t.load()                         // GET /api/workflow-graph-templates/?scope=team (+ GET /api/workflow-apps/ once)
+//   t.lists.team.items.value               // [{ id, key, name, description, requires, apps: [app keys], used, ... }]
 //   t.appsOf(template)                     // [{ key, name, icon, logoUrl }] in the template's order
 //   await t.useTemplate(template)          // creates the workflow and opens it in the builder
 //   await t.createTemplate({ workflow, name, description })   // a team template from a workflow
@@ -24,7 +23,6 @@ import { notify as defaultNotify } from '@/composables/useNotify'
 import { WF_CATEGORIES } from '@/config/wfNodeDefinitions'
 
 const GENERIC_ICON = 'lucide:box'
-export const TEMPLATE_SCOPES = ['public', 'team']
 
 /** What a template needs before it runs, shown BEFORE it is made (connections are an OAuth trip elsewhere). */
 export function templateNeeds(t) {
@@ -46,7 +44,7 @@ function makeList() {
 }
 
 export function useWorkflowTemplates({ api = defaultApi, notify = defaultNotify, router } = {}) {
-  const lists = { public: makeList(), team: makeList() }
+  const lists = { team: makeList() }
   const apps = ref([])
   const appsLoaded = ref(false)
   const appsError = ref('')
@@ -77,11 +75,11 @@ export function useWorkflowTemplates({ api = defaultApi, notify = defaultNotify,
     }
   }
 
-  async function loadList(scope) {
-    const list = lists[scope]
+  async function loadList() {
+    const list = lists.team
     list.error.value = ''
     try {
-      const { data } = await api.getWorkflowTemplates(scope === 'team' ? { scope: 'team' } : {})
+      const { data } = await api.getWorkflowTemplates({ scope: 'team' })
       if (!Array.isArray(data)) throw new Error('unexpected answer')
       list.items.value = data
       list.loaded.value = true
@@ -90,13 +88,12 @@ export function useWorkflowTemplates({ api = defaultApi, notify = defaultNotify,
     }
   }
 
-  /** Load one scope's templates (and the apps, once). */
-  async function load(scope = 'public') {
-    const list = lists[scope]
-    if (!list) return
+  /** Load the team templates (and the apps, once). */
+  async function load() {
+    const list = lists.team
     list.loading.value = true
     try {
-      await Promise.all([loadList(scope), appsLoaded.value ? null : loadApps()])
+      await Promise.all([loadList(), appsLoaded.value ? null : loadApps()])
     } finally {
       list.loading.value = false
     }

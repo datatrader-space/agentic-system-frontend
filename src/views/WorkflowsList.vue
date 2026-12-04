@@ -202,7 +202,7 @@ import WfLabelChip from '../components/workflow-list/WfLabelChip.vue'
 import WfMoveDialog from '../components/workflow-list/WfMoveDialog.vue'
 import WfLabelsDialog from '../components/workflow-list/WfLabelsDialog.vue'
 import WfExamplesDialog from '../components/workflow-list/WfExamplesDialog.vue'
-import { copiedMessage } from '../components/workflow-list/workflowExamples'
+import { openCopiedExample } from '../components/workflow-list/workflowExamples'
 import { WORKFLOW_DRAG_TYPE } from '../components/workflow-list/workflowDrag'
 import { useWorkflowOrganize } from '@/composables/useWorkflowOrganize'
 import { notify } from '@/composables/useNotify'
@@ -424,11 +424,10 @@ function setExamplesOpen(value) {
 function openExamples() { if (!creating.value) setExamplesOpen(true) }
 // The copy is made in the active workspace as drafts; the first (the frame workflow) opens in the builder, and the
 // notification names every one made and says where the second is.
-function onExampleCopied({ example, workflows }) {
+function onExampleCopied(copied) {
   // Leave ?examples=1 off this page's history entry, so Back returns to the list, not to the gallery.
   setExamplesOpen(false)
-  notify.success(copiedMessage(example, workflows), workflows.length > 1 ? { timeout: 10000 } : undefined)
-  router.push(`/dashboard/workflow-builder/${workflows[0].id}`)
+  openCopiedExample(copied, { router, notify })
 }
 
 // ── Folders and labels (ADM-1413) ─────────────────────────────────────────────────────────────────────────────────

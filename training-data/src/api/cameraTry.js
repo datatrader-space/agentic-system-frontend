@@ -2,10 +2,11 @@
 // use. Each is asked at its own address, published/<key>/camera/ (app_api.published_try_camera), with what its kind
 // takes; training_models_data/camera_try.py is the server's contract, and these checks repeat its limits so that a try
 // refused here costs no free try and no request. Before ADM-1445 the panel sent their photo to the walls address,
-// which refused it.
+// which refused it. ADM-1448: a pose model (try_input 'photo') answers each person's box and body points.
+import { skeletonLines } from '../allKinds.js';
 
 // What each kind's form asks for (camera_try.INPUTS; the catalogue row says it as ``try_input``).
-export const CAMERA_INPUTS = { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts' };
+export const CAMERA_INPUTS = { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts', pose: 'photo' };
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const PROMPT_MAX = 2000;
 export const TEXTS_MAX = 16;
@@ -28,6 +29,7 @@ export function cameraWhat(kind, name) {
   return {
     detector: `${who} finds the objects it knows in your photo and draws a box around each.`,
     faces: `${who} finds each face in your photo and draws a box around it.`,
+    pose: `${who} finds each person in your photo and marks the points of their body.`,
     vision: `${who} answers your question about a photo.`,
     sounds: `${who} names the sounds it hears in a short recording.`,
     search: `${who} turns each text into a list of numbers (a vector), so that similar texts can be found.`,
@@ -79,6 +81,37 @@ export function cameraFields(kind, { file = null, prompt = '', texts = '', thres
 const score = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const box = value => (Array.isArray(value) && value.length === 4 && value.every(v => typeof v === 'number' && Number.isFinite(v)) ? value : null);
 
+// A pose model's 17 points are COCO's (nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles); its skeleton
+// lines, numbered from 1 as allKinds.skeletonLines takes them. Another number of points is drawn as points only.
+export const COCO_POINTS = 17;
+export const COCO_SKELETON = Object.freeze([[16, 14], [14, 12], [17, 15], [15, 13], [12, 13], [6, 12], [7, 13], [6, 7], [6, 8],
+  [7, 9], [8, 10], [9, 11], [2, 3], [1, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7]]);
+// A point the model is less sure of than this is not drawn (nor a line to it): it is most often a guess at a hidden joint.
+export const POINT_MIN_SCORE = 0.3;
+
+// One person of a pose answer: {box, score, points: [[x, y, score]] (the points drawn), lines: [[p, q]], count (all
+// the points the model gave)}, or null when the box is not four numbers.
+function posePerson(item) {
+  const found = box(item?.box);
+  if (!found) return null;
+  const all = (Array.isArray(item?.keypoints) ? item.keypoints : [])
+    .filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+    .map(p => [p[0], p[1], score(p[2]) ?? 1]);
+  // skeletonLines leaves out a line whose end has a third value of 0: a point below the floor is given 0 there.
+  const marked = all.map(([x, y, s]) => [x, y, s >= POINT_MIN_SCORE ? s : 0]);
+  const lines = all.length === COCO_POINTS ? skeletonLines(marked, COCO_SKELETON) : [];
+  return { box: found, score: score(item?.score), points: marked.filter(p => p[2] > 0), lines, count: all.length };
+}
+
+// The line under a pose answer: how many people, and how many points each has.
+export function poseCountLine(people) {
+  const n = Array.isArray(people) ? people.length : 0;
+  if (!n) return 'No person was found';
+  const counts = [...new Set(people.map(p => p.count))];
+  const who = `${n} ${n === 1 ? 'person' : 'people'}`;
+  return counts.length === 1 && counts[0] ? `${who}, ${counts[0]} body points each` : who;
+}
+
 // The answer in the form the panel shows (app_api.published_try_camera: ``{kind, output, image, ...}``): the objects or
 // faces found, most likely first, with their boxes in the photo's own pixels; the vision model's text; the sounds,
 // most likely first; or the vectors' count, size and first numbers.
@@ -91,6 +124,11 @@ export function cameraAnswer(kind, body) {
       .filter(item => item.box)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     return { kind, image, items };
+  }
+  if (kind === 'pose') {
+    const people = (Array.isArray(output.people) ? output.people : []).map(posePerson).filter(Boolean)
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    return { kind, image, people };
   }
   if (kind === 'vision') return { kind, image, text: typeof output.text === 'string' ? output.text : '' };
   if (kind === 'sounds') {

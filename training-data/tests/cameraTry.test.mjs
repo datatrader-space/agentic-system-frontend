@@ -3,13 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAMERA_INPUTS, cameraKind, cameraWhat, cameraFields, cameraAnswer, encodeWav, audioRefusal, textLines, TEXTS_MAX, TEXT_MAX, PROMPT_MAX } from '../src/api/cameraTry.js';
+import { CAMERA_INPUTS, cameraKind, cameraWhat, cameraFields, cameraAnswer, encodeWav, audioRefusal, textLines, TEXTS_MAX, TEXT_MAX, PROMPT_MAX,
+  COCO_SKELETON, POINT_MIN_SCORE, poseCountLine } from '../src/api/cameraTry.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const photo = (type = 'image/jpeg', size = 1000) => ({ type, size, name: 'room.jpg' });
 
 test('each camera kind asks for what the server takes (camera_try.INPUTS)', () => {
-  assert.deepEqual(CAMERA_INPUTS, { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts' });
+  assert.deepEqual(CAMERA_INPUTS, { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts', pose: 'photo' });
+  assert.equal(cameraKind({ camera_kind: 'pose' }), 'pose');
   assert.equal(cameraKind({ camera_kind: 'detector' }), 'detector');
   assert.equal(cameraKind({ camera_kind: 'walls' }), '');
   assert.equal(cameraKind(null), '');
@@ -91,4 +93,56 @@ test('the Try panel tries a camera model with CameraTry at its own address, not 
   assert.ok(panel.indexOf('<CameraTry') < panel.indexOf('<template v-else-if="state">'), 'the camera form comes before the photo form');
   assert.match(panel, /publishedApi\.camera\(key, fields\)/);
   assert.match(read('../src/api/workspace.js'), /published\/\$\{enc\(key\)\}\/camera\//);
+});
+
+// ADM-1448: a pose model is tried with a photo and answers {people: [{box, score, keypoints: [[x, y, score], ...]}]} in
+// the photo's pixels (training_models_data/camera_try.py).
+const person = (n, { s = 0.9, low = [] } = {}) => ({ box: [10, 20, 110, 220], score: s,
+  keypoints: Array.from({ length: n }, (_, i) => [10 + i, 20 + i, low.includes(i) ? 0.1 : 0.8]) });
+
+test('a pose model is tried with a photo, checked as a detector photo is', () => {
+  assert.match(cameraWhat('pose', 'YOLO Pose'), /each person.*points of their body/);
+  assert.deepEqual(cameraFields('pose', {}), { error: 'Choose a photo.', field: 'file' });
+  assert.equal(cameraFields('pose', { file: photo('image/gif') }).field, 'file');
+  const made = cameraFields('pose', { file: photo(), threshold: 0.4 });
+  assert.deepEqual(made.fields.map(([name]) => name), ['file'], 'no threshold is sent for a pose model');
+});
+
+test('a pose answer: people most likely first, 17 points joined by COCO lines, other counts points only', () => {
+  const answer = cameraAnswer('pose', { output: { people: [person(17, { s: 0.5 }), person(17, { s: 0.95 }), { box: [1], keypoints: [] }] },
+    image: { width: 640, height: 480 } });
+  assert.equal(answer.people.length, 2, 'a person without a box of four numbers is left out');
+  assert.deepEqual(answer.people.map(p => p.score), [0.95, 0.5]);
+  assert.deepEqual(answer.image, { width: 640, height: 480 });
+  assert.equal(answer.people[0].lines.length, COCO_SKELETON.length);
+  assert.equal(answer.people[0].points.length, 17);
+  assert.deepEqual(answer.people[0].lines[0], [[25, 35, 0.8], [23, 33, 0.8]], 'line 16-14 joins the left ankle and knee');
+  const other = cameraAnswer('pose', { output: { people: [person(5)] } });
+  assert.equal(other.people[0].lines.length, 0); assert.equal(other.people[0].points.length, 5);
+});
+
+test('a point the model is unsure of is not drawn, nor a line to it', () => {
+  const answer = cameraAnswer('pose', { output: { people: [person(17, { low: [0] })] } });  // the nose at 0.1
+  assert.ok(POINT_MIN_SCORE > 0.1);
+  const p = answer.people[0];
+  assert.equal(p.points.length, 16); assert.equal(p.count, 17);
+  assert.equal(p.lines.length, COCO_SKELETON.length - 2, 'the two lines to the nose (1-2, 1-3) are left out');
+  const noScore = cameraAnswer('pose', { output: { people: [{ box: [0, 0, 5, 5], keypoints: [[1, 2], [3, 'x']] }] } });
+  assert.deepEqual(noScore.people[0].points, [[1, 2, 1]], 'a point without a score is drawn; a bad point is left out');
+  assert.equal(noScore.people[0].score, null);
+});
+
+test('the count line under a pose answer', () => {
+  assert.equal(poseCountLine([]), 'No person was found');
+  assert.equal(poseCountLine([{ count: 17 }]), '1 person, 17 body points each');
+  assert.equal(poseCountLine([{ count: 17 }, { count: 17 }]), '2 people, 17 body points each');
+  assert.equal(poseCountLine([{ count: 17 }, { count: 5 }]), '2 people');
+});
+
+test('CameraTry draws each person: the box, the lines and the points, with the count line', () => {
+  const view = read('../src/components/CameraTry.vue');
+  assert.match(view, /v-else-if="kind === 'pose'"/);
+  assert.match(view, /poseCountLine\(people\)/);
+  assert.match(view, /v-for="\(\[p, q\], j\) in person\.lines"/);
+  assert.match(view, /v-for="\(p, j\) in person\.points"/);
 });

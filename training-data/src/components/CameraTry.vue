@@ -1,5 +1,6 @@
 <script setup>
-// Try a camera model AADML hosts (ADM-1445): an object detector or a face model (a photo, the boxes drawn on it), a
+// Try a camera model AADML hosts (ADM-1445): an object detector or a face model (a photo, the boxes drawn on it), a pose
+// model (ADM-1448: a photo, each person's box and body points drawn on it, COCO's lines between 17 points), a
 // vision model (a photo and a question, its answer), a sound model (a recording, the sounds it names) or a search model
 // (texts, their vectors). ``call`` sends the fields (the panel shows the start of an idle model, counts free tries and
 // gives back the answer, or throws the server's words). The rules and the answer's shape are api/cameraTry.js.
@@ -7,7 +8,7 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { Upload, Send, Copy, Check } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import { CAMERA_INPUTS, DETECT_THRESHOLD, AUDIO_MAX_SECONDS, AUDIO_RATE, TEXTS_MAX, PROMPT_MAX, cameraFields, cameraAnswer, encodeWav,
-  audioRefusal, percent } from '../api/cameraTry.js';
+  audioRefusal, percent, poseCountLine } from '../api/cameraTry.js';
 const props = defineProps({ kind: String, name: String, usable: Boolean, maxMb: { type: Number, default: 15 }, call: Function });
 const input = computed(() => CAMERA_INPUTS[props.kind] || '');
 const busy = ref(false); const error = ref(''); const field = ref(''); const answer = ref(null); const charged = ref('');
@@ -76,6 +77,7 @@ async function copyVectors() {
   catch { error.value = 'The vectors could not be copied. Select them and copy them yourself.'; }
 }
 const found = computed(() => answer.value?.items || []);
+const people = computed(() => answer.value?.people || []);
 const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.value?.image?.height || 0) / 300 || 2);
 </script>
 <template>
@@ -117,6 +119,18 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
         <ul v-if="found.length" class="found"><li v-for="(o, i) in found" :key="i"><span>{{ o.label }}</span><strong v-if="o.score !== null">{{ percent(o.score) }}</strong></li></ul>
         <p v-else-if="kind === 'detector'" class="muted">Lower the confidence to see what the model is less sure of.</p>
       </template>
+      <template v-else-if="kind === 'pose'">
+        <h3>{{ poseCountLine(people) }}</h3>
+        <div v-if="photoUrl" class="stage"><img :src="photoUrl" :alt="`The photo you chose: ${poseCountLine(people)}`" />
+          <svg v-if="answer.image" :viewBox="`0 0 ${answer.image.width} ${answer.image.height}`" preserveAspectRatio="none" aria-hidden="true">
+            <g v-for="(person, i) in people" :key="i">
+              <rect :x="person.box[0]" :y="person.box[1]" :width="person.box[2] - person.box[0]" :height="person.box[3] - person.box[1]" class="box" :stroke-width="stroke" />
+              <line v-for="([p, q], j) in person.lines" :key="'l' + j" :x1="p[0]" :y1="p[1]" :x2="q[0]" :y2="q[1]" class="bone" :stroke-width="stroke * 1.5" />
+              <circle v-for="(p, j) in person.points" :key="'p' + j" :cx="p[0]" :cy="p[1]" :r="stroke * 2" class="joint" :stroke-width="stroke / 2" />
+            </g>
+          </svg></div>
+        <ul v-if="people.length" class="found"><li v-for="(person, i) in people" :key="i"><span>Person {{ i + 1 }}: {{ person.points.length }} of {{ person.count }} points shown</span><strong v-if="person.score !== null">{{ percent(person.score) }}</strong></li></ul>
+      </template>
       <template v-else-if="kind === 'vision'">
         <h3>Its answer</h3>
         <img v-if="photoUrl" :src="photoUrl" alt="The photo you asked about" class="thumb" />
@@ -145,6 +159,7 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
 .camera-answer{display:grid;gap:10px}.camera-answer h3{font-size:14px;margin:0}
 .stage{position:relative}.stage img{width:100%;height:auto;display:block;border-radius:8px}.stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .box{fill:#2563eb1a;stroke:#2563eb}
+.bone{stroke:#f59e0b;stroke-linecap:round}.joint{fill:#f59e0b;stroke:#fff}
 .found{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}.found li{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;background:#f8fafc}
 .found strong{font-variant-numeric:tabular-nums}
 .thumb{max-width:100%;max-height:220px;border-radius:8px;object-fit:contain;justify-self:start}

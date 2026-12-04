@@ -27,6 +27,22 @@ export function groupExamples(examples) {
   return [...known, ...rest].map((group) => ({ group, examples: byGroup.get(group) }))
 }
 
+/**
+ * The examples that match a search: every word of `query` is in the example's name, description, group, or one of its
+ * workflows' names or steps (case ignored). An empty search keeps them all.
+ */
+export function filterExamples(examples, query) {
+  const rows = Array.isArray(examples) ? examples : []
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return rows
+  return rows.filter((e) => {
+    const wfs = Array.isArray(e?.workflows) ? e.workflows : []
+    const hay = [e?.name, e?.description, e?.group, ...wfs.flatMap((w) => [w?.name, ...(Array.isArray(w?.steps) ? w.steps : [])])]
+      .filter((x) => typeof x === 'string').join(' ').toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
 /** `requires` ({need: sentence}) as a checklist: [{need, text}], in the server's order. */
 export function requiresList(requires) {
   if (!requires || typeof requires !== 'object' || Array.isArray(requires)) return []
@@ -91,6 +107,16 @@ export function toSetRows(workflow, requires, { stepDef = () => null, catalogSte
 /** The steps of a catalog workflow as one sentence for a screen reader: "Each camera frame, then Find objects, …". */
 export const stepsSentence = (steps) => (Array.isArray(steps) ? steps.filter(Boolean).join(', then ') : '')
 
+/**
+ * The workflows a copy made (each row names its `role`), the one to open first: the first row with role "frame" (the
+ * camera's workflow) moved to the front, the rest in the server's order. No row with role "frame": the server's order.
+ */
+export function frameFirst(workflows) {
+  const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
+  const at = rows.findIndex((w) => w.role === 'frame')
+  return at > 0 ? [rows[at], ...rows.slice(0, at), ...rows.slice(at + 1)] : rows
+}
+
 /** The notification after a copy: how many workflows were made, their names, and where the second one is. */
 export function copiedMessage(example, workflows) {
   const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
@@ -102,13 +128,26 @@ export function copiedMessage(example, workflows) {
     + 'Set what each asks for, then publish them.'
 }
 
+/**
+ * After a copy (the gallery's copied event): the notification naming every workflow made, then the first one (the
+ * frame workflow) opens in the builder. Both hosts of the gallery call this, so they say and do the same.
+ */
+export function openCopiedExample({ example, workflows }, { router, notify }) {
+  const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
+  if (!rows.length) return
+  notify.success(copiedMessage(example, rows), rows.length > 1 ? { timeout: 10000 } : undefined)
+  router.push(`/dashboard/workflow-builder/${rows[0].id}`)
+}
+
 /** A copy that failed, in the server's words where they fit. */
 export function copyErrorText(e) {
   const status = e?.response?.status
   const d = e?.response?.data || {}
-  // The server's 403 sentence is the folders' one ("folders and labels"); a Viewer is told what this button needs.
+  // A role that cannot make workflows: the copy's own 403 sentence (workflow_example_views.copy_example) says so.
   if (status === 403 || d.code === 'forbidden_role') {
-    return 'You cannot create workflows in this workspace. Ask one of its Admins for the Member role.'
+    return typeof d.error === 'string' && d.error.trim()
+      ? d.error.trim()
+      : 'Your role in this workspace cannot make workflows. Ask an owner or an editor for the editor role.'
   }
   if (status === 404) {
     return typeof d.error === 'string' && d.error.trim()

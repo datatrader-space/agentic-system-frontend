@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The Templates page (ADM-1413, plan §10.1): cards with the template's apps as round icons (named from
-// /api/workflow-apps/, "+N" after three), the name, "Used N times"; a search by app or name; Public and Team tabs; a
+// /api/workflow-apps/, "+N" after three), the name, "Used N times"; a search by app or name; Examples and Team tabs; a
 // card makes a workflow and opens it in the builder; New template saves a workflow as a team template; loading, empty
-// and error states with Try again.
+// and error states with Try again. ADM-1448 D3: the built-in (public) templates were removed, so the first tab is the
+// camera examples gallery (WfExamplesGallery, the Workflows list's own), searched by the same box.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -15,6 +16,9 @@ const api = vi.hoisted(() => ({
   createWorkflowTemplate: vi.fn(),
   deleteWorkflowTemplate: vi.fn(() => Promise.resolve({ data: null })),
   getWorkflowGraphs: vi.fn(),
+  getWorkflowExamples: vi.fn(),
+  getWorkflowExample: vi.fn(),
+  copyWorkflowExample: vi.fn(),
 }))
 const push = vi.hoisted(() => vi.fn())
 const replace = vi.hoisted(() => vi.fn())
@@ -62,10 +66,23 @@ function mountPage() {
 const cards = () => wrapper.findAll('button.wt-card')
 const card = (name) => cards().find((c) => c.find('.wt-card__name').text() === name)
 
+const EXAMPLES = [
+  { key: 'restricted-area', name: 'Restricted area', description: 'Someone in a zone after hours.', group: 'Security',
+    requires: { zone: 'Redraw the zone over your camera.' },
+    workflows: [
+      { role: 'frame', name: 'Restricted area - intrusion', steps: ['Each camera frame', 'Find objects', 'Raise event'] },
+      { role: 'event', name: 'Intrusion - verify and alert', steps: ['Camera event', 'Data table'] },
+    ] },
+  { key: 'detect-and-draw', name: 'Detect and draw', description: 'Find objects and draw them.', group: 'Getting started',
+    requires: {}, workflows: [{ role: 'frame', name: 'Detect and draw', steps: ['Each camera frame', 'Find objects'] }] },
+]
+
 beforeEach(() => {
   vi.clearAllMocks()
-  route.query = {}
-  api.getWorkflowTemplates.mockImplementation((params = {}) => Promise.resolve({ data: params.scope === 'team' ? [] : TEMPLATES }))
+  // The template cards are the workspace's own (Team); the Examples tab has its own tests below.
+  route.query = { tab: 'team' }
+  api.getWorkflowTemplates.mockImplementation(() => Promise.resolve({ data: TEMPLATES }))
+  api.getWorkflowExamples.mockResolvedValue({ data: { examples: EXAMPLES } })
   api.getWorkflowApps.mockResolvedValue({ data: { apps: APPS, starred: { apps: [], actions: [] } } })
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
@@ -74,7 +91,7 @@ describe('Templates page — cards', () => {
   it('shows each template as a card: app icons from the apps list, +N after three, name, needs, Used N times', async () => {
     mountPage()
     await tick()
-    expect(api.getWorkflowTemplates).toHaveBeenCalledWith({})
+    expect(api.getWorkflowTemplates).toHaveBeenCalledWith({ scope: 'team' })
     expect(cards()).toHaveLength(3)
     const triage = card('Issue triage')
     const icons = triage.findAll('.wt-app:not(.wt-app--more) i.icon').map((i) => i.attributes('data-icon'))
@@ -97,12 +114,12 @@ describe('Templates page — cards', () => {
     const blank = card('Webhook to table')
     expect(blank.find('.wt-apps').attributes('aria-label')).toBe('Uses only built-in steps')
     expect(blank.find('.wt-card__foot').text()).toBe('Used 0 times')
-    expect(wrapper.find('h2').text()).toBe('Public templates3')
+    expect(wrapper.find('h2').text()).toBe('Team templates3')
   })
 
   // ADM-1413 live check: every card showed generic cubes (builtin.<category> keys), and one an empty circle.
   it('draws a step category with its own icon and name, an unknown key with a named generic icon, and never an empty mark', async () => {
-    api.getWorkflowTemplates.mockImplementation((params = {}) => Promise.resolve({ data: params.scope === 'team' ? [] : [
+    api.getWorkflowTemplates.mockImplementation(() => Promise.resolve({ data: [
       { key: 'cats', name: 'Categories', description: '', requires: {}, apps: ['builtin.agent', 'builtin.data', 'builtin.mystery'], used: 0 },
       { key: 'broken', name: 'Broken icons', description: '', requires: {}, apps: ['connector.nope', 'connector.gmail'], used: 0 },
       { key: 'blank', name: 'Webhook to table', description: '', requires: {}, apps: [], used: 0 },
@@ -147,8 +164,8 @@ describe('Templates page — search', () => {
     expect(input.attributes('placeholder')).toBe('Search by apps or name…')
     await input.setValue('slack')
     expect(cards().map((c) => c.find('.wt-card__name').text())).toEqual(['Issue triage'])
-    expect(replace).toHaveBeenLastCalledWith({ query: { q: 'slack', tab: undefined } })
-    expect(wrapper.find('h2').text()).toBe('Public templates1 of 3')
+    expect(replace).toHaveBeenLastCalledWith({ query: { q: 'slack', tab: 'team' } })
+    expect(wrapper.find('h2').text()).toBe('Team templates1 of 3')
     await input.setValue('gmail')
     expect(cards()).toHaveLength(2)
     await input.setValue('daily DIGEST')
@@ -160,7 +177,7 @@ describe('Templates page — search', () => {
   })
 
   it('starts with the search in the address', async () => {
-    route.query = { q: 'notion' }
+    route.query = { q: 'notion', tab: 'team' }
     mountPage()
     await tick()
     expect(cards().map((c) => c.find('.wt-card__name').text())).toEqual(['Issue triage'])
@@ -228,17 +245,6 @@ describe('Templates page — states', () => {
     await tick()
     expect(wrapper.find('[role="alert"]').text()).toContain('Could not read the templates.')
   })
-
-  it('no public templates says so and offers the camera examples (ADM-1448 D3: the built-in templates were removed)', async () => {
-    api.getWorkflowTemplates.mockResolvedValue({ data: [] })
-    mountPage()
-    await tick()
-    expect(wrapper.text()).toContain('No templates are available yet.')
-    const links = wrapper.findAllComponents(RouterLinkStub).filter((l) => l.text().includes('Start from an example'))
-    // One in the header, one in the empty state; both open the gallery on the Workflows list.
-    expect(links).toHaveLength(2)
-    for (const l of links) expect(l.props('to')).toEqual({ name: 'dashboard-workflow-builder', query: { examples: '1' } })
-  })
 })
 
 describe('Templates page — Team templates and New template', () => {
@@ -255,11 +261,13 @@ describe('Templates page — Team templates and New template', () => {
   })
 
   it('the tabs follow the tabs pattern; Team loads ?scope=team once and shows the creator and Delete', async () => {
-    api.getWorkflowTemplates.mockImplementation((params = {}) => Promise.resolve({ data: params.scope === 'team' ? TEAM : TEMPLATES }))
+    route.query = {}
+    api.getWorkflowTemplates.mockImplementation(() => Promise.resolve({ data: TEAM }))
     mountPage()
     await tick()
+    expect(api.getWorkflowTemplates).not.toHaveBeenCalled()
     const tabs = wrapper.findAll('[role="tab"]')
-    expect(tabs.map((x) => x.text())).toEqual(['Public templates', 'Team templates'])
+    expect(tabs.map((x) => x.text())).toEqual(['Examples', 'Team templates'])
     expect(tabs[0].attributes()).toMatchObject({ 'aria-selected': 'true', tabindex: '0' })
     expect(tabs[1].attributes()).toMatchObject({ 'aria-selected': 'false', tabindex: '-1' })
     expect(wrapper.find('[aria-label^="Delete template"]').exists()).toBe(false)
@@ -310,6 +318,7 @@ describe('Templates page — Team templates and New template', () => {
   it('New template saves a chosen workflow as a team template and shows the Team tab', async () => {
     api.getWorkflowGraphs.mockResolvedValue({ data: [{ id: 'wf-a', name: 'Lead intake', description: 'From the form' }, { id: 'wf-b', name: 'Other' }] })
     api.createWorkflowTemplate.mockResolvedValue({ data: { ...TEAM[0], id: 't-2', name: 'Lead intake' } })
+    route.query = {}
     mountPage()
     await tick()
     await wrapper.findAll('button').find((b) => b.text() === 'New template').trigger('click')
@@ -325,7 +334,7 @@ describe('Templates page — Team templates and New template', () => {
     await tick()
     expect(dialog.querySelector('#wt-new-name').value).toBe('Lead intake')
     expect(dialog.querySelector('#wt-new-desc').value).toBe('From the form')
-    api.getWorkflowTemplates.mockImplementation((params = {}) => Promise.resolve({ data: params.scope === 'team' ? [{ ...TEAM[0], id: 't-2', name: 'Lead intake' }] : TEMPLATES }))
+    api.getWorkflowTemplates.mockImplementation(() => Promise.resolve({ data: [{ ...TEAM[0], id: 't-2', name: 'Lead intake' }] }))
     dialog.querySelector('#wt-new-form').dispatchEvent(new Event('submit', { cancelable: true }))
     await tick()
     expect(api.createWorkflowTemplate).toHaveBeenCalledWith({ workflow: 'wf-a', name: 'Lead intake', description: 'From the form' })
@@ -351,6 +360,90 @@ describe('Templates page — Team templates and New template', () => {
     await tick()
     expect(notifyMock.error).toHaveBeenCalledWith('A template with this name exists.')
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+})
+
+describe('Templates page — Examples tab (ADM-1448 D3)', () => {
+  const exampleNames = () => wrapper.findAll('.wfx-card__name').map((n) => n.text())
+  const button = (label) => wrapper.findAll('button').find((b) => (b.attributes('aria-label') || b.text()) === label)
+
+  it('is the first tab and the default: the camera examples gallery, no template list read', async () => {
+    route.query = {}
+    mountPage()
+    await tick()
+    expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('Examples')
+    expect(wrapper.find('[role="tabpanel"]').attributes('aria-labelledby')).toBe('wt-tab-examples')
+    expect(api.getWorkflowExamples).toHaveBeenCalledTimes(1)
+    expect(api.getWorkflowTemplates).not.toHaveBeenCalled()
+    expect(exampleNames()).toEqual(['Detect and draw', 'Restricted area'])
+    expect(wrapper.find('input[type="search"]').attributes('placeholder')).toBe('Search by name or step…')
+    // The gallery is here now: no link away to the Workflows list's dialog, and never an empty "Public" list.
+    expect(wrapper.findAllComponents(RouterLinkStub).filter((l) => l.text().includes('Start from an example'))).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('No templates are available yet.')
+  })
+
+  it('an old ?tab=public link opens the Examples tab', async () => {
+    route.query = { tab: 'public' }
+    mountPage()
+    await tick()
+    expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('Examples')
+  })
+
+  it('the search box narrows the examples by name or step, and says when nothing matches', async () => {
+    route.query = {}
+    mountPage()
+    await tick()
+    const input = wrapper.find('input[type="search"]')
+    await input.setValue('raise event')
+    expect(exampleNames()).toEqual(['Restricted area'])
+    expect(replace).toHaveBeenLastCalledWith({ query: { q: 'raise event', tab: undefined } })
+    await input.setValue('nothing-like-this')
+    expect(wrapper.text()).toContain('No example matches “nothing-like-this”.')
+    await button('Clear the search').trigger('click')
+    expect(exampleNames()).toHaveLength(2)
+  })
+
+  it('Use this example copies it and opens the frame workflow (its role), with the notification', async () => {
+    route.query = {}
+    // The server's rows in any order: the one with role "frame" opens.
+    api.copyWorkflowExample.mockResolvedValueOnce({ data: { workflows: [
+      { id: 'ev-1', name: 'Intrusion - verify and alert', role: 'event' },
+      { id: 'fr-1', name: 'Restricted area - intrusion', role: 'frame' },
+    ], requires: {} } })
+    mountPage()
+    await tick()
+    await button('Use the example Restricted area').trigger('click')
+    await tick()
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area')
+    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/fr-1')
+    expect(notifyMock.success.mock.calls[0][0]).toContain('“Restricted area - intrusion” is open now')
+  })
+
+  it('Preview names the panel with the example and moves focus to All examples', async () => {
+    route.query = {}
+    api.getWorkflowExample.mockResolvedValueOnce({ data: { example: { ...EXAMPLES[1], workflows: [{ ...EXAMPLES[1].workflows[0], graph: { nodes: [], edges: [] }, to_set: [] }] } } })
+    mountPage()
+    await tick()
+    await button('Preview Detect and draw').trigger('click')
+    await tick()
+    expect(api.getWorkflowExample).toHaveBeenCalledWith('detect-and-draw')
+    expect(wrapper.find('[role="tabpanel"] h2').text()).toBe('Detect and draw')
+    expect(document.activeElement?.textContent.trim()).toBe('All examples')
+    await button('All examples').trigger('click')
+    expect(wrapper.find('[role="tabpanel"] h2').text()).toBe('Examples')
+    expect(exampleNames()).toHaveLength(2)
+  })
+
+  it('a role that cannot make workflows sees the server sentence and nothing opens', async () => {
+    route.query = {}
+    const said = 'Your role in this workspace cannot make workflows. Ask an owner or an editor to copy the example, or to give you the editor role.'
+    api.copyWorkflowExample.mockRejectedValueOnce({ response: { status: 403, data: { error: said, code: 'forbidden_role' } } })
+    mountPage()
+    await tick()
+    await button('Use the example Detect and draw').trigger('click')
+    await tick()
+    expect(wrapper.find('.wfx-error').text()).toBe(said)
+    expect(push).not.toHaveBeenCalled()
   })
 })
 
