@@ -258,12 +258,15 @@ export const useVideoStore = defineStore('video', {
         return r ? { id: String(r.route_id), name: r.name, kind: 'video' } : null
       }
     },
-    plansFor: (state) => (conversationId) => Object.values(state.plans)
-      .filter((p) => String(p.conversation_id || '') === String(conversationId || ''))
-      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))),
-    jobsFor: (state) => (conversationId) => Object.values(state.jobs)
-      .filter((j) => String(j.conversation_id || '') === String(conversationId || ''))
-      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))),
+    // A chat's own plans and jobs. A chat not made yet (no id) has none, and a plan or job of no chat (made by MCP, the
+    // canvas, the system) is in no chat: live, 2026-12-04 (ADM-1460), an MCP picture showed in a brand-new chat because
+    // '' equalled ''. A page that makes chat-less jobs keeps their ids itself (VideoStudioCreative).
+    plansFor: (state) => (conversationId) => (!conversationId ? [] : Object.values(state.plans)
+      .filter((p) => p.conversation_id && String(p.conversation_id) === String(conversationId))
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))),
+    jobsFor: (state) => (conversationId) => (!conversationId ? [] : Object.values(state.jobs)
+      .filter((j) => j.conversation_id && String(j.conversation_id) === String(conversationId))
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))),
     activeVideo(state) {
       if (state.previewAttachmentId) {
         const v = state.versions.find((x) => x.attachment_id === state.previewAttachmentId)

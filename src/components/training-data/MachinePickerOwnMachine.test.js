@@ -149,3 +149,20 @@ describe('one picker on every page', () => {
     expect(last(wrapper)).toEqual(['machine:7']);
   });
 });
+
+describe('Only the newest read changes the picker (ADM-1460)', () => {
+  it('a stale refusal that answers after the newer list never replaces it', async () => {
+    // Live, 2026-12-04: switching projects asked first with the previous project's dataset version; its refusal came
+    // last and "Choose the dataset version to train from." stayed until Read again.
+    let refuseStale;
+    const stale = () => new Promise((_, reject) => { refuseStale = () => reject(new Error('Choose the dataset version to train from.')); });
+    const wrapper = mount(MachinePicker, { props: { load: stale, modelValue: '' } });
+    await wrapper.setProps({ load: async () => ({ machines: [MINE, GPU], note: '' }) });
+    await flushPromises();
+    refuseStale();
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Choose the dataset version');
+    expect(option(wrapper, 'machine:7')).toBeTruthy();
+    expect(last(wrapper)).toEqual(['machine:7']);
+  });
+});

@@ -74,10 +74,16 @@ function sayAuto() {
   said.value = !props.aadml && !autoFind() && byKind('gpu').length + byKind('cpu').length ? NONE_HERE : '';
 }
 
+// Only the newest read changes the picker: an older one that answers late is dropped. Live, 2026-12-04 (ADM-1460): going
+// from one project's Train page to another's asked first with the previous project's dataset version, and that refusal
+// ("Choose the dataset version to train from.") arrived after the right answer and stayed until Read again.
+let readSeq = 0;
 async function read() {
+  const seq = ++readSeq;
   loading.value = true; error.value = '';
   try {
     const found = await props.load();
+    if (seq !== readSeq) return;
     machines.value = found.machines || []; note.value = found.note || ''; gpuOnly.value = found.gpu_only || '';
     cpuText.value = found.cpu_text || '';
     const still = mode.value === 'pick' ? machines.value.find(m => m.key === props.modelValue && fits(m)) : null;
@@ -90,8 +96,8 @@ async function read() {
       emit('update:modelValue', autoValue());
       sayAuto();
     }
-  } catch (e) { error.value = e.message; machines.value = machines.value || []; }
-  finally { loading.value = false; }
+  } catch (e) { if (seq === readSeq) { error.value = e.message; machines.value = machines.value || []; } }
+  finally { if (seq === readSeq) loading.value = false; }
 }
 onMounted(read);
 watch(() => props.load, read);

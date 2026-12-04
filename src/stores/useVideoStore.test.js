@@ -139,6 +139,19 @@ describe('useVideoStore', () => {
     expect(video.jobsFor('c1').map((j) => [j.job_id, j.state])).toEqual([['j1', 'running']])
   })
 
+  it('a job or plan of no chat is in no chat, and a chat not made yet has none (ADM-1460)', () => {
+    video.onFrame(job())
+    video.onFrame(job({ job_id: 'mcp', conversation_id: null }))
+    video.onFrame(job({ job_id: 'canvas', conversation_id: '' }))
+    video.plans = { p0: { plan_id: 'p0', conversation_id: null, created_at: '1' }, p1: { plan_id: 'p1', conversation_id: 'c1', created_at: '2' } }
+    for (const none of [null, undefined, '']) {
+      expect(video.jobsFor(none)).toEqual([])
+      expect(video.plansFor(none)).toEqual([])
+    }
+    expect(video.jobsFor('c1').map((j) => j.job_id)).toEqual(['j1'])
+    expect(video.plansFor('c1').map((p) => p.plan_id)).toEqual(['p1'])
+  })
+
   it('a stale project edit shows the latest instead of overwriting it', async () => {
     video.project = { project_id: 'p1', revision: 3, scenes: [] }
     api.patch.mockRejectedValue({ response: { status: 409, data: { project: { project_id: 'p1', revision: 4, scenes: [] } } } })
