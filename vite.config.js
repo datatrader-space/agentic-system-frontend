@@ -78,7 +78,11 @@ export default defineConfig(({ mode, isSsrBuild }) => {
             // Vim keys (ADM-1322) are imported only when someone turns them on: their own chunk, never `vendor`.
             if (id.includes('/monaco-vim/')) return 'vim'
             if (id.includes('pdfjs-dist')) return 'pdf'
-            if (id.includes('@vue-flow')) return 'vue-flow'
+            // The Workflow Builder's canvas (@xyflow/vue 2.x, ADM-1336) and the d3 pan/zoom/drag modules only it uses: their own
+            // chunk, loaded with the builder. Before the `vue-core` rule below, which `@xyflow/vue/` (it contains `/vue/`)
+            // would match, putting the canvas and what it imports into the first load of every page (465 kB gzip, CI
+            // budget 200 kB, 2026-12-04).
+            if (/\/node_modules\/(@xyflow|d3-[a-z-]+)\//.test(id)) return 'wf-canvas'
             // highlight.js and marked are SEPARATE chunks on purpose. Bundled together, the chat route
             // (which needs only `marked`, ~50 kB) pulled the whole ~900 kB highlight.js with it. hljs is
             // now only imported by FileViewer / UnifiedAgentChat / RepositoryChat — all lazily loaded —
