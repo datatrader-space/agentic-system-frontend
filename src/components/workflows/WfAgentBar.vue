@@ -12,8 +12,13 @@
   and the proposed changes, each accepted or rejected here or on the canvas. The agent never saves: accepting changes
   the draft (and can be undone), and the person saves.
 
+  The test runs the agent starts (WORKFLOW_TEST_RUN, ADM-1467) are shown as compact cards (status, steps passed and failed,
+  cost), each opening its run in the builder's console (`open-run`, the run's id). The card is drawn from the tool's
+  result frame; a later WORKFLOW_RUN_LOG of the same run updates it. A conversation opened again draws its cards from
+  the results the server recorded for it (GET /conversations/<id>/tool-results/), through the same card builder.
+
     <WfAgentBar v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal" :graph-id="graphId"
-                :explain="{ status, text, error }" @ideas="openTemplates" @explain-retry="explain" />
+                :explain="{ status, text, error }" @ideas="openTemplates" @explain-retry="explain" @open-run="openRun" />
 
   `proposal` is useWorkflowProposal(doc, history), shared with the canvas that draws its marks and ghosts. The panel
   stays mounted while closed, so its conversation survives closing it.
@@ -90,6 +95,18 @@
           </template>
 
           <template #after>
+          <section v-if="testRuns.length" class="wfab-tests" aria-label="Test runs the agent started" data-test="wfab-tests">
+            <article v-for="t in testRuns" :key="t.id" class="wfab-test" :class="`is-${t.tone}`" :data-test="`wfab-test-${t.id}`">
+              <Icon :icon="t.icon" class="wfab-test-ic" :class="{ 'wfab-spin': t.tone === 'running' }" aria-hidden="true" />
+              <span class="wfab-test-body">
+                <span class="wfab-test-title">Test run #{{ t.id }}: {{ t.statusWord }}</span>
+                <span class="wfab-test-meta" data-test="wfab-test-meta">{{ t.meta }}</span>
+              </span>
+              <button type="button" class="wfab-btn" :aria-label="`Open test run ${t.id} in the console`" :data-test="`wfab-test-open-${t.id}`" @click="onOpenRun(t)">
+                Open in console
+              </button>
+            </article>
+          </section>
           <section v-if="hunks.length" class="wfab-proposal" aria-labelledby="wfab-proposal-title" data-test="wfab-proposal">
             <div class="wfab-proposal-head">
               <h3 id="wfab-proposal-title" class="wfab-proposal-title">
@@ -169,7 +186,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, useId, unref } from 'vue'
+import { ref, computed, nextTick, onMounted, useId, unref, watch } from 'vue'
 import api from '@/services/api'
 import { Icon } from '@iconify/vue'
 import { useChatStore } from '@/stores/useChatStore'
@@ -185,7 +202,7 @@ const props = defineProps({
   // Explain's answer, from the page: { status: 'idle' | 'loading' | 'done' | 'error', text, error }.
   explain: { type: Object, default: null },
 })
-const emit = defineEmits(['update:open', 'ideas', 'explain-retry'])
+const emit = defineEmits(['update:open', 'ideas', 'explain-retry', 'open-run'])
 
 const chat = useChatStore()
 const uid = useId()
@@ -261,6 +278,7 @@ function onOpenFailed() {
 }
 function onNewConversation() {
   chatRef.value?.newChat?.()
+  testRuns.value = []
   writeSaved('')
   historyError.value = ''
   say('New conversation started.')
@@ -270,16 +288,86 @@ function onNewConversation() {
 // The agent may change this workflow's settings, folder or labels itself (WORKFLOW_SETTINGS, WORKFLOW_ORGANIZE): the
 // builder then reads them again, so its Settings panel and header never show the old values.
 const SETTINGS_TOOLS = new Set(['WORKFLOW_SETTINGS', 'WORKFLOW_ORGANIZE'])
+const TEST_RUN_TOOL = 'WORKFLOW_TEST_RUN'
+const RUN_LOG_TOOL = 'WORKFLOW_RUN_LOG'
 function onBuilderFrame(msg) {
   if (msg?.type === 'workflow_proposal') {
     if (Number(msg.graph_id) === Number(props.graphId)) onProposal(msg)
     return true
   }
-  if (msg?.type === 'tool_result' && msg.success !== false && SETTINGS_TOOLS.has(msg.tool_name || msg.tool)) {
+  const tool = msg?.tool_name || msg?.tool
+  if (msg?.type === 'tool_result' && msg.success !== false && SETTINGS_TOOLS.has(tool)) {
     props.doc.refreshSettings?.()
+  }
+  if (msg?.type === 'tool_result' && msg.success !== false && (tool === TEST_RUN_TOOL || tool === RUN_LOG_TOOL)) {
+    onRunResult(tool, msg.output)
   }
   return false
 }
+
+// ── the test runs the agent started (ADM-1467): one card each, opened in the console ──
+const testRuns = ref([])
+const RUN_LOOK = {
+  success: { word: 'passed', tone: 'ok', icon: 'lucide:circle-check' },
+  failed: { word: 'failed', tone: 'no', icon: 'lucide:circle-x' },
+  dead: { word: 'failed', tone: 'no', icon: 'lucide:circle-x' },
+  cancelled: { word: 'cancelled', tone: 'muted', icon: 'lucide:circle-slash' },
+  queued: { word: 'running', tone: 'running', icon: 'lucide:loader-circle' },
+  running: { word: 'running', tone: 'running', icon: 'lucide:loader-circle' },
+}
+function readOutput(raw) {
+  if (raw && typeof raw === 'object') return raw
+  try { return JSON.parse(raw) } catch { return null }
+}
+function money(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  // Cents for a dollar or more; a model test costs fractions of a cent, so up to four places below a dollar.
+  return `$${n >= 1 ? n.toFixed(2) : n.toFixed(4).replace(/(\.\d\d\d??)0+$/, '$1')}`
+}
+function runCard(out) {
+  const run = out?.run
+  if (!run || run.id == null) return null
+  const look = RUN_LOOK[run.status] || { word: String(run.status || 'unknown'), tone: 'warn', icon: 'lucide:circle-pause' }
+  const s = out.summary || {}
+  const meta = [`${s.steps_passed ?? 0} passed`, `${s.steps_failed ?? 0} failed`]
+  if (s.steps_skipped) meta.push(`${s.steps_skipped} skipped`)
+  const cost = money(s.cost_usd)
+  if (cost) meta.push(`cost ${cost}`)
+  if (run.until_node) meta.push(`up to ${run.until_node}`)
+  if (run.unsaved_draft) meta.push('with proposed changes')
+  return { id: run.id, test: !!run.test, statusWord: look.word, tone: look.tone, icon: look.icon, meta: meta.join(' · ') }
+}
+function onRunResult(tool, raw, { quiet = false } = {}) {
+  const out = readOutput(raw)
+  if (!out || Number(out.graph_id) !== Number(props.graphId)) return
+  const card = runCard(out)
+  if (!card) return
+  const at = testRuns.value.findIndex((c) => String(c.id) === String(card.id))
+  if (at >= 0) testRuns.value.splice(at, 1, card)
+  else if (tool === TEST_RUN_TOOL && card.test) testRuns.value.push(card)
+  else return
+  if (!quiet) say(`Test run ${card.id} ${card.statusWord}: ${card.meta}.`)
+}
+
+// A conversation opened (again): its cards come from the results recorded for it, oldest first, through the same
+// builder, so a later read of a run updates its card as it did live. A conversation the person left meanwhile is
+// not drawn; one whose results cannot be read shows no cards (its runs are in the console).
+async function loadSavedRuns(id) {
+  testRuns.value = []
+  if (!id) return
+  let results = []
+  try {
+    const { data } = await api.getConversationToolResults(id, [TEST_RUN_TOOL, RUN_LOG_TOOL])
+    results = Array.isArray(data?.results) ? data.results : []
+  } catch { return }
+  if (String(chat.conversationId ?? '') !== String(id)) return
+  for (const r of results) if (r && r.output != null) onRunResult(r.tool, r.output, { quiet: true })
+}
+watch(() => chat.conversationId, (id, before) => {
+  if (String(id ?? '') !== String(before ?? '')) loadSavedRuns(id)
+})
+function onOpenRun(t) { emit('open-run', t.id) }
 
 async function onProposal(frame) {
   emit('update:open', true)
@@ -424,6 +512,28 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
 }
 .wfab-link-btn { padding: 0; border: 0; background: none; font: inherit; }
 .wfab-error .wfab-link { color: inherit; }
+
+/* ── the agent's test runs ─────────────────────────────────────────────────────────────────────── */
+.wfab-tests { display: grid; gap: 6px; margin-top: 12px; }
+.wfab-test {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--ab-line);
+  border-radius: 10px;
+  background: var(--ab-surface);
+  font-size: 12.5px;
+}
+.wfab-test-ic { flex: none; font-size: 16px; color: var(--ab-ink-soft); }
+.wfab-test.is-ok .wfab-test-ic { color: var(--ab-ok-ink); }
+.wfab-test.is-no { border-color: color-mix(in srgb, var(--ab-no-ink) 35%, transparent); }
+.wfab-test.is-no .wfab-test-ic { color: var(--ab-no-ink); }
+.wfab-test.is-warn .wfab-test-ic { color: var(--ab-warn-ink); }
+.wfab-test.is-running .wfab-test-ic { color: var(--ab-accent-ink); }
+.wfab-test-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.wfab-test-title { font-weight: 600; overflow-wrap: anywhere; }
+.wfab-test-meta { color: var(--ab-ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* ── proposal ─────────────────────────────────────────────────────────────────────────────────── */
 .wfab-proposal { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ab-line); }

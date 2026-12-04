@@ -104,7 +104,12 @@ export class ChatConnection {
     const path = this.repoId ? `/ws/chat/repository/${this.repoId}/` : '/ws/chat/agent/'
     // This chat draws `chat_action` cards (ChatActionButtons), so the agent may offer a Connect / Assign button;
     // a client that does not say so is given a link instead (backend `_renders_chat_actions`).
-    const url = `${proto}://${window.location.host}${path}?client_caps=chat_action`
+    // THE ACTIVE WORKSPACE (ADM-1418, ADM-1467): the socket names it as `?workspace_id=`, what the consumer reads
+    // (`_resolve_workspace`, the HTTP path's member check), as every request names it in X-Workspace-ID. The caller
+    // says which (`handlers.workspaceId`): this file is shared with the Training Data app and reads no app's storage.
+    this._workspaceId = this._workspaceNow()
+    const ws = this._workspaceId ? `&workspace_id=${encodeURIComponent(this._workspaceId)}` : ''
+    const url = `${proto}://${window.location.host}${path}?client_caps=chat_action${ws}`
     try {
       this.ws = new WebSocket(url)
     } catch (e) {
@@ -223,7 +228,25 @@ export class ChatConnection {
     }
   }
 
+  /** The page's active workspace id, from the caller ('' when none). */
+  _workspaceNow() {
+    try { return String(this.handlers.workspaceId?.() || '') } catch { return '' }
+  }
+
+  // The person switched workspace since this socket opened: a message goes on a socket of the new one, never the old.
+  // The old socket is dropped (its unacknowledged messages go again on the new one, which saves a resent message once).
+  _dropSocketOfAnotherWorkspace() {
+    const dead = this.ws
+    if (!dead || this._workspaceNow() === (this._workspaceId || '')) return
+    dead.onopen = dead.onmessage = dead.onerror = dead.onclose = null
+    try { dead.close() } catch { /* ignore */ }
+    this._stopHeartbeat()
+    this.ws = null
+    this.isOpen = false
+  }
+
   _send(obj) {
+    if (obj && obj.type === 'chat_message') this._dropSocketOfAnotherWorkspace()
     if (this.isOpen && this.ws?.readyState === WebSocket.OPEN) {
       // A chat message is kept until the server acknowledges it (see `_unacked`).
       if (obj && obj.type === 'chat_message' && obj.client_message_id) {

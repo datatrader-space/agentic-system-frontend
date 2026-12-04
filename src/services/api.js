@@ -8,6 +8,7 @@ import { projectCache } from './projectCache'
 import { runProjectJob } from './projectJobs'
 import { MAX_BYTES_PER_PART } from '../utils/droppedFiles'
 import { noteApiResponse, noteApiError } from '../utils/projectOpenTiming'
+import { activeWorkspaceId } from '../utils/activeWorkspace'
 
 // Create axios instance
 // Default timeout is 60s. Genuinely-long operations (discovery / enrichment / model sync / reindex / analyze /
@@ -59,7 +60,7 @@ api.interceptors.request.use(
     // No need to add Authorization header for session auth
 
     // Workspace context — picked up by WorkspaceContextMiddleware on the server
-    const wsId = localStorage.getItem('activeWorkspaceId')
+    const wsId = activeWorkspaceId()
     if (wsId) {
       config.headers['X-Workspace-ID'] = wsId
     }
@@ -189,11 +190,8 @@ export function _ttlFor(url) {
   for (const [re, ttl] of _CACHE_TTL) if (re.test(p)) return ttl
   return 0
 }
-function _activeWorkspaceId() {
-  try { return localStorage.getItem('activeWorkspaceId') || '' } catch { return '' }
-}
 export function _key(url, config) {
-  return 'ws:' + _activeWorkspaceId() + '|' + url + '::' + JSON.stringify((config && config.params) || {})
+  return 'ws:' + activeWorkspaceId() + '|' + url + '::' + JSON.stringify((config && config.params) || {})
 }
 
 const _rawGet = api.get.bind(api)
@@ -1211,6 +1209,9 @@ export default {
   // Context Files
   getConversations: (params) => api.get('/conversations/', { params }),
   getConversation: (id) => api.get(`/conversations/${id}/`),
+  // Every recorded result of these tools in one of the person's conversations, oldest first: { results: [{ tool,
+  // tool_call_id, ref, status, at, output | error }] } (ADM-1467: the builder's test-run cards after a reload).
+  getConversationToolResults: (id, tools) => api.get(`/conversations/${id}/tool-results/`, { params: { tools: tools.join(',') } }),
   // "Compact now" (Claude Code's /compact): 202 when queued; a refusal answers { error, code } in words. `instructions`
   // (optional, at most 2,000 characters) is what the summary should focus on (`/compact focus on the auth fix`).
   compactConversation: (id, instructions = '') => api.post(`/conversations/${id}/compact/`,

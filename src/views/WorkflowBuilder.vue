@@ -187,6 +187,7 @@
       <WfAgentBar
         v-if="doc.meta.id != null && can.edit" v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal"
         :graph-id="doc.meta.id" :explain="explainState" @ideas="openIdeas" @explain-retry="explain"
+        @open-run="openRunInConsole"
       />
     </div>
 
@@ -503,7 +504,12 @@ async function load() {
 // A link with ?run=<id> (the bell notification of an approval waiting on this person, ADM-1339) opens that run: a run
 // still waiting is followed live, so its Approve and Reject are here; a finished one is shown in the Timeline.
 async function openLinkedRun() {
-  const id = Number(route.query?.run)
+  await openRunInConsole(route.query?.run)
+}
+
+// A run opened by its id in the console's Timeline: a link's ?run=, or a test run the AI builder started (ADM-1467).
+async function openRunInConsole(runId) {
+  const id = Number(runId)
   if (!Number.isInteger(id) || id <= 0) return
   if (!(await run.openRun(id))) return
   if (consoleAsSheet.value) setConsoleOpen(true)

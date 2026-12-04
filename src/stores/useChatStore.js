@@ -7,6 +7,7 @@ import { defineStore } from 'pinia'
 import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { ChatConnection } from '../services/chatService'
+import { activeWorkspaceId } from '../utils/activeWorkspace'
 import { willIngestChatAttachment } from '../services/ingestionPolicy'
 import { useCanvasStore } from './useCanvasStore'
 import { useArtifactsStore } from './useArtifactsStore'
@@ -1523,6 +1524,8 @@ export const useChatStore = defineStore('chat', {
     _connectionHandlers() {
       return {
         onEvent: (msg) => this._onEvent(msg),
+        // The workspace the socket names (`?workspace_id=`), as every HTTP request names it (ADM-1467).
+        workspaceId: activeWorkspaceId,
         // After a few failed reconnects (chatService): is the session gone? A 401 also lands on /login through the
         // global 401 handler in services/api.js.
         checkSignedIn: async () => {

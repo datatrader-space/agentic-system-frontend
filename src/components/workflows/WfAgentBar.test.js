@@ -5,7 +5,7 @@
 // `workflow_proposal` frames through the store's surface hook, and gives the store back when the builder closes.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
-import { h, reactive, ref, nextTick, defineComponent } from 'vue'
+import { reactive, ref, nextTick } from 'vue'
 
 const store = vi.hoisted(() => ({ current: null }))
 function makeStore(over = {}) {
@@ -50,7 +50,10 @@ vi.mock('@/components/HITLModal.vue', async () => {
   return { default: { name: 'HITLModal', props: { requests: Array, inline: Boolean, showStop: Boolean }, render() { return h('div', { 'data-test': 'shared-hitl', 'data-inline': String(this.inline) }) } } }
 })
 
-const apiMock = vi.hoisted(() => ({ getCurrentUser: vi.fn(async () => ({ data: { first_name: 'Ada' } })) }))
+const apiMock = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(async () => ({ data: { first_name: 'Ada' } })),
+  getConversationToolResults: vi.fn(async () => ({ data: { results: [] } })),
+}))
 vi.mock('@/services/api', () => ({ default: apiMock }))
 
 const { default: WfAgentBar } = await import('./WfAgentBar.vue')
@@ -234,6 +237,73 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     expect(wrapper.get('[data-test="wfab-explain"] [role="alert"]').text()).toContain('Your balance is $0.00.')
     await wrapper.get('[data-test="wfab-explain"] button').trigger('click')
     expect(wrapper.emitted('explain-retry')).toHaveLength(1)
+  })
+
+  it('shows a test run the agent started as a card that opens the run in the console (ADM-1467)', async () => {
+    const { wrapper } = mountBar()
+    await flushPromises()
+    const handle = store.current.surfaceHandler
+    const result = (tool, out) => ({ type: 'tool_result', tool, success: true, output: JSON.stringify(out) })
+    const failed = {
+      graph_id: 42, run: { id: 901, status: 'failed', test: true, until_node: 'think', unsaved_draft: true },
+      summary: { steps_passed: 2, steps_failed: 1, steps_skipped: 0, cost_usd: 0.0123 },
+    }
+    // Another workflow's test, a read of a run that is not on a card, and a failed call draw nothing.
+    expect(handle(result('WORKFLOW_TEST_RUN', { ...failed, graph_id: 41 }))).toBe(false)
+    expect(handle(result('WORKFLOW_RUN_LOG', failed))).toBe(false)
+    handle({ type: 'tool_result', tool: 'WORKFLOW_TEST_RUN', success: false, output: '' })
+    await nextTick()
+    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
+
+    expect(handle(result('WORKFLOW_TEST_RUN', failed))).toBe(false)          // the chat still draws the tool row
+    await nextTick()
+    const card = wrapper.get('[data-test="wfab-test-901"]')
+    expect(card.text()).toContain('Test run #901: failed')
+    expect(card.get('[data-test="wfab-test-meta"]').text()).toBe('2 passed · 1 failed · cost $0.0123 · up to think · with proposed changes')
+    expect(card.classes()).toContain('is-no')
+    await wrapper.get('[data-test="wfab-test-open-901"]').trigger('click')
+    expect(wrapper.emitted('open-run')).toEqual([[901]])
+
+    // A later read of the same run updates its card instead of adding one.
+    handle(result('WORKFLOW_RUN_LOG', { ...failed, run: { ...failed.run, status: 'success' }, summary: { steps_passed: 3, steps_failed: 0, cost_usd: 0.5 } }))
+    await nextTick()
+    expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)
+    expect(wrapper.get('[data-test="wfab-test-901"]').text()).toContain('Test run #901: passed')
+    expect(wrapper.get('[data-test="wfab-test-901"] [data-test="wfab-test-meta"]').text()).toContain('cost $0.50')
+
+    // A run still going shows as running; New conversation clears the cards.
+    handle(result('WORKFLOW_TEST_RUN', { graph_id: 42, run: { id: 902, status: 'queued', test: true }, summary: {} }))
+    await nextTick()
+    expect(wrapper.get('[data-test="wfab-test-902"]').text()).toContain('Test run #902: running')
+    store.current.messages = [{ id: 1, role: 'user' }]
+    await nextTick()
+    await wrapper.get('[data-test="wfab-new"]').trigger('click')
+    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
+  })
+
+  it('draws the cards again from the results recorded in a conversation opened again (ADM-1467)', async () => {
+    const out = (status, extra = {}) => JSON.stringify({
+      graph_id: 42, run: { id: 905, status, test: true, ...extra }, summary: { steps_passed: 1, steps_failed: status === 'failed' ? 1 : 0, cost_usd: 0.002 } })
+    apiMock.getConversationToolResults.mockResolvedValueOnce({ data: { results: [
+      { tool: 'WORKFLOW_TEST_RUN', output: out('running') },
+      { tool: 'WORKFLOW_TEST_RUN', output: JSON.stringify({ graph_id: 41, run: { id: 906, status: 'success', test: true }, summary: {} }) },
+      { tool: 'WORKFLOW_RUN_LOG', output: out('failed') },          // a later read of the same run: its card updates
+      { tool: 'WORKFLOW_TEST_RUN', error: 'not found' },            // a result that could not be read: no card
+    ] } })
+    const { wrapper } = mountBar()
+    await flushPromises()
+    store.current.conversationId = '99'
+    await flushPromises()
+    expect(apiMock.getConversationToolResults).toHaveBeenCalledWith('99', ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG'])
+    expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)     // the other workflow's is not drawn
+    expect(wrapper.get('[data-test="wfab-test-905"]').text()).toContain('Test run #905: failed')
+    expect(wrapper.get('[data-test="wfab-test-905"] [data-test="wfab-test-meta"]').text()).toBe('1 passed · 1 failed · cost $0.002')
+
+    // Another conversation: its own results only; one that cannot be read shows none.
+    apiMock.getConversationToolResults.mockRejectedValueOnce(new Error('offline'))
+    store.current.conversationId = '100'
+    await flushPromises()
+    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
   })
 
   it('Esc asks the page to close the panel', async () => {
