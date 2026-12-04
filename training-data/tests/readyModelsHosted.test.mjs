@@ -51,7 +51,8 @@ test('a hosted model AADML is not running cannot be chosen or run', () => {
   assert.equal(family.unavailable, OFF.unavailable);                  // listed with its reason, not offered
   assert.match(editor, /!samSources\.value\.length\|\|!!samSources\.value\[0\]\.unavailable\);/);
   assert.match(editor, /:disabled="!!findBlocked\|\|!pickedSource\|\|!!pickedSource\.unavailable"/);
-  assert.match(autoLabel, /const blocked = computed\(\(\) => !current\.value \|\| !!current\.value\.unavailable\);/);
+  // An unavailable model still blocks; a workflow the estimate refused blocks too (ADM-1448 Phase 5).
+  assert.match(autoLabel, /const blocked = computed\(\(\) => !current\.value \|\| !!current\.value\.unavailable \|\| \(isWorkflow\.value && !!estimateRefused\.value\)\);/);
 });
 
 test('the picker has no place list: one line says where the chosen model runs', () => {
