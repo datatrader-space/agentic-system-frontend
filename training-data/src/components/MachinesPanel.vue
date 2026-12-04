@@ -149,6 +149,12 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
           </div>
           <p>{{ capabilityLine(m.capabilities) }}</p>
           <p class="machine-meta">{{ lastSeen(m.last_seen_at, now) }}. {{ projectsLine(m) }}. {{ m.jobs ? `${m.jobs} job${m.jobs === 1 ? '' : 's'} now.` : 'No job now.' }}</p>
+          <!-- Agent 1.10.2: AADML's program downloaded ahead while the machine is idle, said for what it is (not a model). -->
+          <div v-if="m.prefetch" class="machine-prefetch" :class="`is-${m.prefetch.state}`" role="status">
+            <p>{{ m.prefetch.text }}</p>
+            <progress v-if="m.prefetch.state === 'downloading' && m.prefetch.percent !== null" max="100" :value="m.prefetch.percent"
+                      :aria-label="`AADML update downloaded: ${m.prefetch.percent}%`"></progress>
+          </div>
           <MachineAgentLog v-if="data.may_manage" :machine="m" :now="now"/>
           <MachineDiagnostics v-if="data.may_manage" :machine="m"/>
           <MachineCleanup v-if="data.may_manage" :machine="m"/>
@@ -291,6 +297,7 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
 .machine-title strong{font-size:14px;overflow-wrap:anywhere}
 .machine-row p{margin:4px 0 0}
 .machine-meta{font-size:12px}
+.machine-prefetch{margin-top:6px}.machine-prefetch p{font-size:12px;color:#52627b;line-height:1.6}.machine-prefetch.is-failed p,.machine-prefetch.is-skipped p{color:#9a5b00}.machine-prefetch progress{width:100%;max-width:320px;height:6px;margin-top:4px;accent-color:#2563eb}
 .machines-help{margin-top:22px;padding:22px 24px}
 .machines-help h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 14px;color:#0f172a}
 .machines-help h3 svg{color:var(--aadml-primary)}

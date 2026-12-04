@@ -184,3 +184,12 @@ test('a project it was limited to that is now in the Trash is named so, never ti
   assert.equal(projectsToSave('only', projectsChosen({ projects: [{ id: 7, name: 'Old walls', trashed: true }] })), null);
   assert.equal(TRASHED_NOTE, "A project in the Trash is taken off this machine's list when you save.");
 });
+
+test('a machine row says an image downloaded ahead is AADML\'s program, with its progress (agent 1.10.2)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/MachinesPanel.vue', import.meta.url), 'utf8');
+  assert.ok(source.includes('v-if="m.prefetch"'));
+  assert.ok(source.includes('{{ m.prefetch.text }}'));
+  assert.ok(source.includes('role="status"'));
+  assert.ok(/<progress v-if="m\.prefetch\.state === 'downloading'/.test(source));
+});
