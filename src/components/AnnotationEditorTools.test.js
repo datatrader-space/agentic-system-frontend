@@ -163,7 +163,8 @@ test('Label Assist: tabs by the source\'s tab, ticked classes asked through the 
   await button(w,'Label Assist').trigger('click');
   const tabs=w.findAll('[role="tab"]');
   // Counted as the picker's rows: SAM 3 (its Polygons and Masks are one model) and GPT-6.1 Terra.
-  expect(tabs.map(t=>t.text())).toEqual(['AI models 2','Your models 1','Published models 1']);
+  // Workflows is always a tab (ADM-1448 Phase 5): a published frame workflow can label too; none here.
+  expect(tabs.map(t=>t.text())).toEqual(['AI models 2','Your models 1','Published models 1','Workflows 0']);
   expect(tabs[0].attributes('aria-selected')).toBe('true');
   await tabs[1].trigger('click');expect(w.get('.assist-panel').text()).toContain('My chair model');
   await tabs[0].trigger('click');expect(w.get('.assist-panel').text()).toContain('GPT-6.1 Terra');

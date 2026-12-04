@@ -78,14 +78,14 @@ describe('workflows apps can call', () => {
     const w = await page();
     expect(w.find('[data-test="wa-workflow"]').findAll('option').map(o => o.text())).toEqual(['Desk check, version 3', 'Door count, not published yet']);
     expect(w.find('[data-test="wa-app"]').findAll('option').map(o => o.text())).toEqual(['Yard server', 'Old kiosk (turned off)']);
-    // Yard server may already call Desk check: said, and not sent.
-    expect(w.find('#wa-why').text()).toBe('Yard server may already call Desk check.');
+    // Yard server may already call Desk check with the same scopes (pictures): said, and not sent.
+    expect(w.find('#wa-why').text()).toBe('Yard server may already call Desk check with pictures.');
     expect(w.find('[data-test="wa-give"]').attributes('disabled')).toBeDefined();
     await w.find('[data-test="wa-workflow"]').setValue('14');
     expect(w.find('#wa-workflow-help').text()).toContain('refused until a version of it is published');
     await w.find('form.wa-form').trigger('submit');
     await flushPromises();
-    expect(calls).toContainEqual(['give', { app: '3', workflow: '14' }]);
+    expect(calls).toContainEqual(['give', { app: '3', workflow: '14', scopes: ['image'] }]);
     expect(w.find('.notice').text()).toContain('"Yard server" may call Door count.');
     w.unmount();
   });
