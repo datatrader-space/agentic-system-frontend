@@ -264,6 +264,7 @@
 .wf-node__mark.is-change{background:var(--wf-warn-soft);color:var(--wf-warn-ink);border:1px solid var(--wf-warn-line)}
 .wf-node__mark.is-remove{background:var(--wf-danger-soft);color:var(--wf-danger-ink);border:1px solid var(--wf-danger-line)}
 .wf-node__hunk{position:absolute;top:-42px;left:0;display:flex;gap:4px}
+.wf-edge-mid:not(.is-open) .wf-hunk-btn:not(:focus-visible){opacity:0;pointer-events:none}
 .wf-hunk-btn{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--wf-line-2);border-radius:8px;background:var(--wf-surface);box-shadow:0 2px 6px var(--wf-shadow-tint)}
 .wf-hunk-btn.is-accept{color:var(--wf-success-ink)}
 .wf-hunk-btn.is-accept:hover{background:var(--wf-success-soft)}

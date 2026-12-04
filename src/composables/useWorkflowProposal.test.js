@@ -132,6 +132,21 @@ describe('useWorkflowProposal', () => {
     expect(doc.nodes.value.map((n) => ({ id: n.id, ...n.position }))).toEqual(before)
   })
 
+  it('a group fed by an existing step continues to its right, on its row, when that space is free', async () => {
+    const { doc, proposal } = setup({ state: { nodes: [{ id: 'a', type: 'trigger.manual', position: { x: 0, y: 120 }, data: {} }], edges: [] } })
+    const step = (id) => ({ op: 'add_node', node: { id, type: 'logic.delay', data: { seconds: 1 } } })
+    const link = (source, target, sourceHandle) => ({ op: 'add_edge', edge: { id: `e_${source}_${target}`, source, target, ...(sourceHandle ? { sourceHandle } : {}) } })
+    await proposal.receive(frame([step('s1'), step('s2'), step('s3'), step('fail'),
+      link('a', 's1'), link('s1', 's2'), link('s2', 's3'), link('s2', 'fail', 'error')]))
+    const at = Object.fromEntries(proposal.ghostNodes.value.map((g) => [g.id, g.position]))
+    expect(at.s1).toEqual({ x: 280, y: 120 })
+    expect(at.s2.y).toBe(120)
+    expect(at.s3.y).toBe(120)
+    expect(at.s2.x).toBeGreaterThan(at.s1.x)
+    expect(at.fail.y).toBeGreaterThan(120)
+    expect(doc.nodes.value[0].position).toEqual({ x: 0, y: 120 })
+  })
+
   it('a position the agent gives in free space is kept exactly', async () => {
     const { doc, proposal } = setup()
     await proposal.receive(frame([

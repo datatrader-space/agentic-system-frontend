@@ -98,5 +98,7 @@ function setHover(on) {
   else timer = setTimeout(() => { hovered.value = false }, 200)
 }
 onBeforeUnmount(() => clearTimeout(timer))
-const controlsVisible = computed(() => hovered.value || props.selected || !!view.value.mark)
+// A proposed connection shows only its +/-/~ sign until it is hovered, focused or selected: with its Accept and Reject
+// always out, a proposal of many steps buried its own wiring under buttons (live 2026-12-04). Its steps keep their buttons.
+const controlsVisible = computed(() => hovered.value || props.selected)
 </script>

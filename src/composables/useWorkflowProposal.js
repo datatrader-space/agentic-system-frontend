@@ -391,12 +391,31 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
     const edges = ops.filter((o) => o?.op === 'add_edge' && ids.has(o.edge?.source) && ids.has(o.edge?.target)).map((o) => o.edge)
     const laid = Object.fromEntries(tidyOps(nodes, edges).filter((m) => m.op === 'move_node').map((m) => [m.id, m.position]))
     const existing = doc.nodes.value
+    const at = (id, left, top) => { const p = laid[id] || { x: 0, y: 0 }; return { x: left + p.x, y: top + p.y } }
+    // As n8n draws it: the group continues to the RIGHT of the existing step that feeds it, on that step's row
+    // (live 2026-12-04: placed under the trigger, its connection looped back). Only when that space is taken by
+    // other steps does the group go under everything, from the left edge.
+    const feed = ops.find((o) => o?.op === 'add_edge' && ids.has(o.edge?.target) && !ids.has(o.edge?.source)
+      && existing.some((n) => n.id === o.edge.source))
+    if (feed) {
+      const src = existing.find((n) => n.id === feed.edge.source).position || { x: 0, y: 0 }
+      const first = laid[feed.edge.target] || { x: 0, y: 0 }
+      const left = src.x + NEXT_STEP_DX - first.x
+      const top = src.y - first.y
+      const W = 230, H = 110   // the room an unmeasured step is given (workflowNodePlacement.js)
+      const clash = adding.some((h) => {
+        const p = at(h.op.node.id, left, top)
+        return existing.some((n) => n.id !== feed.edge.source && p.x < (n.position?.x ?? 0) + W && (n.position?.x ?? 0) < p.x + W
+          && p.y < (n.position?.y ?? 0) + H && (n.position?.y ?? 0) < p.y + H)
+      })
+      if (!clash) {
+        for (const hunk of adding) hunk.position = at(hunk.op.node.id, left, top)
+        return
+      }
+    }
     const left = existing.length ? Math.min(...existing.map((n) => n.position?.x ?? 0)) : 0
     const top = existing.length ? Math.max(...existing.map((n) => (n.position?.y ?? 0) + NODE_HEIGHT)) + GROUP_GAP_Y : 120
-    for (const hunk of adding) {
-      const p = laid[hunk.op.node.id] || { x: 0, y: 0 }
-      hunk.position = { x: left + p.x, y: top + p.y }
-    }
+    for (const hunk of adding) hunk.position = at(hunk.op.node.id, left, top)
   }
 
   /**

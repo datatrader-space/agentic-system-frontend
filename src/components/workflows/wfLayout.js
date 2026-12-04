@@ -80,9 +80,11 @@ function layOut(ids, edges, sizes) {
   const mainBottom = main.length ? Math.max(...main.map((id) => laid[id].y + sizes[id].height)) : 0
   // Error handlers: one row under the main path, each below the first step it catches, never overlapping.
   let nextFree = 0
+  // Under the LAST step it catches, so every error line runs forward and down (under the first one, a later step's
+  // error line ran backwards and was drawn as a loop: live 2026-12-04).
   const handlers = [...errorOnly].map((id) => {
-    const from = own.find((e) => e.target === id && laid[e.source])
-    return { id, x: from ? laid[from.source].x + 40 : 0 }
+    const xs = own.filter((e) => e.target === id && laid[e.source]).map((e) => laid[e.source].x)
+    return { id, x: xs.length ? Math.max(...xs) + 40 : 0 }
   }).sort((a, b) => a.x - b.x)
   for (const h of handlers) {
     const x = Math.max(h.x, nextFree)
