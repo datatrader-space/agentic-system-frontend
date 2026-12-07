@@ -112,3 +112,24 @@ describe('WfMissingInputs (the dialog)', () => {
     w.unmount()
   })
 })
+
+describe('an AI Agent\'s Tool node (ADM-1471)', () => {
+  const agent = { id: 'agent', type: 'agent.run', position: { x: 0, y: 0 }, data: { prompt: 'p' } }
+  const aiTool = (id, data) => ({ id, type: 'ai.tool', position: { x: 0, y: 0 }, data: { tool_type: 'action.tool', tool: 'JIRA_GET_ISSUE', params: {}, ...data } })
+  const plug = (source) => ({ id: `p_${source}`, source, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' })
+
+  it('a required input it sets here with no value is caught before a run; one the agent decides is not', async () => {
+    const nodes = [agent, aiTool('fixed', { agent_decides: [] }), aiTool('agentic', {}), aiTool('loose', { agent_decides: [] })]
+    const found = await precheckMissing({ nodes, edges: [plug('fixed'), plug('agentic')] })
+    expect(found.map((e) => [e.node_id, e.input, e.code])).toEqual([['fixed', 'path.issueIdOrKey', MISSING_INPUT]])
+    expect(found[0].message).toContain('let the agent decide it')
+  })
+
+  it('a server finding about it still holds while the input is set here and empty, not once the agent decides it', async () => {
+    await loadToolInputs('JIRA_GET_ISSUE')
+    const f = [finding('fixed', 'path.issueIdOrKey')]
+    expect(stillMissing(f, [aiTool('fixed', { agent_decides: [] })])).toHaveLength(1)
+    expect(stillMissing(f, [aiTool('fixed', { agent_decides: ['path.issueIdOrKey'] })])).toHaveLength(0)
+    expect(stillMissing(f, [aiTool('fixed', { agent_decides: [], params: { path: { issueIdOrKey: 'ADM-1' } } })])).toHaveLength(0)
+  })
+})

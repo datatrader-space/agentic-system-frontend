@@ -85,10 +85,10 @@ describe('sections', () => {
     expect(sectionApps(list, 'starred', starred).map((a) => a.name)).toEqual(['Gmail'])
     expect(starredActions(list, starred).map((r) => r.action.tool)).toEqual(['GITHUB_LIST_ISSUES'])
   })
-  it('AI lists Model call as the text prompt, Run agent and its built-in agent steps, Generate media and Find objects', () => {
-    // ADM-1471: the Coding, Video and Training Data agents are Agent steps with a preset, right after Run agent.
+  it('AI lists Model call, the agent step and its built-in agent steps, Generate media and Find objects', () => {
+    // ADM-1471: the Coding, Video and Training Data agents are Agent steps with a preset, right after the agent step.
     expect(aiSteps().map((i) => [i.nodeType, i.label])).toEqual([
-      ['llm.call', 'Text prompt (Model call)'], ['agent.run', 'Run agent'], ['agent.run', 'Coding agent'], ['agent.run', 'Video agent'],
+      ['llm.call', 'Model call'], ['agent.run', 'Run agent'], ['agent.run', 'Coding agent'], ['agent.run', 'Video agent'],
       ['agent.run', 'Training Data agent'], ['media.generate', 'Generate media'], ['vision.model', 'Find objects'],
     ])
   })

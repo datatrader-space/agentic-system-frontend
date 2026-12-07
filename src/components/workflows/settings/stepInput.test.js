@@ -53,3 +53,10 @@ describe('withStepInputField', () => {
     expect(withStepInputField([{ key: 'a' }]).at(-1)).toBe(STEP_INPUT_FIELD)
   })
 })
+
+describe('an AI Agent\'s attachment is not an earlier step (ADM-1471)', () => {
+  it('plugging a Tool node into an agent fills no input', () => {
+    const ops = [{ op: 'add_edge', edge: { id: 'p', source: 'tool', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' } }]
+    expect(withInputPrefill(ops, nodes)).toEqual(ops)
+  })
+})

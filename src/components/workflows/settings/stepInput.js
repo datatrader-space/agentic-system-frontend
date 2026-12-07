@@ -5,6 +5,7 @@
 // yet, it is filled with the previous step's main output: `{{nodes.<prev>.output.result}}` after a Tool step, else
 // `{{nodes.<prev>.output.text}}`. The person sees it in the step's settings and may change or clear it; a cleared
 // input is saved as "" and is never filled again.
+import { isAttachEdge } from '../aiAttach'
 
 export const STEP_INPUT_TYPES = Object.freeze(['agent.run', 'llm.call'])
 
@@ -32,7 +33,7 @@ const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k)
  * `ops` (one history entry: add_node / add_edge ...) with each connected Model call or Run agent step's `input` filled
  * from the step it now follows, when it has none: a step added in the same entry takes it in its own data (its empty
  * default counts as none), a step already on the canvas an update_node in the same entry, so one undo takes both back.
- * A connection from a step's "on error" output fills nothing.
+ * A connection from a step's "on error" output, and an AI Agent's attachment, fill nothing.
  */
 export function withInputPrefill(ops, nodes) {
   const added = new Map()
@@ -46,7 +47,8 @@ export function withInputPrefill(ops, nodes) {
   const filled = new Set()
   const extra = []
   for (const op of out) {
-    if (op?.op !== 'add_edge' || !op.edge || op.edge.sourceHandle === 'error') continue
+    // An AI Agent's attachment (a Model, Memory or Tool node, ADM-1471) is not an earlier step's output.
+    if (op?.op !== 'add_edge' || !op.edge || op.edge.sourceHandle === 'error' || isAttachEdge(op.edge)) continue
     const target = find(op.edge.target)
     const source = find(op.edge.source)
     if (!target || !source || !STEP_INPUT_TYPES.includes(target.type) || filled.has(target.id)) continue

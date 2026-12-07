@@ -21,8 +21,8 @@
       @update:model-value="(v) => editor.set('model_id', v, 'Model')"
     />
     <div class="lm-foot">
-      <p class="lm-help">{{ current ? savedLabel : 'Empty: the platform default model for this step is used.' }}</p>
-      <button v-if="current" type="button" class="lm-btn" @click="editor.set('model_id', null, 'Model')">Use the platform default</button>
+      <p class="lm-help">{{ current ? savedLabel : emptyText }}</p>
+      <button v-if="current" type="button" class="lm-btn" @click="editor.set('model_id', null, 'Model')">{{ clearText }}</button>
     </div>
     <p v-if="visionNote" class="lm-vision" :class="`is-${visionNote.tone}`" data-test="lm-vision">
       <Icon :icon="visionNote.tone === 'bad' ? 'lucide:triangle-alert' : 'lucide:image'" aria-hidden="true" /><span>{{ visionNote.text }}</span>
@@ -37,6 +37,11 @@ import api from '@/services/api'
 import ModelPicker from '@/components/common/ModelPicker.vue'
 import { useNodeEditor } from './nodeEditor'
 
+// An AI Agent's Model node (ADM-1471) says what empty means there: the saved agent's own model, or the platform default.
+defineProps({
+  emptyText: { type: String, default: 'Empty: the platform default model for this step is used.' },
+  clearText: { type: String, default: 'Use the platform default' },
+})
 const editor = useNodeEditor()
 const models = ref([])
 const loading = ref(false)

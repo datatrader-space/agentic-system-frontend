@@ -131,7 +131,7 @@
               Show advanced settings
             </label>
             <p class="wfw-status" role="status" :title="footStatus || undefined">{{ footStatus }}</p>
-            <DropdownMenuRoot v-if="editor.node.value && canRun" v-model:open="moreOpen" :modal="false">
+            <DropdownMenuRoot v-if="editor.node.value && canRun && !attached" v-model:open="moreOpen" :modal="false">
               <DropdownMenuTrigger class="wfw-btn" aria-label="More step actions" :disabled="run.running.value || run.starting.value">
                 <Icon :icon="run.starting.value ? 'lucide:loader-circle' : 'lucide:flask-conical'" :class="{ 'wfw-spin': run.starting.value }" aria-hidden="true" />
                 <Icon icon="lucide:chevron-up" aria-hidden="true" />
@@ -177,6 +177,7 @@ import { findTool } from './settings/toolParams'
 import { OFF_EXPLAINED, canTurnOff, nodeIcon, nodeIsOff } from './wfNodeData'
 import { presetOf } from './agentPresets'
 import { copyText, parseClip, pasteOps } from './wfClipboard'
+import { isAttachedType } from './aiAttach'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -231,12 +232,14 @@ const helpOpen = ref(false)
 const wide = ref(false)
 
 // ── tabs: Settings, Output, and Agent / Model only where the step has them ──
-const tabs = computed(() => [
+// An AI Agent's attached node (ADM-1471, aiAttach.js) never runs: it has its settings only, and no test.
+const attached = computed(() => isAttachedType(type.value))
+const tabs = computed(() => (attached.value ? [{ id: 'settings', label: 'Settings' }] : [
   { id: 'settings', label: 'Settings' },
   ...(type.value === 'agent.run' && !preset.value ? [{ id: 'agent', label: 'Agent' }] : []),
   ...(type.value === 'llm.call' ? [{ id: 'model', label: 'Model' }] : []),
   { id: 'output', label: 'Output' },
-])
+]))
 const tab = ref('settings')
 const tabEls = ref([])
 watch(() => props.nodeId, () => { tab.value = 'settings' })

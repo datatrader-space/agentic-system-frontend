@@ -62,12 +62,19 @@ export function parseTemplateTokens(text) {
 // these (compile.py: "No forward references"), so a pill naming any other node is marked.
 export function ancestorIds(nodeId, edges) {
   const parents = new Map()
+  const agents = []
   for (const e of edges || []) {
+    // An AI Agent's attachment (ADM-1471, components/workflows/aiAttach.js: a Model, Memory or Tool node plugged into a
+    // port) is not data flow. An attached node reads what its agent reads: the steps before the agent.
+    if (e.sourceHandle === 'attach' || String(e.targetHandle || '').startsWith('ai_')) {
+      if (e.source === nodeId) agents.push(e.target)
+      continue
+    }
     if (!parents.has(e.target)) parents.set(e.target, [])
     parents.get(e.target).push(e.source)
   }
   const seen = new Set()
-  const stack = [...(parents.get(nodeId) || [])]
+  const stack = [...(parents.get(nodeId) || []), ...agents.flatMap((a) => parents.get(a) || [])]
   while (stack.length) {
     const id = stack.pop()
     if (seen.has(id) || id === nodeId) continue

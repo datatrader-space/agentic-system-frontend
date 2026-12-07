@@ -2,7 +2,8 @@
   One connection on the canvas (plan §3.2): a 40 px hover target, and in the middle a + (insert a step here) and a
   delete button, both `nodrag nopan` so a click never pans the canvas. After a run a connection whose source
   succeeded is drawn in the success colour, with the item count when the source returned a list. A connection that
-  goes backwards (its target left of its source) loops under the source instead of crossing the cards.
+  goes backwards (its target left of its source) loops under the source instead of crossing the cards. An AI Agent's
+  attachment (a Model, Memory or Tool node, ADM-1471) is dashed, runs straight up to its port, and has no + (only Detach).
 
   A connection's label (a Router route's words, ADM-1413) sits at its SOURCE end, just right of the output it leaves,
   not in the middle: connections from neighbouring routes to one step meet in the middle, so labels there overlap.
@@ -41,8 +42,8 @@
         <button type="button" class="wf-hunk-btn is-reject" :aria-label="`Reject the proposed ${view.mark === 'remove' ? 'removal' : 'connection'} from ${from} to ${to}`" title="Reject" @click.stop="ctx.reject(view.hunk)"><Icon icon="lucide:x" aria-hidden="true" /></button>
       </template>
       <template v-else-if="!view.ghost && !view.readOnly">
-        <button type="button" class="wf-edge-btn" :aria-label="`Insert a step between ${from} and ${to}`" title="Insert a step here" @click.stop="ctx.pick({ mode: 'insert', edgeId: id })"><Icon icon="lucide:plus" aria-hidden="true" /></button>
-        <button type="button" class="wf-edge-btn is-danger" :aria-label="`Delete the connection from ${from} to ${to}`" title="Delete connection" @click.stop="ctx.remove({ edgeIds: [id] })"><Icon icon="lucide:trash-2" aria-hidden="true" /></button>
+        <button v-if="!view.attach" type="button" class="wf-edge-btn" :aria-label="`Insert a step between ${from} and ${to}`" title="Insert a step here" @click.stop="ctx.pick({ mode: 'insert', edgeId: id })"><Icon icon="lucide:plus" aria-hidden="true" /></button>
+        <button type="button" class="wf-edge-btn is-danger" :aria-label="view.attach ? `Detach ${from} from ${to}` : `Delete the connection from ${from} to ${to}`" :title="view.attach ? 'Detach' : 'Delete connection'" @click.stop="ctx.remove({ edgeIds: [id] })"><Icon icon="lucide:trash-2" aria-hidden="true" /></button>
       </template>
     </div>
   </EdgeLabelRenderer>
@@ -79,7 +80,8 @@ const to = computed(() => view.value.to || props.target)
 
 const path = computed(() => {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty } = props
-  if (isBackwards(sx, tx)) return loopPath(sx, sy, tx, ty)
+  // An AI Agent's attachment (ADM-1471) runs up from the attached card to the agent's port: never a loop.
+  if (!view.value.attach && isBackwards(sx, tx)) return loopPath(sx, sy, tx, ty)
   return getBezierPath({ sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition: props.sourcePosition, targetPosition: props.targetPosition })
 })
 
@@ -87,6 +89,7 @@ const edgeClass = computed(() => ({
   'wf-edge': true,
   'is-ran': view.value.ran,
   'is-ghost': view.value.ghost,
+  'is-attach': !!view.value.attach,
   [`mark-${view.value.mark}`]: !!view.value.mark,
 }))
 

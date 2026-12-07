@@ -71,7 +71,7 @@ describe('sections', () => {
     await w.findAll('[role="tab"]').find((t) => t.text() === 'MCP').trigger('click')
     expect(rowLabels(w)).toEqual(['Fixture MCP'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'AI').trigger('click')
-    expect(rowLabels(w)).toEqual(['Text prompt (Model call)', 'Run agent', 'Coding agent', 'Video agent', 'Training Data agent',
+    expect(rowLabels(w)).toEqual(['Model call', 'Run agent', 'Coding agent', 'Video agent', 'Training Data agent',
       'Generate media', 'Find objects'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')
     expect(rowLabels(w)).toContain('Router')
@@ -306,5 +306,25 @@ describe('frame workflows and errors', () => {
     expect(w.find('[role="alert"]').text()).toContain('Could not load the apps (error 503).')
     await w.findAll('button').find((b) => b.text() === 'Try again').trigger('click')
     expect(catalog.load).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('an AI Agent\'s Tools + (ADM-1471, ctx.mode "attach")', () => {
+  const attach = { mode: 'attach', target: { nodeId: 'agent', port: 'ai_tool' } }
+  it('opens on the apps; an MCP action is the agent\'s tool at once (the AI Agent is its agent)', async () => {
+    const { w } = panel({ ctx: attach })
+    expect(w.find('[role="tab"][aria-selected="true"]').text()).toBe('Apps')
+    await w.findAll('.wfp-row__main').find((b) => b.find('.wfp-row__label').text() === 'Fixture MCP').trigger('click')
+    await flushPromises()
+    await rowBtn(w, 'Read fixture').trigger('click')
+    expect(w.findAll('button').some((b) => b.text() === 'Add MCP tool step')).toBe(false)
+    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-tool', serverId: 7, toolName: 'MCP_FIXTURE_FIXTURE_READ' }) })
+  })
+  it('a step that is not a tool is refused in words, never added', async () => {
+    const { w } = panel({ ctx: attach })
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')
+    await rowBtn(w, 'Router').trigger('click')
+    expect(w.emitted('choose')).toBeUndefined()
+    expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("An agent's tool is an app's action"))
   })
 })

@@ -65,6 +65,10 @@ export const WF_ICONS = Object.freeze({
   'trigger.channel': 'lucide:message-square',
   'agent.run': 'lucide:bot',
   'llm.call': 'lucide:sparkles',
+  // ADM-1471: an AI Agent's attached nodes (components/workflows/aiAttach.js), never steps of their own.
+  'ai.model': 'lucide:cpu',
+  'ai.memory': 'lucide:brain',
+  'ai.tool': 'lucide:hammer',
   'vision.model': 'lucide:scan-search',
   'vision.filter': 'lucide:filter',
   'vision.crop': 'lucide:crop',

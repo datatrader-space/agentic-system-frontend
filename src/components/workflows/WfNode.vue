@@ -9,7 +9,7 @@
 <template>
   <div
     class="wf-node"
-    :class="[`is-${view.state}`, { 'is-selected': selected, 'is-ghost': view.ghost, 'is-trigger': isTrigger, 'is-off': off, [`mark-${view.mark}`]: !!view.mark }]"
+    :class="[`is-${view.state}`, { 'is-selected': selected, 'is-ghost': view.ghost, 'is-trigger': isTrigger, 'is-off': off, 'has-ai-ports': aiPorts, [`mark-${view.mark}`]: !!view.mark }]"
     :style="cardStyle"
     @mouseenter="setHover(true)"
     @mouseleave="setHover(false)"
@@ -73,6 +73,9 @@
       ><Icon icon="lucide:plus" aria-hidden="true" /></button>
     </template>
 
+    <!-- An AI Agent's Model, Memory and Tools ports (ADM-1471, WfAiPorts.vue). -->
+    <WfAiPorts v-if="aiPorts" :node-id="id" :title="title" :ghost="view.ghost" :read-only="view.readOnly" />
+
     <!-- An agent proposal: accept or reject this change (plan §3.4). -->
     <span v-if="view.mark && view.hunk != null" class="wf-node__hunk nodrag nopan">
       <button type="button" class="wf-hunk-btn is-accept" :aria-label="`Accept the proposed ${MARK_WORD[view.mark]} of ${title}`" title="Accept" @click.stop="ctx.accept(view.hunk)"><Icon icon="lucide:check" aria-hidden="true" /></button>
@@ -109,6 +112,8 @@ import { nodeBadge, nodeIcon, nodeTitle, hasReliability, nodeIsOff, canTurnOff, 
 import { choiceLabel, loadToolInputs, toolInputsState } from './settings/toolInputs'
 import { WF_CANVAS } from './wfCanvasContext'
 import WfConnectionMark from './WfConnectionMark.vue'
+import WfAiPorts from './WfAiPorts.vue'
+import { hasAiPorts } from './aiAttach'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
@@ -166,6 +171,7 @@ const cardStyle = computed(() => {
 // How many times the step ran in the shown run, once per item of an Iterator (node_runs `iterations`, plan §9.1).
 const iterations = computed(() => (Number.isInteger(view.value.iterations) && view.value.iterations > 1 ? view.value.iterations : 0))
 const hasErrorOutput = computed(() => hasReliability(props.type))
+const aiPorts = computed(() => hasAiPorts(props.type))
 // Turned off (ADM-1343): the run skips the step and passes on its input. Shown by a word and an icon, not by fading alone.
 const off = computed(() => nodeIsOff(props.data))
 const canOff = computed(() => canTurnOff(props.type))

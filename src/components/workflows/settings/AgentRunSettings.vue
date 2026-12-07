@@ -9,7 +9,9 @@
 -->
 <template>
   <div class="ar">
-    <AgentRunPicker v-if="section === 'agent'" />
+    <!-- A saved agent or one built here (ADM-1471, AgentSourceField); the picker only for a saved one. -->
+    <AgentSourceField v-if="section === 'agent'" />
+    <AgentRunPicker v-if="section === 'agent' && !builtHere" />
 
     <div v-if="section === 'settings'" class="ar-field">
       <label class="ar-label" :for="`${uid}-prompt`">Prompt<span class="ar-star" aria-hidden="true">*</span><span class="ar-sr"> (required)</span></label>
@@ -56,47 +58,28 @@
     </div>
     <MatchNextStep v-if="section === 'settings'" />
 
-    <fieldset v-if="section === 'settings' && mode === 'schema'" class="ar-schema">
-      <legend class="ar-label">Output fields</legend>
-      <div v-for="(f, i) in schema" :key="i" class="ar-row">
-        <input
-          class="ar-in mono" type="text" placeholder="field" :aria-label="`Field ${i + 1} name`" :value="f.name"
-          autocomplete="off" spellcheck="false"
-          @input="setField(i, { name: $event.target.value })"
-        >
-        <select class="ar-in ar-type" :aria-label="`Field ${i + 1} type`" :value="f.type || 'string'" @change="setField(i, { type: $event.target.value })">
-          <option v-for="t in TYPES" :key="t">{{ t }}</option>
-        </select>
-        <label class="ar-req"><input type="checkbox" :checked="!!f.required" @change="setField(i, { required: $event.target.checked })">Required</label>
-        <OutputFieldEnum :index="i" />
-        <button type="button" class="ar-icon-btn" :aria-label="`Remove field ${i + 1}`" @click="removeField(i)">
-          <Icon icon="lucide:x" aria-hidden="true" />
-        </button>
-      </div>
-      <button type="button" class="ar-add" @click="addField"><Icon icon="lucide:plus" aria-hidden="true" />Add field</button>
-      <p class="ar-help">The agent must answer with these fields; later steps read them as <code translate="no">nodes.&lt;id&gt;.output.&lt;field&gt;</code>.</p>
-    </fieldset>
+    <!-- The typed fields: the editor the Model call's Structured output shares (ADM-1471). -->
+    <OutputFieldsEditor v-if="section === 'settings' && mode === 'schema'" />
   </div>
 </template>
 
 <script setup>
 import { computed, ref, useId } from 'vue'
-import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import AgentRunPicker from './AgentRunPicker.vue'
 import CodeWorkspaceField from './CodeWorkspaceField.vue'
 import { useNodeEditor } from './nodeEditor'
 import StepInputField from './StepInputField.vue'
 import MatchNextStep from './MatchNextStep.vue'
-import OutputFieldEnum from './OutputFieldEnum.vue'
+import OutputFieldsEditor from './OutputFieldsEditor.vue'
+import AgentSourceField from './AgentSourceField.vue'
 
 defineProps({ section: { type: String, default: 'settings', validator: (v) => ['agent', 'settings'].includes(v) } })
 
-const TYPES = ['string', 'number', 'boolean', 'object', 'array']
 const editor = useNodeEditor()
 const uid = `ar-${useId()}`
 const mode = computed(() => editor.data.value.output_mode || 'text')
-const schema = computed(() => (Array.isArray(editor.data.value.output_schema) ? editor.data.value.output_schema : []))
+const builtHere = computed(() => editor.data.value.agent_source === 'here')
 
 // Workflows (ADM-1399): stored as public ids in data.workflows. One that is no longer listed (deleted, or no longer
 // shared) still shows, marked, so it can be unticked; Publish refuses it.
@@ -116,11 +99,6 @@ function toggleWorkflow(id, on) {
   const rest = pickedWorkflows.value.filter((x) => x !== id)
   editor.set('workflows', on ? [...rest, id] : rest, 'Workflows')
 }
-
-const writeSchema = (next) => editor.set('output_schema', next, 'Output fields')
-function setField(i, change) { writeSchema(schema.value.map((f, j) => (j === i ? { ...f, ...change } : f))) }
-function addField() { writeSchema([...schema.value, { name: '', type: 'string', required: false }]) }
-function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 </script>
 
 <style scoped>
@@ -133,26 +111,8 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
   width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--vm-line-2); border-radius: 6px;
   background-color: var(--vm-surface); color: var(--vm-ink); font: inherit; font-size: 13px;
 }
-.ar-in.mono { font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 12px; }
 .ar-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
 .ar-schema { display: grid; gap: 8px; margin: 0; padding: 10px; border: 1px solid var(--vm-line); border-radius: 8px; }
-.ar-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.ar-row .ar-in { flex: 1; min-width: 0; }
-.ar-row .ar-type { flex: 0 0 110px; }
-.ar-req { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--vm-ink-soft); white-space: nowrap; cursor: pointer; }
-.ar-req input { accent-color: var(--vm-primary); }
-.ar-icon-btn {
-  display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px;
-  background: none; color: var(--vm-ink-faint); cursor: pointer;
-}
-.ar-icon-btn:hover { color: var(--vm-red-ink); background: var(--vm-red-soft); }
-.ar-icon-btn :deep(svg), .ar-add :deep(svg) { width: 14px; height: 14px; }
-.ar-icon-btn:focus-visible, .ar-add:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
-.ar-add {
-  justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 10px;
-  border: 1px dashed var(--vm-line-2); border-radius: 6px; background: none; color: var(--vm-link); font: inherit; font-size: 12px; cursor: pointer;
-}
-.ar-add:hover { background: var(--vm-primary-soft); border-color: var(--vm-primary-line); }
 .ar-help { margin: 0; font-size: 12px; color: var(--vm-ink-faint); }
 .ar-wf-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 200px; overflow-y: auto; }
 .ar-wf { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 6px; border-radius: 6px; font-size: 13px; color: var(--vm-ink); cursor: pointer; }
@@ -162,5 +122,5 @@ function removeField(i) { writeSchema(schema.value.filter((_, j) => j !== i)) }
 .ar-wf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ar-wf-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--vm-amber-soft, #FEF3C7); color: var(--vm-amber-ink); font-size: 11px; font-weight: 600; }
 .ar-help code { font-family: var(--vm-font-mono, ui-monospace, monospace); }
-@media (pointer: coarse) { .ar-in, .ar-add, .ar-wf { min-height: 44px; } .ar-icon-btn { width: 44px; height: 44px; } }
+@media (pointer: coarse) { .ar-in, .ar-wf { min-height: 44px; } }
 </style>

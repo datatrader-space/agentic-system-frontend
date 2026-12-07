@@ -2,6 +2,7 @@
 // Pure: it returns the move operations for the nodes whose place changes, and the caller runs them through the
 // history, so a tidy up is one undoable step.
 import dagre from '@dagrejs/dagre'
+import { attachedPlaces, attachedRoom, hasAiPorts, isAttachEdge, isAttachedType } from './aiAttach'
 
 export const GRID = 16
 export const NODE_WIDTH = 200
@@ -104,26 +105,45 @@ function layOut(ids, edges, sizes) {
  * bottom; the whole kept where the graph was (its old top-left corner). With `notes`, a note a step now covers is
  * moved clear, above the graph. `move_node` and `update_note` operations, for the places that change.
  */
-export function tidyOps(nodes, edges, sizeOf = () => null, { notes = [] } = {}) {
+export function tidyOps(allNodes, allEdges, sizeOf = () => null, { notes = [] } = {}) {
+  if (!allNodes.length) return []
+  const sizes = Object.fromEntries(allNodes.map((n) => [n.id, sizeOf(n) || { width: NODE_WIDTH, height: NODE_HEIGHT }]))
+  // An AI Agent's attached nodes (ADM-1471, aiAttach.js) are not steps of the flow: the steps are laid out with room
+  // reserved under each agent, then its attached nodes go in a row under it. An unattached one stays where it is.
+  const nodes = allNodes.filter((n) => !isAttachedType(n.type))
+  const edges = allEdges.filter((e) => !isAttachEdge(e))
   if (!nodes.length) return []
-  const sizes = Object.fromEntries(nodes.map((n) => [n.id, sizeOf(n) || { width: NODE_WIDTH, height: NODE_HEIGHT }]))
+  const boxes = { ...sizes }
+  for (const n of nodes) {
+    if (!hasAiPorts(n.type)) continue
+    const room = attachedRoom(n.id, allNodes, allEdges, sizes)
+    // The room is kept above as well as below, so the agent stays centred on its row and the flow stays straight.
+    if (room.height) boxes[n.id] = { width: Math.max(sizes[n.id].width, room.width), height: sizes[n.id].height + 2 * room.height }
+  }
   const minX = Math.min(...nodes.map((n) => n.position.x))
   const minY = Math.min(...nodes.map((n) => n.position.y))
   const placed = {}
   let top = 0
   for (const flow of flowsOf(nodes, edges)) {
-    const { laid, height } = layOut(flow, edges, sizes)
-    for (const id of flow) placed[id] = { x: snap(minX + laid[id].x), y: snap(minY + top + laid[id].y) }
+    const { laid, height } = layOut(flow, edges, boxes)
+    for (const id of flow) {
+      const dx = (boxes[id].width - sizes[id].width) / 2
+      const dy = (boxes[id].height - sizes[id].height) / 2
+      placed[id] = { x: snap(minX + laid[id].x + dx), y: snap(minY + top + laid[id].y + dy) }
+    }
     top += height + FLOW_GAP
   }
+  for (const [id, p] of Object.entries(attachedPlaces(allNodes, allEdges, placed, sizes))) placed[id] = { x: snap(p.x), y: snap(p.y) }
   const ops = []
-  for (const n of nodes) {
+  for (const n of allNodes) {
     const position = placed[n.id]
+    if (!position) continue
     if (n.position.x !== position.x || n.position.y !== position.y) ops.push({ op: 'move_node', id: n.id, position })
   }
   // Notes a step now covers go above the graph, side by side from its left edge.
-  const covers = (note) => nodes.some((n) => {
+  const covers = (note) => allNodes.some((n) => {
     const p = placed[n.id]; const s = sizes[n.id]
+    if (!p) return false
     return note.x < p.x + s.width && p.x < note.x + NOTE_W && note.y < p.y + s.height && p.y < note.y + NOTE_H
   })
   let noteX = minX

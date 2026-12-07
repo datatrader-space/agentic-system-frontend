@@ -23,20 +23,25 @@ const byTool = reactive({})   // "<workspace>|<TOOL>" -> list state (items: the 
 
 export const TOOL_NOT_USABLE = 'This tool is not one you can use here. Check the name, or connect its app first.'
 
-const toolKey = (tool) => String(tool || '').trim().toUpperCase()
-const cacheKey = (tool) => `${activeWorkspaceKey()}|${toolKey(tool)}`
+// An MCP tool is named by its server and the tool as that server lists it (`serverId`; an AI Agent's Tool node, ADM-1471):
+// its name keeps its case, and the server is part of the key.
+const hasServer = (serverId) => serverId !== null && serverId !== undefined && serverId !== ''
+const toolKey = (tool, serverId = null) => (hasServer(serverId) ? String(tool || '').trim() : String(tool || '').trim().toUpperCase())
+const cacheKey = (tool, serverId = null) => `${activeWorkspaceKey()}|${hasServer(serverId) ? `mcp:${serverId}|` : ''}${toolKey(tool, serverId)}`
 
 /** The reactive state of a tool's inputs: { loading, error, items (the inputs, or null until loaded) }. */
-export function toolInputsState(tool) { return peekList(byTool, cacheKey(tool)) }
+export function toolInputsState(tool, serverId = null) { return peekList(byTool, cacheKey(tool, serverId)) }
 
 /** Load a tool's inputs unless they are loaded or loading. Never throws: a failure is in the state's `error`. */
-export function loadToolInputs(tool, { force = false } = {}) {
-  if (!toolKey(tool)) return Promise.resolve(null)
-  const fetcher = () => Promise.resolve().then(() => api.getWorkflowToolInputs(toolKey(tool))).catch((e) => {
+export function loadToolInputs(tool, { force = false, serverId = null } = {}) {
+  if (!toolKey(tool, serverId)) return Promise.resolve(null)
+  const fetcher = () => Promise.resolve().then(() => (hasServer(serverId)
+    ? api.getWorkflowToolInputs(toolKey(tool, serverId), serverId)
+    : api.getWorkflowToolInputs(toolKey(tool)))).catch((e) => {
     if (e?.response?.status === 404) throw new Error(TOOL_NOT_USABLE)
     throw e
   })
-  return loadList(byTool, cacheKey(tool), fetcher, (d) => d?.inputs, 'tool\'s inputs', force)
+  return loadList(byTool, cacheKey(tool, serverId), fetcher, (d) => d?.inputs, 'tool\'s inputs', force)
 }
 
 /** For tests: forget every tool's inputs. */

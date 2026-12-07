@@ -44,8 +44,9 @@ export const QUICK_STEP_TYPES = Object.freeze([
 
 // The AI section (plan §3.4), enumerated.
 export const AI_STEP_TYPES = Object.freeze(['llm.call', 'agent.run', 'media.generate', 'vision.model'])
-// Model call is listed as the text prompt it is (plan §5.7).
-const AI_LABELS = { 'llm.call': 'Text prompt (Model call)' }
+// The AI tab names its two model steps as the builder does (ADM-1471): Model call (the LLM chain) and AI Agent (the
+// registry's label for agent.run). Every other step keeps its registry label.
+const AI_LABELS = { 'llm.call': 'Model call' }
 
 // No action asks for approval in a workflow: every step runs on the workflow's own authorization, as in n8n, Make and
 // Zapier (owner, 2026-12-03); a person who wants to decide adds an Approval step. So no row carries an approval note.

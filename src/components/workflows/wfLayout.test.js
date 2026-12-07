@@ -75,3 +75,29 @@ describe('tidy up lays a workflow out the way n8n does', () => {
     expect(moved[0].patch.y).toBeLessThan(0)
   })
 })
+
+describe('tidyOps: an AI Agent\'s attached nodes (ADM-1471)', () => {
+  const at = (id, type, x = 0, y = 0) => ({ id, type, position: { x, y }, data: {} })
+  const plug = (source, target, port) => ({ id: `p_${source}`, source, target, sourceHandle: 'attach', targetHandle: port })
+  it('lays the steps out, then puts the attached nodes in a row under their agent; a loose one stays put', () => {
+    const nodes = [n('t', 0, 0), { ...at('agent', 'agent.run', 900, 900) }, n('after', 50, 50),
+      at('tool', 'ai.tool', 10, 10), at('model', 'ai.model', 20, 20), at('loose', 'ai.memory', 777, 777)]
+    const edges = [{ id: '1', source: 't', target: 'agent' }, { id: '2', source: 'agent', target: 'after' },
+      plug('tool', 'agent', 'ai_tool'), plug('model', 'agent', 'ai_model')]
+    const ops = tidyOps(nodes, edges)
+    const { state } = applyWorkflowOps({ name: 'W', nodes, edges, vars: {} }, ops)
+    const pos = Object.fromEntries(state.nodes.map((x) => [x.id, x.position]))
+    // the flow stays one straight row: the attached nodes are not columns of it
+    expect(pos.t.y).toBe(pos.agent.y)
+    expect(pos.after.y).toBe(pos.agent.y)
+    expect(pos.t.x).toBeLessThan(pos.agent.x)
+    expect(pos.agent.x).toBeLessThan(pos.after.x)
+    // under the agent, Model before Tools, on one row
+    expect(pos.model.y).toBe(pos.tool.y)
+    expect(pos.model.y).toBeGreaterThan(pos.agent.y + 64)
+    expect(pos.model.x).toBeLessThan(pos.tool.x)
+    expect(Math.abs((pos.model.x + pos.tool.x + 176) / 2 - (pos.agent.x + 100))).toBeLessThanOrEqual(GRID)
+    expect(pos.loose).toEqual({ x: 777, y: 777 })
+    expect(ops.some((o) => o.id === 'loose')).toBe(false)
+  })
+})

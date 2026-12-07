@@ -26,8 +26,10 @@ export function hydrateNode(type, data) {
   if (type === 'media.generate') return hydrateMediaNode(data)
   const d = { ...(data || {}) }
   if (type === 'action.tool' || type === 'action.mcp_tool') d.params_json = JSON.stringify(d.params || {}, null, 2)
-  // Empty rather than '{}' when there is no schema: a literal {} reads as "a schema requiring nothing".
-  if (type === 'llm.call') d.output_schema_json = d.output_schema ? JSON.stringify(d.output_schema, null, 2) : ''
+  // Empty rather than '{}' when there is no schema: a literal {} reads as "a schema requiring nothing". A Model call's
+  // Structured output is a LIST of fields (ADM-1471, the shared OutputFieldsEditor), kept as it is: only a JSON Schema
+  // object (the older form) is edited as text.
+  if (type === 'llm.call' && !Array.isArray(d.output_schema)) d.output_schema_json = d.output_schema ? JSON.stringify(d.output_schema, null, 2) : ''
   if (type === 'action.http') d.json_text = d.json ? JSON.stringify(d.json, null, 2) : ''
   // Empty rather than '{}' when there are no filters: an empty filter set already means "every event".
   if (type === 'trigger.connector') {
@@ -55,7 +57,7 @@ export function serializeNode(type, data) {
     else rest.json = body
   }
   if (type === 'trigger.connector') rest.filters = workflowJson(filters_json, rest.filters || {}, {}, 'Resource filters')
-  if (type === 'llm.call') {
+  if (type === 'llm.call' && !Array.isArray(rest.output_schema)) {
     const schema = workflowJson(output_schema_json, rest.output_schema, undefined, 'Output schema')
     if (schema === undefined) delete rest.output_schema
     else rest.output_schema = schema
@@ -106,7 +108,7 @@ export function nodeBadge(type, data, { modelLabel = null } = {}) {
   if (type === 'agent.run') {
     // The workflows the step gives its agent (ADM-1399), counted on the chip.
     const n = Array.isArray(d.workflows) ? d.workflows.length : 0
-    const who = d.agent_name || `Agent #${d.agent_id}`
+    const who = d.agent_source === 'here' ? 'Built here' : (d.agent_name || `Agent #${d.agent_id}`)
     return { text: n ? `${who} · ${n} workflow${n === 1 ? '' : 's'}` : who, needsSetup: false }
   }
   if (type === 'logic.condition') return { text: 'true / false', needsSetup: false }
@@ -142,7 +144,8 @@ export function secretKeys(type) {
 export function nodeIsOff(data) { return data?.disabled === true }
 
 /** Whether the off/on control is offered for a step of this type: a trigger starts the run, so it cannot be off. */
-export function canTurnOff(type) { return !String(type || '').startsWith('trigger.') }
+// An AI Agent's attached node (ADM-1471) never runs on its own: it is detached, never turned off.
+export function canTurnOff(type) { return !String(type || '').startsWith('trigger.') && !String(type || '').startsWith('ai.') }
 
 /** What an off step does, as the card's tooltip says it. An approval step says that nobody is asked. */
 export const OFF_EXPLAINED = Object.freeze({

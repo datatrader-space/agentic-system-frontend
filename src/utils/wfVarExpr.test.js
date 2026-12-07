@@ -112,3 +112,19 @@ describe('insertListItem (a list of references, ADM-1351 phase 3)', () => {
     expect(insertListItem('{{a}}, {{old}}', 7, 14, '{{b}}').text).toBe('{{a}}, {{b}}')
   })
 })
+
+describe('ancestorIds and an AI Agent\'s attachments (ADM-1471)', () => {
+  const edges = [
+    { id: '1', source: 'trigger', target: 'fetch' }, { id: '2', source: 'fetch', target: 'agent' },
+    { id: '3', source: 'tool', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' },
+    { id: '4', source: 'model', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_model' },
+  ]
+  it('an attached node is never an earlier step of its agent', () => {
+    expect([...ancestorIds('agent', edges)].sort()).toEqual(['fetch', 'trigger'])
+  })
+  it('an attached node reads what its agent reads: the steps before the agent (not the agent itself)', () => {
+    expect([...ancestorIds('tool', edges)].sort()).toEqual(['fetch', 'trigger'])
+    const t = checkTemplateTokens('{{nodes.fetch.output.text}} {{nodes.agent.output.text}}', { nodeId: 'tool', nodeIds: ['trigger', 'fetch', 'agent', 'tool'], edges })
+    expect(t.map((x) => x.problem)).toEqual([null, 'not_upstream'])
+  })
+})

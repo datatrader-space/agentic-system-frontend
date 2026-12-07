@@ -95,9 +95,15 @@
         <FrameCodeSettings v-else-if="type === 'action.frame_code'" />
 
         <!-- ADM-1470: "Input from earlier steps" under the prompt, the same control as the Run agent step's -->
-        <SchemaForm v-else-if="type === 'llm.call'" :fields="withStepInputField(fields)" :exclude="['model_id']">
-          <template #field-input="{ id }"><StepInputField bare :id="id" /></template>
-        </SchemaForm>
+        <template v-else-if="type === 'llm.call'">
+          <SchemaForm :fields="withStepInputField(fields)" :exclude="['model_id', 'output_mode', 'output_schema_json']">
+            <template #field-input="{ id }"><StepInputField bare :id="id" /></template>
+          </SchemaForm>
+          <!-- ADM-1471: Text or Structured (the AI Agent's field editor); an older JSON output keeps its box -->
+          <ModelCallOutput />
+        </template>
+        <!-- ADM-1471: an AI Agent's Model, Memory or Tool node -->
+        <AiAttachedSettings v-else-if="isAttachedType(type)" />
 
         <template v-else-if="fields">
           <SchemaForm :fields="fields" :derive="derive" />
@@ -166,6 +172,9 @@ import FrameCodeSettings from './FrameCodeSettings.vue'
 import FrameTriggerSettings from './FrameTriggerSettings.vue'
 import StepInputField from './StepInputField.vue'
 import { withStepInputField } from './stepInput'
+import ModelCallOutput from './ModelCallOutput.vue'
+import AiAttachedSettings from './AiAttachedSettings.vue'
+import { isAttachedType } from '../aiAttach'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
 

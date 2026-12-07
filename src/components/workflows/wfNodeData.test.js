@@ -115,3 +115,12 @@ describe('nodeBadge: a Tool step\'s model', () => {
     expect(nodeBadge('action.tool', { tool: 'GENERATE_VIDEO', params: {} }, { modelLabel }).text).toBe('GENERATE_VIDEO')
   })
 })
+
+describe('an AI Agent and its attached nodes (ADM-1471)', () => {
+  it('an attached node is never turned off; an agent built here is set up by its task alone', () => {
+    expect(canTurnOff('ai.tool')).toBe(false)
+    expect(canTurnOff('agent.run')).toBe(true)
+    expect(nodeBadge('agent.run', { agent_source: 'here', prompt: 'p' })).toEqual({ text: 'Built here', needsSetup: false })
+    expect(nodeBadge('agent.run', { agent_source: 'here' }).needsSetup).toBe(true)
+  })
+})

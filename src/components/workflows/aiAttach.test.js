@@ -1,0 +1,197 @@
+// An AI Agent's attached Model, Memory and Tool nodes (ADM-1471 part A): the graph rules, the Tool node made from a
+// picker item, "Let the agent decide", the builder's own checks and where tidy up puts them.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn() }))
+vi.mock('@/services/api', () => ({ default: api }))
+
+const {
+  AI_PORTS, agentDecides, agentDecidesPatch, agentOf, attachConnectionValid, attachOps, attachToolOps, attachedBadge,
+  attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isToolItem, missingFixed, portIsFree, toolDataFromItem, toolRef,
+} = await import('./aiAttach')
+const { loadToolInputs, resetToolInputs, toolInputsState } = await import('./settings/toolInputs')
+const { applyWorkflowOps } = await import('@/composables/useWorkflowDoc')
+
+const agent = (id = 'agent', x = 400, y = 200) => ({ id, type: 'agent.run', position: { x, y }, data: { prompt: 'p' } })
+const att = (id, type, data = {}) => ({ id, type, position: { x: 0, y: 0 }, data })
+const plug = (source, target, port) => ({ id: `e_${source}_attach_${target}`, source, target, sourceHandle: 'attach', targetHandle: port })
+
+const INPUTS = [
+  { name: 'jql', type: 'string', required: true },
+  { name: 'max_results', type: 'int', required: false },
+  { name: 'path.issueIdOrKey', type: 'string', required: true, wrapper: 'path' },
+  { name: 'model', type: 'string', required: false, required_when: 'no_agent' },
+]
+
+beforeEach(() => { resetToolInputs(); api.getWorkflowToolInputs.mockReset() })
+
+describe('the ports and the attachment edges', () => {
+  it('has Model, Memory and Tools ports, left to right; only Tools takes many', () => {
+    expect(AI_PORTS.map((p) => [p.id, p.type, p.label, p.many])).toEqual([
+      ['ai_model', 'ai.model', 'Model', false], ['ai_memory', 'ai.memory', 'Memory', false], ['ai_tool', 'ai.tool', 'Tools', true],
+    ])
+  })
+  it('knows an attachment edge by its handles, and finds what is plugged in where', () => {
+    const nodes = [agent(), att('m', 'ai.model'), att('t1', 'ai.tool'), att('t2', 'ai.tool'), att('loose', 'ai.memory')]
+    const edges = [plug('m', 'agent', 'ai_model'), plug('t1', 'agent', 'ai_tool'), plug('t2', 'agent', 'ai_tool'), { id: 'x', source: 'a', target: 'agent' }]
+    expect(isAttachEdge(edges[0])).toBe(true)
+    expect(isAttachEdge(edges[3])).toBe(false)
+    const a = attachmentsOf('agent', nodes, edges)
+    expect(a.ai_model.map((n) => n.id)).toEqual(['m'])
+    expect(a.ai_tool.map((n) => n.id)).toEqual(['t1', 't2'])
+    expect(a.ai_memory).toEqual([])
+    expect(agentOf('t2', edges)).toBe('agent')
+    expect(agentOf('loose', edges)).toBeNull()
+    expect(portIsFree('agent', 'ai_model', nodes, edges)).toBe(false)
+    expect(portIsFree('agent', 'ai_memory', nodes, edges)).toBe(true)
+    expect(portIsFree('agent', 'ai_tool', nodes, edges)).toBe(true)
+  })
+})
+
+describe('attachConnectionValid: a port takes only its own kind of node', () => {
+  const nodes = [agent(), agent('other'), att('m', 'ai.model'), att('m2', 'ai.model'), att('mem', 'ai.memory'), att('t', 'ai.tool'),
+    { id: 'step', type: 'action.http', position: { x: 0, y: 0 }, data: {} }]
+  const c = (source, target, targetHandle, sourceHandle = 'attach') => ({ source, target, sourceHandle, targetHandle })
+  it('accepts each attached node on its matching port of an AI Agent', () => {
+    expect(attachConnectionValid(c('m', 'agent', 'ai_model'), nodes, [])).toBe(true)
+    expect(attachConnectionValid(c('mem', 'agent', 'ai_memory'), nodes, [])).toBe(true)
+    expect(attachConnectionValid(c('t', 'agent', 'ai_tool'), nodes, [])).toBe(true)
+  })
+  it('refuses the wrong port, a step that is not an AI Agent, and a step connection onto a port', () => {
+    expect(attachConnectionValid(c('m', 'agent', 'ai_tool'), nodes, [])).toBe(false)
+    expect(attachConnectionValid(c('t', 'step', null), nodes, [])).toBe(false)
+    expect(attachConnectionValid(c('step', 'agent', 'ai_tool', null), nodes, [])).toBe(false)
+  })
+  it('a one-node port takes one; an attached node is on one agent at a time', () => {
+    const edges = [plug('m', 'agent', 'ai_model')]
+    expect(attachConnectionValid(c('m2', 'agent', 'ai_model'), nodes, edges)).toBe(false)
+    expect(attachConnectionValid(c('m', 'other', 'ai_model'), nodes, edges)).toBe(false)
+    expect(attachConnectionValid(c('m2', 'other', 'ai_model'), nodes, edges)).toBe(true)
+  })
+  it('leaves an ordinary step connection to the canvas (null)', () => {
+    expect(attachConnectionValid({ source: 'step', target: 'agent', sourceHandle: null, targetHandle: null }, nodes, [])).toBeNull()
+  })
+})
+
+describe('attachOps: the + under a port', () => {
+  it('adds the node under the agent and plugs it in, as one history entry', () => {
+    const a = agent()
+    const { node, ops } = attachOps(a, 'ai.memory', { mode: 'run' }, { nodes: [a], edges: [] })
+    expect(node.type).toBe('ai.memory')
+    expect(node.position.y).toBeGreaterThan(a.position.y + 64)
+    const { state } = applyWorkflowOps({ name: 'W', nodes: [a], edges: [], vars: {} }, ops)
+    expect(state.edges).toEqual([{ id: expect.any(String), source: node.id, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_memory' }])
+  })
+  it('refuses a second model, and a node under a step that is not an AI Agent', () => {
+    const a = agent()
+    const nodes = [a, att('m', 'ai.model')]
+    expect(() => attachOps(a, 'ai.model', {}, { nodes, edges: [plug('m', 'agent', 'ai_model')] })).toThrow(/already has a model/)
+    expect(() => attachOps({ id: 's', type: 'action.http', position: { x: 0, y: 0 } }, 'ai.tool', {})).toThrow(/Only an AI Agent/)
+  })
+})
+
+describe('a Tool node from a picker item', () => {
+  it('an app action, an MCP tool and a sub-workflow; the agent decides every input it knows', () => {
+    expect(toolDataFromItem({ kind: 'tool', toolName: 'JIRA_SEARCH', label: 'Search issues' }, { inputs: INPUTS })).toMatchObject({
+      tool_type: 'action.tool', tool: 'JIRA_SEARCH', label: 'Search issues', params: {}, connection: null,
+      agent_decides: ['jql', 'max_results', 'path.issueIdOrKey', 'model'],
+    })
+    expect(toolDataFromItem({ kind: 'mcp-tool', serverId: 4, serverName: 'Shop', toolName: 'MCP_SHOP_LIST_ORDERS', label: 'List orders' })).toMatchObject({
+      tool_type: 'action.mcp_tool', server_id: 4, server_name: 'Shop', tool_name: 'MCP_SHOP_LIST_ORDERS', label: 'Shop: List orders',
+    })
+    const wf = toolDataFromItem({ kind: 'node', nodeType: 'action.subworkflow', label: 'Run workflow' })
+    expect(wf).toMatchObject({ tool_type: 'action.subworkflow', workflow_id: null })
+    expect(wf).not.toHaveProperty('agent_decides')
+  })
+  it('without loaded inputs leaves agent_decides out, which means the same: every input is the agent\'s', () => {
+    const d = toolDataFromItem({ kind: 'tool', toolName: 'JIRA_SEARCH' })
+    expect(d).not.toHaveProperty('agent_decides')
+    expect([...agentDecides(INPUTS, d)]).toEqual(['jql', 'max_results', 'path.issueIdOrKey', 'model'])
+  })
+  it('refuses a step that is not a tool', () => {
+    expect(isToolItem({ kind: 'node', nodeType: 'logic.delay' })).toBe(false)
+    expect(isToolItem({ kind: 'mcp-server' })).toBe(false)
+    expect(() => toolDataFromItem({ kind: 'node', nodeType: 'logic.delay' })).toThrow(/tool is an app/)
+  })
+  it('attachToolOps reads the tool\'s loaded inputs (and asks for them otherwise)', async () => {
+    api.getWorkflowToolInputs.mockResolvedValue({ data: { inputs: INPUTS } })
+    const a = agent()
+    const first = attachToolOps({ kind: 'tool', toolName: 'JIRA_SEARCH' }, a, { nodes: [a], edges: [] })
+    expect(first.node.data).not.toHaveProperty('agent_decides')
+    await loadToolInputs('JIRA_SEARCH')
+    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('JIRA_SEARCH')
+    const second = attachToolOps({ kind: 'tool', toolName: 'JIRA_SEARCH' }, a, { nodes: [a], edges: [] })
+    expect(second.node.data.agent_decides).toEqual(['jql', 'max_results', 'path.issueIdOrKey', 'model'])
+    expect(second.ops[1].edge).toMatchObject({ target: 'agent', targetHandle: 'ai_tool', sourceHandle: 'attach' })
+  })
+  it('an MCP tool\'s inputs are asked for with its server', async () => {
+    api.getWorkflowToolInputs.mockResolvedValue({ data: { inputs: [] } })
+    expect(toolRef({ tool_type: 'action.mcp_tool', server_id: 4, tool_name: 'list_orders' })).toEqual({ tool: 'list_orders', serverId: 4 })
+    await loadToolInputs('list_orders', { serverId: 4 })
+    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('list_orders', 4)
+    expect(toolInputsState('list_orders', 4).items).toEqual([])
+  })
+})
+
+describe('Let the agent decide', () => {
+  const data = { tool_type: 'action.tool', tool: 'JIRA_SEARCH', params: { jql: 'project = ADM', path: { issueIdOrKey: 'ADM-1' } } }
+  it('absent: the inputs without a fixed value are the agent\'s', () => {
+    expect([...agentDecides(INPUTS, data)]).toEqual(['max_results', 'model'])
+  })
+  it('turning it on writes the explicit list and removes the fixed value (it would never be sent)', () => {
+    const p = { name: 'path.issueIdOrKey', wrapper: 'path', field: 'issueIdOrKey' }
+    const patch = agentDecidesPatch(INPUTS, data, p, true)
+    expect(patch.agent_decides).toEqual(['max_results', 'path.issueIdOrKey', 'model'])
+    expect(patch.params).toEqual({ jql: 'project = ADM' })
+  })
+  it('turning it off keeps the params as they are: the person gives the value next', () => {
+    const patch = agentDecidesPatch(INPUTS, { ...data, agent_decides: ['max_results', 'model'] }, { name: 'model' }, false)
+    expect(patch.agent_decides).toEqual(['max_results'])
+    expect(patch).not.toHaveProperty('params')
+  })
+  it('a required input set here without a value is missing; one the agent decides is not; required_when no_agent never is', () => {
+    const d = { tool_type: 'action.tool', tool: 'X', params: { jql: '' }, agent_decides: ['max_results'] }
+    expect(missingFixed(INPUTS, d).map((m) => m.input)).toEqual(['jql', 'path.issueIdOrKey'])
+    expect(missingFixed(INPUTS, { ...d, agent_decides: ['jql', 'path.issueIdOrKey'] })).toEqual([])
+  })
+})
+
+describe('what the builder sees before the server', () => {
+  it('an attached node with no agent, a Tool with no tool, and a required fixed input left empty', () => {
+    const nodes = [agent(), att('loose', 'ai.memory', { mode: 'run' }), att('empty', 'ai.tool', { tool_type: 'action.tool' }),
+      att('jira', 'ai.tool', { tool_type: 'action.tool', tool: 'JIRA_SEARCH', agent_decides: ['max_results'] }),
+      att('wf', 'ai.tool', { tool_type: 'action.subworkflow' })]
+    const edges = [plug('empty', 'agent', 'ai_tool'), plug('jira', 'agent', 'ai_tool'), plug('wf', 'agent', 'ai_tool')]
+    const found = attachedIssues(nodes, edges, (d) => (d.tool === 'JIRA_SEARCH' ? INPUTS : null))
+    expect(found.map((i) => [i.node_id, i.code, i.path])).toEqual([
+      ['loose', 'attach.not_connected', ''],
+      ['empty', 'config.missing', 'data.tool'],
+      ['jira', 'tool.missing_input', 'data.params.jql'],
+      ['jira', 'tool.missing_input', 'data.params.path.issueIdOrKey'],
+      ['wf', 'config.missing', 'data.workflow_id'],
+    ])
+    expect(found[0].message).toBe("Connect this node to an AI Agent's Memory port.")
+  })
+  it('the card\'s badge line', () => {
+    expect(attachedBadge('ai.model', {})).toEqual({ text: 'Default model', needsSetup: false })
+    expect(attachedBadge('ai.memory', { mode: 'conversation', key: '{{trigger.chat_id}}', turns: 20 }).text).toBe('Last 20 turns')
+    expect(attachedBadge('ai.memory', { mode: 'conversation', key: '' }).needsSetup).toBe(true)
+    expect(attachedBadge('ai.tool', { tool_type: 'action.tool' })).toEqual({ text: 'Needs setup', needsSetup: true })
+    expect(attachedBadge('ai.tool', { tool_type: 'action.tool', tool: 'JIRA_SEARCH' }).text).toBe('JIRA_SEARCH')
+  })
+})
+
+describe('attachedPlaces: a row under the agent', () => {
+  it('Model, Memory, then Tools left to right, centred under the agent; a loose one is not placed', () => {
+    const nodes = [agent(), att('t', 'ai.tool'), att('m', 'ai.model'), att('mem', 'ai.memory'), att('loose', 'ai.tool')]
+    const edges = [plug('t', 'agent', 'ai_tool'), plug('m', 'agent', 'ai_model'), plug('mem', 'agent', 'ai_memory')]
+    const places = attachedPlaces(nodes, edges, { agent: { x: 400, y: 200 } }, {})
+    expect(Object.keys(places)).toEqual(['m', 'mem', 't'])
+    expect(places.m.x).toBeLessThan(places.mem.x)
+    expect(places.mem.x).toBeLessThan(places.t.x)
+    expect(places.m.y).toBe(places.t.y)
+    expect(places.m.y).toBeGreaterThan(264)
+    // centred: the row's middle is the agent's middle (x 400 + 100)
+    expect((places.m.x + places.t.x + 176) / 2).toBe(500)
+  })
+})

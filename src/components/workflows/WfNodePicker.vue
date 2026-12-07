@@ -85,6 +85,7 @@ const searchInput = () => (popBody.value || sheetBody.value)?.querySelector('inp
 const title = computed(() => {
   const m = props.ctx?.mode
   if (isTriggerMode(props.ctx)) return 'Add a trigger'
+  if (m === 'attach') return 'Add a tool for the agent'
   if (m === 'insert') return 'Insert a step'
   if (m === 'from' || m === 'into') return 'Add a connected step'
   return 'Add a step'

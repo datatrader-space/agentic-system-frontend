@@ -70,6 +70,9 @@ import '@xyflow/vue/style.css'
 import WfNode from './WfNode.vue'
 import WfNote from './WfNote.vue'
 import WfEdge from './WfEdge.vue'
+import WfAttachedNode from './WfAttachedNode.vue'
+import { AI_PORTS, attachConnectionValid, isAttachEdge } from './aiAttach'
+import { aiCanvasContext } from './wfAiCanvas'
 import { WF_CANVAS } from './wfCanvasContext'
 import { GRID, tidyOps } from './wfLayout'
 import { nodeTitle } from './wfNodeData'
@@ -107,7 +110,9 @@ const ARIA_LABELS = { 'handle.ariaLabel': undefined }
 const NOTE_TYPE = 'wf-note'
 const NOTE_PREFIX = 'note:'
 const isNoteId = (id) => String(id || '').startsWith(NOTE_PREFIX)
-const nodeTypes = { ...Object.fromEntries(WF_TYPES.map((t) => [t, markRaw(WfNode)])), [NOTE_TYPE]: markRaw(WfNote) }
+// An AI Agent's attached nodes (Model, Memory, Tool: ADM-1471, aiAttach.js) are drawn as small attached cards.
+const ATTACHED_CARDS = Object.fromEntries(AI_PORTS.map((p) => [p.type, markRaw(WfAttachedNode)]))
+const nodeTypes = { ...Object.fromEntries(WF_TYPES.map((t) => [t, markRaw(WfNode)])), ...ATTACHED_CARDS, [NOTE_TYPE]: markRaw(WfNote) }
 const edgeTypes = { wf: markRaw(WfEdge) }
 
 // ── what is drawn ──
@@ -179,7 +184,7 @@ const edgeViews = computed(() => {
     const src = states.value[e.source]
     const ran = !ghost && src?.status === 'succeeded' && !!states.value[e.target]?.status
     out[e.id] = {
-      ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target),
+      ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target), attach: isAttachEdge(e),
       items: ran ? itemsOf(src.output) : null,
       mark: edgeMarks.value[e.id] || (ghost ? 'add' : null),
       hunk: hunkById.value[e.id] ?? null,
@@ -263,6 +268,7 @@ provide(WF_CANVAS, {
   reject: (i) => props.proposal?.reject(i),
   noteChange: (id, patch, label = 'Edit note') => { if (!props.readOnly) runNote(label, [{ op: 'update_note', id, patch }]) },
   noteRemove: (id) => { if (!props.readOnly && runNote('Delete note', [{ op: 'remove_note', id }])) emit('announce', 'Note deleted.') },
+  ...aiCanvasContext({ nodes: () => docNodes.value, edges: () => docEdges.value, readOnly: () => props.readOnly, history: props.history, emit }),
 })
 function runNote(label, ops) {
   try {
@@ -283,6 +289,9 @@ function isValidConnection(c) {
   if (ghostNodeIds.value.has(c.source) || ghostNodeIds.value.has(c.target)) return false
   const handle = c.sourceHandle || null
   if (docEdges.value.some((e) => e.source === c.source && e.target === c.target && (e.sourceHandle || null) === handle)) return false
+  // An AI Agent's port takes only its own kind of attached node (aiAttach.js); a step connection never lands on one.
+  const attach = attachConnectionValid(c, docNodes.value, docEdges.value)
+  if (attach !== null) return attach
   // No loops: the engine runs a graph without cycles, so a connection back to an ancestor is refused here.
   return !ancestorIds(c.source, docEdges.value).has(c.target)
 }

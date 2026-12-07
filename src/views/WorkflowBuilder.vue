@@ -381,6 +381,7 @@ import { WorkflowInputError } from '@/utils/workflowInput'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
+import { attachToolOps } from '@/components/workflows/aiAttach'
 import { withInputPrefill } from '@/components/workflows/settings/stepInput'
 import { issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
 import { useStepConnections } from '@/components/workflows/wfConnections'
@@ -568,14 +569,19 @@ function addFromPicker({ item, agent }) {
   let node
   let ops
   try {
-    node = createNode(item, { existingIds: nodes.map((n) => n.id), position: placeFor({ ...ctx, position }, nodes, doc.edges.value), agent })
-    // A Model call or Run agent step connected after another reads that step's output (ADM-1470, stepInput.js).
-    ops = withInputPrefill(connectOps(ctx, node, doc.edges.value), nodes)
+    if (ctx.mode === 'attach') {
+      // An AI Agent's Tools + (ADM-1471, aiAttach.js): the action becomes the agent's Tool node, plugged into its port.
+      ({ node, ops } = attachToolOps(item, nodes.find((n) => n.id === ctx.target?.nodeId), { nodes, edges: doc.edges.value }))
+    } else {
+      node = createNode(item, { existingIds: nodes.map((n) => n.id), position: placeFor({ ...ctx, position }, nodes, doc.edges.value), agent })
+      // A Model call or Run agent step connected after another reads that step's output (ADM-1470, stepInput.js).
+      ops = withInputPrefill(connectOps(ctx, node, doc.edges.value), nodes)
+    }
   } catch (e) {
     notify.error(e.message)
     return
   }
-  if (!apply(ctx.mode === 'insert' ? 'Insert step' : 'Add step', ops)) return
+  if (!apply(ctx.mode === 'insert' ? 'Insert step' : ctx.mode === 'attach' ? 'Add tool' : 'Add step', ops)) return
   pushRecent(item.id)
   pickerOpen.value = false
   announce(`Added ${nodeTitle(node.type, node.data)}.`)

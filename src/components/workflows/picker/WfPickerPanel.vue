@@ -235,6 +235,7 @@ import {
   triggerSteps,
 } from './wfApps'
 import { connectApp } from './wfAppConnect'
+import { NOT_A_TOOL, isToolItem } from '../aiAttach'
 import { frameStepLabels } from '../wfFrame'
 
 const props = defineProps({
@@ -255,7 +256,10 @@ const root = ref(null)
 const searchEl = ref(null)
 const agentSelect = ref(null)
 const search = ref('')
-const section = ref('all')
+// Opened from an AI Agent's Tools + (ADM-1471, ctx.mode 'attach'): it opens on the apps, and adds the chosen action as
+// the agent's tool (an MCP tool needs no agent chosen: the AI Agent is its agent).
+const attachMode = computed(() => props.ctx?.mode === 'attach')
+const section = ref(attachMode.value ? 'apps' : 'all')
 // The heading over a tab's apps.
 const APP_HEADINGS = { starred: 'Starred apps', all: 'Apps and tools', apps: 'Apps', tools: 'Built-in tools', mcp: 'MCP servers' }
 const appKey = ref(null)
@@ -340,7 +344,8 @@ function closeApp() {
 // ── choosing ──
 function choose(item) {
   if (!item || item.disabled) return
-  if (item.kind === 'mcp-tool') {
+  if (attachMode.value && !isToolItem(item)) { notify.error(NOT_A_TOOL); return }
+  if (item.kind === 'mcp-tool' && !attachMode.value) {
     mcpPick.value = item
     mcpAgentId.value = null
     nextTick(() => agentSelect.value?.focus())

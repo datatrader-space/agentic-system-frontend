@@ -1,0 +1,37 @@
+/* An AI Agent's ports and its attached Model, Memory and Tool nodes (ADM-1471 part A, aiAttach.js). Tokens only: the
+   colours are the builder's own (workflow-builder.css), the agent category's violet for the ports and the lines. */
+
+/* ── the three ports under an AI Agent card (WfAiPorts.vue) ── */
+.wfb-root .wf-h.wf-h--ai{width:10px;height:10px;min-width:10px;min-height:10px;border-radius:2px;border-color:var(--wf-cat-agent);background:var(--wf-surface);transform:translate(-50%,50%) rotate(45deg)}
+.wfb-root .wf-h.wf-h--ai:hover,.wfb-root .wf-h.wf-h--ai.connecting{border-color:var(--wf-accent);background:var(--wf-accent)}
+.wf-ai-port-label{position:absolute;bottom:-24px;z-index:1;transform:translateX(-50%);padding:0 4px;border-radius:4px;background:var(--wf-canvas);color:var(--wf-ink-soft);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;pointer-events:none}
+.wf-plus.wf-plus--ai{top:auto;right:auto;bottom:-62px;transform:translateX(-50%)}
+.wf-plus.wf-plus--ai::before{border-style:dashed;border-color:var(--wf-cat-agent)}
+.wf-plus.wf-plus--ai::after{top:auto;right:auto;bottom:100%;left:50%;width:2px;height:6px;transform:translateX(-50%)}
+/* The agent's "on error" output moves right, so the three ports have the bottom edge to themselves. */
+.wfb-root .wf-node.has-ai-ports .wf-h--error{left:88%}
+.wf-node.has-ai-ports .wf-h-label--error{left:calc(88% + 10px)}
+.wf-node.has-ai-ports .wf-plus--error{left:88%}
+
+/* ── an attached card (WfAttachedNode.vue): a pill, smaller than a step ── */
+.wf-att{position:relative;display:flex;align-items:center;gap:8px;width:176px;height:48px;padding:0 14px 0 6px;border:1px solid var(--wf-line-2);border-radius:24px;background:var(--wf-surface);color:var(--wf-ink);box-shadow:0 1px 3px var(--wf-shadow-tint);transition:box-shadow .15s,border-color .15s}
+.wf-att:hover{border-color:var(--wf-edge)}
+.wf-att.is-selected{border-color:var(--wf-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--wf-accent) 22%,transparent)}
+.wf-att.is-invalid{border:2px dashed var(--wf-danger-ink)}
+.wf-att.is-ghost{border:2px dashed var(--wf-success-ink);background:color-mix(in srgb,var(--wf-success-soft) 60%,var(--wf-surface))}
+.wf-att__tile{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;background:var(--wf-node-cat-soft);color:var(--wf-node-cat)}
+.wf-att__tile svg{width:16px;height:16px}
+.wf-att__body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.wf-att__title{overflow:hidden;font-size:12px;font-weight:600;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+.wf-att__badge{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;font-size:11px;line-height:1.3;color:var(--wf-muted);text-overflow:ellipsis;white-space:nowrap}
+.wf-att__badge.is-setup{color:var(--wf-warn-ink);font-weight:550}
+.wf-att__badge svg{width:12px;height:12px;flex-shrink:0}
+.wf-att__problem{position:absolute;top:-9px;right:-6px;display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--wf-line-2);border-radius:50%;background:var(--wf-surface);color:var(--wf-status-failed)}
+.wf-att__problem svg{width:14px;height:14px}
+.wfb-root .wf-h.wf-h--attach{border-color:var(--wf-cat-agent);border-radius:2px;transform:translate(-50%,-50%) rotate(45deg)}
+
+/* ── the dashed line from an attached card up to its agent (WfEdge.vue `is-attach`) ── */
+.wfb-root .wf-edge.is-attach:not(.is-ghost){stroke:var(--wf-cat-agent);stroke-width:1.5;stroke-dasharray:5 4}
+.wfb-root .vue-flow__edge.selected .wf-edge.is-attach:not(.is-ghost){stroke:var(--wf-accent);stroke-width:2.5}
+
+@media (pointer:coarse){.wfb-root .wf-plus.wf-plus--ai{width:44px;height:44px}}

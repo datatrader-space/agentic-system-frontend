@@ -21,8 +21,9 @@ const CONFIGURED = {
   // A camera event's camera and event name are both optional (blank = any camera of the workspace, any event; plan
   // §10.4, ADM-1448): the trigger is ready as it is dropped.
   'trigger.training.stream_event': () => true,
-  // A built-in agent step (ADM-1471) runs its built-in agent: it needs its task and its project instead.
-  'agent.run': (d) => (d.preset ? presetConfigured(d) : !!(d.agent_id && (d.prompt || '').trim())),
+  // A built-in agent step (ADM-1471) runs its built-in agent: it needs its task and its project instead. An AI Agent
+  // is a saved agent (agent_id) or built here (agent_source "here": its model and instructions on the step).
+  'agent.run': (d) => (d.preset ? presetConfigured(d) : !!((d.agent_source === 'here' || d.agent_id) && (d.prompt || '').trim())),
   'action.tool': (d) => !!d.tool,
   'action.mcp_tool': (d) => !!(d.agent_id && d.server_id && d.tool_name),
   // Code typed in the step or a saved script (the engine runs either, executor `_run_script`). Only script_id was

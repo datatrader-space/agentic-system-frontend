@@ -1,0 +1,331 @@
+// An AI Agent step's attached nodes (ADM-1471 part A, agentic-docs/WORKFLOW_AI_STEPS_PLAN.md "2. AI Agent"), n8n
+// cluster style. Pure, so the graph rules are tested without a DOM.
+//
+// THE GRAPH. An attached node is a real node in graph.nodes, of type `ai.model`, `ai.memory` or `ai.tool`. It never
+// runs: the server leaves it out of the run's order. It is attached by an ordinary edge
+//   { id, source: <attached node>, target: <agent.run step>, sourceHandle: 'attach', targetHandle: 'ai_model' | 'ai_memory' | 'ai_tool' }
+// The agent card has three ports underneath (WfAiPorts.vue): Model (one node), Memory (one node) and Tools (many). An
+// attached card (WfAttachedNode.vue) has one handle, `attach`, on its top. An attachment is never data flow: it is
+// left out of what a step reads from the steps before it (wfVarExpr.ancestorIds, stepInput.withInputPrefill) and is
+// drawn dashed (WfEdge.vue).
+//
+// DATA (the server reads exactly these keys):
+//   ai.model   { model_id: null | <id or model id> }   empty: a saved agent's own model, else the platform default
+//   ai.memory  { mode: 'run' | 'conversation', key: '{{trigger.chat_id}}', turns: 20 }
+//   ai.tool    { label, tool_type: 'action.tool' | 'action.mcp_tool' | 'action.subworkflow', tool, server_id, server_name,
+//                tool_name, workflow_id, workflow_name, params (fixed values, a Tool step's shape), agent_decides
+//                (the inputs the agent fills; ABSENT = every input without a fixed value), connection }
+import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
+import { wfDef } from '@/config/wfNodeDefinitions'
+import { hasValue, inputsAsParameters, loadToolInputs, toolInputsState } from './settings/toolInputs'
+import { paramValue, paramsOf, withParam } from './settings/toolParams'
+
+export const AGENT_TYPE = 'agent.run'
+export const ATTACH_HANDLE = 'attach'
+
+/** The three ports of an AI Agent card, left to right: id, the attached node type, its label and how many it takes. */
+export const AI_PORTS = Object.freeze([
+  Object.freeze({ id: 'ai_model', type: 'ai.model', label: 'Model', many: false }),
+  Object.freeze({ id: 'ai_memory', type: 'ai.memory', label: 'Memory', many: false }),
+  Object.freeze({ id: 'ai_tool', type: 'ai.tool', label: 'Tools', many: true }),
+])
+const PORT_OF_TYPE = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.type, p])))
+const PORT_BY_ID = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.id, p])))
+
+/** The size of an attached card on the canvas (WfAttachedNode.vue draws it at this size). */
+export const ATTACHED_WIDTH = 176
+export const ATTACHED_HEIGHT = 48
+const ROW_GAP = 16
+// How far below the agent card's bottom the attached row starts: room for the port labels and their + buttons.
+const ROW_DROP = 72
+
+/** Whether a node type is an attached node (never a step of its own). */
+export function isAttachedType(type) { return Object.prototype.hasOwnProperty.call(PORT_OF_TYPE, type) }
+/** The port an attached node type plugs into ({ id, type, label, many }), or null. */
+export const portOfType = (type) => PORT_OF_TYPE[type] || null
+/** The port with this handle id, or null. */
+export const portById = (id) => PORT_BY_ID[id] || null
+/** Whether a node type shows the three ports (an AI Agent step). */
+export const hasAiPorts = (type) => type === AGENT_TYPE
+
+/** Whether an edge is an attachment (never data flow), from its handles alone. */
+export function isAttachEdge(edge) {
+  if (!edge) return false
+  return edge.sourceHandle === ATTACH_HANDLE || String(edge.targetHandle || '').startsWith('ai_')
+}
+
+/** The attachment edge of an attached node (its first), or null. */
+export const attachEdgeOf = (nodeId, edges) => (edges || []).find((e) => e.source === nodeId && isAttachEdge(e)) || null
+
+/** The AI Agent an attached node is attached to (its id), or null. */
+export function agentOf(nodeId, edges) { return attachEdgeOf(nodeId, edges)?.target ?? null }
+
+/** The nodes attached to an agent, by port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes] } in edge order. */
+export function attachmentsOf(agentId, nodes, edges) {
+  const out = Object.fromEntries(AI_PORTS.map((p) => [p.id, []]))
+  const byId = new Map((nodes || []).map((n) => [n.id, n]))
+  for (const e of edges || []) {
+    if (e.target !== agentId || !isAttachEdge(e) || !out[e.targetHandle]) continue
+    const n = byId.get(e.source)
+    if (n && !out[e.targetHandle].includes(n)) out[e.targetHandle].push(n)
+  }
+  return out
+}
+
+/** Whether a port of an agent takes another node (Model and Memory take one; Tools any number). */
+export function portIsFree(agentId, portId, nodes, edges) {
+  const port = portById(portId)
+  if (!port) return false
+  return port.many || !(attachmentsOf(agentId, nodes, edges)[portId] || []).length
+}
+
+/**
+ * How a connection being drawn is judged when it touches an AI port or an attached node: true or false, or null when it
+ * is an ordinary step connection (the canvas's own rules decide). An attached node plugs only into the matching port of
+ * an AI Agent (Model into Model ...), a one-node port takes one, and an attached node is on one agent at a time.
+ */
+export function attachConnectionValid(c, nodes, edges) {
+  const byId = new Map((nodes || []).map((n) => [n.id, n]))
+  const source = byId.get(c?.source)
+  const target = byId.get(c?.target)
+  const touchesPort = c?.sourceHandle === ATTACH_HANDLE || String(c?.targetHandle || '').startsWith('ai_')
+  const touchesAttached = isAttachedType(source?.type) || isAttachedType(target?.type)
+  if (!touchesPort && !touchesAttached) return null
+  if (!source || !target || !isAttachedType(source.type) || !hasAiPorts(target.type)) return false
+  const port = portOfType(source.type)
+  if ((c.targetHandle || null) !== port.id || (c.sourceHandle || ATTACH_HANDLE) !== ATTACH_HANDLE) return false
+  if (attachEdgeOf(source.id, edges)) return false
+  return portIsFree(target.id, port.id, nodes, edges)
+}
+
+/** The attachment edge from an attached node to its agent's port. */
+export function attachEdge(nodeId, agentId, portId, edges) {
+  return {
+    id: newEdgeId(nodeId, agentId, (edges || []).map((e) => e.id), ATTACH_HANDLE),
+    source: nodeId, target: agentId, sourceHandle: ATTACH_HANDLE, targetHandle: portId,
+  }
+}
+
+/** Where a new attached node goes: in the row under its agent, after the nodes already there. */
+export function attachPosition(agent, portId, nodes, edges) {
+  const att = attachmentsOf(agent.id, nodes, edges)
+  const slot = AI_PORTS.reduce((n, p) => n + (att[p.id] || []).length, 0)
+  const x = (agent.position?.x || 0) - 88 + slot * (ATTACHED_WIDTH + ROW_GAP)
+  const y = (agent.position?.y || 0) + 64 + ROW_DROP
+  return { x: Math.round(x), y: Math.round(y) }
+}
+
+/** The default data of a new Model or Memory node (the registry's defaults first, then these). */
+export function attachedDefaults(type, registryDefaults = {}) {
+  const base = registryDefaults && typeof registryDefaults === 'object' ? JSON.parse(JSON.stringify(registryDefaults)) : {}
+  if (type === 'ai.model') return { model_id: null, ...base }
+  if (type === 'ai.memory') return { mode: 'conversation', key: '{{trigger.chat_id}}', turns: 20, ...base }
+  if (type === 'ai.tool') return { tool_type: 'action.tool', params: {}, connection: null, ...base }
+  return base
+}
+
+/**
+ * The operations that add an attached node of `type` under `agent` and plug it into its port (one history entry):
+ * { node, ops }. Throws when the port takes no more.
+ */
+export function attachOps(agent, type, data, { nodes = [], edges = [] } = {}) {
+  const port = portOfType(type)
+  if (!port || !agent || !hasAiPorts(agent.type)) throw new Error('Only an AI Agent step takes a model, a memory or tools.')
+  if (!portIsFree(agent.id, port.id, nodes, edges)) throw new Error(`This agent already has a ${port.label.toLowerCase()}. Open it to change it.`)
+  const node = {
+    id: newNodeId(type, (nodes || []).map((n) => n.id)), type,
+    position: attachPosition(agent, port.id, nodes, edges), data: { ...(data || {}) },
+  }
+  const edge = attachEdge(node.id, agent.id, port.id, edges)
+  return { node, ops: [{ op: 'add_node', node }, { op: 'add_edge', edge }] }
+}
+
+// ── a Tool node from what the apps picker offers ──
+
+/** Whether a picker item can be an agent's tool: an app's action, an MCP tool, or a sub-workflow. */
+export function isToolItem(item) {
+  if (!item) return false
+  if (item.kind === 'tool' || item.kind === 'mcp-tool') return true
+  return item.kind === 'node' && item.nodeType === 'action.subworkflow'
+}
+export const NOT_A_TOOL = 'An agent\'s tool is an app\'s action, an MCP tool or a sub-workflow. Choose one of those.'
+
+/**
+ * The data of a Tool node for a picker item (wfApps.actionItem / a step item). `inputs` (the tool's inputs, when they are
+ * already loaded) make every input the agent's: agent_decides lists them all. Without them agent_decides is left out,
+ * which means the same thing (every input without a fixed value is the agent's).
+ */
+export function toolDataFromItem(item, { inputs = null, defaults = {} } = {}) {
+  if (!isToolItem(item)) throw new Error(NOT_A_TOOL)
+  const base = attachedDefaults('ai.tool', defaults)
+  let data
+  if (item.kind === 'tool') {
+    data = { ...base, tool_type: 'action.tool', tool: item.toolName, label: item.label || item.toolName }
+  } else if (item.kind === 'mcp-tool') {
+    data = {
+      ...base, tool_type: 'action.mcp_tool', server_id: item.serverId, server_name: item.serverName || '',
+      tool_name: item.toolName, label: `${item.serverName ? `${item.serverName}: ` : ''}${item.label || item.toolName}`,
+    }
+  } else {
+    data = { ...base, tool_type: 'action.subworkflow', workflow_id: null, workflow_name: '', label: item.label || 'Sub-workflow' }
+  }
+  if (data.tool_type !== 'action.subworkflow' && Array.isArray(inputs)) data.agent_decides = inputs.filter((i) => i?.name).map((i) => String(i.name))
+  return data
+}
+
+/**
+ * The operations that add a Tool node for a picker item under `agent` (the AI Agent's Tools +, ctx.mode 'attach'):
+ * { node, ops }. Every input of the tool is the agent's (agent_decides lists them when they are loaded already); the
+ * tool's inputs are read for its settings.
+ */
+export function attachToolOps(item, agent, { nodes = [], edges = [] } = {}) {
+  const probe = toolDataFromItem(item, { defaults: wfDef('ai.tool')?.defaults })
+  const ref = toolRef(probe)
+  const inputs = ref.tool ? toolInputsState(ref.tool, ref.serverId).items : null
+  if (ref.tool && !inputs) loadToolInputs(ref.tool, { serverId: ref.serverId })
+  const data = toolDataFromItem(item, { inputs, defaults: wfDef('ai.tool')?.defaults })
+  return attachOps(agent, 'ai.tool', data, { nodes, edges })
+}
+
+/** The tool a Tool node names, as the inputs endpoint takes it: { tool, serverId } ('' when none). */
+export function toolRef(data) {
+  const d = data || {}
+  if (d.tool_type === 'action.subworkflow') return { tool: '', serverId: null }
+  if (d.tool_type === 'action.mcp_tool') return { tool: String(d.tool_name || '').trim(), serverId: d.server_id ?? null }
+  return { tool: String(d.tool || '').trim(), serverId: null }
+}
+
+/** The one line an attached card shows under its title: { text, needsSetup }. */
+export function attachedBadge(type, data) {
+  const d = data || {}
+  if (type === 'ai.model') return { text: d.model_id ? String(d.model_id) : 'Default model', needsSetup: false }
+  if (type === 'ai.memory') {
+    if (d.mode === 'run') return { text: 'This run', needsSetup: false }
+    const n = Number(d.turns)
+    return { text: Number.isInteger(n) && n > 0 ? `Last ${n} turns` : 'Conversation', needsSetup: !String(d.key ?? '').trim() }
+  }
+  if (type === 'ai.tool') {
+    if (d.tool_type === 'action.subworkflow') return d.workflow_id ? { text: d.workflow_name || 'Sub-workflow', needsSetup: false } : { text: 'Needs setup', needsSetup: true }
+    const { tool } = toolRef(d)
+    return tool ? { text: d.tool_type === 'action.mcp_tool' ? (d.server_name || 'MCP') : tool, needsSetup: false } : { text: 'Needs setup', needsSetup: true }
+  }
+  return { text: '', needsSetup: false }
+}
+
+// ── "Let the agent decide" ──
+
+// The inputs of a tool called by an agent: an input that is required only where no agent supplies it (a video model,
+// `required_when: "no_agent"`) is never required here, because an agent is there.
+export const toolParameters = (inputs) => inputsAsParameters(inputs, { agent: true })
+
+/** The inputs the agent fills: the explicit list, or (absent) every input without a fixed value. */
+export function agentDecides(inputs, data) {
+  const d = data || {}
+  if (Array.isArray(d.agent_decides)) return new Set(d.agent_decides.map(String))
+  const params = paramsOf(d)
+  return new Set(toolParameters(inputs).filter((p) => !hasValue(paramValue(params, p))).map((p) => p.name))
+}
+
+/**
+ * The change that sets whether the agent decides `parameter`: the explicit agent_decides list, and the params with the
+ * parameter's fixed value removed when the agent takes it over (its value would never be sent). Turning it off keeps
+ * the params as they are: the person gives the value next.
+ */
+export function agentDecidesPatch(inputs, data, parameter, on) {
+  const names = agentDecides(inputs, data)
+  if (on) names.add(parameter.name)
+  else names.delete(parameter.name)
+  const order = toolParameters(inputs).map((p) => p.name)
+  const list = [...names].sort((a, b) => (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9))
+  const patch = { agent_decides: list }
+  if (on && paramValue(paramsOf(data), parameter) !== undefined) patch.params = withParam(paramsOf(data), parameter, undefined)
+  if (on || patch.params) patch.params_json = undefined
+  return patch
+}
+
+/** The required inputs a Tool node fixes but leaves without a value: [{ input, field, wrapper }]. */
+export function missingFixed(inputs, data) {
+  const decides = agentDecides(inputs, data)
+  const params = paramsOf(data)
+  return toolParameters(inputs)
+    .filter((p) => p.required && !decides.has(p.name) && !hasValue(paramValue(params, p)))
+    .map((p) => ({ input: p.name, field: p.field, wrapper: p.wrapper }))
+}
+
+// ── what the builder can tell before the server ──
+
+/**
+ * The problems of the attached nodes the builder sees on its own, as the server words them:
+ * [{ node_id, path, code, message }] for an attached node with no agent (attach.not_connected) and a Tool node with no
+ * tool (config.missing). `inputsOf(data)` returns a Tool node's loaded inputs (or null): a required fixed input left
+ * empty is tool.missing_input.
+ */
+export function attachedIssues(nodes, edges, inputsOf = () => null) {
+  const out = []
+  for (const n of nodes || []) {
+    if (!isAttachedType(n.type)) continue
+    const port = portOfType(n.type)
+    if (!attachEdgeOf(n.id, edges)) {
+      out.push({ node_id: n.id, path: '', code: 'attach.not_connected', message: `Connect this node to an AI Agent's ${port.label} port.` })
+    }
+    if (n.type !== 'ai.tool') continue
+    const d = n.data || {}
+    if (d.tool_type === 'action.subworkflow') {
+      if (!d.workflow_id) out.push({ node_id: n.id, path: 'data.workflow_id', code: 'config.missing', message: 'Choose the workflow this tool runs.' })
+      continue
+    }
+    if (!toolRef(d).tool) {
+      out.push({ node_id: n.id, path: 'data.tool', code: 'config.missing', message: 'Choose the tool the agent may call.' })
+      continue
+    }
+    const inputs = inputsOf(d)
+    if (!Array.isArray(inputs)) continue
+    for (const m of missingFixed(inputs, d)) {
+      out.push({
+        node_id: n.id, path: `data.params.${m.input}`, code: 'tool.missing_input', input: m.input,
+        message: `"${m.field || m.input}" is required: give it a value, or let the agent decide it.`,
+      })
+    }
+  }
+  return out
+}
+
+// ── tidy up ──
+
+/**
+ * Where tidy up puts attached nodes: a row under their agent, Model, Memory, then Tools left to right, centred under
+ * the agent. `placed` is { id: { x, y } } of the steps already laid out; `sizes` { id: { width, height } }.
+ * Returns { id: { x, y } } for every attached node that is attached; an unattached one is left where it is.
+ */
+export function attachedPlaces(nodes, edges, placed, sizes) {
+  const out = {}
+  for (const agent of nodes || []) {
+    if (!hasAiPorts(agent.type) || !placed[agent.id]) continue
+    const att = attachmentsOf(agent.id, nodes, edges)
+    const row = AI_PORTS.flatMap((p) => att[p.id] || []).filter((n) => !out[n.id])
+    if (!row.length) continue
+    const size = (id) => sizes?.[id] || { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT }
+    const width = row.reduce((w, n) => w + size(n.id).width, 0) + ROW_GAP * (row.length - 1)
+    const a = placed[agent.id]
+    const as = sizes?.[agent.id] || { width: 200, height: 64 }
+    let x = a.x + as.width / 2 - width / 2
+    const y = a.y + as.height + ROW_DROP
+    for (const n of row) {
+      out[n.id] = { x, y }
+      x += size(n.id).width + ROW_GAP
+    }
+  }
+  return out
+}
+
+/** The room an agent's attached row needs under it: { width, height } (zero when it has none). */
+export function attachedRoom(agentId, nodes, edges, sizes) {
+  const att = attachmentsOf(agentId, nodes, edges)
+  const row = AI_PORTS.flatMap((p) => att[p.id] || [])
+  if (!row.length) return { width: 0, height: 0 }
+  const size = (id) => sizes?.[id] || { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT }
+  return {
+    width: row.reduce((w, n) => w + size(n.id).width, 0) + ROW_GAP * (row.length - 1),
+    height: ROW_DROP + Math.max(...row.map((n) => size(n.id).height)),
+  }
+}

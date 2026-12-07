@@ -1513,7 +1513,7 @@ export default {
   // A tool's inputs (ADM-1470): { tool, inputs: [{ name, type, required, description, enum, enum_labels, default,
   // required_when, wrapper }] }; `enum` may be the person's own list (their video models). 404 for a tool the person
   // may not use. Kept per workspace and tool by components/workflows/settings/toolInputs.js, so never cached here.
-  getWorkflowToolInputs: (tool) => api.get('/workflow-graphs/tool-inputs/', { params: { tool }, noCache: true }),
+  getWorkflowToolInputs: (tool, serverId = null) => api.get('/workflow-graphs/tool-inputs/', { params: serverId == null || serverId === '' ? { tool } : { tool, server_id: serverId }, noCache: true }),
   // Each app step's connection (ADM-1471 C): { workflow, workspace, steps: [...], refs: { <ref>: status } }, judged in
   // the workflow's own workspace. A sign-in changes it with no SPA write, so never cached (workflows/wfConnections.js).
   getWorkflowConnections: (graph, refs = []) =>

@@ -13,6 +13,7 @@ import { nodeIsOff } from './wfNodeData'
 import { inputStillMissing, loadToolInputs, missingRequired, toolInputsState } from './settings/toolInputs'
 import { WRAPPER_TITLES } from './settings/toolParams'
 import { connectionStillMissing, isConnectionCode, precheckConnections } from './wfConnections'
+import { agentDecides, agentOf, missingFixed, toolRef } from './aiAttach'
 
 export const MISSING_INPUT = 'tool.missing_input'
 
@@ -39,15 +40,22 @@ export function inputLabel(input) {
 }
 
 const toolOf = (n) => String(n?.data?.tool || '').trim()
+// An AI Agent's Tool node (ADM-1471, aiAttach.js): the tool it names, and its loaded inputs.
+const agentToolInputs = (n) => { const r = toolRef(n?.data); return r.tool ? toolInputsState(r.tool, r.serverId).items : null }
 
 /**
- * The findings that still hold in the current draft: each one whose step is still a Tool step and whose input still
- * has no value (read from the tool's loaded inputs, nested at its wrapper).
+ * The findings that still hold in the current draft: each one whose step is still a Tool step (or an AI Agent's Tool
+ * node that fixes the input) and whose input still has no value (read from the tool's loaded inputs, nested at its
+ * wrapper).
  */
 export function stillMissing(errors, nodes) {
   return missingOnly(errors).filter((e) => {
     if (isConnectionCode(e.code)) return connectionStillMissing(e, nodes)
     const n = (nodes || []).find((x) => x.id === e.node_id)
+    if (n?.type === 'ai.tool') {
+      const inputs = agentToolInputs(n)
+      return !agentDecides(inputs, n.data).has(e.input) && inputStillMissing(inputs, n.data, e.input)
+    }
     return !!n && n.type === 'action.tool' && !nodeIsOff(n.data) && inputStillMissing(toolInputsState(toolOf(n)).items, n.data, e.input)
   })
 }
@@ -74,7 +82,24 @@ export async function precheckMissing({ nodes = [], edges = [], untilNode = null
       })
     }
   }
-  for (const e of stillMissing(validationErrors, steps)) add(e)
+  // An AI Agent's Tool nodes (ADM-1471): a required input they fix but leave empty, for an agent in scope.
+  const agentTools = (nodes || []).filter((n) => {
+    if (n.type !== 'ai.tool' || !toolRef(n.data).tool) return false
+    const agent = agentOf(n.id, edges)
+    return !!agent && (!scope || scope.has(agent))
+  })
+  await Promise.all(agentTools.map((n) => { const r = toolRef(n.data); return loadToolInputs(r.tool, { serverId: r.serverId }) }))
+  for (const n of agentTools) {
+    const inputs = agentToolInputs(n)
+    if (!inputs) continue
+    for (const m of missingFixed(inputs, n.data)) {
+      add({
+        node_id: n.id, path: `data.params.${m.input}`, code: MISSING_INPUT, input: m.input,
+        message: `"${inputLabel(m.input)}" is required: give it a value, or let the agent decide it.`,
+      })
+    }
+  }
+  for (const e of stillMissing(validationErrors, [...steps, ...agentTools])) add(e)
   for (const e of await precheckConnections({ nodes, scope })) add(e)        // ADM-1471 C: an app not connected
   return out
 }

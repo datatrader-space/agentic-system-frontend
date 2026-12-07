@@ -82,3 +82,15 @@ describe('WfEdge', () => {
     expect(ctx.accept).toHaveBeenCalledWith(2)
   })
 })
+
+describe('WfEdge: an AI Agent attachment (ADM-1471)', () => {
+  it('is dashed, never a loop, and offers only Detach (no step can be inserted into it)', async () => {
+    const { w, ctx } = edge({ attach: true }, { sourceX: 500, sourceY: 400, targetX: 100, targetY: 64, sourcePosition: 'top', targetPosition: 'bottom' })
+    expect(w.find('.base-edge').classes()).toContain('is-attach')
+    expect(w.find('.base-edge').attributes('d')).toBe('M 0 0 C 1 1 2 2 3 3')   // the bezier, not the backwards loop
+    expect(w.find('[aria-label^="Insert a step"]').exists()).toBe(false)
+    const detach = w.find('[aria-label="Detach a from b"]')
+    await detach.trigger('click')
+    expect(ctx.remove).toHaveBeenCalledWith({ edgeIds: ['e_a_b'] })
+  })
+})
