@@ -14,6 +14,8 @@
   the first row from the search box; Escape on an app page or the agent step goes back, else closes the picker.
   Choosing an MCP action asks for the agent whose credentials it runs with first, as before. Nothing is cut short:
   every matching app, action and step is listed.
+  From an AI Agent's Tools + (ctx.mode 'attach'), "Give the agent" leads the list: a knowledge base, a database and an
+  MCP server (wfApps.agentToolItems), each added as the agent's Tool node with nothing chosen yet.
 -->
 <template>
   <div ref="root" class="wfp" :class="{ 'is-compact': compact, 'is-trigger': triggerMode, 'is-app': !!openApp }" @keydown="onKeydown">
@@ -93,6 +95,13 @@
           <p v-else-if="catalog.loading.value" class="wfb-picker__note" role="status">Loading apps and tools…</p>
 
           <div class="wfp-scroll">
+            <!-- an AI Agent's Tools +: what it can be given besides an app's action -->
+            <template v-if="giveItems.length">
+              <h4 class="wfp-group">Give the agent</h4>
+              <ul class="wfp-list">
+                <WfPickerRow v-for="it in giveItems" :key="it.id" v-bind="stepProps(it)" @activate="choose(it)" />
+              </ul>
+            </template>
             <!-- searching -->
             <template v-if="searching">
               <section v-if="results.best" class="wfp-card" :aria-label="`${results.best.app.name}, best match`">
@@ -132,7 +141,7 @@
                   <WfPickerRow v-for="it in results.steps" :key="it.id" v-bind="stepProps(it)" @activate="choose(it)" />
                 </ul>
               </template>
-              <p v-if="!results.best && !results.apps.length && !results.steps.length" class="wfp-empty" role="status">
+              <p v-if="!results.best && !results.apps.length && !results.steps.length && !giveItems.length" class="wfp-empty" role="status">
                 Nothing matches “{{ search.trim() }}”. Try another word, or open All apps.
               </p>
             </template>
@@ -229,7 +238,7 @@ import { WF_CATEGORIES } from '@/config/wfNodeDefinitions'
 import WfPickerRow from './WfPickerRow.vue'
 import WfPickerAppPage from './WfPickerAppPage.vue'
 import {
-  CARD_ACTIONS, NAV_SECTIONS, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState,
+  CARD_ACTIONS, NAV_SECTIONS, actionItem, agentToolItems, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState,
   isTriggerMode,
   matchingActions, quickSteps, readApps, recentItems, searchPicker, sectionApps, starredActions as starredActionRows,
   triggerSteps,
@@ -296,12 +305,16 @@ const recent = computed(() => recentItems(props.recentIds, apps.value, pickOpts.
 const listedApps = computed(() => sectionApps(apps.value, section.value, starred.value))
 const starredRows = computed(() => starredActionRows(apps.value, starred.value).map(({ app, action }) => ({ app, item: actionItem(app, action, { frame: props.frame }) })))
 const frameSteps = computed(() => frameStepLabels().join(', '))
+// "Give the agent" (attach mode): on the tabs that list apps, and in a search.
+const giveItems = computed(() => (attachMode.value && (searching.value || (!categoryTab.value && section.value !== 'ai'))
+  ? agentToolItems(search.value) : []))
 
 const resultsText = computed(() => {
   if (!searching.value) return ''
   const r = results.value
   const n = (r.best ? 1 : 0) + r.apps.length
   const parts = []
+  if (giveItems.value.length) parts.push(giveItems.value.length === 1 ? '1 thing to give the agent' : `${giveItems.value.length} things to give the agent`)
   if (n) parts.push(n === 1 ? '1 app' : `${n} apps`)
   if (r.steps.length) parts.push(r.steps.length === 1 ? '1 step' : `${r.steps.length} steps`)
   return parts.length ? `${parts.join(' and ')} match.` : 'Nothing matches.'
@@ -356,7 +369,7 @@ function choose(item) {
 function chooseFirst() {
   const r = results.value
   const first = searching.value
-    ? [...bestItems.value, ...r.steps].find((i) => !i.disabled)
+    ? [...giveItems.value, ...bestItems.value, ...r.steps].find((i) => !i.disabled)
     : null
   if (first) choose(first)
   else if (searching.value && r.best) showApp(r.best.app, bestQuery.value)

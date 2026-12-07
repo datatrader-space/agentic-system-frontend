@@ -10,6 +10,9 @@
 //                                      (toolName = the action's full `tool`, MCP_<SLUG>_<RAW>: the name the executor
 //                                      keys on; rawName = the server's own `tool_name`)
 //   { id: 'mcpsrv:<server>',           kind: 'mcp-server', serverId, serverName }           an MCP server's agent step
+//                                      (from an AI Agent's Tools +: the agent's MCP server Tool node, every tool)
+//   { id: 'aitool:<tool type>',        kind: 'ai-tool', toolType }                          a knowledge base, a database
+//                                      or an MCP server for an AI Agent's Tools + (aiAttach.RESOURCE_TOOLS)
 // plus label, description, icon, and `disabled` with the `reason` shown in its place. Nothing here is ever cut short:
 // every app, action and step that matches is returned.
 import { WF_CATEGORIES, WF_CATEGORY_ORDER, wfCategory, wfDef, wfIcon, wfPaletteItems } from '@/config/wfNodeDefinitions'
@@ -17,6 +20,7 @@ import { frameRefusal } from '../wfFrame'
 import { appColor, builtinIcon } from './wfAppColors'
 import { needsInput } from '../wfPickerItems'
 import { PRESET_TYPE, presetPickItems } from '../agentPresets'
+import { resourceToolItems } from '../aiAttach'
 
 // The left sidebar (owner, 2026-12-02: the builder's own tabs, down the left as the reference picker has them):
 // Starred, All, then Apps (every app and tool, A to Z: Slack, Gmail, GitHub, the person's own services, the built-in
@@ -266,6 +270,13 @@ export function searchPicker(apps, q, { ctx = null, frame = false } = {}) {
     apps: rest.map((r) => r.app),
     steps,
   }
+}
+
+/** What an AI Agent's Tools + offers besides apps (ADM-1471): a knowledge base, a database, an MCP server; those matching `q`. */
+export function agentToolItems(q = '') {
+  const words = wordsOf(q)
+  const all = resourceToolItems()
+  return words.length ? all.filter((i) => hit(itemText(i), words)) : all
 }
 
 /** Every item the picker can add, by id (for Recent). */

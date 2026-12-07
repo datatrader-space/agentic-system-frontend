@@ -383,7 +383,7 @@ import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/component
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
 import { attachToolOps, stepToFollow } from '@/components/workflows/aiAttach'
 import { withInputPrefill } from '@/components/workflows/settings/stepInput'
-import { issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
+import { findingKey, issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
 import { useStepConnections } from '@/components/workflows/wfConnections'
 import { FRAME_RUN_NOTE, emptyRequiredInputs, isFrameWorkflow, isRequiredInput, runInputs } from '@/components/workflows/wfFrame'
 import { convertedNote } from '@/components/workflows/settings/flowSteps'
@@ -839,7 +839,7 @@ const modalValidation = computed(() => {
   const still = stillMissing(missing.errors, doc.nodes.value)
   if (!still.length) return data
   const errors = [...(data?.errors || [])]
-  for (const e of still) if (!errors.some((x) => x?.node_id === e.node_id && x?.input === e.input && x?.code === e.code)) errors.push(e)
+  for (const e of still) if (!errors.some((x) => x && findingKey(x) === findingKey(e))) errors.push(e)
   return { ...(data || {}), ok: false, errors, warnings: data?.warnings || [] }
 })
 function checkMissing({ untilNode = null } = {}) {

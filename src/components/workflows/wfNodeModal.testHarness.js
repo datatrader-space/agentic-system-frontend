@@ -7,14 +7,14 @@ import { applyWorkflowOps } from '@/composables/useWorkflowDoc'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
 import { createNodeEditor, provideNodeEditor } from './settings/nodeEditor'
 
-export function fakeDoc({ nodes = [], edges = [], vars = {}, triggers = [], agents = [], graphs = [], scripts = [], issues = {} } = {}) {
+export function fakeDoc({ nodes = [], edges = [], vars = {}, triggers = [], agents = [], graphs = [], scripts = [], issues = {}, workspace } = {}) {
   const doc = {
     name: ref('Workflow'),
     nodes: shallowRef(nodes),
     edges: shallowRef(edges),
     vars: shallowRef(vars),
     issues: shallowRef(issues),
-    meta: reactive({ id: 1, publicId: 'wf_1', triggers }),
+    meta: reactive({ id: 1, publicId: 'wf_1', triggers, ...(workspace === undefined ? {} : { workspace }) }),
     agents: shallowRef(agents),
     agentsError: ref(''),
     allGraphs: shallowRef(graphs),
@@ -52,11 +52,13 @@ export function fakeRun({ lastRun = null, nodeStates = {}, viewed = null } = {})
   }
 }
 
-export function fakeCatalog(toolNames = [], tools = null, mcpServers = []) {
+export function fakeCatalog(toolNames = [], tools = null, mcpServers = [], apps = []) {
   const list = tools || toolNames.map((name) => ({ name }))
   return {
     tools: shallowRef(list), toolNames: shallowRef(list.map((t) => t.name)), toolsError: shallowRef(''),
     mcp: shallowRef({ enabled: true, servers: mcpServers }), mcpError: shallowRef(''),
+    // The apps picker's apps (GET /api/workflow-apps/ rows), as useWorkflowCatalog keeps them.
+    apps: shallowRef(apps), appsError: shallowRef(''), loading: shallowRef(false), loaded: shallowRef(true),
     load: vi.fn(async () => true), reload: vi.fn(async () => true),
   }
 }
@@ -69,7 +71,7 @@ export function editorHarness({ nodeId, render, validation = null, askInputs = n
   const doc = fakeDoc(docOptions)
   const history = useWorkflowHistory(doc)
   const run = fakeRun(docOptions)
-  const catalog = fakeCatalog(docOptions.tools || [], docOptions.toolList || null, docOptions.mcpServers || [])
+  const catalog = fakeCatalog(docOptions.tools || [], docOptions.toolList || null, docOptions.mcpServers || [], docOptions.apps || [])
   const ctx = { doc, history, run, catalog, editor: null }
   const Host = defineComponent({
     setup() {

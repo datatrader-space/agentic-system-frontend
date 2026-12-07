@@ -143,6 +143,27 @@ describe("an AI Agent's Tool node (ADM-1471 A)", () => {
     expect(C.stepConnectionRef('ai.tool', { tool_type: 'action.subworkflow', workflow_id: 'w' })).toBeNull()
   })
 
+  it('a whole MCP server is mcp.<server>, a database database.<connection>, a knowledge base has no app', () => {
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'mcp_server', server_id: 5, tools: 'all' })).toBe('mcp.5')
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'mcp_server', server_id: null, tools: 'all' })).toBeNull()
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'database', connection_id: '0b6f-uuid', tables: [] })).toBe('database.0b6f-uuid')
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'database', connection_id: null })).toBeNull()
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'kb', kb_ids: [1] })).toBeNull()
+  })
+
+  it('a whole MCP server not connected is found at data.server_id; a database is left to the server', async () => {
+    server['database.c1'] = { app: { key: 'database.c1', name: 'Orders DB', kind: 'database' }, state: 'not_connected', connected: false, connect: { service: 'database', service_id: null, auth: 'key' }, message: 'Orders DB is not a connection you can use.' }
+    const nodes = [attachedTool('srv', { tool_type: 'mcp_server', server_id: 5, tools: 'all' }),
+      attachedTool('db', { tool_type: 'database', connection_id: 'c1', tables: ['users'] })]
+    const found = await C.precheckConnections({ nodes })
+    expect(found.map((f) => [f.node_id, f.code, f.path, f.app])).toEqual([['srv', C.RECONNECT, 'nodes.srv.data.server_id', 'mcp.5']])
+    expect(C.refOfFinding(found[0], nodes)).toBe('mcp.5')
+    expect(C.connectionStillMissing(found[0], nodes)).toBe(true)
+    // the database's status is still read, for its settings and card
+    await C.loadConnections(['database.c1'])
+    expect(C.connectionOf('database.c1').app.kind).toBe('database')
+  })
+
   it('is checked before a run when its agent is in scope, with the path the server names, and holds until connected', async () => {
     const nodes = [attachedTool('jira', { tool_type: 'action.tool', tool: 'JIRA_GET_ISSUE' }),
       attachedTool('shop', { tool_type: 'action.mcp_tool', server_id: 5, tool_name: 'list_orders' })]

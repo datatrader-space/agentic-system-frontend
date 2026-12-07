@@ -75,6 +75,23 @@ describe('an attached card', () => {
     expect(w.find('.wf-att').classes()).not.toContain('is-succeeded')
   })
 
+  it('a knowledge base, database or MCP server Tool node: its own icon, its label and one line of what it gives', () => {
+    const card = (data) => mountWith(WfAttachedNode, { type: 'ai.tool', data }, ctxWith())
+    const kb = card({ tool_type: 'kb', label: 'Docs', kb_ids: [1, 2], kb_names: ['Handbook', 'FAQ'] })
+    expect(kb.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:book-open')
+    expect(kb.find('.wf-att__title').text()).toBe('Docs')
+    expect(kb.find('.wf-att__badge').text()).toBe('Handbook, FAQ')
+    const db = card({ tool_type: 'database', label: 'Orders', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'], allow_writes: true })
+    expect(db.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:database')
+    expect(db.find('.wf-att__badge').text()).toBe('Orders DB · 2 tables · writes')
+    const srv = card({ tool_type: 'mcp_server', label: 'Shop', server_id: 5, server_name: 'Shop', tools: ['list_orders'] })
+    expect(srv.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:server')
+    expect(srv.find('.wf-att__badge').text()).toBe('Shop · 1 tool')
+    const empty = card({ tool_type: 'mcp_server', label: 'MCP server', server_id: null, tools: 'all' })
+    expect(empty.find('.wf-att__badge').classes()).toContain('is-setup')
+    expect(empty.find('.wf-att__badge').text()).toBe('Needs setup')
+  })
+
   it('marks a node that is not plugged into an agent (the builder\'s own check), in words too', () => {
     const msg = "Connect this node to an AI Agent's Tools port."
     const w = mountWith(WfAttachedNode, { type: 'ai.tool', data: { tool_type: 'action.tool', tool: 'X' } }, ctxWith({}, { attachedTo: () => null, attachedIssues: () => [msg] }))

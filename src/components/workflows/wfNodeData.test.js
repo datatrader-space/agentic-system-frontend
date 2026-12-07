@@ -1,6 +1,6 @@
 // A node's stored data <-> the edited shape, and the card's badge line (ADM-1333).
 import { describe, it, expect } from 'vitest'
-import { hydrateNode, serializeNode, nodeBadge, nodeTitle, hasReliability, WF_RELIABILITY_TYPES, secretKeys, nodeIsOff, canTurnOff, toggleOffOps, offButtonTitle } from './wfNodeData'
+import { hydrateNode, serializeNode, nodeBadge, nodeIcon, nodeTitle, hasReliability, WF_RELIABILITY_TYPES, secretKeys, nodeIsOff, canTurnOff, toggleOffOps, offButtonTitle } from './wfNodeData'
 import { applyWorkflowOps } from '@/composables/useWorkflowDoc'
 import { WorkflowInputError } from '@/utils/workflowInput'
 
@@ -122,5 +122,11 @@ describe('an AI Agent and its attached nodes (ADM-1471)', () => {
     expect(canTurnOff('agent.run')).toBe(true)
     expect(nodeBadge('agent.run', { agent_source: 'here', prompt: 'p' })).toEqual({ text: 'Built here', needsSetup: false })
     expect(nodeBadge('agent.run', { agent_source: 'here' }).needsSetup).toBe(true)
+  })
+  it("a knowledge base, database or MCP server Tool node has its own icon; another Tool node its type's", () => {
+    expect(nodeIcon('ai.tool', { tool_type: 'kb' })).toBe('lucide:book-open')
+    expect(nodeIcon('ai.tool', { tool_type: 'database' })).toBe('lucide:database')
+    expect(nodeIcon('ai.tool', { tool_type: 'mcp_server' })).toBe('lucide:server')
+    expect(nodeIcon('ai.tool', { tool_type: 'action.tool' })).toBe('lucide:hammer')
   })
 })

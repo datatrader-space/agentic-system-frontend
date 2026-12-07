@@ -320,6 +320,31 @@ describe('an AI Agent\'s Tools + (ADM-1471, ctx.mode "attach")', () => {
     expect(w.findAll('button').some((b) => b.text() === 'Add MCP tool step')).toBe(false)
     expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-tool', serverId: 7, toolName: 'MCP_FIXTURE_FIXTURE_READ' }) })
   })
+  it('"Give the agent" leads the list: a knowledge base, a database and an MCP server, each added as a resource tool', async () => {
+    const { w } = panel({ ctx: attach })
+    expect(w.findAll('.wfp-group')[0].text()).toBe('Give the agent')
+    expect(rowLabels(w).slice(0, 3)).toEqual(['Knowledge base', 'Database', 'MCP server'])
+    await rowBtn(w, 'Database').trigger('click')
+    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ id: 'aitool:database', kind: 'ai-tool', toolType: 'database' }) })
+    // a search keeps the ones that match, first; Enter adds the first
+    await type(w, 'knowledge')
+    expect(rowLabels(w)[0]).toBe('Knowledge base')
+    await w.find('input[type="search"]').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('choose')[1][0].item).toMatchObject({ kind: 'ai-tool', toolType: 'kb' })
+    // not on a tab of built-in steps, and never outside the agent's Tools +
+    await type(w, '')
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')
+    expect(rowLabels(w)).not.toContain('Knowledge base')
+    expect(rowLabels(panel().w)).not.toContain('Knowledge base')
+  })
+  it("an MCP app's whole-server row gives the agent that server, every tool", async () => {
+    const { w } = panel({ ctx: attach })
+    await rowBtn(w, 'Fixture MCP').trigger('click')
+    await flushPromises()
+    await rowBtn(w, 'Fixture MCP: the whole server').trigger('click')
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-server', serverId: 7, serverName: 'Fixture MCP' }) })
+  })
   it('a step that is not a tool is refused in words, never added', async () => {
     const { w } = panel({ ctx: attach })
     await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')

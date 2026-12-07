@@ -1,8 +1,8 @@
 <!--
   An AI Agent's attached node on the canvas (ADM-1471 part A, aiAttach.js): a Model, a Memory or a Tool. A small pill
   with one handle on its top, plugged into the agent's matching port by a dashed line. It never runs, so it never shows
-  a run state; it shows a problem mark instead when it is not plugged into an agent, a Tool names no tool, or a Tool
-  leaves an input it fixes empty (the builder's own checks, wfAiCanvas.attachedIssues), or when the server's validation
+  a run state; it shows a problem mark instead when it is not plugged into an agent, a Tool names no tool (a knowledge
+  base, database or MCP server Tool: nothing chosen), or a Tool leaves an input it fixes empty (the builder's own checks, wfAiCanvas.attachedIssues), or when the server's validation
   named it. Every setting is in the node window, like a step's. The hover toolbar: Open, Rename, Delete.
 -->
 <template>
@@ -20,7 +20,7 @@
     <span class="wf-att__tile" aria-hidden="true"><Icon :icon="icon" /></span>
     <span class="wf-att__body">
       <span class="wf-att__title" :title="title"><WfConnectionMark :type="type" :data="data" />{{ title }}</span>
-      <span class="wf-att__badge" :class="{ 'is-setup': badge.needsSetup }">
+      <span class="wf-att__badge" :class="{ 'is-setup': badge.needsSetup }" :title="badge.text">
         <Icon v-if="badge.needsSetup" icon="lucide:circle-dashed" aria-hidden="true" />{{ badge.text }}
       </span>
     </span>
@@ -43,8 +43,8 @@
 import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Handle, NodeToolbar, Position } from '@xyflow/vue'
-import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
-import { nodeTitle } from './wfNodeData'
+import { WF_CATEGORIES, wfCategory } from '@/config/wfNodeDefinitions'
+import { nodeIcon, nodeTitle } from './wfNodeData'
 import { attachedBadge } from './aiAttach'
 import { WF_CANVAS } from './wfCanvasContext'
 import WfConnectionMark from './WfConnectionMark.vue'
@@ -60,7 +60,7 @@ const props = defineProps({
 
 const ctx = inject(WF_CANVAS)
 const view = computed(() => ctx.nodeView(props.id))
-const icon = computed(() => wfIcon(props.type))
+const icon = computed(() => nodeIcon(props.type, props.data))
 const title = computed(() => nodeTitle(props.type, props.data))
 const badge = computed(() => attachedBadge(props.type, props.data))
 const tileStyle = computed(() => {

@@ -16,6 +16,15 @@
 //                tool_name, workflow_id, workflow_name, params (fixed values, a Tool step's shape), agent_decides
 //                (the inputs the agent fills; ABSENT = every input without a fixed value) }. Its app is called with the
 //                person's own connection in the workflow's workspace (part C: WfConnectionStatus, wfConnections.js).
+//   ai.tool    a whole resource the agent may use, on the same Tools port (RESOURCE_TOOLS):
+//              { tool_type: 'kb', label, kb_ids: [<id>], kb_names: [<name>] }   the person's knowledge bases, searched
+//                only when the agent decides a question needs them; the server reads kb_ids (kb_names is for display)
+//              { tool_type: 'database', label, connection_id: '<connection public id>', connection_name, engine,
+//                tables: ['<table as the schema lists it, e.g. sales.orders; a MongoDB collection>'], allow_writes }
+//                select / insert / update / upsert / delete on the ticked tables only (writes only with allow_writes),
+//                never raw SQL, with the connection's own credentials
+//              { tool_type: 'mcp_server', label, server_id, server_name, tools: 'all' | ['<the server's own tool name>'] }
+//                'all': every tool the server has when the run starts
 import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { hasValue, inputsAsParameters, loadToolInputs, toolInputsState } from './settings/toolInputs'
@@ -158,13 +167,86 @@ export function attachOps(agent, type, data, { nodes = [], edges = [] } = {}) {
 
 // ── a Tool node from what the apps picker offers ──
 
-/** Whether a picker item can be an agent's tool: an app's action, an MCP tool, or a sub-workflow. */
+// ── a whole resource as a tool: a knowledge base, a database, an MCP server ──
+
+/** The resources an agent may be given on its Tools port, in the order the apps picker offers them. */
+export const RESOURCE_TOOLS = Object.freeze([
+  Object.freeze({ toolType: 'kb', label: 'Knowledge base', icon: 'lucide:book-open', description: 'Searches the knowledge bases you choose when a question needs them' }),
+  Object.freeze({ toolType: 'database', label: 'Database', icon: 'lucide:database', description: 'Reads the tables you choose, and writes them only if you allow it' }),
+  Object.freeze({ toolType: 'mcp_server', label: 'MCP server', icon: 'lucide:server', description: 'Calls every tool of a server, or only the ones you choose' }),
+])
+const RESOURCE_BY_TYPE = Object.freeze(Object.fromEntries(RESOURCE_TOOLS.map((r) => [r.toolType, r])))
+/** Whether a Tool node's `tool_type` is a whole resource (no one tool, no inputs). */
+export const isResourceTool = (toolType) => Object.prototype.hasOwnProperty.call(RESOURCE_BY_TYPE, toolType)
+/** The picker items for the resources (kind 'ai-tool'). */
+export const resourceToolItems = () => RESOURCE_TOOLS.map((r) => ({
+  id: `aitool:${r.toolType}`, kind: 'ai-tool', toolType: r.toolType, label: r.label, description: r.description, icon: r.icon,
+}))
+
+/** The data of a new resource Tool node: nothing chosen yet. */
+export function resourceToolData(toolType) {
+  if (toolType === 'kb') return { tool_type: 'kb', label: 'Knowledge base', kb_ids: [], kb_names: [] }
+  if (toolType === 'database') {
+    return { tool_type: 'database', label: 'Database', connection_id: null, connection_name: '', engine: '', tables: [], allow_writes: false }
+  }
+  if (toolType === 'mcp_server') return { tool_type: 'mcp_server', label: 'MCP server', server_id: null, server_name: '', tools: 'all' }
+  throw new Error(NOT_A_TOOL)
+}
+
+/** An attached node's icon: a resource Tool node's own, else null (the type's icon). */
+export function attachedIcon(type, data) {
+  return type === 'ai.tool' ? RESOURCE_BY_TYPE[data?.tool_type]?.icon || null : null
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const listOf = (v) => (Array.isArray(v) ? v : [])
+
+/** What a resource Tool node still needs, as [{ path, message }] (empty when it is set up). */
+function resourceMissing(d) {
+  if (d.tool_type === 'kb') {
+    return listOf(d.kb_ids).length ? [] : [{ path: 'data.kb_ids', message: 'Choose at least one knowledge base the agent may search.' }]
+  }
+  if (d.tool_type === 'database') {
+    if (!d.connection_id) return [{ path: 'data.connection_id', message: 'Choose the database connection the agent uses.' }]
+    return listOf(d.tables).length ? [] : [{ path: 'data.tables', message: 'Tick at least one table the agent may use.' }]
+  }
+  if (d.tool_type === 'mcp_server') {
+    if (d.server_id === null || d.server_id === undefined || d.server_id === '') return [{ path: 'data.server_id', message: 'Choose the MCP server the agent may call.' }]
+    return Array.isArray(d.tools) && !d.tools.length ? [{ path: 'data.tools', message: 'Tick at least one tool, or give the agent all of the server\'s tools.' }] : []
+  }
+  return []
+}
+
+/** The badge line of a resource Tool node: { text, needsSetup }. */
+function resourceBadge(d) {
+  const needsSetup = resourceMissing(d).length > 0
+  if (d.tool_type === 'kb') {
+    const ids = listOf(d.kb_ids)
+    if (!ids.length) return { text: 'Needs setup', needsSetup }
+    const names = listOf(d.kb_names).filter(Boolean)
+    return { text: names.length === ids.length ? names.join(', ') : plural(ids.length, 'knowledge base', 'knowledge bases'), needsSetup }
+  }
+  if (d.tool_type === 'database') {
+    if (!d.connection_id) return { text: 'Needs setup', needsSetup }
+    const text = `${d.connection_name || 'Database'} · ${plural(listOf(d.tables).length, 'table', 'tables')}`
+    return { text: d.allow_writes ? `${text} · writes` : text, needsSetup }
+  }
+  if (d.server_id === null || d.server_id === undefined || d.server_id === '') return { text: 'Needs setup', needsSetup }
+  const tools = d.tools === 'all' || !Array.isArray(d.tools) ? 'all tools' : plural(d.tools.length, 'tool', 'tools')
+  return { text: `${d.server_name || 'MCP server'} · ${tools}`, needsSetup }
+}
+
+/**
+ * Whether a picker item can be an agent's tool: an app's action, an MCP tool, a sub-workflow, a resource (a knowledge
+ * base, a database, an MCP server) or an MCP server's "whole server" row.
+ */
 export function isToolItem(item) {
   if (!item) return false
-  if (item.kind === 'tool' || item.kind === 'mcp-tool') return true
+  if (item.kind === 'tool' || item.kind === 'mcp-tool' || item.kind === 'mcp-server') return true
+  if (item.kind === 'ai-tool') return isResourceTool(item.toolType)
   return item.kind === 'node' && item.nodeType === 'action.subworkflow'
 }
-export const NOT_A_TOOL = 'An agent\'s tool is an app\'s action, an MCP tool or a sub-workflow. Choose one of those.'
+export const NOT_A_TOOL = 'An agent\'s tool is an app\'s action, an MCP tool, a sub-workflow, a knowledge base, a database or an MCP server. Choose one of those.'
 
 /**
  * The data of a Tool node for a picker item (wfApps.actionItem / a step item). `inputs` (the tool's inputs, when they are
@@ -173,6 +255,10 @@ export const NOT_A_TOOL = 'An agent\'s tool is an app\'s action, an MCP tool or 
  */
 export function toolDataFromItem(item, { inputs = null, defaults = {} } = {}) {
   if (!isToolItem(item)) throw new Error(NOT_A_TOOL)
+  if (item.kind === 'ai-tool') return resourceToolData(item.toolType)
+  if (item.kind === 'mcp-server') {
+    return { ...resourceToolData('mcp_server'), server_id: item.serverId, server_name: item.serverName || '', label: item.serverName || 'MCP server' }
+  }
   const base = attachedDefaults('ai.tool', defaults)
   let data
   if (item.kind === 'tool') {
@@ -206,7 +292,7 @@ export function attachToolOps(item, agent, { nodes = [], edges = [] } = {}) {
 /** The tool a Tool node names, as the inputs endpoint takes it: { tool, serverId } ('' when none). */
 export function toolRef(data) {
   const d = data || {}
-  if (d.tool_type === 'action.subworkflow') return { tool: '', serverId: null }
+  if (d.tool_type === 'action.subworkflow' || isResourceTool(d.tool_type)) return { tool: '', serverId: null }
   if (d.tool_type === 'action.mcp_tool') return { tool: String(d.tool_name || '').trim(), serverId: d.server_id ?? null }
   return { tool: String(d.tool || '').trim(), serverId: null }
 }
@@ -221,6 +307,7 @@ export function attachedBadge(type, data) {
     return { text: Number.isInteger(n) && n > 0 ? `Last ${n} turns` : 'Conversation', needsSetup: !String(d.key ?? '').trim() }
   }
   if (type === 'ai.tool') {
+    if (isResourceTool(d.tool_type)) return resourceBadge(d)
     if (d.tool_type === 'action.subworkflow') return d.workflow_id ? { text: d.workflow_name || 'Sub-workflow', needsSetup: false } : { text: 'Needs setup', needsSetup: true }
     const { tool } = toolRef(d)
     return tool ? { text: d.tool_type === 'action.mcp_tool' ? (d.server_name || 'MCP') : tool, needsSetup: false } : { text: 'Needs setup', needsSetup: true }
@@ -272,9 +359,9 @@ export function missingFixed(inputs, data) {
 
 /**
  * The problems of the attached nodes the builder sees on its own, as the server words them:
- * [{ node_id, path, code, message }] for an attached node with no agent (attach.not_connected) and a Tool node with no
- * tool (config.missing). `inputsOf(data)` returns a Tool node's loaded inputs (or null): a required fixed input left
- * empty is tool.missing_input.
+ * [{ node_id, path, code, message }] for an attached node with no agent (attach.not_connected), a Tool node with no
+ * tool, and a resource Tool node with nothing chosen (config.missing). `inputsOf(data)` returns a Tool node's loaded
+ * inputs (or null): a required fixed input left empty is tool.missing_input.
  */
 export function attachedIssues(nodes, edges, inputsOf = () => null) {
   const out = []
@@ -286,6 +373,10 @@ export function attachedIssues(nodes, edges, inputsOf = () => null) {
     }
     if (n.type !== 'ai.tool') continue
     const d = n.data || {}
+    if (isResourceTool(d.tool_type)) {
+      for (const m of resourceMissing(d)) out.push({ node_id: n.id, path: m.path, code: 'config.missing', message: m.message })
+      continue
+    }
     if (d.tool_type === 'action.subworkflow') {
       if (!d.workflow_id) out.push({ node_id: n.id, path: 'data.workflow_id', code: 'config.missing', message: 'Choose the workflow this tool runs.' })
       continue

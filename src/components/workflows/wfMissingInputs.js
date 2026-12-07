@@ -5,6 +5,11 @@
 // and Validate lists the same items. The builder says it in a dialog (WfMissingInputs.vue) with "Go to step", marks the
 // cards, and shows each finding under the input it names in the step's settings.
 //
+// An AI Agent's resource Tool node (ADM-1471, aiAttach.RESOURCE_TOOLS) is refused the same way when it names what the
+// person cannot use: kb.unknown (data.kb_ids, `kb_id`), database.unknown_connection (data.connection_id),
+// database.unknown_table (data.tables, `table`), mcp.unknown_server (data.server_id), mcp.unknown_tool (data.tools,
+// `tool`); its MCP server not connected is app.not_connected / app.reconnect at data.server_id.
+//
 // The same check runs BEFORE the request when the builder can tell (precheckMissing): from each Tool step's inputs
 // (settings/toolInputs.js, the list the server checks against) and from the last Validate's findings that still hold.
 // The server checks again either way; this only saves a refused request.
@@ -13,12 +18,53 @@ import { nodeIsOff } from './wfNodeData'
 import { inputStillMissing, loadToolInputs, missingRequired, toolInputsState } from './settings/toolInputs'
 import { WRAPPER_TITLES } from './settings/toolParams'
 import { connectionStillMissing, isConnectionCode, precheckConnections } from './wfConnections'
-import { agentDecides, agentOf, missingFixed, toolRef } from './aiAttach'
+import { agentDecides, agentOf, isResourceTool, missingFixed, toolRef } from './aiAttach'
 
 export const MISSING_INPUT = 'tool.missing_input'
 
-/** The missing-input findings among a list of validation errors, an app step's missing connection included (ADM-1471 C). */
-export const missingOnly = (errors) => (Array.isArray(errors) ? errors : []).filter((e) => e && (e.code === MISSING_INPUT || isConnectionCode(e.code)) && e.node_id)
+// A resource Tool node's findings: what it names (`what`), the extra key naming it, and the data key holding it (a list
+// for `list`, one value for `field`).
+const RESOURCE_FINDINGS = Object.freeze({
+  'kb.unknown': { what: 'Knowledge base', extra: 'kb_id', list: 'kb_ids' },
+  'database.unknown_connection': { what: 'Database connection', field: 'connection_id' },
+  'database.unknown_table': { what: 'Table', extra: 'table', list: 'tables' },
+  'mcp.unknown_server': { what: 'MCP server', field: 'server_id' },
+  'mcp.unknown_tool': { what: 'Tool', extra: 'tool', list: 'tools' },
+})
+/** Whether a finding names a resource Tool node's choice the person cannot use (kb.unknown …). */
+export const isResourceCode = (code) => Object.prototype.hasOwnProperty.call(RESOURCE_FINDINGS, code)
+
+/**
+ * The missing-input findings among a list of validation errors, an app step's missing connection (ADM-1471 C) and a
+ * resource Tool node's unusable choice included.
+ */
+export const missingOnly = (errors) => (Array.isArray(errors) ? errors : [])
+  .filter((e) => e && (e.code === MISSING_INPUT || isConnectionCode(e.code) || isResourceCode(e.code)) && e.node_id)
+
+/** What a resource finding names, as a row shows it: "Table sales.orders", "MCP server". */
+export function resourceLabel(e) {
+  const f = RESOURCE_FINDINGS[e?.code]
+  if (!f) return ''
+  const named = f.extra ? e[f.extra] : null
+  return named === undefined || named === null || named === '' ? f.what : `${f.what} ${named}`
+}
+
+/** One key per finding (a step, its code and what it names), so two findings on one step are both kept. */
+export function findingKey(e) {
+  const f = RESOURCE_FINDINGS[e?.code]
+  return `${e?.node_id}|${e?.code}|${e?.input ?? (f?.extra ? e[f.extra] : '') ?? ''}`
+}
+
+/** Whether a resource finding still holds: the node still names that choice. */
+function resourceStillNamed(e, n) {
+  const f = RESOURCE_FINDINGS[e.code]
+  const d = n?.data || {}
+  if (n?.type !== 'ai.tool') return false
+  if (f.list) return Array.isArray(d[f.list]) && d[f.list].map(String).includes(String(e[f.extra]))
+  const v = d[f.field]
+  if (v === undefined || v === null || v === '') return false
+  return e[f.field] === undefined || e[f.field] === null || String(e[f.field]) === String(v)
+}
 
 /** The findings of a server refusal ({ error: "missing_inputs", errors }), or null when it is another refusal. */
 export function missingFromResponse(data) {
@@ -52,6 +98,7 @@ export function stillMissing(errors, nodes) {
   return missingOnly(errors).filter((e) => {
     if (isConnectionCode(e.code)) return connectionStillMissing(e, nodes)
     const n = (nodes || []).find((x) => x.id === e.node_id)
+    if (isResourceCode(e.code)) return resourceStillNamed(e, n)
     if (n?.type === 'ai.tool') {
       const inputs = agentToolInputs(n)
       return !agentDecides(inputs, n.data).has(e.input) && inputStillMissing(inputs, n.data, e.input)
@@ -71,7 +118,7 @@ export async function precheckMissing({ nodes = [], edges = [], untilNode = null
   await Promise.all([...new Set(steps.map(toolOf))].map((t) => loadToolInputs(t)))
   const out = []
   const key = new Set()
-  const add = (e) => { const k = `${e.node_id}|${e.input}`; if (!key.has(k)) { key.add(k); out.push(e) } }
+  const add = (e) => { const k = findingKey(e); if (!key.has(k)) { key.add(k); out.push(e) } }
   for (const n of steps) {
     const inputs = toolInputsState(toolOf(n)).items
     if (!inputs) continue
@@ -99,7 +146,13 @@ export async function precheckMissing({ nodes = [], edges = [], untilNode = null
       })
     }
   }
-  for (const e of stillMissing(validationErrors, [...steps, ...agentTools])) add(e)
+  // A resource Tool node (a knowledge base, a database, an MCP server) whose last Validate finding still holds.
+  const resourceTools = (nodes || []).filter((n) => {
+    if (n.type !== 'ai.tool' || !isResourceTool(n.data?.tool_type)) return false
+    const agent = agentOf(n.id, edges)
+    return !!agent && (!scope || scope.has(agent))
+  })
+  for (const e of stillMissing(validationErrors, [...steps, ...agentTools, ...resourceTools])) add(e)
   // ADM-1471 C: an app not connected (an AI Agent's Tool node's too, for an agent in scope).
   for (const e of await precheckConnections({ nodes, scope, agentOf: (id) => agentOf(id, edges) })) add(e)
   return out

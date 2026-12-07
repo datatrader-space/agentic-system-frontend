@@ -10,9 +10,12 @@
 // person at the page: nothing here decides it.
 //
 // A step's ref is its tool name (upper case) for a Tool step and `mcp.<server id>` for an MCP step, the app keys the
-// apps picker uses. Kept per workflow (setConnectionsGraph); Connect runs the app's own sign-in in a popup
-// (picker/wfAppConnect.connectApp, the Connectors page's flow: a service's /api/oauth/start/<service id>/, GitHub's
-// included, an MCP server's MCP OAuth) and every status is read again when it returns.
+// apps picker uses. An AI Agent's Tool node given a whole MCP server reads `mcp.<server id>` too, and one given a
+// database `database.<connection id>` (app.kind 'database': connected while the connection is one the person can use;
+// there is nothing to sign in to, it is managed under Connectors, Databases). Kept per workflow (setConnectionsGraph);
+// Connect runs the app's own sign-in in a popup (picker/wfAppConnect.connectApp, the Connectors page's flow: a
+// service's /api/oauth/start/<service id>/, GitHub's included, an MCP server's MCP OAuth) and every status is read again
+// when it returns.
 //
 // The server refuses a run or a publish with an app that is not connected (400 missing_inputs, codes app.not_connected
 // and app.reconnect); precheckConnections says the same before the request when the statuses are loaded.
@@ -35,16 +38,23 @@ const FOCUS_REFRESH_MS = 5000
 
 const store = reactive({ graph: null, byRef: {}, loading: {}, error: '' })
 
-/** The connection ref of a step: its tool (upper case) for a Tool step, `mcp.<server id>` for an MCP step, else null. */
+const filled = (v) => !(v === undefined || v === null || v === '')
+
+/**
+ * The connection ref of a step: its tool (upper case) for a Tool step, `mcp.<server id>` for an MCP step (and an AI
+ * Agent's MCP server Tool node), `database.<connection id>` for an AI Agent's database Tool node, else null.
+ */
 export function stepConnectionRef(type, data) {
   if (type === ATTACHED_TOOL && data) {
     const kind = data.tool_type || 'action.tool'
-    return APP_STEPS.includes(kind) ? stepConnectionRef(kind, data) : null      // a workflow joined as a tool: no app
+    if (kind === 'mcp_server') return filled(data.server_id) ? `mcp.${data.server_id}` : null
+    if (kind === 'database') return filled(data.connection_id) ? `database.${data.connection_id}` : null
+    return APP_STEPS.includes(kind) ? stepConnectionRef(kind, data) : null      // a workflow or knowledge base: no app
   }
   if (!APP_STEPS.includes(type) || !data) return null
   if (type === 'action.mcp_tool') {
     const server = data.server_id ?? data.server
-    return server === undefined || server === null || server === '' ? null : `mcp.${server}`
+    return filled(server) ? `mcp.${server}` : null
   }
   const tool = String(data.tool || data.tool_name || '').trim()
   return tool ? tool.toUpperCase() : null
@@ -154,7 +164,7 @@ function finding(node, status) {
   const label = node.data?.label || node.id
   return {
     node_id: node.id,
-    path: `nodes.${node.id}.data.${(node.type === 'action.mcp_tool' || node.data?.tool_type === 'action.mcp_tool') ? 'server_id' : 'tool'}`,
+    path: `nodes.${node.id}.data.${String(stepConnectionRef(node.type, node.data)).startsWith('mcp.') ? 'server_id' : 'tool'}`,
     code: reconnect ? RECONNECT : NOT_CONNECTED,
     message: reconnect
       ? `The step '${label}' uses ${name}, whose sign-in expired or was revoked. Reconnect ${name}, then run again.`
@@ -170,12 +180,13 @@ function finding(node, status) {
 /**
  * What a run or publish would be refused for, known before the request: each app step (of `scope`, a Set of node ids,
  * when given; an AI Agent's Tool node counts when its agent, `agentOf(node id)`, is in it) whose app is not connected.
- * Steps whose status cannot be read are left to the server.
+ * Steps whose status cannot be read are left to the server, and so is a database Tool node (the server names a
+ * connection it cannot use database.unknown_connection, not an app to connect).
  */
 export async function precheckConnections({ nodes = [], scope = null, agentOf = () => null } = {}) {
   if (!store.graph) return []
   const inScope = (n) => !scope || scope.has(n.id) || (n.type === ATTACHED_TOOL && scope.has(agentOf(n.id)))
-  const steps = appSteps(nodes).filter((s) => inScope(s.node))
+  const steps = appSteps(nodes).filter((s) => inScope(s.node) && !s.ref.startsWith('database.'))
   await loadConnections(steps.map((s) => s.ref))
   return steps.filter((s) => needsConnect(connectionOf(s.ref))).map((s) => finding(s.node, connectionOf(s.ref)))
 }

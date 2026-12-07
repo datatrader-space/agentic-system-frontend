@@ -3,7 +3,9 @@
   refused for a Tool step's required input with no value (by the server's 400 missing_inputs, or before the request
   when the builder can tell). Each row names the step, the input and the reason, with "Go to step", which selects and
   centres the step and opens its settings (the page does that on `go`). A step whose app is not connected
-  (ADM-1471 C, app.not_connected / app.reconnect) shows the app and its Connect button (WfConnectionStatus).
+  (ADM-1471 C, app.not_connected / app.reconnect) shows the app and its Connect button (WfConnectionStatus). An AI
+  Agent's knowledge base, database or MCP server Tool node that names what the person cannot use (kb.unknown,
+  database.unknown_table …) shows what it names; its settings show the same finding at that field.
 
     <WfMissingInputs v-model:open="open" :errors="errors" :nodes="doc.nodes.value" @go="goToStep" />
 -->
@@ -35,7 +37,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { nodeTitle } from './wfNodeData'
-import { inputLabel, missingOnly } from './wfMissingInputs'
+import { findingKey, inputLabel, isResourceCode, missingOnly, resourceLabel } from './wfMissingInputs'
 import WfConnectionStatus from './WfConnectionStatus.vue'
 import { isConnectionCode, refOfFinding } from './wfConnections'
 
@@ -49,23 +51,34 @@ defineEmits(['update:open', 'go'])
 const rows = computed(() => missingOnly(props.errors).map((e, i) => {
   const n = props.nodes.find((x) => x.id === e.node_id)
   const app = isConnectionCode(e.code)
+  const resource = isResourceCode(e.code)
+  let input = inputLabel(e.input)
+  if (app) input = e.app_name || 'App'
+  else if (resource) input = resourceLabel(e)
   return {
-    key: `${e.node_id}|${e.input || e.code}|${i}`, nodeId: e.node_id, exists: !!n,
-    step: n ? nodeTitle(n.type, n.data) : e.node_id, input: app ? (e.app_name || 'App') : inputLabel(e.input), message: e.message || '',
-    isApp: app, connectionRef: app ? refOfFinding(e, props.nodes) : null,
+    key: `${findingKey(e)}|${i}`, nodeId: e.node_id, exists: !!n,
+    step: n ? nodeTitle(n.type, n.data) : e.node_id, input, message: e.message || '',
+    isApp: app, isResource: resource, connectionRef: app ? refOfFinding(e, props.nodes) : null,
   }
 }))
 const apps = computed(() => rows.value.filter((r) => r.isApp).length)
-const inputs = computed(() => rows.value.length - apps.value)
+const resources = computed(() => rows.value.filter((r) => r.isResource).length)
+const inputs = computed(() => rows.value.length - apps.value - resources.value)
 const title = computed(() => {
+  if (resources.value) return inputs.value || apps.value ? 'Some steps need attention' : 'Some agent tools name what you cannot use'
   if (apps.value && inputs.value) return 'Some steps need inputs or a connection'
   return apps.value ? 'Some apps are not connected' : 'Some steps are missing inputs'
 })
 const listLabel = computed(() => [inputs.value && `${inputs.value} missing ${inputs.value === 1 ? 'input' : 'inputs'}`,
-  apps.value && `${apps.value} ${apps.value === 1 ? 'app' : 'apps'} not connected`].filter(Boolean).join(', '))
+  apps.value && `${apps.value} ${apps.value === 1 ? 'app' : 'apps'} not connected`,
+  resources.value && `${resources.value} ${resources.value === 1 ? 'choice' : 'choices'} to change`].filter(Boolean).join(', '))
 const description = computed(() => {
   const steps = new Set(rows.value.map((r) => r.nodeId)).size
   const who = steps === 1 ? 'One step needs' : `${steps} steps need`
+  if (resources.value && !inputs.value && !apps.value) {
+    return `${who} another choice before the workflow can run or be published: each names something that is gone or that you cannot use. Go to the step and choose again.`
+  }
+  if (resources.value) return `${who} a fix below before the workflow can run or be published.`
   if (apps.value && !inputs.value) return `${who} its app connected before the workflow can run or be published. Connect each app below.`
   if (apps.value) return `${who} a value for each input, or its app connected, before the workflow can run or be published.`
   return `${who} a value for each input below before the workflow can run or be published. Give one, or link it to an earlier step.`

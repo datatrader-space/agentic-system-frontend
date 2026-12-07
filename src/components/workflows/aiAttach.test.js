@@ -7,7 +7,8 @@ vi.mock('@/services/api', () => ({ default: api }))
 
 const {
   AI_PORTS, agentDecides, agentDecidesPatch, agentOf, attachConnectionValid, attachOps, attachToolOps, attachedBadge,
-  attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isToolItem, missingFixed, portIsFree, stepToFollow, toolDataFromItem, toolRef,
+  attachedIcon, attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isResourceTool, isToolItem, missingFixed, portIsFree,
+  resourceToolItems, stepToFollow, toolDataFromItem, toolRef,
 } = await import('./aiAttach')
 const { loadToolInputs, resetToolInputs, toolInputsState } = await import('./settings/toolInputs')
 const { applyWorkflowOps } = await import('@/composables/useWorkflowDoc')
@@ -129,8 +130,36 @@ describe('a Tool node from a picker item', () => {
   })
   it('refuses a step that is not a tool', () => {
     expect(isToolItem({ kind: 'node', nodeType: 'logic.delay' })).toBe(false)
-    expect(isToolItem({ kind: 'mcp-server' })).toBe(false)
+    expect(isToolItem({ kind: 'ai-tool', toolType: 'action.tool' })).toBe(false)
     expect(() => toolDataFromItem({ kind: 'node', nodeType: 'logic.delay' })).toThrow(/tool is an app/)
+  })
+  it('a knowledge base, a database and an MCP server: the three resource items, each with nothing chosen yet', () => {
+    const items = resourceToolItems()
+    expect(items.map((i) => [i.id, i.kind, i.toolType, i.label, i.icon])).toEqual([
+      ['aitool:kb', 'ai-tool', 'kb', 'Knowledge base', 'lucide:book-open'],
+      ['aitool:database', 'ai-tool', 'database', 'Database', 'lucide:database'],
+      ['aitool:mcp_server', 'ai-tool', 'mcp_server', 'MCP server', 'lucide:server'],
+    ])
+    expect(items.every((i) => isToolItem(i) && i.description)).toBe(true)
+    expect(toolDataFromItem(items[0])).toEqual({ tool_type: 'kb', label: 'Knowledge base', kb_ids: [], kb_names: [] })
+    expect(toolDataFromItem(items[1])).toEqual({
+      tool_type: 'database', label: 'Database', connection_id: null, connection_name: '', engine: '', tables: [], allow_writes: false,
+    })
+    expect(toolDataFromItem(items[2])).toEqual({ tool_type: 'mcp_server', label: 'MCP server', server_id: null, server_name: '', tools: 'all' })
+    // An MCP app's "whole server" row, from the agent's Tools +: that server, every tool.
+    expect(toolDataFromItem({ kind: 'mcp-server', serverId: 4, serverName: 'Shop' })).toEqual({
+      tool_type: 'mcp_server', label: 'Shop', server_id: 4, server_name: 'Shop', tools: 'all',
+    })
+    for (const t of ['kb', 'database', 'mcp_server']) expect(isResourceTool(t)).toBe(true)
+    expect(isResourceTool('action.tool')).toBe(false)
+  })
+  it('attachToolOps adds a resource Tool node on the Tools port and reads no inputs', () => {
+    const a = agent()
+    const { node, ops } = attachToolOps(resourceToolItems()[1], a, { nodes: [a], edges: [] })
+    expect(node).toMatchObject({ type: 'ai.tool', data: { tool_type: 'database', tables: [], allow_writes: false } })
+    expect(ops[1].edge).toMatchObject({ source: node.id, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' })
+    expect(api.getWorkflowToolInputs).not.toHaveBeenCalled()
+    for (const d of resourceToolItems().map((i) => toolDataFromItem(i))) expect(toolRef(d)).toEqual({ tool: '', serverId: null })
   })
   it('attachToolOps reads the tool\'s loaded inputs (and asks for them otherwise)', async () => {
     api.getWorkflowToolInputs.mockResolvedValue({ data: { inputs: INPUTS } })
@@ -197,6 +226,47 @@ describe('what the builder sees before the server', () => {
     expect(attachedBadge('ai.memory', { mode: 'conversation', key: '' }).needsSetup).toBe(true)
     expect(attachedBadge('ai.tool', { tool_type: 'action.tool' })).toEqual({ text: 'Needs setup', needsSetup: true })
     expect(attachedBadge('ai.tool', { tool_type: 'action.tool', tool: 'JIRA_SEARCH' }).text).toBe('JIRA_SEARCH')
+  })
+  it('a resource Tool node\'s badge line and icon', () => {
+    const setup = { text: 'Needs setup', needsSetup: true }
+    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [] })).toEqual(setup)
+    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [1, 2], kb_names: ['Handbook', 'FAQ'] })).toEqual({ text: 'Handbook, FAQ', needsSetup: false })
+    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [1, 2, 3], kb_names: ['Handbook'] }).text).toBe('3 knowledge bases')
+    expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: null, tables: [] })).toEqual(setup)
+    expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'] }))
+      .toEqual({ text: 'Orders DB · 2 tables', needsSetup: false })
+    expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users'], allow_writes: true }).text)
+      .toBe('Orders DB · 1 table · writes')
+    expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: [] }))
+      .toEqual({ text: 'Orders DB · 0 tables', needsSetup: true })
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: null, tools: 'all' })).toEqual(setup)
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: 'all' })).toEqual({ text: 'Shop · all tools', needsSetup: false })
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: ['list_orders', 'get_order'] }).text).toBe('Shop · 2 tools')
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: [] }).needsSetup).toBe(true)
+    expect(attachedIcon('ai.tool', { tool_type: 'kb' })).toBe('lucide:book-open')
+    expect(attachedIcon('ai.tool', { tool_type: 'database' })).toBe('lucide:database')
+    expect(attachedIcon('ai.tool', { tool_type: 'mcp_server' })).toBe('lucide:server')
+    expect(attachedIcon('ai.tool', { tool_type: 'action.tool' })).toBeNull()
+    expect(attachedIcon('ai.model', {})).toBeNull()
+  })
+  it('a resource Tool node with nothing chosen is config.missing at the field it needs', () => {
+    const nodes = [agent(),
+      att('kb', 'ai.tool', { tool_type: 'kb', kb_ids: [] }),
+      att('kbok', 'ai.tool', { tool_type: 'kb', kb_ids: [7] }),
+      att('db', 'ai.tool', { tool_type: 'database', connection_id: null, tables: [] }),
+      att('dbt', 'ai.tool', { tool_type: 'database', connection_id: 'c1', tables: [] }),
+      att('dbok', 'ai.tool', { tool_type: 'database', connection_id: 'c1', tables: ['users'] }),
+      att('srv', 'ai.tool', { tool_type: 'mcp_server', server_id: null, tools: 'all' }),
+      att('srvt', 'ai.tool', { tool_type: 'mcp_server', server_id: 4, tools: [] }),
+      att('srvok', 'ai.tool', { tool_type: 'mcp_server', server_id: 4, tools: 'all' })]
+    const edges = nodes.slice(1).map((n) => plug(n.id, 'agent', 'ai_tool'))
+    expect(attachedIssues(nodes, edges).map((i) => [i.node_id, i.code, i.path])).toEqual([
+      ['kb', 'config.missing', 'data.kb_ids'],
+      ['db', 'config.missing', 'data.connection_id'],
+      ['dbt', 'config.missing', 'data.tables'],
+      ['srv', 'config.missing', 'data.server_id'],
+      ['srvt', 'config.missing', 'data.tools'],
+    ])
   })
 })
 

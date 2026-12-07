@@ -2,9 +2,11 @@
 //   tables               GET /api/workflow-tables/?workspace=<the workflow's workspace>      (optionsKey "tables")
 //   databaseConnections  GET /api/database-connections/?workspace=<the workflow's workspace> (optionsKey "databaseConnections")
 //   databaseTables       GET /api/database-connections/<id>/schema/                          (optionsKey "databaseTables")
+//   knowledge bases      GET /api/knowledge/   the person's own (an AI Agent's knowledge base Tool node, ADM-1471)
 // A failed read is not kept, so Retry asks again. Nothing here ever holds a secret: a connection's projection has none.
 import { reactive } from 'vue'
 import api from '@/services/api'
+import { activeWorkspaceId } from '@/utils/activeWorkspace'
 
 // The engines each step may use (the backend's steps refuse any other): a picker offers only those.
 export const STEP_ENGINES = Object.freeze({
@@ -12,6 +14,8 @@ export const STEP_ENGINES = Object.freeze({
   'data.mongo': ['mongodb'],
   'data.redis': ['redis'],
   'trigger.database': ['postgres', 'mysql', 'mssql', 'mongodb'],
+  // An AI Agent's database Tool node (ADM-1471): the engines with tables (or collections) to tick. Redis has none.
+  'ai.tool': ['postgres', 'mysql', 'mssql', 'mongodb'],
 })
 
 // The reserved columns every table row has (the row object is { id, created_at, updated_at, <column>... }).
@@ -24,6 +28,7 @@ export const ROW_COLUMNS = Object.freeze([
 const tablesBy = reactive({})       // workspace key -> { loading, error, tables, pending }
 const connectionsBy = reactive({})  // workspace key -> { loading, error, connections, pending }
 const schemaBy = reactive({})       // connection id -> { loading, error, tables, pending }
+const knowledgeBy = reactive({})    // active workspace key -> { loading, error, resources, pending }
 
 const wsKey = (ws) => (ws === null || ws === undefined || ws === '' ? '' : String(ws))
 const wsParams = (ws) => (wsKey(ws) ? { workspace: ws } : {})
@@ -114,10 +119,17 @@ export function schemaColumns(tables, name) {
   return (t.columns || []).map((c) => ({ key: c.name, label: c.name, type: c.type, nullable: c.nullable }))
 }
 
+// ── the person's knowledge bases ──
+// { id, name, kind: file | website | empty, status, chunk_count, … } each; read once per active workspace.
+export function knowledgeState() { return peek(knowledgeBy, activeWorkspaceId()) }
+export function loadKnowledge({ force = false } = {}) {
+  return load(knowledgeBy, activeWorkspaceId(), () => api.listKnowledge(), (d) => d?.resources, 'knowledge bases', force)
+}
+
 // The loader and the reader of one list, for the other lists the step windows read (cameraLists.js): one copy.
 export { load as loadList, peek as peekList }
 
 /** For tests: forget every list. */
 export function resetDataLists() {
-  for (const store of [tablesBy, connectionsBy, schemaBy]) for (const k of Object.keys(store)) delete store[k]
+  for (const store of [tablesBy, connectionsBy, schemaBy, knowledgeBy]) for (const k of Object.keys(store)) delete store[k]
 }

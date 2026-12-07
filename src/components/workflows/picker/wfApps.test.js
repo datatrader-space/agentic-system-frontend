@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { RAW_APPS } from '@/test/wfAppsFixture'
 import {
-  NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
+  NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, agentToolItems, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
   itemsById, matchingActions, mcpServerItem, quickSteps, readApps, recentItems, searchPicker, sectionApps,
   starredActions, stepItem, triggerSteps,
 } from './wfApps'
@@ -156,5 +156,19 @@ describe('recent', () => {
     const list = apps()
     expect(recentItems(['tool:GMAIL_SEND', 'node:logic.delay', 'gone', 'mcpsrv:7'], list).map((i) => i.id)).toEqual(['tool:GMAIL_SEND', 'node:logic.delay', 'mcpsrv:7'])
     expect(itemsById(list).get('mcptool:7:MCP_FIXTURE_FIXTURE_READ').kind).toBe('mcp-tool')
+  })
+})
+
+describe("an AI Agent's Tools + (ADM-1471)", () => {
+  it('offers a knowledge base, a database and an MCP server, each with its icon and one line; a search narrows them', () => {
+    expect(agentToolItems().map((i) => [i.id, i.kind, i.toolType, i.label, i.icon])).toEqual([
+      ['aitool:kb', 'ai-tool', 'kb', 'Knowledge base', 'lucide:book-open'],
+      ['aitool:database', 'ai-tool', 'database', 'Database', 'lucide:database'],
+      ['aitool:mcp_server', 'ai-tool', 'mcp_server', 'MCP server', 'lucide:server'],
+    ])
+    expect(agentToolItems().every((i) => i.description)).toBe(true)
+    expect(agentToolItems('knowledge').map((i) => i.toolType)).toEqual(['kb'])
+    expect(agentToolItems('tables').map((i) => i.toolType)).toEqual(['database'])
+    expect(agentToolItems('zzqq')).toEqual([])
   })
 })

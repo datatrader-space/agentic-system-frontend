@@ -103,6 +103,23 @@ describe('WfConnectionStatus', () => {
     expect(w.text()).toContain('Jira: connected as Sajid.')
   })
 
+  it('a database (an AI Agent\'s database Tool node) links to the Databases section of Connectors, not to a key', async () => {
+    server['database.c1'] = {
+      ref: 'database.c1', app: { key: 'database.c1', name: 'Orders DB', kind: 'database', icon: 'lucide:database', logo_url: null },
+      state: 'not_connected', connected: false, account: null, source: null,
+      connect: { service: 'database', service_id: null, auth: 'key' }, message: 'Orders DB is not a connection you can use in this workspace.',
+    }
+    const w = await mountStatus({ connectionRef: 'database.c1' })
+    const link = w.get('a')
+    expect(link.text()).toBe('Open Databases on Connectors')
+    expect(link.attributes('href')).toBe('/dashboard/connectors#databases')
+    expect(w.text()).not.toContain('Add the key')
+    server['database.c1'] = { ...server['database.c1'], state: 'connected', connected: true, account: 'PostgreSQL, read only', connect: null, message: 'Orders DB: PostgreSQL, read only.' }
+    await w.get('button').trigger('click')                                     // Check again
+    await flushPromises()
+    expect(w.text()).toContain('Orders DB: PostgreSQL, read only.')
+  })
+
   it('shows nothing for an app with nothing to connect or a tool that is not one of the apps', async () => {
     server.TEXT_COUNT = { app: { key: 'builtin.text', name: 'Text', kind: 'builtin' }, state: 'none', connect: null, message: '' }
     expect((await mountStatus({ connectionRef: 'TEXT_COUNT' })).html()).not.toContain('wfc')
@@ -145,6 +162,19 @@ describe('the missing-inputs dialog', () => {
     await flushPromises()
     expect(api.startOAuth).toHaveBeenCalledWith(7)
     expect(row.textContent).toContain('Jira: connected as Sajid.')
+    w.unmount()
+  })
+
+  it("an AI Agent's MCP server Tool node not connected: Go to step and Connect (MCP sign-in)", async () => {
+    server['mcp.5'] = status('reconnect', { app: { key: 'mcp.5', name: 'Shop', kind: 'mcp' }, connect: { service_id: 5, auth: 'oauth' }, message: 'Reconnect Shop.' })
+    const nodes = [{ id: 'srv', type: 'ai.tool', data: { tool_type: 'mcp_server', server_id: 5, server_name: 'Shop', tools: 'all', label: 'Shop tools' } }]
+    const errors = [{ node_id: 'srv', path: 'nodes.srv.data.server_id', code: 'app.reconnect', message: "The step 'Shop tools' uses Shop, whose sign-in expired.", app: 'mcp.5', app_name: 'Shop', app_kind: 'mcp', auth: 'oauth' }]
+    const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors } })
+    await flushPromises()
+    expect(api.getWorkflowConnections).toHaveBeenCalledWith('42', ['mcp.5'])
+    const row = document.body.querySelector('[role="dialog"] li')
+    expect(row.textContent).toContain('Shop tools')
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent.trim())).toEqual(['Reconnect Shop', 'Go to step'])
     w.unmount()
   })
 

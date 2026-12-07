@@ -1,7 +1,8 @@
 <!--
   An app step's connection (ADM-1471 C, wfConnections.js): "Jira: connected as <account>", or "Jira is not connected"
   with Connect (the app's own sign-in in a popup, as on the Connectors page), or "Reconnect Jira" when its sign-in
-  expired or was revoked. A key app links to the Connectors page and is read again when the person comes back. Nothing
+  expired or was revoked. A key app links to the Connectors page and is read again when the person comes back; a
+  database (an AI Agent's database Tool node, app.kind 'database') links to the page's Databases section. Nothing
   is shown for an app with nothing to connect. The one status every app step uses: a Tool step's and an MCP step's
   settings, an AI Agent's attached Tool node, and the missing-inputs dialog (`compact`).
 
@@ -23,8 +24,8 @@
         {{ busy ? 'Waiting for the sign-in…' : `${buttonWord} ${appName}` }}
       </button>
       <template v-else-if="action === 'key'">
-        <a class="wfc-btn" :href="CONNECTORS_PATH" target="_blank" rel="noopener">
-          <Icon icon="lucide:external-link" aria-hidden="true" />Add the key on Connectors
+        <a class="wfc-btn" :href="keyLink.href" target="_blank" rel="noopener">
+          <Icon icon="lucide:external-link" aria-hidden="true" />{{ keyLink.text }}
         </a>
         <button type="button" class="wfc-link" @click="refresh">Check again</button>
       </template>
@@ -67,6 +68,10 @@ const action = computed(() => {
   return auth === 'oauth' || auth === 'key' ? auth : null
 })
 const buttonWord = computed(() => (state.value === 'reconnect' ? 'Reconnect' : 'Connect'))
+// A database has no key to add: its connection is made or shared under Connectors, Databases.
+const keyLink = computed(() => (status.value?.app?.kind === 'database'
+  ? { href: `${CONNECTORS_PATH}#databases`, text: 'Open Databases on Connectors' }
+  : { href: CONNECTORS_PATH, text: 'Add the key on Connectors' }))
 
 const busy = ref(false)
 const problem = ref('')

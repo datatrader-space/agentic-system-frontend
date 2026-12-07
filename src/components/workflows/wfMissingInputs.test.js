@@ -3,7 +3,7 @@
 // publish (from the tools' inputs and the last Validate's findings that still hold), and the dialog with Go to step.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { MISSING_INPUT, inputLabel, issueMap, missingFromResponse, precheckMissing, stillMissing } from './wfMissingInputs'
+import { MISSING_INPUT, findingKey, inputLabel, issueMap, missingFromResponse, precheckMissing, resourceLabel, stillMissing } from './wfMissingInputs'
 import { loadToolInputs, resetToolInputs } from './settings/toolInputs'
 import WfMissingInputs from './WfMissingInputs.vue'
 import { NOT_CONNECTED, resetConnectionStatuses, setConnectionsGraph } from './wfConnections'
@@ -131,5 +131,69 @@ describe('an AI Agent\'s Tool node (ADM-1471)', () => {
     expect(stillMissing(f, [aiTool('fixed', { agent_decides: [] })])).toHaveLength(1)
     expect(stillMissing(f, [aiTool('fixed', { agent_decides: ['path.issueIdOrKey'] })])).toHaveLength(0)
     expect(stillMissing(f, [aiTool('fixed', { agent_decides: [], params: { path: { issueIdOrKey: 'ADM-1' } } })])).toHaveLength(0)
+  })
+})
+
+describe("an AI Agent's knowledge base, database or MCP server Tool node (ADM-1471)", () => {
+  const agent = { id: 'agent', type: 'agent.run', position: { x: 0, y: 0 }, data: { prompt: 'p' } }
+  const res = (id, data) => ({ id, type: 'ai.tool', position: { x: 0, y: 0 }, data: { label: id, ...data } })
+  const plug = (source) => ({ id: `p_${source}`, source, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' })
+  const nodes = [agent,
+    res('kb', { tool_type: 'kb', kb_ids: [3, 9], kb_names: ['Handbook', 'Old'] }),
+    res('db', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'], allow_writes: false }),
+    res('srv', { tool_type: 'mcp_server', server_id: 5, server_name: 'Shop', tools: ['list_orders', 'gone_tool'] })]
+  const errors = [
+    { node_id: 'kb', path: 'nodes.kb.data.kb_ids', code: 'kb.unknown', kb_id: 9, message: 'Knowledge base 9 is not one you can use.' },
+    { node_id: 'db', path: 'nodes.db.data.connection_id', code: 'database.unknown_connection', message: 'The connection is gone.' },
+    { node_id: 'db', path: 'nodes.db.data.tables', code: 'database.unknown_table', table: 'sales.orders', message: 'sales.orders is not in the database.' },
+    { node_id: 'db', path: 'nodes.db.data.tables', code: 'database.unknown_table', table: 'users', message: 'users is not in the database.' },
+    { node_id: 'srv', path: 'nodes.srv.data.server_id', code: 'mcp.unknown_server', message: 'The MCP server is gone.' },
+    { node_id: 'srv', path: 'nodes.srv.data.tools', code: 'mcp.unknown_tool', tool: 'gone_tool', message: 'gone_tool is not one of its tools.' },
+  ]
+
+  it('its findings are in the refusal list, marked on its card, each kept apart', () => {
+    expect(missingFromResponse({ error: 'missing_inputs', errors })).toHaveLength(6)
+    expect(issueMap(errors).db).toBe('The connection is gone. sales.orders is not in the database. users is not in the database.')
+    expect(new Set(errors.map(findingKey)).size).toBe(6)
+    expect(errors.map(resourceLabel)).toEqual(['Knowledge base 9', 'Database connection', 'Table sales.orders', 'Table users', 'MCP server', 'Tool gone_tool'])
+  })
+
+  it('a finding holds while the node still names that choice', () => {
+    expect(stillMissing(errors, nodes.slice(1))).toHaveLength(6)
+    const changed = [res('kb', { tool_type: 'kb', kb_ids: [3] }), res('db', { tool_type: 'database', connection_id: 'c1', tables: ['users'] }),
+      res('srv', { tool_type: 'mcp_server', server_id: null, tools: 'all' })]
+    expect(stillMissing(errors, changed).map((e) => [e.node_id, e.code])).toEqual([
+      ['db', 'database.unknown_connection'], ['db', 'database.unknown_table']])
+    expect(stillMissing(errors, changed).at(-1).table).toBe('users')
+    expect(stillMissing([{ ...errors[1], connection_id: 'c0' }], nodes)).toHaveLength(0)       // another connection chosen since
+  })
+
+  it("the last Validate's findings that still hold are named before a run, for an agent in scope", async () => {
+    const found = await precheckMissing({ nodes, edges: [plug('kb'), plug('db'), plug('srv')], validationErrors: errors })
+    expect(found).toHaveLength(6)
+    expect(await precheckMissing({ nodes, edges: [], validationErrors: errors })).toEqual([])
+  })
+
+  it('the dialog names what each finding names, with Go to step', async () => {
+    const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors: errors.slice(0, 3) } })
+    await w.vm.$nextTick()
+    const dialog = document.body.querySelector('[role="dialog"]')
+    expect(dialog.textContent).toContain('Some agent tools name what you cannot use')
+    expect(dialog.textContent).toContain('2 steps need another choice')
+    expect(dialog.querySelector('ul').getAttribute('aria-label')).toBe('3 choices to change')
+    const rows = [...dialog.querySelectorAll('li')]
+    expect(rows.map((r) => r.querySelector('.wfb-missing__input').textContent)).toEqual(['Knowledge base 9', 'Database connection', 'Table sales.orders'])
+    rows[2].querySelector('button[aria-label="Go to step db"]').click()
+    expect(w.emitted('go')).toEqual([['db']])
+    w.unmount()
+  })
+
+  it('with a missing input too, the dialog says the steps need attention', async () => {
+    const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors: [errors[0], finding('v', 'prompt')] } })
+    await w.vm.$nextTick()
+    const dialog = document.body.querySelector('[role="dialog"]')
+    expect(dialog.textContent).toContain('Some steps need attention')
+    expect(dialog.querySelector('ul').getAttribute('aria-label')).toBe('1 missing input, 1 choice to change')
+    w.unmount()
   })
 })

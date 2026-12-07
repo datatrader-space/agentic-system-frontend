@@ -2,7 +2,8 @@
   The connection an AI Agent's Tool node calls its app with (ADM-1471): the person's own connection to that app in the
   workflow's workspace, the one part C judges for every app step. It shows part C's status (WfConnectionStatus:
   "Jira: connected as <account>", Connect, Reconnect), read for the node's tool or MCP server (`stepConnectionRef`
-  of an `ai.tool` node). Nothing is stored on the node: there is one connection per app and workspace to use. A workflow
+  of an `ai.tool` node), or its database connection (`database.<id>`: usable or not, read only or read and write).
+  Nothing is stored on the node: there is one connection per app and workspace to use. A workflow or a knowledge base
   joined as a tool calls no app and shows nothing.
 
     <AiToolConnectionField :tool="data" :read-only="readOnly" />
@@ -20,7 +21,7 @@ import WfConnectionStatus from '../WfConnectionStatus.vue'
 import { stepConnectionRef } from '../wfConnections'
 
 const props = defineProps({
-  tool: { type: Object, default: () => ({}) },          // the Tool node's data: tool_type, tool / server_id
+  tool: { type: Object, default: () => ({}) },          // the Tool node's data: tool_type, tool / server_id / connection_id
   readOnly: { type: Boolean, default: false },
 })
 

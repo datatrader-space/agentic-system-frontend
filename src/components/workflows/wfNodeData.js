@@ -12,6 +12,7 @@ import { nodeIsConfigured, nodeConfigPreview } from '@/utils/wfNodeView'
 import { scheduleSummary } from './wfSchedule'
 import { isTemplate, paramsOf } from './settings/toolParams'
 import { PRESET_ICONS, presetBadge, presetOf } from './agentPresets'
+import { attachedIcon } from './aiAttach'
 
 // The node types that take retries, a timeout and an `on_error` choice: the reliability settings in the node window,
 // and the same list decides which cards show the `error` output (plan §3.2). One list, used by both.
@@ -123,10 +124,10 @@ export function nodeTitle(type, data) {
   return (data && data.label) || presetOf(type, data)?.label || wfDef(type)?.label || type
 }
 
-/** The card's icon: a built-in agent step's own (ADM-1471), else its type's. */
+/** The card's icon: a built-in agent step's own or a resource Tool node's (ADM-1471), else its type's. */
 export function nodeIcon(type, data) {
   const preset = presetOf(type, data)
-  return (preset && PRESET_ICONS[preset.id]) || wfIcon(type)
+  return (preset && PRESET_ICONS[preset.id]) || attachedIcon(type, data) || wfIcon(type)
 }
 
 // The keys of password fields (bot tokens): never written to the system clipboard.

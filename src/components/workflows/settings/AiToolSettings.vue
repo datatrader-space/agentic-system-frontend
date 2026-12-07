@@ -1,6 +1,7 @@
 <!--
   An AI Agent's Tool node (ADM-1471 part A, aiAttach.js): an app's action, an MCP tool or a sub-workflow the agent may
-  call in this step, granted for this step only.
+  call in this step, granted for this step only. A whole resource has its own settings: a knowledge base
+  (AiKnowledgeSettings), a database (AiDatabaseSettings), an MCP server (AiMcpServerSettings).
 
   - The tool: an app's action by name (the tool list's names offered), an MCP server's tool (chosen in the apps picker),
     or the workflow a sub-workflow tool runs (the agent passes it its input).
@@ -17,7 +18,10 @@
 -->
 <template>
   <div class="at">
-    <template v-if="kind === 'action.subworkflow'">
+    <AiKnowledgeSettings v-if="kind === 'kb'" />
+    <AiDatabaseSettings v-else-if="kind === 'database'" />
+    <AiMcpServerSettings v-else-if="kind === 'mcp_server'" />
+    <template v-else-if="kind === 'action.subworkflow'">
       <FieldShell :id="`${uid}-wf`" title="Workflow" required :errors="errorsAt('data.workflow_id')" help="The agent runs this workflow's published version, with the input it gives.">
         <select :id="`${uid}-wf`" class="at-in" name="workflow" :value="data.workflow_id ?? ''" :disabled="ro" @change="pickWorkflow($event.target.value)">
           <option value="" disabled>Choose a workflow…</option>
@@ -86,6 +90,9 @@ import { Icon } from '@iconify/vue'
 import FieldShell from './FieldShell.vue'
 import ParamFields from './ParamFields.vue'
 import AiToolConnectionField from './AiToolConnectionField.vue'
+import AiKnowledgeSettings from './AiKnowledgeSettings.vue'
+import AiDatabaseSettings from './AiDatabaseSettings.vue'
+import AiMcpServerSettings from './AiMcpServerSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { WRAPPER_TITLES, findTool } from './toolParams'
 import { loadToolInputs, toolInputsState } from './toolInputs'
