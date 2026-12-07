@@ -19,7 +19,7 @@
     <Handle id="attach" type="source" :position="Position.Top" class="wf-h wf-h--attach" :is-connectable="!view.ghost && !view.readOnly && !attached" />
     <span class="wf-att__tile" aria-hidden="true"><Icon :icon="icon" /></span>
     <span class="wf-att__body">
-      <span class="wf-att__title" :title="title">{{ title }}</span>
+      <span class="wf-att__title" :title="title"><WfConnectionMark :type="type" :data="data" />{{ title }}</span>
       <span class="wf-att__badge" :class="{ 'is-setup': badge.needsSetup }">
         <Icon v-if="badge.needsSetup" icon="lucide:circle-dashed" aria-hidden="true" />{{ badge.text }}
       </span>
@@ -47,6 +47,7 @@ import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
 import { nodeTitle } from './wfNodeData'
 import { attachedBadge } from './aiAttach'
 import { WF_CANVAS } from './wfCanvasContext'
+import WfConnectionMark from './WfConnectionMark.vue'
 import './wf-ai.css'
 
 defineOptions({ inheritAttrs: false })

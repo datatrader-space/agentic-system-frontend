@@ -4,7 +4,8 @@
 
   - The tool: an app's action by name (the tool list's names offered), an MCP server's tool (chosen in the apps picker),
     or the workflow a sub-workflow tool runs (the agent passes it its input).
-  - The connection it calls with (AiToolConnectionField: part C extends that component).
+  - The connection it calls with: the person's own, in the workflow's workspace (AiToolConnectionField: part C's status
+    and Connect button).
   - Its inputs, from the one source of a tool's inputs (GET /api/workflow-graphs/tool-inputs/, settings/toolInputs.js),
     each with "Let the agent decide": on, the agent fills it when it calls the tool; off, the value set here is sent
     (a fixed value or a {{ }} reference to an earlier step), and the agent never sees that input. A required input the
@@ -36,8 +37,7 @@
       </FieldShell>
 
       <AiToolConnectionField
-        :app-name="appName" :tool="data" :model-value="data.connection ?? null" :disabled="ro"
-        @update:model-value="(v) => editor.set('connection', v)"
+        :tool="data" :read-only="ro"
       />
 
       <p v-if="inputsState.loading" class="at-note" role="status"><Icon icon="lucide:loader-circle" class="at-spin" aria-hidden="true" />Loading the tool's inputs…</p>
@@ -99,12 +99,6 @@ const tools = computed(() => editor.catalog?.tools?.value || [])
 const toolNames = computed(() => editor.catalog?.toolNames?.value || [])
 const catalogTool = computed(() => (kind.value === 'action.tool' ? findTool(tools.value, data.value.tool) : null))
 const toolHelp = computed(() => catalogTool.value?.description || 'An app\'s action the agent may call in this step.')
-const titleCase = (s) => String(s || '').replace(/[_-]+/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
-const appName = computed(() => {
-  if (kind.value === 'action.mcp_tool') return data.value.server_name || ''
-  const t = catalogTool.value
-  return titleCase(t?.category || t?.provider || String(data.value.tool || '').split('_')[0])
-})
 const workflows = computed(() => editor.lists.value.workflows || [])
 function pickWorkflow(id) {
   const w = workflows.value.find((x) => x.id === id)

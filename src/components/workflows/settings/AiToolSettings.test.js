@@ -8,12 +8,15 @@ import { h } from 'vue'
 import AiAttachedSettings from './AiAttachedSettings.vue'
 import { editorHarness } from '../wfNodeModal.testHarness'
 import { resetToolInputs } from './toolInputs'
+import { resetConnectionStatuses, setConnectionsGraph } from '../wfConnections'
 
 const INPUTS = [
   { name: 'path.issueIdOrKey', type: 'string', required: true, description: 'The issue', wrapper: 'path', enum: null, default: null },
   { name: 'query.fields', type: 'string', required: false, description: 'Fields to read', wrapper: 'query', enum: null, default: null },
 ]
-const api = vi.hoisted(() => ({ get: vi.fn(async () => ({ data: [] })), getWorkflowToolInputs: vi.fn() }))
+const api = vi.hoisted(() => ({
+  get: vi.fn(async () => ({ data: [] })), getWorkflowToolInputs: vi.fn(), getWorkflowConnections: vi.fn(),
+}))
 vi.mock('@/services/api', () => ({ default: api }))
 
 let wrapper
@@ -21,6 +24,16 @@ beforeEach(() => {
   resetToolInputs()
   api.getWorkflowToolInputs.mockReset()
   api.getWorkflowToolInputs.mockImplementation(async (tool) => ({ data: { tool, inputs: INPUTS } }))
+  // Part C's status of the node's app, judged by the server in the workflow's workspace (wfConnections.js).
+  resetConnectionStatuses()
+  setConnectionsGraph('7')
+  api.getWorkflowConnections.mockReset()
+  api.getWorkflowConnections.mockImplementation(async (_graph, refs) => ({
+    data: { refs: Object.fromEntries(refs.map((r) => [r, {
+      app: { key: 'connector.jira', name: 'Jira', kind: 'connector' }, state: 'not_connected', connected: false,
+      connect: { service: 'jira', service_id: 4, auth: 'oauth' }, message: 'Jira is not connected. Connect it to use it in this workflow.',
+    }])) },
+  }))
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
 
@@ -48,7 +61,10 @@ describe('a Tool node', () => {
     expect(switches().map((r) => r.find('.at-name').text())).toEqual(['issueIdOrKeyPathrequired', 'fieldsQuery'])
     expect(switches().every((r) => r.find('input[role="switch"]').element.checked)).toBe(true)
     expect(wrapper.find('.at-fixed-set').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Uses your connection to Jira in this workspace.')
+    // Its connection: part C's status for the node's tool, with Connect (nothing stored on the node).
+    expect(api.getWorkflowConnections).toHaveBeenCalledWith('7', ['JIRA_GET_ISSUE'])
+    expect(wrapper.text()).toContain('Jira is not connected.')
+    expect(wrapper.find('button[aria-label="Connect Jira"]').exists()).toBe(true)
   })
 
   it('setting an input here writes the explicit list and shows its field; the agent taking it back clears the value', async () => {

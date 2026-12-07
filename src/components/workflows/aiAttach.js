@@ -14,7 +14,8 @@
 //   ai.memory  { mode: 'run' | 'conversation', key: '{{trigger.chat_id}}', turns: 20 }
 //   ai.tool    { label, tool_type: 'action.tool' | 'action.mcp_tool' | 'action.subworkflow', tool, server_id, server_name,
 //                tool_name, workflow_id, workflow_name, params (fixed values, a Tool step's shape), agent_decides
-//                (the inputs the agent fills; ABSENT = every input without a fixed value), connection }
+//                (the inputs the agent fills; ABSENT = every input without a fixed value) }. Its app is called with the
+//                person's own connection in the workflow's workspace (part C: WfConnectionStatus, wfConnections.js).
 import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { hasValue, inputsAsParameters, loadToolInputs, toolInputsState } from './settings/toolInputs'
@@ -120,7 +121,7 @@ export function attachedDefaults(type, registryDefaults = {}) {
   const base = registryDefaults && typeof registryDefaults === 'object' ? JSON.parse(JSON.stringify(registryDefaults)) : {}
   if (type === 'ai.model') return { model_id: null, ...base }
   if (type === 'ai.memory') return { mode: 'conversation', key: '{{trigger.chat_id}}', turns: 20, ...base }
-  if (type === 'ai.tool') return { tool_type: 'action.tool', params: {}, connection: null, ...base }
+  if (type === 'ai.tool') return { tool_type: 'action.tool', params: {}, ...base }
   return base
 }
 

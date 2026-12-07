@@ -132,3 +132,29 @@ describe('Connect', () => {
     expect(api.getWorkflowConnections).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("an AI Agent's Tool node (ADM-1471 A)", () => {
+  const attachedTool = (id, data) => ({ id, type: 'ai.tool', data: { label: id, ...data } })
+
+  it('its ref follows its tool_type; a workflow joined as a tool has no app', () => {
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'action.tool', tool: 'jira_get_issue' })).toBe('JIRA_GET_ISSUE')
+    expect(C.stepConnectionRef('ai.tool', { tool: 'JIRA_GET_ISSUE' })).toBe('JIRA_GET_ISSUE')        // absent: an app action
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'action.mcp_tool', server_id: 5, tool_name: 'x' })).toBe('mcp.5')
+    expect(C.stepConnectionRef('ai.tool', { tool_type: 'action.subworkflow', workflow_id: 'w' })).toBeNull()
+  })
+
+  it('is checked before a run when its agent is in scope, with the path the server names, and holds until connected', async () => {
+    const nodes = [attachedTool('jira', { tool_type: 'action.tool', tool: 'JIRA_GET_ISSUE' }),
+      attachedTool('shop', { tool_type: 'action.mcp_tool', server_id: 5, tool_name: 'list_orders' })]
+    const agentOf = (id) => ({ jira: 'agent', shop: 'other' })[id]
+    const found = await C.precheckConnections({ nodes, scope: new Set(['start', 'agent']), agentOf })
+    expect(found.map((f) => [f.node_id, f.code, f.path])).toEqual([['jira', C.NOT_CONNECTED, 'nodes.jira.data.tool']])
+    const all = await C.precheckConnections({ nodes })
+    expect(all.map((f) => [f.node_id, f.code, f.path])).toEqual([
+      ['jira', C.NOT_CONNECTED, 'nodes.jira.data.tool'], ['shop', C.RECONNECT, 'nodes.shop.data.server_id']])
+    expect(C.connectionStillMissing(found[0], nodes)).toBe(true)
+    server.JIRA_GET_ISSUE = connected
+    await C.refreshConnections()
+    expect(C.connectionStillMissing(found[0], nodes)).toBe(false)
+  })
+})

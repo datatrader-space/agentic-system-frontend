@@ -100,6 +100,7 @@ export async function precheckMissing({ nodes = [], edges = [], untilNode = null
     }
   }
   for (const e of stillMissing(validationErrors, [...steps, ...agentTools])) add(e)
-  for (const e of await precheckConnections({ nodes, scope })) add(e)        // ADM-1471 C: an app not connected
+  // ADM-1471 C: an app not connected (an AI Agent's Tool node's too, for an agent in scope).
+  for (const e of await precheckConnections({ nodes, scope, agentOf: (id) => agentOf(id, edges) })) add(e)
   return out
 }

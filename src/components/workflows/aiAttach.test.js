@@ -93,7 +93,7 @@ describe('attachOps: the + under a port', () => {
 describe('a Tool node from a picker item', () => {
   it('an app action, an MCP tool and a sub-workflow; the agent decides every input it knows', () => {
     expect(toolDataFromItem({ kind: 'tool', toolName: 'JIRA_SEARCH', label: 'Search issues' }, { inputs: INPUTS })).toMatchObject({
-      tool_type: 'action.tool', tool: 'JIRA_SEARCH', label: 'Search issues', params: {}, connection: null,
+      tool_type: 'action.tool', tool: 'JIRA_SEARCH', label: 'Search issues', params: {},
       agent_decides: ['jql', 'max_results', 'path.issueIdOrKey', 'model'],
     })
     expect(toolDataFromItem({ kind: 'mcp-tool', serverId: 4, serverName: 'Shop', toolName: 'MCP_SHOP_LIST_ORDERS', label: 'List orders' })).toMatchObject({

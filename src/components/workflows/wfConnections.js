@@ -27,6 +27,9 @@ export const isConnectionCode = (code) => CONNECTION_CODES.includes(code)
 export { CONNECTORS_PATH }
 
 const APP_STEPS = ['action.tool', 'action.mcp_tool']
+// An AI Agent's Tool node (ADM-1471 A) calls its app too: its `tool_type` says which kind of app step it is.
+const ATTACHED_TOOL = 'ai.tool'
+const CALLS_AN_APP = [...APP_STEPS, ATTACHED_TOOL]
 // Coming back to the page (from the Connectors page in another tab) reads the statuses again, at most this often.
 const FOCUS_REFRESH_MS = 5000
 
@@ -34,6 +37,10 @@ const store = reactive({ graph: null, byRef: {}, loading: {}, error: '' })
 
 /** The connection ref of a step: its tool (upper case) for a Tool step, `mcp.<server id>` for an MCP step, else null. */
 export function stepConnectionRef(type, data) {
+  if (type === ATTACHED_TOOL && data) {
+    const kind = data.tool_type || 'action.tool'
+    return APP_STEPS.includes(kind) ? stepConnectionRef(kind, data) : null      // a workflow joined as a tool: no app
+  }
   if (!APP_STEPS.includes(type) || !data) return null
   if (type === 'action.mcp_tool') {
     const server = data.server_id ?? data.server
@@ -111,10 +118,10 @@ export async function connectFromStatus(status, { apiImpl = api } = {}) {
   return result
 }
 
-/** The app steps of a workflow that run, as [{ node, ref }]. */
+/** The app steps of a workflow that run (an AI Agent's Tool nodes included), as [{ node, ref }]. */
 function appSteps(nodes) {
   return (nodes || [])
-    .filter((n) => n && APP_STEPS.includes(n.type) && n.data?.disabled !== true)
+    .filter((n) => n && CALLS_AN_APP.includes(n.type) && n.data?.disabled !== true)
     .map((n) => ({ node: n, ref: stepConnectionRef(n.type, n.data) }))
     .filter((s) => s.ref)
 }
@@ -147,7 +154,7 @@ function finding(node, status) {
   const label = node.data?.label || node.id
   return {
     node_id: node.id,
-    path: `nodes.${node.id}.data.${node.type === 'action.mcp_tool' ? 'server_id' : 'tool'}`,
+    path: `nodes.${node.id}.data.${(node.type === 'action.mcp_tool' || node.data?.tool_type === 'action.mcp_tool') ? 'server_id' : 'tool'}`,
     code: reconnect ? RECONNECT : NOT_CONNECTED,
     message: reconnect
       ? `The step '${label}' uses ${name}, whose sign-in expired or was revoked. Reconnect ${name}, then run again.`
@@ -162,11 +169,13 @@ function finding(node, status) {
 
 /**
  * What a run or publish would be refused for, known before the request: each app step (of `scope`, a Set of node ids,
- * when given) whose app is not connected. Steps whose status cannot be read are left to the server.
+ * when given; an AI Agent's Tool node counts when its agent, `agentOf(node id)`, is in it) whose app is not connected.
+ * Steps whose status cannot be read are left to the server.
  */
-export async function precheckConnections({ nodes = [], scope = null } = {}) {
+export async function precheckConnections({ nodes = [], scope = null, agentOf = () => null } = {}) {
   if (!store.graph) return []
-  const steps = appSteps(nodes).filter((s) => !scope || scope.has(s.node.id))
+  const inScope = (n) => !scope || scope.has(n.id) || (n.type === ATTACHED_TOOL && scope.has(agentOf(n.id)))
+  const steps = appSteps(nodes).filter((s) => inScope(s.node))
   await loadConnections(steps.map((s) => s.ref))
   return steps.filter((s) => needsConnect(connectionOf(s.ref))).map((s) => finding(s.node, connectionOf(s.ref)))
 }
@@ -174,7 +183,7 @@ export async function precheckConnections({ nodes = [], scope = null } = {}) {
 /** Whether a refusal item for an app step still holds: the step still uses that app and it is still not connected. */
 export function connectionStillMissing(error, nodes) {
   const n = (nodes || []).find((x) => x.id === error?.node_id)
-  if (!n || !APP_STEPS.includes(n.type) || n.data?.disabled === true) return false
+  if (!n || !CALLS_AN_APP.includes(n.type) || n.data?.disabled === true) return false
   const status = connectionOf(stepConnectionRef(n.type, n.data))
   if (!status) return true                                   // not read yet: the server's word stands
   return needsConnect(status) && (!error.app || status.app?.key === error.app)
