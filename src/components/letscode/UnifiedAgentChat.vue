@@ -104,6 +104,13 @@
                 </button>
               </div>
               <template v-if="message.role === 'assistant'">
+                <!-- "Report a problem" from an error (ADM-1482): the card of the latest error that no retry can help has
+                     the button itself; every other error answer has it here, under its card. -->
+                <div v-if="message.status === 'error' && !cardReports(message) && chat.conversationId" class="uac-report">
+                  <button type="button" class="uac-restore-btn" data-test="report-error" @click="reportError(message)">
+                    <Icon icon="lucide:flag" aria-hidden="true" />{{ t('report.fromError') }}
+                  </button>
+                </div>
                 <!-- The plan this answer gives for review (plan mode): its file, opened beside the chat, and the plan
                      card's answers (ADM-1481): Approve in the Manual or Autonomous mode, Ask for changes, Cancel. A typed
                      next message answers it too (PLAN_REVIEW_LIKE_CLAUDE_PLAN.md). -->
@@ -306,6 +313,9 @@
     <BackgroundTaskDrawer v-if="bg.opened" @open-chat="openChat" />
     <!-- Pictures open full size here (a person's attachment, or an image link in an answer). -->
     <ImageLightbox ref="lightboxEl" />
+    <!-- /bug, /feedback and an error's "Report a problem" (ADM-1482): what is sent is shown before Send. -->
+    <LcReportDialog v-model:open="report.open" :kind="report.kind" :args="report.args" :error="report.error"
+                    :model="report.model" :conversation-id="report.conversationId" :title="report.title" />
     <!-- Share a snapshot of this chat up to a message: the main chat's share sheet. -->
     <ShareModal v-if="chat.shareOpen" :open="chat.shareOpen" :conversation-id="chat.conversationId" :title="shareTitle"
                 :up-to-message-id="chat.shareAnchorId" @close="chat.closeShare()" />
@@ -332,6 +342,7 @@ import { buildLcChatState } from './lcChatAdapter'
 import { slashCommands, runSlash } from './lcSlashCommands'
 import { createSlashActions } from './lcSlashActions'
 import LcCommandPanel from './LcCommandPanel.vue'
+import LcReportDialog from './LcReportDialog.vue'
 import BackgroundEventCard from '@/components/chat/BackgroundEventCard.vue'
 import VoiceNotePlayer from '@/components/chat/VoiceNotePlayer.vue'
 import VoiceReply from '@/components/chat/VoiceReply.vue'
@@ -495,6 +506,32 @@ const router = useRouter()
 function onErrorAction(req) {
   if (req?.action === 'topup') router.push('/dashboard/billing')
   else if (req?.action === 'retry') chat.retryLast()
+  else if (req?.action === 'report') {
+    // Only the latest answer's error card has buttons: the report is about that answer's error.
+    const m = lastAssistant()
+    if (m && m.status === 'error') reportError(m)
+    else openReport('bug', '', req.code ? { code: req.code, message: '', requestId: '' } : null)
+  }
+}
+// ── "Report a problem" (ADM-1482): /bug, /feedback, and an error answer's button ──
+const report = reactive({ open: false, kind: 'bug', args: '', error: null, model: '', conversationId: null, title: '' })
+function openReport(kind, args = '', error = null) {
+  if (!chat.conversationId) return
+  Object.assign(report, { kind: kind === 'feedback' ? 'feedback' : 'bug', args, error, model: '',
+                          conversationId: chat.conversationId, title: shareTitle.value, open: true })
+  // The model the picker shows goes with it, as AADML Code sends its model id; the server checks it is plain text.
+  if (agentId.value) {
+    const asked = report.conversationId
+    api.getAgentModelOptions(agentId.value).then(({ data }) => {
+      const c = data && data.current
+      if (report.open && report.conversationId === asked && c) report.model = String(c.model_id || c.name || '')
+    }).catch(() => { /* sent without it; the server reads the chat's own model when it has one */ })
+  }
+}
+// The card of the LATEST error that no retry can help shows "Report a problem" itself (lcChatAdapter's `report`).
+function cardReports(m) { return m.errorCode !== 'wallet_empty' && m.retryable === false && isLatestAnswer(m) }
+function reportError(m) {
+  openReport('bug', '', { code: m.errorCode || 'turn_failed', message: String(m.error || m.content || ''), requestId: m.requestId || '' })
 }
 function onRewind(recordId) {
   const m = chat.messages.find((x) => x.role === 'user' && String(x.serverId ?? '') === String(recordId))
@@ -695,10 +732,12 @@ const slash = createSlashActions({
   onRenamed: (title) => {
     const id = String(chat.conversationId || '')
     const tab = activeTab()
-    if (tab) tab.label = title
+    if (tab) { tab.label = title; tab.named = true }
     if (id) titles.value = { ...titles.value, [id]: title }
     saveTabs()
   },
+  openReport: ({ kind, args }) => openReport(kind, args),
+  openForked: (fork, prompt) => openForked(fork, prompt),
   clipboard: (text) => navigator.clipboard.writeText(String(text || '')),
   download: (name, text) => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
@@ -868,10 +907,12 @@ function firstAsk() {
 function labelActiveTab() {
   const t = activeTab()
   const ask = firstAsk()
-  if (t && ask) t.label = ask
+  if (t && ask && !t.named) t.label = ask
 }
 watch(firstAsk, labelActiveTab)
 function tabTitle(tab) {
+  // A name the chat was given (/rename, a fork's "<title> (fork)") wins over its first message.
+  if (tab.named && tab.label) return tab.label
   if (isActiveTab(tab) && firstAsk()) return firstAsk()
   if (tab.label) return tab.label
   if (tab.id && titles.value[tab.id]) return titles.value[tab.id]
@@ -893,6 +934,7 @@ function saveTabs() {
     const open = tabsStore.tabs.filter((t) => t.id)
     localStorage.setItem(TABS_KEY(), JSON.stringify({ ids: open.map((t) => t.id),
                                                        labels: Object.fromEntries(open.filter((t) => t.label).map((t) => [t.id, t.label])),
+                                                       named: open.filter((t) => t.named).map((t) => t.id),
                                                        active: chat.conversationId || null }))
   } catch { /* private window: the tabs are not remembered */ }
 }
@@ -1008,6 +1050,21 @@ async function openConversation(c) {
   chat.repoId = Number(props.repoId)                     // a chat of this project stays on this project's socket
   if (agentId.value) chat.selectedAgentId = String(agentId.value)
   scrollDown()
+}
+// /fork (ADM-1482): the copy the server made opens in a tab of its own, in front, named "<title> (fork)"; a fork on its
+// own branch shows that branch on its tab. The prompt typed after /fork is its first message there. The original keeps
+// its tab and goes on as it was.
+async function openForked(fork, prompt = '') {
+  const id = String(fork.id)
+  rememberTitles([{ id, title: fork.title }])
+  if (!tabsStore.tabs.some((x) => x.id === id)) tabsStore.tabs.push({ ...newTab(id), label: fork.title, named: true })
+  await openConversation({ id, title: fork.title })
+  if (fork.working_copy === 'own_branch' && fork.branch) tabsStore.setBranch(id, fork.branch)
+  saveTabs()
+  notify.success(fork.working_copy === 'own_branch'
+    ? t('slash.fork.ownBranch', { title: fork.title, branch: fork.branch, start: fork.start })
+    : t('slash.fork.done', { title: fork.title }))
+  if (prompt) await send(prompt)
 }
 // The server names a chat it has no title for "New Conversation": that is no title, so its last message names it.
 const GENERIC_TITLES = new Set(['new conversation', 'new chat', 'untitled chat'])
@@ -1136,7 +1193,8 @@ async function resumeLastChat() {
     if (named && !ids.includes(named)) ids.push(named)
     if (ids.length) {
       const labels = (saved && saved.labels && typeof saved.labels === 'object') ? saved.labels : {}
-      tabsStore.tabs = ids.map((id) => ({ ...newTab(id), label: String(labels[id] || '') }))
+      const namedTabs = new Set(Array.isArray(saved && saved.named) ? saved.named.map(String) : [])
+      tabsStore.tabs = ids.map((id) => ({ ...newTab(id), label: String(labels[id] || ''), named: namedTabs.has(id) }))
       const active = named || (saved && saved.active && ids.includes(String(saved.active)) ? String(saved.active)
         : ids[ids.length - 1])
       await openConversation({ id: active })
@@ -1300,6 +1358,7 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-bgstart { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 14px 30px; }
 
 /* ── Restore to before a message: a quiet action under the person's own bubble ── */
+.uac-report { display: flex; margin: 2px 0 6px; }
 .uac-restore { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin: -8px 0 14px; }
 .uac-restore-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--vm-ink-soft); font: 600 12px var(--vm-font-sans); cursor: pointer; transition: color .15s, background-color .15s, border-color .15s; }
 .uac-restore-btn :deep(svg) { width: 14px; height: 14px; }

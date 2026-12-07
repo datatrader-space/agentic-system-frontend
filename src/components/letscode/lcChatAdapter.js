@@ -154,8 +154,9 @@ function turnEvents(m, steps, loaded, fullText) {
   if (m.status === 'error') {
     const code = String(m.errorCode || 'turn_failed')
     const retryable = m.retryable !== false
+    // An error no retry can help offers "Report a problem" on its card (ADM-1482); the chat opens the report form.
     events.push({ type: 'error', code, message: String(m.error || 'Something went wrong.'), retryable,
-                  action: code === 'wallet_empty' ? 'topup' : retryable ? 'retry' : 'none' })
+                  action: code === 'wallet_empty' ? 'topup' : retryable ? 'retry' : 'report' })
   }
   if (!streaming) {
     const reason = m.status === 'error' ? 'error' : STOP_REASONS[m.stopReason] || (m.interrupted ? 'interrupted' : 'end')

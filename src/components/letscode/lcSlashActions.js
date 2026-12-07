@@ -35,7 +35,8 @@ function rowOf(item, detailKeys = ['description']) {
  * `deps`: { chat, api, agentId (() => id), conversationId (() => id), project (() => {name?, branch}),
  *           title (() => string), openTasks (), openPicker (), reloadPicker (), sendLine (text) => Promise,
  *           newChat, openHistory, rewindLast, newBranch, viewChanges, openFile (path), go (path), onRenamed (title),
- *           clipboard (text) => Promise, download (name, text) }
+ *           clipboard (text) => Promise, download (name, text), openReport ({kind, args}),
+ *           openForked (fork, prompt) => Promise }
  */
 export function createSlashActions(deps) {
   const panel = ref(null)
@@ -294,6 +295,27 @@ export function createSlashActions(deps) {
     })) })
   }
 
+  // ── report a problem, fork the chat (ADM-1482) ──
+  // /bug and /feedback open the report form (LcReportDialog): the server reads this chat, shows what it will send, and
+  // files it. A chat not sent yet has nothing to report on.
+  function report(kind, args = '') {
+    if (needChat(kind)) return
+    close()
+    deps.openReport({ kind, args: String(args || '') })
+  }
+  // /fork [prompt]: the server copies this chat into a new one on the same project; it opens in a new tab (the page
+  // says so in a notification, since this panel goes with the chat), and the prompt, when given, is its first message
+  // there. Not while an answer is being written (it would not be in the copy).
+  function fork(prompt = '') {
+    if (needChat('fork')) return
+    if (deps.chat.isBusy) { say('fork', t('slash.busy'), 'warning'); return }
+    return busy('fork', async () => {
+      const { data } = await deps.api.post(`/lets-code/conversations/${cid()}/fork/`, {})
+      await deps.openForked(data, String(prompt || '').trim())
+      return null
+    })
+  }
+
   // ── what goes to the agent ──
   // A command line for the agent is sent like any message. Sent while a turn runs, it waits as every message sent then
   // waits (the chat shows it queued), and the server runs it as its own turn when the running one ends: a command is
@@ -318,7 +340,7 @@ export function createSlashActions(deps) {
     viewChanges: () => { close(); deps.viewChanges() },
     newBranch: () => deps.newBranch(),
     say, sendLine, sideQuestion, goalStatus, goalClear, outputStyle, model, effort, fast, context, usage, tasks,
-    copy, rename, exportChat, memory, skills, mcp, schedules, workflows, agents, status, help,
+    copy, rename, exportChat, memory, skills, mcp, schedules, workflows, agents, status, help, report, fork,
   }
   return { ctx, panel, close, show }
 }

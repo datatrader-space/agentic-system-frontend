@@ -4,7 +4,8 @@
 // - a command that asks the agent (/init, /code-review, /security-review, /simplify, /goal <condition>, /subtask,
 //   /schedule <description>) is SENT as typed; the server gives the model its prompt (lets_code_commands.expand);
 // - /btw and /recap are answered by the server outside the conversation; /goal and /output-style are kept on the chat;
-// - the rest are this page's own controls (the model picker, the context ring, the background tasks, history, ...).
+// - the rest are this page's own controls (the model picker, the context ring, the background tasks, history, ...);
+// - /bug and /feedback file a report through the server, /fork copies the chat on the server (ADM-1482).
 // A command AADML Code has that acts on the person's own computer (/cd, /add-dir, /ide, /terminal-setup, /login, ...)
 // is left out. The words are in the Let's Code catalogue (messages.js).
 import { t } from './messages'
@@ -27,6 +28,8 @@ const COMMANDS = [
   { name: 'resume', group: 'session', aliases: ['history', 'continue'], run: (_a, c) => c.openHistory() },
   { name: 'rewind', group: 'session', aliases: ['checkpoint', 'undo'], run: (_a, c) => c.rewindLast() },
   { name: 'branch', group: 'session', run: (_a, c) => c.newBranch() },
+  // ADM-1482 (AADML Code's /fork): a new chat tab holding a copy of this conversation; this one is left as it is.
+  { name: 'fork', group: 'session', hint: true, run: (a, c) => c.fork(a) },
   { name: 'subtask', group: 'session', hint: true,
     run: (a, c, line) => (a ? c.sendLine(line) : c.say('subtask', t('slash.subtask.usage'))) },
   { name: 'btw', group: 'session', hint: true, run: (a, c) => c.sideQuestion('btw', a) },
@@ -67,6 +70,9 @@ const COMMANDS = [
     run: (a, c, line) => (a ? c.sendLine(line) : c.schedules()) },
   { name: 'workflows', group: 'account', run: (_a, c) => c.workflows() },
   { name: 'status', group: 'account', run: (_a, c) => c.status() },
+  // ADM-1482 (AADML Code's /bug and /feedback): a report to the AADML team, shown in full before it is sent.
+  { name: 'bug', group: 'account', aliases: ['share'], hint: true, run: (a, c) => c.report('bug', a) },
+  { name: 'feedback', group: 'account', hint: true, run: (a, c) => c.report('feedback', a) },
   { name: 'help', group: 'account', run: (_a, c) => c.help() },
 ]
 

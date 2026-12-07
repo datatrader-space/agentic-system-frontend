@@ -101,11 +101,14 @@ describe('messageEvents', () => {
     expect(messageEvents(user('u5', '[Goal] x', { kind: 'system_event', backgroundTasks: [{ id: 't' }] }))[0].text).toBe('')
   })
 
-  it('an error offers Try again, a wallet error Top up; a budget pause ends the turn paused', () => {
+  it('an error offers Try again, a wallet error Top up, one no retry can help Report a problem; a budget pause ends the turn paused', () => {
     const err = messageEvents(answer('a1', '', [], { status: 'error', error: 'Down', retryable: true }))
     expect(err.find((e) => e.type === 'error')).toMatchObject({ action: 'retry', message: 'Down' })
     const wallet = messageEvents(answer('a1', '', [], { status: 'error', errorCode: 'wallet_empty', error: 'No balance' }))
     expect(wallet.find((e) => e.type === 'error')).toMatchObject({ action: 'topup', code: 'wallet_empty' })
+    // ADM-1482: an error no retry can help offers "Report a problem" on its card.
+    const final = messageEvents(answer('a1', '', [], { status: 'error', errorCode: 'model_refused', error: 'Refused', retryable: false }))
+    expect(final.find((e) => e.type === 'error')).toMatchObject({ action: 'report', code: 'model_refused', retryable: false })
     const paused = messageEvents(answer('a1', 'Paused.', [], { stopReason: 'cost_budget_reached' }))
     expect(paused.at(-1)).toMatchObject({ type: 'turn.finished', reason: 'spend_limit' })
   })

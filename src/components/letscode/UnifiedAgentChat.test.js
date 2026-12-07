@@ -43,7 +43,11 @@ vi.mock('@/composables/useVoiceInput', () => ({
 const PermissionCardStub = { name: 'LcPermissionCard', props: ['requests'], emits: ['respond'], template: '<div class="pc-stub" />' }
 // The main chat's share sheet, by its own name (it is fetched lazily).
 const ShareModalStub = { name: 'ShareModal', props: ['open', 'conversationId', 'title', 'upToMessageId'], emits: ['close'], template: '<div class="share-stub" />' }
-const stubs = { Icon: true, HITLModal: true, PermissionCard: PermissionCardStub, AgentModelPicker: true, ShareModal: ShareModalStub }
+// The report form (ADM-1482), by its own name: its own test drives it (LcReportDialog.test.js).
+const ReportStub = { name: 'LcReportDialog', props: ['open', 'kind', 'args', 'error', 'model', 'conversationId', 'title'],
+                     emits: ['update:open'], template: '<div class="report-stub" />' }
+const stubs = { Icon: true, HITLModal: true, PermissionCard: PermissionCardStub, AgentModelPicker: true, ShareModal: ShareModalStub,
+                LcReportDialog: ReportStub }
 
 // The page's chat-tab controller (the editor draws its tabs); each mount gets a fresh one, as each page does.
 let ctl = null
@@ -884,7 +888,7 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     w.unmount()
   })
 
-  it('"Fork from here" is not offered (the web app has no fork); Rewind is the restore of that message', async () => {
+  it('"Fork from here" is not offered (/fork copies the whole chat); Rewind is the restore of that message', async () => {
     const w = await mountChat()
     chat.messages = [{ id: 'u1', role: 'user', content: 'go', status: 'done', serverId: 41, restoreCheckpointId: 'cp' },
       { id: 'a1', role: 'assistant', content: 'done', status: 'done' }]
@@ -894,6 +898,61 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     const items = w.findAll('[role="menuitem"]').map((x) => x.text())
     expect(items.some((x) => x.includes('Fork'))).toBe(false)
     expect(items.some((x) => x.includes('Rewind code to here'))).toBe(true)
+    w.unmount()
+  })
+
+  // ADM-1482: /fork asks the server for a copy of this chat and opens it in a tab of its own, named "<title> (fork)",
+  // with its branch when it works on its own; the prompt typed after /fork is its first message there.
+  it('/fork opens the copy in a new tab and sends the prompt there; this chat keeps its tab', async () => {
+    const api = (await import('@/services/api')).default
+    api.post = vi.fn(() => Promise.resolve({ data: { id: 90, title: 'Fix the cart (fork)', repository: 14, messages: 2,
+                                                     working_copy: 'own_branch', branch: 'lets-code/90', start: 'lets-code/61' } }))
+    chat.conversationId = 61
+    chat.openConversation = vi.fn((id) => { chat.conversationId = Number(id); return Promise.resolve() })
+    const w = await mountChat()
+    chat.messages = [{ id: 'u1', role: 'user', content: 'Fix the cart', status: 'done', serverId: 41 }]
+    await flushPromises()
+    const box = w.get('textarea')
+    await box.setValue('/fork try the other approach')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/fork/', {})
+    expect(chat.openConversation).toHaveBeenCalledWith('90')
+    const forkTab = ctl.tabs.find((x) => x.id === '90')
+    expect(forkTab).toMatchObject({ label: 'Fix the cart (fork)', named: true })
+    expect(ctl.tabs.length).toBeGreaterThan(1)                       // a tab of its own, beside the one it came from
+    expect(ctl.branches['90']).toBe('lets-code/90')
+    expect(chat.sendMessage).toHaveBeenCalledWith('try the other approach')
+    const { notify } = await import('@/composables/useNotify')
+    expect(notify.success.mock.calls[0][0]).toContain('lets-code/90')
+    chat.conversationId = null
+    w.unmount()
+  })
+
+  // ADM-1482: an error answer offers "Report a problem" (under it, when its card offers Try again); /bug and /feedback
+  // open the same form, about this chat, with what was typed.
+  it('an error answer and /bug open the report form about this chat', async () => {
+    const api = (await import('@/services/api')).default
+    api.getAgentModelOptions = vi.fn(() => Promise.resolve({ data: { current: { id: 4, name: 'Coder Large', model_id: 'coder-large' } } }))
+    chat.conversationId = 61
+    const w = await mountChat()
+    chat.messages = [{ id: 'u1', role: 'user', content: 'go', status: 'done', serverId: 41 },
+      { id: 'a1', role: 'assistant', content: '', status: 'error', error: 'The provider is down.', errorCode: 'provider_down', retryable: true }]
+    await flushPromises()
+    await w.get('[data-test="report-error"]').trigger('click')
+    await flushPromises()
+    const form = w.findComponent({ name: 'LcReportDialog' })
+    expect(form.props()).toMatchObject({ open: true, kind: 'bug', conversationId: 61, model: 'coder-large',
+                                         error: { code: 'provider_down', message: 'The provider is down.', requestId: '' } })
+    form.vm.$emit('update:open', false)
+    await flushPromises()
+    const box = w.get('textarea')
+    await box.setValue('/feedback love the review tab')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    expect(form.props()).toMatchObject({ open: true, kind: 'feedback', args: 'love the review tab', error: null })
+    expect(chat.sendMessage).not.toHaveBeenCalled()
+    chat.conversationId = null
     w.unmount()
   })
 

@@ -21,7 +21,8 @@ beforeEach(() => {
     chat, api, agentId: () => 7, conversationId: () => 61, project: () => ({ branch: 'lets-code/61' }), title: () => 'Login work',
     openTasks: vi.fn(), openPicker: vi.fn(), reloadPicker: vi.fn(), sendLine: vi.fn(), newChat: vi.fn(), openHistory: vi.fn(),
     rewindLast: vi.fn(), newBranch: vi.fn(), viewChanges: vi.fn(), openFile: vi.fn(), go: vi.fn(), onRenamed: vi.fn(),
-    clipboard: vi.fn(() => Promise.resolve()), download: vi.fn(),
+    clipboard: vi.fn(() => Promise.resolve()), download: vi.fn(), openReport: vi.fn(),
+    openForked: vi.fn(() => Promise.resolve()),
   }
   s = createSlashActions(deps)
 })
@@ -181,5 +182,37 @@ describe('the page commands', () => {
     await s.ctx.status()
     const rows = Object.fromEntries(s.panel.value.rows.map((r) => [r.label, r.detail]))
     expect(rows).toMatchObject({ Model: 'GPT-5', Branch: 'lets-code/61', 'Output style': 'Concise', Goal: 'tests pass', Balance: '$12.40' })
+  })
+})
+
+// ADM-1482: /bug and /feedback open the report form; /fork asks the server for the copy and opens it in a new tab.
+describe('report a problem and fork', () => {
+  it('/bug and /feedback open the form with what was typed; a chat not started yet is asked for', () => {
+    s.ctx.report('bug', 'the diff is empty')
+    s.ctx.report('feedback', '')
+    expect(deps.openReport.mock.calls).toEqual([[{ kind: 'bug', args: 'the diff is empty' }], [{ kind: 'feedback', args: '' }]])
+    const none = createSlashActions({ ...deps, conversationId: () => null })
+    none.ctx.report('bug', 'x')
+    expect(deps.openReport).toHaveBeenCalledTimes(2)
+    expect(none.panel.value.text).toMatch(/needs a chat/)
+  })
+
+  it('/fork posts to the server, opens the copy with the prompt, and says a refusal in words', async () => {
+    api.post.mockResolvedValueOnce({ data: { id: 90, title: 'Login work (fork)', working_copy: 'shared', branch: null } })
+    await s.ctx.fork('  try the other way ')
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/fork/', {})
+    expect(deps.openForked).toHaveBeenCalledWith({ id: 90, title: 'Login work (fork)', working_copy: 'shared', branch: null },
+                                                 'try the other way')
+    expect(s.panel.value).toBe(null)
+    api.post.mockRejectedValueOnce({ response: { status: 429, data: { error: 'Too many requests.' } } })
+    await s.ctx.fork('')
+    expect(s.panel.value.text).toMatch(/Too many requests/)
+  })
+
+  it('/fork waits for the answer being written (it would not be in the copy)', () => {
+    chat.isBusy = true
+    s.ctx.fork('')
+    expect(api.post).not.toHaveBeenCalled()
+    expect(s.panel.value.level).toBe('warning')
   })
 })

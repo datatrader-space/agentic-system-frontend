@@ -5,7 +5,8 @@ import { slashCommands, runSlash, findCommand, helpRows, copyTarget, conversatio
 
 const HANDLERS = ['newChat', 'openHistory', 'compact', 'rewindLast', 'setMode', 'viewChanges', 'newBranch', 'say',
   'sendLine', 'sideQuestion', 'goalStatus', 'goalClear', 'outputStyle', 'model', 'effort', 'fast', 'context', 'usage',
-  'tasks', 'copy', 'rename', 'exportChat', 'memory', 'skills', 'mcp', 'schedules', 'workflows', 'agents', 'status', 'help']
+  'tasks', 'copy', 'rename', 'exportChat', 'memory', 'skills', 'mcp', 'schedules', 'workflows', 'agents', 'status', 'help',
+  'report', 'fork']
 const ctx = () => Object.fromEntries(HANDLERS.map((k) => [k, vi.fn()]))
 
 describe('the / commands', () => {
@@ -14,13 +15,13 @@ describe('the / commands', () => {
     const byGroup = {}
     for (const c of list) (byGroup[c.group] ||= []).push(c.name)
     expect(Object.keys(byGroup)).toEqual(['Session', 'Model', 'Context and cost', 'Project', 'Account and help'])
-    expect(byGroup.Session).toEqual(['clear', 'compact', 'resume', 'rewind', 'branch', 'subtask', 'btw', 'recap', 'goal',
-      'copy', 'rename', 'export'])
+    expect(byGroup.Session).toEqual(['clear', 'compact', 'resume', 'rewind', 'branch', 'fork', 'subtask', 'btw', 'recap',
+      'goal', 'copy', 'rename', 'export'])
     expect(byGroup.Model).toEqual(['model', 'effort', 'chat', 'work', 'plan', 'fast', 'output-style'])
     expect(byGroup['Context and cost']).toEqual(['context', 'usage', 'tasks'])
     expect(byGroup.Project).toEqual(['changes', 'memory', 'init', 'code-review', 'security-review', 'simplify', 'mcp',
       'skills', 'agents'])
-    expect(byGroup['Account and help']).toEqual(['schedule', 'workflows', 'status', 'help'])
+    expect(byGroup['Account and help']).toEqual(['schedule', 'workflows', 'status', 'bug', 'feedback', 'help'])
     for (const c of list) {
       expect(c.description).not.toMatch(/^slash\./)
       if (c.argumentHint !== undefined) expect(c.argumentHint).not.toMatch(/^slash\./)
@@ -84,7 +85,7 @@ describe('the / commands', () => {
 
   it('anything else is an ordinary message: a path, an unknown command, text', () => {
     const c = ctx()
-    for (const x of ['/etc/hosts is wrong', '/fork now', 'fix /compact', 'hello', '/']) expect(runSlash(x, c)).toBe(false)
+    for (const x of ['/etc/hosts is wrong', '/frobnicate now', 'fix /compact', 'hello', '/']) expect(runSlash(x, c)).toBe(false)
     expect(Object.values(c).some((f) => f.mock.calls.length)).toBe(false)
   })
 
@@ -120,5 +121,24 @@ describe('/copy, /export and /usage read the chat', () => {
   })
   it("adds up the answers' tokens and the cost of those that carry one", () => {
     expect(usageTotals(msgs)).toEqual({ answers: 2, prompt: 300, completion: 50, cached: 50, cost: 0.01, priced: 1 })
+  })
+})
+
+// ADM-1482: AADML Code's /bug (alias /share), /feedback and /fork, with its words.
+describe('report a problem and fork', () => {
+  it('/bug, /share and /feedback open the report form with what was typed; /fork forks with its prompt', () => {
+    const c = ctx()
+    runSlash('/bug the diff is empty', c); runSlash('/share', c); runSlash('/feedback love the review tab', c)
+    expect(c.report.mock.calls).toEqual([['bug', 'the diff is empty'], ['bug', ''], ['feedback', 'love the review tab']])
+    runSlash('/fork', c); runSlash('/fork try the other approach', c)
+    expect(c.fork.mock.calls).toEqual([[''], ['try the other approach']])
+    expect(c.sendLine).not.toHaveBeenCalled()
+    const rows = slashCommands()
+    expect(rows.find((r) => r.name === 'bug')).toMatchObject({ description: 'Report a problem to the AADML team',
+                                                                argumentHint: '[what went wrong]' })
+    expect(rows.find((r) => r.name === 'feedback').description).toBe('Send product feedback to the AADML team (the same form as /bug)')
+    expect(rows.find((r) => r.name === 'fork')).toMatchObject({ description: 'Copy this conversation into a new chat; keep working here',
+                                                                 argumentHint: '[prompt]' })
+    expect(helpRows().flatMap((g) => g.commands).find((x) => x.label.startsWith('/bug')).aliases).toEqual(['/share'])
   })
 })
