@@ -108,3 +108,17 @@ describe('the Test page picker follows the data-use answer of the project (the o
     rentedNote = ''; idle = false;
   });
 });
+
+describe('a search and similarity model answers its vector, not labels (live, 2026-12-07)', () => {
+  it('titles the numbers "Its vector" with how many there are', async () => {
+    models = [{ number: 5, name: 'bge', version: '1.0.0', served_form: 'hf', hf_task: 'feature-extraction', input_form: 'text', address: 'call' }];
+    reply = { output: [[0.1, -0.2, 0.3]] };
+    const w = mount(TestPage, { props: { projectRef: 'search' }, global: { stubs: { MachinePicker: { template: '<div/>', props: ['modelValue'] } } } });
+    await flushPromises();
+    await w.find('textarea').setValue('lamps in Lahore');
+    await w.find('form.try-form').trigger('submit');
+    await flushPromises();
+    expect(w.text()).toContain('Its vector (3 numbers)');
+    expect(w.find('.task-answer h3').text()).not.toBe('Labels');
+  });
+});

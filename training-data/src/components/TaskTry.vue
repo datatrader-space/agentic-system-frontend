@@ -59,6 +59,14 @@ function audioRead(event) { const d = event.target.duration; madeSeconds.value =
 const audioFile = computed(() => `${String(props.name || 'model').replace(/[^a-z0-9.-]+/gi, '-')}-audio.wav`);
 // A list of labels with scores: a text's, a clip's actions, a sound's.
 const labelList = computed(() => (props.form === 'video' ? actions.value : props.form === 'audio' ? soundLabels.value : textLabels.value));
+// A search and similarity model answers numbers, not labels: its vector, flattened (one text: a list of numbers, or a
+// list of one list). Live, 2026-12-07: the vector was shown under "Labels".
+const vector = computed(() => {
+  const out = answer.value?.output;
+  const flat = Array.isArray(out?.[0]) ? out[0] : out;
+  return Array.isArray(flat) && flat.length && flat.every(v => typeof v === 'number') ? flat : null;
+});
+const answerTitle = computed(() => (props.form === 'video' ? 'What happens in it' : vector.value ? `Its vector (${vector.value.length} numbers)` : 'Labels'));
 // table
 const tableText = ref('');
 function sendTable() { const made = tableRows(tableText.value); if (made.error) { error.value = made.error; field.value = 'rows'; return; } send({ rows: made.rows }, { rows: made.rows }); }
@@ -155,7 +163,7 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       <template v-else-if="form === 'speech'"><template v-if="madeAudio"><h3>The audio</h3><audio :key="madeAudio.length" :src="madeAudio" controls preload="metadata" data-test="made-audio" aria-label="The audio it made" @loadedmetadata="audioRead"></audio><p v-if="madeSeconds" class="audio-length" data-test="audio-length">Length: {{ madeSeconds < 10 ? madeSeconds.toFixed(1) : Math.round(madeSeconds) }} seconds</p>
         <a class="button" :href="madeAudio" :download="audioFile"><Download :size="15" aria-hidden="true" /> Download the audio</a></template>
         <p v-else class="muted">The model answered without audio.</p></template>
-      <template v-else-if="form === 'text' || form === 'video' || form === 'audio'"><h3>{{ form === 'video' ? 'What happens in it' : 'Labels' }}</h3>
+      <template v-else-if="form === 'text' || form === 'video' || form === 'audio'"><h3>{{ answerTitle }}</h3>
         <ol v-if="labelList.length" class="scores"><li v-for="s in labelList" :key="s.label"><span>{{ s.label }}</span><meter min="0" max="1" :value="s.score" :aria-label="`${s.label} ${pct(s.score)}`" /><strong>{{ pct(s.score) }}</strong></li></ol>
         <pre v-else class="raw">{{ JSON.stringify(answer.output, null, 2) }}</pre></template>
       <template v-else-if="form === 'table'"><h3>Predictions</h3>
