@@ -65,9 +65,10 @@
     </div>
 
     <div class="ec-foot">
-      <p v-if="chat.connectionLost" class="ec-note is-lost" role="status" data-test="ec-connection">
-        <Icon icon="lucide:wifi-off" aria-hidden="true" /> Connection lost. Trying again…
-        <button type="button" class="ec-link" @click="chat.reconnectNow()">Reconnect now</button>
+      <!-- The connection (ADM-1484): the piece every chat shares, offline said plainly, and the shared Reconnect now. -->
+      <p v-if="conn.showNote.value" class="ec-note is-lost" role="status" aria-live="polite" data-test="ec-connection">
+        <Icon icon="lucide:wifi-off" aria-hidden="true" /> {{ conn.offline.value ? conn.OFFLINE_MESSAGE : conn.CONNECTION_LOST_MESSAGE }}
+        <ReconnectNowButton v-if="conn.canReconnect.value" />
       </p>
       <p v-if="agentError" class="ec-note is-lost" role="alert" data-test="ec-agent-error">
         <Icon icon="lucide:circle-alert" aria-hidden="true" /> {{ agentError }}
@@ -105,6 +106,8 @@ import { useChatStore } from '../../stores/useChatStore'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatComposer from './ChatComposer.vue'
 import ChatTaskList from './ChatTaskList.vue'
+import ReconnectNowButton from './ReconnectNowButton.vue'
+import { useChatConnectionState } from '../../composables/useChatConnectionState'
 import HITLModal from '../HITLModal.vue'
 
 const props = defineProps({
@@ -138,6 +141,8 @@ const emit = defineEmits(['conversation', 'settled', 'empty', 'sent', 'open-fail
 const chat = useChatStore()
 const rootEl = ref(null)
 const listRef = ref(null)
+// The connection under the message box (ADM-1484): offline, or the socket lost (the piece every chat shares).
+const conn = useChatConnectionState(chat)
 const composerRef = ref(null)
 const agentError = ref('')
 const empty = computed(() => !chat.messages.length)
@@ -267,7 +272,6 @@ defineExpose({ newChat, openConversation, focus, restoreDraft, setDraft, scrollD
 .ec-foot :deep(.composer-shell) { max-width: none; margin: 0; }
 .ec-note, .ec-error { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--vm-ink-soft); font-size: 12.5px; }
 .ec-note.is-lost, .ec-error { color: var(--vm-red-ink); }
-.ec-link { padding: 0; border: 0; background: none; color: var(--vm-link); font: inherit; text-decoration: underline; cursor: pointer; }
 .ec-tasks { flex-shrink: 0; }
 .ec-tasks-line { min-width: 0; }
 .ec-below { flex-shrink: 0; }

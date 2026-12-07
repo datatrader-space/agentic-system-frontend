@@ -10,6 +10,7 @@
 // A key a catalogue does not have falls back to English, and a key English does not have is returned as it is, so a
 // missing word shows plainly in the page and in a test.
 import { ref } from 'vue'
+import { OFFLINE_MESSAGE } from '@/utils/browserOnline'
 
 const en = {
   // ── The landing page: the person's projects and GitHub ──
@@ -154,6 +155,7 @@ const en = {
   'chat.stop': 'Stop',
   'chat.send': 'Send',
   'chat.reconnecting': 'Reconnecting',
+  'chat.offline': OFFLINE_MESSAGE,
   'chat.connected': 'Connected',
   'chat.keys': 'Enter to send, Shift+Enter for a new line, / for commands',
   'chat.copied': 'Copied',
@@ -170,6 +172,37 @@ const en = {
   'chat.pauseTopup': 'Top up',
   'chat.pauseContinue': 'Continue',
   'chat.planFile': 'Plan',
+  // ── The plan card (ADM-1481): the plan the agent gave in plan mode, answered with its buttons or a message ──
+  'plan.ready': 'The plan is ready',
+  'plan.readyHint': 'Read it, then approve it, ask for changes or cancel it. You can also answer in a message.',
+  'plan.sending': 'Sending your answer…',
+  'plan.approved': 'Plan approved',
+  'plan.approvedManual': 'Manual: the agent asks you before risky changes.',
+  'plan.approvedAutonomous': 'Autonomous: the agent carries it out on its own.',
+  'plan.changes': 'Changes asked for',
+  'plan.changesHint': 'The agent updates the plan and gives it to you again.',
+  'plan.cancelled': 'Plan cancelled',
+  'plan.cancelledHint': 'Nothing in it was carried out. Your next message starts a new task.',
+  'plan.closed': 'No longer waiting for an answer',
+  'plan.closedHint': 'A newer plan replaced it, or its task ended.',
+  'plan.modeLegend': 'After you approve, the agent works in',
+  'plan.modeManual': 'Manual',
+  'plan.modeManualHint': 'asks you before risky changes',
+  'plan.modeAutonomous': 'Autonomous',
+  'plan.modeAutonomousHint': 'runs on its own',
+  'plan.approve': 'Approve plan',
+  'plan.revise': 'Ask for changes',
+  'plan.cancel': 'Cancel',
+  'plan.reviseLabel': 'What should change?',
+  'plan.revisePlaceholder': 'For example: keep the old page and add the new one beside it…',
+  'plan.sendChanges': 'Send changes',
+  'plan.back': 'Back',
+  'plan.busy': 'The agent is still working. You can answer when it is done.',
+  'plan.cancelAskTitle': 'Cancel this plan?',
+  'plan.cancelAskMessage': 'The agent will not carry it out, and plan mode ends. Your next message starts a new task.',
+  'plan.cancelConfirm': 'Cancel plan',
+  'plan.cancelKeep': 'Keep the plan',
+  'plan.notSent': 'Your answer could not be sent. Try again.',
   'chat.nothingToRewind': 'No message here has a restore point yet.',
   'chat.branchOnlyNew': 'A new branch can be chosen only for a new chat: start one with /new first.',
   'chat.branchOn': 'This chat will work on its own new branch and end in a pull request.',

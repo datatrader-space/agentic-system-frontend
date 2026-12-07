@@ -981,3 +981,110 @@ describe('UnifiedAgentChat keeps every message action of the main chat (no regre
     w.unmount()
   })
 })
+
+// THE PLAN CARD (ADM-1481): the plan the agent gave in plan mode is answered with its buttons, the same answer as a
+// typed one (the store's answerPlan). Cancel is asked first in the app's own dialog.
+describe('UnifiedAgentChat plan card', () => {
+  const planMsgs = (state) => [
+    { id: 'u1', role: 'user', content: 'plan a login page', status: 'done' },
+    { id: 'a1', serverId: 91, role: 'assistant', content: 'Two steps.', status: 'done',
+      planFile: { path: 'docs/plans/2026-12-07-login-1a2b3c4d.md', plan_version_id: 'pv-3', ...(state ? { state } : {}) } },
+  ]
+  beforeEach(() => {
+    chat.conversationId = 61; chat.isBusy = false; chat.messages = []
+    chat.answerPlan = vi.fn(() => Promise.resolve(true))
+  })
+
+  it('Approve with the mode chosen reaches the store with the message it answers', async () => {
+    const w = await mountChat()
+    chat.messages = planMsgs()
+    await flushPromises()
+    expect(w.get('[data-test="plan-review-card"]').attributes('data-status')).toBe('waiting')
+    await w.get('[data-test="plan-mode-autonomous"]').setValue(true)
+    await w.get('[data-test="plan-approve"]').trigger('click')
+    await flushPromises()
+    expect(chat.answerPlan).toHaveBeenCalledWith(chat.messages[1], { decision: 'approve', mode: 'autonomous' })
+    expect(confirmMock).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('Cancel is asked first; kept, nothing is sent', async () => {
+    const w = await mountChat()
+    chat.messages = planMsgs()
+    await flushPromises()
+    confirmMock.mockResolvedValueOnce(false)
+    await w.get('[data-test="plan-cancel"]').trigger('click')
+    await flushPromises()
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cancel this plan?', danger: true }))
+    expect(chat.answerPlan).not.toHaveBeenCalled()
+    await w.get('[data-test="plan-cancel"]').trigger('click')
+    await flushPromises()
+    expect(chat.answerPlan).toHaveBeenCalledWith(chat.messages[1], { decision: 'cancel' })
+    w.unmount()
+  })
+
+  it('an answered plan says what was chosen, and an older plan no longer waits', async () => {
+    const w = await mountChat()
+    chat.messages = [...planMsgs({ status: 'approved', tool_mode: 'manual' }),
+      { id: 'u2', role: 'user', content: 'another', status: 'done' },
+      { id: 'a2', role: 'assistant', content: 'New plan.', status: 'done',
+        planFile: { path: 'docs/plans/p2.md', plan_version_id: 'pv-4' } },
+      { id: 'a3', role: 'assistant', content: 'Newest plan.', status: 'done',
+        planFile: { path: 'docs/plans/p3.md', plan_version_id: 'pv-5' } }]
+    await flushPromises()
+    const cards = w.findAll('[data-test="plan-review-card"]').map((c) => c.attributes('data-status'))
+    expect(cards).toEqual(['approved', 'closed', 'waiting'])
+    expect(w.text()).toContain('Manual: the agent asks you before risky changes.')
+    w.unmount()
+  })
+})
+
+// "Reconnect now" (ADM-1484): the main chat's own button under the message box once reconnecting has failed a few times.
+describe('UnifiedAgentChat Reconnect now', () => {
+  beforeEach(() => { chat.connectionLost = false; chat.reconnectNow = vi.fn() })
+
+  it('shows only while reconnecting, and makes the socket try now', async () => {
+    const w = await mountChat()
+    expect(w.find('[data-test="uac-reconnect"]').exists()).toBe(false)
+    chat.connectionLost = true
+    await flushPromises()
+    const btn = w.get('[data-test="uac-reconnect"]')
+    expect(btn.text()).toBe('Reconnect now')
+    await btn.trigger('click')
+    expect(chat.reconnectNow).toHaveBeenCalledTimes(1)
+    chat.connectionLost = false
+    w.unmount()
+  })
+})
+
+// The browser offline (ADM-1484): said plainly instead of "Reconnecting", with no "Reconnect now" (there is nothing to
+// reach); back online, "Reconnecting" and the button again while the socket still fails.
+describe('UnifiedAgentChat offline', () => {
+  let online = true
+  beforeEach(() => {
+    online = true
+    chat.connectionLost = false
+    chat.reconnectNow = vi.fn()
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
+  })
+
+  it('offline says so; online with the socket still failing says Reconnecting with Reconnect now', async () => {
+    const w = await mountChat()
+    expect(w.get('[data-test="uac-conn"]').text()).toBe('Connected')
+    online = false
+    window.dispatchEvent(new Event('offline'))
+    chat.connectionLost = true
+    await flushPromises()
+    expect(w.get('[data-test="uac-conn"]').text())
+      .toBe("You're offline. Check your internet connection; the chat reconnects by itself when you're back.")
+    expect(w.find('.uac-hint').classes()).not.toContain('quiet')
+    expect(w.find('[data-test="uac-reconnect"]').exists()).toBe(false)
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(w.get('[data-test="uac-conn"]').text()).toBe('Reconnecting')
+    expect(w.find('[data-test="uac-reconnect"]').exists()).toBe(true)
+    chat.connectionLost = false
+    w.unmount()
+  })
+})

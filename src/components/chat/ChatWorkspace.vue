@@ -119,11 +119,12 @@
     <!-- Composer (thread mode; welcome screen has its own) -->
     <div v-if="!showWelcome && !chatNotFound" class="chat-footer">
       <!-- The socket keeps retrying on its own and never gives up; after a few failures in a row the
-           person can also make it try now (replaces the old "Lost connection — please refresh"). -->
-      <div v-if="chat.connectionLost" class="conn-lost" role="status">
+           person can also make it try now (replaces the old "Lost connection — please refresh"). The browser offline
+           says so plainly instead, with no button (ADM-1484: the piece every chat shares). -->
+      <div v-if="conn.showNote.value" class="conn-lost" role="status" aria-live="polite" data-test="chat-connection">
         <span class="conn-lost__dot" aria-hidden="true"></span>
-        <span>Connection lost. Trying again…</span>
-        <button type="button" class="conn-lost__btn" @click="chat.reconnectNow()">Reconnect now</button>
+        <span>{{ conn.offline.value ? conn.OFFLINE_MESSAGE : conn.CONNECTION_LOST_MESSAGE }}</span>
+        <ReconnectNowButton v-if="conn.canReconnect.value" />
       </div>
       <!-- URL/YouTube import lives in the composer "+" menu (conversation-scoped DocumentSource →
            MarkItDown pipeline). Explicit action only; we never auto-ingest URLs typed in a message.
@@ -215,6 +216,8 @@ import LoadError from '../common/LoadError.vue'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatComposer from './ChatComposer.vue'
 import ChatTaskList from './ChatTaskList.vue'
+import ReconnectNowButton from './ReconnectNowButton.vue'
+import { useChatConnectionState } from '../../composables/useChatConnectionState'
 // Loaded when a provider refuses a turn (it opens only then): 28 KB a chat no longer downloads up front.
 import TurnModeSwitch from './TurnModeSwitch.vue'
 import ChatHistoryDrawer from './ChatHistoryDrawer.vue'
@@ -229,6 +232,8 @@ import { fmtTokens, fmtCost } from '../../composables/tokens'
 import { notify } from '../../composables/useNotify'
 
 const chat = useChatStore()
+// The connection under the message box (ADM-1484): offline, or the socket lost (the piece every chat shares).
+const conn = useChatConnectionState(chat)
 const video = useVideoStore()
 // The plan under review (plan mode): read by the conversation watcher below, so it is set up first.
 const planReview = usePlanReviewStore()
@@ -810,18 +815,13 @@ watch(
 .plan-answered-open:hover { background: var(--vm-surface); }
 .plan-answered-open:focus-visible { outline: 2px solid var(--vm-violet-d, #4f46e5); outline-offset: 2px; }
 .conn-lost {
-  display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 0 auto 8px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: fit-content;
+  max-width: calc(100% - 24px); margin: 0 auto 8px; text-align: center;
   padding: 6px 8px 6px 13px; border: 1px solid var(--vm-border, var(--vm-line-2)); border-radius: 999px;
   background: var(--vm-surface, var(--vm-surface)); color: var(--vm-text-2, var(--vm-ink-soft)); font-size: 12.5px;
   box-shadow: 0 3px 10px rgba(20, 24, 33, .08);
 }
 .conn-lost__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning, #f59e0b); flex: none; }
-.conn-lost__btn {
-  padding: 3px 10px; border: 1px solid var(--vm-border, var(--vm-line-2)); border-radius: 999px;
-  background: transparent; color: var(--vm-text, var(--vm-ink)); font: inherit; font-weight: 600; cursor: pointer;
-}
-.conn-lost__btn:hover { background: var(--vm-bg-soft, var(--vm-surface-soft)); }
-.conn-lost__btn:focus-visible { outline: 2px solid var(--vm-accent, #3a5bd9); outline-offset: 2px; }
 /* The mode bar: centred, quiet, and clear of the thread header's own actions. */
 .turnmode-bar { display: flex; justify-content: center; padding: 10px 0 2px; }
 

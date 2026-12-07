@@ -110,6 +110,23 @@ describe('ChatConnection reconnect', () => {
     expect(sockets[0].sent.filter((m) => m.type === 'chat_message').map((m) => m.message)).toEqual(['one', 'two'])
   })
 
+  // ADM-1484: the browser back online reconnects at once, never waiting for the next backoff step.
+  it('the online event reconnects at once, skipping the pending backoff with a fresh budget', () => {
+    const listeners = {}
+    vi.stubGlobal('window', { location: { protocol: 'http:', host: 'localhost' },
+      addEventListener(name, fn) { listeners[name] = fn }, removeEventListener() {} })
+    const conn = new ChatConnection(null, {})
+    conn.connect(0)
+    sockets[0].fail()
+    sockets[0].fail()
+    expect(sockets.length).toBe(1)
+    expect(conn._reconnectTimer).not.toBe(null)
+    listeners.online()
+    expect(sockets.length).toBe(2)
+    expect(conn._reconnectAttempts).toBe(0)
+    expect(conn._reconnectTimer).toBe(null)
+  })
+
   it('reconnectNow skips the pending backoff', () => {
     const conn = new ChatConnection(null, {})
     conn.connect(0)

@@ -11,6 +11,8 @@ import { willIngestChatAttachment } from '../services/ingestionPolicy'
 import { useCanvasStore } from './useCanvasStore'
 import { useArtifactsStore } from './useArtifactsStore'
 import { usePlanReviewStore } from './usePlanReviewStore'
+import { PLAN_APPROVE_MANUAL_TEXT, PLAN_APPROVE_AUTONOMOUS_TEXT, applyPlanReply } from '../utils/planAnswers'
+import { isBrowserOffline, waitUntilOnline } from '../utils/browserOnline'
 import { useVideoStore } from './useVideoStore'
 import { useAgentTimeline, isRichEvent, compactionStep } from '../composables/useAgentTimeline'
 import { shownCost } from '../composables/tokens'
@@ -1141,8 +1143,11 @@ export const useChatStore = defineStore('chat', {
       // A chat the active workspace does not hold is never written to (its page shows the not-found state).
       if (this.notFoundConversationId && String(this.notFoundConversationId) === String(this.conversationId)) return false
       const voiceNote = opts.voiceNote || null
+      // `opts.planAnswer`: the plan card's button (answerPlan). It sends its own words, and the files waiting in the
+      // composer stay there for the person's next typed message.
+      const planAnswer = opts.planAnswer || null
       const content = voiceNote ? '' : (text || '').trim()
-      const atts = voiceNote ? [voiceNote] : this.pendingAttachments.slice()
+      const atts = voiceNote ? [voiceNote] : (planAnswer ? [] : this.pendingAttachments.slice())
       if (!content && atts.length === 0) return false
       // Ask for browser-notification permission on this user gesture (once). Lets us notify the user when
       // the run finishes if they've stepped away to another window/tab. No-op if already asked/decided.
@@ -1208,7 +1213,7 @@ export const useChatStore = defineStore('chat', {
         attachments: atts.map(_bubbleAttachment),
       })
       // Claimed by this turn; the message bubble keeps the preview urls. A voice note leaves them for the next message.
-      if (!voiceNote) this.pendingAttachments = []
+      if (!voiceNote && !planAnswer) this.pendingAttachments = []
       this._planModeTurn = this.turnMode === 'plan'
       this._beginAssistant()
 
@@ -1265,8 +1270,46 @@ export const useChatStore = defineStore('chat', {
         attachmentIds,
         clientMessageId,
         voiceNote: !!voiceNote,
+        planAnswer: planAnswer || undefined,
       })
       return true
+    },
+
+    // THE PLAN CARD'S BUTTONS (ADM-1481), the same answer as a typed one: Approve (in the Manual or Autonomous mode)
+    // and Ask for changes send the person's message with the decision they pressed, so the server records it without
+    // a model reading the message; Cancel starts no turn. Each names the plan version the card shows, so a plan
+    // replaced meanwhile is never approved by it. The card shows "sending" until the server's `plan_reply` says what
+    // was recorded. Returns false when nothing was sent.
+    async answerPlan(message, { decision, mode = 'manual', note = '' } = {}) {
+      const planFile = message && message.planFile
+      const versionId = planFile && planFile.plan_version_id
+      if (!versionId || this.isBusy) return false
+      const was = planFile.state || null
+      const sending = (d) => { message.planFile = { ...planFile, state: { status: 'sending', decision: d, was } } }
+      if (decision === 'cancel') {
+        if (!this.conversationId) return false
+        if (!this._conn) this._connect()
+        sending('cancel')
+        this._conn?.sendPlanCancel(versionId)
+        return true
+      }
+      let text = ''
+      let answer = null
+      if (decision === 'approve') {
+        const m = mode === 'autonomous' ? 'autonomous' : 'manual'
+        text = m === 'autonomous' ? PLAN_APPROVE_AUTONOMOUS_TEXT : PLAN_APPROVE_MANUAL_TEXT
+        answer = { decision: 'approve', mode: m, plan_version_id: versionId }
+      } else if (decision === 'change') {
+        text = String(note || '').trim()
+        if (!text) return false
+        answer = { decision: 'change', plan_version_id: versionId }
+      } else {
+        return false
+      }
+      sending(decision)
+      const sent = await this.sendMessage(text, { planAnswer: answer })
+      if (!sent) message.planFile = { ...planFile, state: was }
+      return sent
     },
 
     // Await a just-uploaded document through the MarkItDown pipeline. Resolves 'ready' | 'failed' |
@@ -1714,6 +1757,9 @@ export const useChatStore = defineStore('chat', {
       this._lastFrameAt = Date.now()
       this._deafTimer = setInterval(() => {
         if (!this.isStreaming) { this._stopDeafWatchdog(); return }
+        // OFFLINE IS NOT SILENCE (ADM-1484): with no internet no frame can arrive, and the turn keeps running on the
+        // server. The clock starts again when the browser is back (the socket then reconnects and recovers the turn).
+        if (isBrowserOffline()) { this._lastFrameAt = Date.now(); return }
         const _quietFor = this.runHostRestarting ? this._RESTART_DEAF_AFTER_MS : this._DEAF_AFTER_MS
         if (Date.now() - (this._lastFrameAt || 0) < _quietFor) return
         this._stopDeafWatchdog()
@@ -1789,6 +1835,13 @@ export const useChatStore = defineStore('chat', {
       const switched = () => String(this.conversationId) !== String(cid)
       for (let i = 0; i < 36; i++) {
         if (switched()) return
+        // OFFLINE (ADM-1484): nothing can be read, and the turn is not lost or settled for that: wait for the
+        // browser to be back, then look again with the whole window still to go.
+        if (isBrowserOffline()) {
+          await waitUntilOnline()
+          i = -1
+          continue
+        }
         const landed = await this._refreshHistory({ probe: true })
         if (switched()) return
         if (landed) { this.isStreaming = false; this._taskRunActive = false; this._assistantId = null; return }
@@ -2457,7 +2510,10 @@ export const useChatStore = defineStore('chat', {
           // The person's message approved the plan that waited for it: plan mode is over, so the composer leaves it
           // (back to Chat or Work), as Claude Code does. A change or a question keeps plan mode.
           if (msg.conversation_id != null && String(msg.conversation_id) !== String(this.conversationId)) break
-          if (msg.decision === 'approve') this.leavePlanMode()
+          // A cancelled plan ends plan mode too (ADM-1481): the next message is a new task.
+          if (msg.decision === 'approve' || msg.decision === 'cancel') this.leavePlanMode()
+          // The plan's card shows the answer, typed or pressed (ADM-1481).
+          applyPlanReply(this.messages, msg)
           break
         }
         case 'memories_used': {

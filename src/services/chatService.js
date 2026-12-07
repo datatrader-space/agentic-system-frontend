@@ -349,6 +349,10 @@ export class ChatConnection {
       // 'plan_approval' on the turn that carries out an approved plan. The server runs it once per
       // approval and records it as the approval, not as something the person typed.
       continuation: opts.continuation || undefined,
+      // The plan card's button this message answers the waiting plan with (ADM-1481): { decision: 'approve', mode:
+      // 'manual' | 'autonomous', plan_version_id } or { decision: 'change', plan_version_id }. The server records it
+      // as the person's answer without a model reading the message (backend plan_mode.parse_plan_answer).
+      plan_answer: opts.planAnswer || undefined,
     })
   }
 
@@ -386,6 +390,16 @@ export class ChatConnection {
       decision,
       feedback,
       conversation_id: this.conversationId,
+    })
+  }
+
+  // The plan card's Cancel (ADM-1481): the waiting plan version is cancelled and no turn runs. Answered with
+  // `plan_reply` (decision 'cancel', or 'stale' when that plan no longer waits).
+  sendPlanCancel(planVersionId) {
+    this._send({
+      type: 'plan_cancel',
+      conversation_id: this.conversationId,
+      plan_version_id: planVersionId,
     })
   }
 

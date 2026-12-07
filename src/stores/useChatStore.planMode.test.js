@@ -178,3 +178,102 @@ describe('plan mode: a refused call', () => {
     expect(chat._cur().error || '').toBe('')
   })
 })
+
+// THE PLAN CARD'S BUTTONS (ADM-1481): the same answer as a typed one. Approve and Ask for changes send the person's
+// message with the decision they pressed and the plan version the card shows; Cancel sends `plan_cancel` and starts no
+// turn; `plan_reply` puts the recorded answer on the card it answers.
+describe('plan mode: the plan card answers', () => {
+  function withPlan(chat, state) {
+    chat.conversationId = 'c1'
+    chat.selectedAgentId = 7
+    chat.messages = [{ id: 'u1', role: 'user', content: 'plan it', status: 'done' },
+                     { id: 'a1', serverId: 91, role: 'assistant', content: 'Two steps.', status: 'done',
+                       planFile: { path: 'docs/plans/p.md', plan_version_id: 'pv-3', ...(state ? { state } : {}) } }]
+    return chat.messages[1]
+  }
+
+  it('Approve sends the person\'s words with the decision, the mode and the plan version, and leaves the files waiting', async () => {
+    const chat = useChatStore()
+    const sendMessage = vi.fn()
+    chat._conn = { sendMessage }
+    const plan = withPlan(chat)
+    chat.pendingAttachments = [{ name: 'a.png', isImage: true, url: 'blob:a' }]
+    expect(await chat.answerPlan(plan, { decision: 'approve', mode: 'autonomous' })).toBe(true)
+    expect(sendMessage).toHaveBeenCalledWith('Approve the plan. Run it on its own.', 7, null, expect.objectContaining({
+      planAnswer: { decision: 'approve', mode: 'autonomous', plan_version_id: 'pv-3' }, attachmentIds: [] }))
+    expect(chat.pendingAttachments).toHaveLength(1)
+    expect(chat.messages[1].planFile.state).toMatchObject({ status: 'sending', decision: 'approve' })
+    expect(chat.messages.at(-2)).toMatchObject({ role: 'user', content: 'Approve the plan. Run it on its own.' })
+  })
+
+  it('Approve in the Manual mode says so', async () => {
+    const chat = useChatStore()
+    const sendMessage = vi.fn()
+    chat._conn = { sendMessage }
+    await chat.answerPlan(withPlan(chat), { decision: 'approve', mode: 'manual' })
+    expect(sendMessage.mock.calls[0][0]).toBe('Approve the plan. Ask me before risky changes.')
+    expect(sendMessage.mock.calls[0][3].planAnswer).toEqual({ decision: 'approve', mode: 'manual', plan_version_id: 'pv-3' })
+  })
+
+  it('Ask for changes sends the note as the message; an empty note sends nothing', async () => {
+    const chat = useChatStore()
+    const sendMessage = vi.fn()
+    chat._conn = { sendMessage }
+    const plan = withPlan(chat)
+    expect(await chat.answerPlan(plan, { decision: 'change', note: '   ' })).toBe(false)
+    expect(sendMessage).not.toHaveBeenCalled()
+    await chat.answerPlan(plan, { decision: 'change', note: 'Use Postgres instead' })
+    expect(sendMessage).toHaveBeenCalledWith('Use Postgres instead', 7, null, expect.objectContaining({
+      planAnswer: { decision: 'change', plan_version_id: 'pv-3' } }))
+  })
+
+  it('Cancel sends plan_cancel for the version, starts no turn, and leaves Plan mode when the server says so', async () => {
+    const chat = useChatStore()
+    const sendPlanCancel = vi.fn()
+    const sendMessage = vi.fn()
+    chat._conn = { sendPlanCancel, sendMessage }
+    chat.setTurnMode('plan')
+    const plan = withPlan(chat)
+    expect(await chat.answerPlan(plan, { decision: 'cancel' })).toBe(true)
+    expect(sendPlanCancel).toHaveBeenCalledWith('pv-3')
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(chat.isStreaming).toBe(false)
+    chat._onEvent({ type: 'plan_reply', decision: 'cancel', plan_version_id: 'pv-3', conversation_id: 'c1' })
+    expect(chat.messages[1].planFile.state).toEqual({ status: 'cancelled' })
+    expect(chat.turnMode).toBe('chat')
+  })
+
+  it('a plan with no version, or a turn already running, answers nothing', async () => {
+    const chat = useChatStore()
+    const sendMessage = vi.fn()
+    chat._conn = { sendMessage }
+    const plan = withPlan(chat)
+    chat.isStreaming = true
+    expect(await chat.answerPlan(plan, { decision: 'approve' })).toBe(false)
+    chat.isStreaming = false
+    plan.planFile = { path: 'docs/plans/p.md' }
+    expect(await chat.answerPlan(plan, { decision: 'approve' })).toBe(false)
+    expect(sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("plan_reply puts the recorded answer on the card, typed or pressed", () => {
+    const chat = useChatStore()
+    withPlan(chat)
+    chat._onEvent({ type: 'plan_reply', decision: 'approve', tool_mode: 'manual', plan_version_id: 'pv-3',
+                    conversation_id: 'c1' })
+    expect(chat.messages[1].planFile.state).toEqual({ status: 'approved', tool_mode: 'manual' })
+    withPlan(chat)
+    chat._onEvent({ type: 'plan_reply', decision: 'stale', plan_version_id: 'pv-3', conversation_id: 'c1' })
+    expect(chat.messages[1].planFile.state).toEqual({ status: 'closed' })
+    withPlan(chat)
+    chat._onEvent({ type: 'plan_reply', decision: 'approve', plan_version_id: 'pv-3', conversation_id: 'c2' })
+    expect(chat.messages[1].planFile.state).toBeUndefined()
+  })
+
+  it("a reloaded answer keeps the plan's recorded state (model_info.plan_file.state)", () => {
+    const chat = useChatStore()
+    const m = chat._mapServerMessage({ id: 91, role: 'assistant', content: 'Two steps.', model_info: {
+      plan_file: { path: 'plans/r.md', plan_version_id: 'pv-3', state: { status: 'approved', tool_mode: 'autonomous' } } } }, 'c1')
+    expect(m.planFile.state).toEqual({ status: 'approved', tool_mode: 'autonomous' })
+  })
+})

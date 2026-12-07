@@ -104,10 +104,12 @@
                 </button>
               </div>
               <template v-if="message.role === 'assistant'">
-                <!-- The plan this answer gives for review (plan mode): its file, opened beside the chat. The person
-                     answers the plan with their next message (PLAN_REVIEW_LIKE_CLAUDE_PLAN.md). -->
-                <FileCard v-if="message.planFile && message.planFile.path" class="uac-plan" :path="message.planFile.path"
-                          :subtitle="planSubtitle(message)" icon="plan" data-test="plan-file-card" @open="openPlan(message)" />
+                <!-- The plan this answer gives for review (plan mode): its file, opened beside the chat, and the plan
+                     card's answers (ADM-1481): Approve in the Manual or Autonomous mode, Ask for changes, Cancel. A typed
+                     next message answers it too (PLAN_REVIEW_LIKE_CLAUDE_PLAN.md). -->
+                <PlanReviewCard v-if="message.planFile && message.planFile.path" :plan-file="message.planFile"
+                                :status="planStatus(message)" :subtitle="planSubtitle(message)" :busy="chat.isBusy"
+                                @open="openPlan(message)" @respond="(r) => onPlanRespond(message, r)" />
                 <VoiceReply v-if="message.voiceReply" :reply="message.voiceReply" />
                 <!-- "Show full answer": the history keeps a long answer as a bounded stub; the whole text replaces it. -->
                 <div v-if="hasFullAnswer(message) && !fullText[message.id]" class="uac-full">
@@ -283,8 +285,14 @@
       </div>
       <!-- A background task's state changes, said to a screen reader (the list itself may be closed). -->
       <p class="sr-only" role="status" aria-live="polite" data-test="uac-bg-live">{{ bg.announcement }}</p>
-      <div class="uac-hint" :class="{ quiet: !chat.connectionLost }">
-        <span class="uac-conn" :class="{ on: !chat.connectionLost }"><span class="uac-conn-dot" aria-hidden="true"></span>{{ chat.connectionLost ? t('chat.reconnecting') : t('chat.connected') }}</span>
+      <!-- The connection (ADM-1484): the browser offline says so plainly (the chat reconnects by itself when it is back);
+           online but the socket still failing: "Reconnecting" and, after a few failed tries, the main chat's own
+           "Reconnect now". -->
+      <div class="uac-hint" :class="{ quiet: !conn.showNote.value }">
+        <span class="uac-conn" :class="{ on: !conn.showNote.value }" role="status" aria-live="polite"
+              data-test="uac-conn"><span class="uac-conn-dot" aria-hidden="true"></span>{{ conn.offline.value ? t('chat.offline')
+                : (chat.connectionLost ? t('chat.reconnecting') : t('chat.connected')) }}</span>
+        <ReconnectNowButton v-if="conn.canReconnect.value" data-test="uac-reconnect" />
         <span>{{ t('chat.keys') }}</span>
       </div>
     </div>
@@ -311,7 +319,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useChatStore } from '@/stores/useChatStore'
 import ContextUsageRing from '@/components/chat/ContextUsageRing.vue'
 import { CODING_CHAT_TABS, createCodingChatTabs } from '@/stores/useCodingChatTabs'
-import { Transcript, Composer, FileCard } from '@aadml/chat-ui'
+import { Transcript, Composer } from '@aadml/chat-ui'
 import '@aadml/chat-ui/style.css'
 import './lcChatTokens.css'
 import { buildLcChatState } from './lcChatAdapter'
@@ -334,6 +342,10 @@ import { usePlanReviewStore } from '@/stores/usePlanReviewStore'
 import ChatTaskList from '@/components/chat/ChatTaskList.vue'
 import HITLModal from '@/components/HITLModal.vue'
 import PermissionCard from '@/components/letscode/PermissionCard.vue'
+import PlanReviewCard from '@/components/letscode/PlanReviewCard.vue'
+import ReconnectNowButton from '@/components/chat/ReconnectNowButton.vue'
+import { planCardStatus } from '@/utils/planAnswers'
+import { useChatConnectionState } from '@/composables/useChatConnectionState'
 import AgentModelPicker from '@/components/agent/AgentModelPicker.vue'
 import TurnModeSwitch from '@/components/chat/TurnModeSwitch.vue'
 import AttachmentStrip from '@/components/chat/AttachmentStrip.vue'
@@ -365,6 +377,9 @@ const props = defineProps({
 const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file'])
 
 const chat = useChatStore()
+// The connection under the message box (ADM-1484), the piece every chat shares: offline said plainly instead of
+// "Reconnecting", and "Reconnect now" only while online with the socket still failing.
+const conn = useChatConnectionState(chat)
 const input = ref('')
 const agentId = ref('')           // the shared Coding Agent (from unified-config)
 const transcriptEl = ref(null)
@@ -484,6 +499,25 @@ function planSubtitle(m) {
   const path = String(m.planFile?.path || '')
   const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
   return dir ? `${t('chat.planFile')} · ${dir}` : t('chat.planFile')
+}
+// What the plan's card shows (utils/planAnswers): its recorded answer, or waiting when it is the chat's newest plan.
+function planStatus(m) { return planCardStatus(m, chat.messages, { busy: chat.isBusy }) }
+// The card's answer (ADM-1481), the same answer as a typed one (the store's answerPlan). Cancel ends the task, so it is
+// asked first in the app's own dialog.
+async function onPlanRespond(m, r) {
+  if (!r || chat.isBusy) return
+  if (r.decision === 'cancel') {
+    const ok = await confirm({
+      title: t('plan.cancelAskTitle'),
+      message: t('plan.cancelAskMessage'),
+      confirmText: t('plan.cancelConfirm'),
+      cancelText: t('plan.cancelKeep'),
+      danger: true,
+    })
+    if (!ok) return
+  }
+  const sent = await chat.answerPlan(m, r)
+  if (!sent) notify.error(t('plan.notSent'))
 }
 function openPlan(m) {
   const plans = usePlanReviewStore()
@@ -1157,7 +1191,6 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-ufile { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border: 1px solid var(--vm-line); border-radius: 8px; font-size: 12px; color: var(--vm-ink-soft); text-decoration: none; }
 .uac-ufile:hover { background: var(--vm-surface-soft); color: var(--vm-ink); }
 .uac-ufile :deep(svg) { width: 13px; height: 13px; }
-.uac-plan { margin: 0 12px 6px 30px; }
 .uac-pause { display: flex; gap: 6px; padding: 0 12px 6px 30px; }
 .uac-acts { display: flex; gap: 2px; padding: 0 12px 8px 26px; }
 .uac-uacts { display: flex; justify-content: flex-end; padding: 0 12px 6px; }
@@ -1260,7 +1293,7 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-cp :deep(.cp-stop) { background: var(--vm-danger); color: var(--uac-on-solid, #fff); }
 .uac-cp :deep(.cp-menu) { box-shadow: var(--vm-shadow-l); border-radius: 12px; }
 .uac-sel, .uac-attach { margin: 0 2px 2px; }
-.uac-hint { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 11.5px; color: var(--vm-ink-faint); }
+.uac-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 4px; font-size: 11.5px; color: var(--vm-ink-faint); }
 .uac-conn { display: inline-flex; align-items: center; gap: 5px; color: var(--vm-ink-faint); }
 .uac-conn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--vm-amber); }
 .uac-conn.on .uac-conn-dot { background: var(--vm-green); }
