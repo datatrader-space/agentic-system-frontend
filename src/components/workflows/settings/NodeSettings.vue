@@ -59,6 +59,8 @@
         <ConnectorTriggerSettings v-else-if="type === 'trigger.connector'" />
 
         <!-- steps with their own settings component -->
+        <!-- ADM-1471: a built-in agent step (Coding, Video, Training Data agent) has its own panel -->
+        <AgentPresetSettings v-else-if="type === 'agent.run' && data.preset" />
         <AgentRunSettings v-else-if="type === 'agent.run'" section="settings" />
         <ToolParamsSettings v-else-if="type === 'action.tool'" />
         <McpToolSettings v-else-if="type === 'action.mcp_tool'" />
@@ -132,6 +134,7 @@ import { Icon } from '@iconify/vue'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
 import SchemaForm from '../SchemaForm.vue'
 import AgentRunSettings from './AgentRunSettings.vue'
+import AgentPresetSettings from './AgentPresetSettings.vue'
 import McpToolSettings from './McpToolSettings.vue'
 import ConditionSettings from './ConditionSettings.vue'
 import ScheduleSettings from './ScheduleSettings.vue'

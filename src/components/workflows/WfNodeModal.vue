@@ -168,13 +168,14 @@ import {
 import { Icon } from '@iconify/vue'
 import { useOpenerFocus } from '@/components/common/appOverlayFocus'
 import { confirm, confirmState } from '@/composables/useConfirm'
-import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
+import { WF_CATEGORIES, wfCategory } from '@/config/wfNodeDefinitions'
 import WfMappingPanel from './WfMappingPanel.vue'
 import WfNodeOutputPane from './WfNodeOutputPane.vue'
 import NodeSettings from './settings/NodeSettings.vue'
 import { createNodeEditor, provideNodeEditor } from './settings/nodeEditor'
 import { findTool } from './settings/toolParams'
-import { OFF_EXPLAINED, canTurnOff, nodeIsOff } from './wfNodeData'
+import { OFF_EXPLAINED, canTurnOff, nodeIcon, nodeIsOff } from './wfNodeData'
+import { presetOf } from './agentPresets'
 import { copyText, parseClip, pasteOps } from './wfClipboard'
 
 const props = defineProps({
@@ -203,8 +204,10 @@ const uid = `wfw-${useId()}`
 
 const type = computed(() => editor.type.value)
 const def = computed(() => editor.def.value)
-const title = computed(() => editor.data.value.label || def.value?.label || type.value || 'Step')
-const icon = computed(() => wfIcon(type.value))
+// A built-in agent step (ADM-1471) is named and drawn as its preset, and has no Agent tab: its agent is fixed.
+const preset = computed(() => presetOf(type.value, editor.data.value))
+const title = computed(() => editor.data.value.label || preset.value?.label || def.value?.label || type.value || 'Step')
+const icon = computed(() => nodeIcon(type.value, editor.data.value))
 // The category colour token, with the app's ink when the builder's tokens are not in scope.
 const accent = computed(() => `var(${WF_CATEGORIES[wfCategory(type.value)].token}, var(--vm-ink-soft))`)
 const selfToken = computed(() => `{{nodes.${editor.node.value?.id}.output}}`)
@@ -221,16 +224,16 @@ const kindLine = computed(() => {
     return `${titleCase(app)} · ${tool.value?.display_name || tool.value?.label || d.tool}`
   }
   if (type.value === 'action.mcp_tool' && (d.server_name || d.tool_name)) return `${d.server_name || 'MCP'} · ${d.tool_name || 'tool'}`
-  return `${WF_CATEGORIES[wfCategory(type.value)].label} · ${def.value?.label || type.value}`
+  return `${WF_CATEGORIES[wfCategory(type.value)].label} · ${preset.value?.label || def.value?.label || type.value}`
 })
-const helpText = computed(() => tool.value?.description || def.value?.hint || def.value?.sub || 'This step has no help text.')
+const helpText = computed(() => tool.value?.description || preset.value?.sub || def.value?.hint || def.value?.sub || 'This step has no help text.')
 const helpOpen = ref(false)
 const wide = ref(false)
 
 // ── tabs: Settings, Output, and Agent / Model only where the step has them ──
 const tabs = computed(() => [
   { id: 'settings', label: 'Settings' },
-  ...(type.value === 'agent.run' ? [{ id: 'agent', label: 'Agent' }] : []),
+  ...(type.value === 'agent.run' && !preset.value ? [{ id: 'agent', label: 'Agent' }] : []),
   ...(type.value === 'llm.call' ? [{ id: 'model', label: 'Model' }] : []),
   { id: 'output', label: 'Output' },
 ])

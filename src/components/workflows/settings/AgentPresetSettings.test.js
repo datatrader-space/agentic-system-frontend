@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+// ADM-1471 part B: each built-in agent step's own settings panel (Coding, Video, Training Data agent), its fields
+// written into the step's data through the node editor, with no agent to pick.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { h } from 'vue'
+import NodeSettings from './NodeSettings.vue'
+import { editorHarness } from '../wfNodeModal.testHarness'
+
+const apiMock = vi.hoisted(() => ({}))
+vi.mock('@/services/api', () => ({ default: apiMock }))
+
+const LETS_CODE = [{ repo_id: 11, name: 'shop-api', clone_ready: true }]
+const ROUTES = [
+  { kind: 'video', route_id: 4, model: 'kwaivgi/kling-v3.0-pro', name: 'Kling 3.0 Pro', price_label: '~$0.67 for 5 s at 720p',
+    price_usd: 0.672, ready: true,
+    schema: { properties: { duration: { enum: [5, 10] }, resolution: { enum: ['720p'] }, aspect_ratio: { enum: ['16:9', '9:16'] } } } },
+  { kind: 'video', route_id: 6, model: 'alibaba/wan-3.0', name: 'Wan 3.0', price_label: '~$0.30 for 5 s', price_usd: 0.3, ready: true,
+    schema: { properties: { duration: { enum: [4, 8] }, aspect_ratio: { enum: ['16:9'] } } } },
+  { kind: 'video', route_id: 9, model: 'not/ready', name: 'Not ready', ready: false, schema: {} },
+]
+const PROJECTS = [{ id: 7, ref: '~7', name: 'Shelf photos', task_label: 'Find objects' }]
+const VERSIONS = [{ name: 'train_val-v2', kind_label: 'Train and validation', photos: 120, title: '' }]
+
+let wrapper
+let wsSeq = 0
+beforeEach(() => {
+  wsSeq += 1
+  localStorage.setItem('activeWorkspaceId', String(900 + wsSeq))
+  Object.assign(apiMock, {
+    listProjects: vi.fn(async () => ({ data: { projects: LETS_CODE } })),
+    getStudioRoutes: vi.fn(async () => ({ data: { routes: ROUTES } })),
+    getStudioQuote: vi.fn(async () => ({ data: { pricing_status: 'estimate', estimate_usd: '0.6720', max_usd: '1.0' } })),
+    get: vi.fn(async (url) => ({ data: url.endsWith('/versions/') ? { versions: VERSIONS } : { projects: PROJECTS } })),
+  })
+})
+afterEach(() => { wrapper?.unmount(); wrapper = null; localStorage.clear(); vi.useRealTimers() })
+
+async function mountStep(data, { validation = null, workspace = undefined } = {}) {
+  const ctx = editorHarness({ nodeId: 's', nodes: [{ id: 's', type: 'agent.run', data }], validation,
+                              render: () => h(NodeSettings, { tab: 'settings' }) })
+  if (workspace !== undefined) ctx.doc.meta.workspace = workspace
+  wrapper = mount(ctx.Host, { attachTo: document.body })
+  await flushPromises()
+  return ctx
+}
+const select = (suffix) => wrapper.find(`select[id$="-${suffix}"]`)
+const options = (suffix) => select(suffix).findAll('option').map((o) => o.text())
+
+describe('AgentPresetSettings: a built-in agent step has its own panel and no agent to pick', () => {
+  it('says which built-in agent runs it and what it hands on; the Agent step\'s own fields are not there', async () => {
+    await mountStep({ preset: 'training_data', prompt: '', training_project: null })
+    expect(wrapper.text()).toContain('Runs the built-in Training Assistant agent')
+    expect(wrapper.text()).toContain('Hands to the next steps')
+    for (const name of ['summary', 'dataset', 'labels', 'job_id', 'project']) expect(wrapper.text()).toContain(name)
+    expect(wrapper.find('select[id$="-mode"]').exists()).toBe(false)            // no Output mode: its outputs are fixed
+    expect(wrapper.text()).toContain('Task')
+  })
+})
+
+describe('the Coding agent', () => {
+  it('needs a Let\'s Code project; the pull request switch shows the branch name', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: null, pull_request: false, branch: '' })
+    expect(options('cw')).toEqual(['Choose a project', 'shop-api'])
+    expect(wrapper.text()).toContain('Project')
+    expect(wrapper.find('input[id$="-branch"]').exists()).toBe(false)
+    await select('cw').setValue('11')
+    await wrapper.find('input[role="switch"]').setValue(true)
+    expect(wrapper.text()).toContain('commits its changes on the branch below')
+    await wrapper.find('input[id$="-branch"]').setValue('fix/login')
+    expect(ctx.editor.data.value).toMatchObject({ code_workspace: 11, pull_request: true, branch: 'fix/login' })
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data).toMatchObject({ preset: 'coding', code_workspace: 11, pull_request: true, branch: 'fix/login' })
+  })
+
+  it('says a branch name git refuses before the server does', async () => {
+    await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: 11, pull_request: true, branch: 'bad..name' })
+    expect(wrapper.text()).toContain('That branch name cannot be used.')
+  })
+})
+
+describe('the Video agent', () => {
+  it('lists the ready video models with their price per second, and a chosen model limits the settings', async () => {
+    const ctx = await mountStep({ preset: 'video', prompt: 'A lighthouse', video_model: '', duration: 5, resolution: '', aspect_ratio: '16:9' })
+    expect(options('model')).toEqual(['Default video model', 'Kling 3.0 Pro · $0.134/s', 'Wan 3.0 · $0.060/s'])
+    await select('model').setValue('alibaba/wan-3.0')
+    // 5 s is not a length Wan makes: it goes to the model's first length; 16:9 is kept.
+    expect(ctx.editor.data.value).toMatchObject({ video_model: 'alibaba/wan-3.0', duration: 4, aspect_ratio: '16:9' })
+    expect(options('len')).toEqual(['4 s', '8 s'])
+    expect(options('shape')).toEqual(["The model's default", '16:9'])
+  })
+
+  it('shows the cost line from the Studio\'s estimate for the chosen settings', async () => {
+    await mountStep({ preset: 'video', prompt: 'A lighthouse', video_model: 'kwaivgi/kling-v3.0-pro', duration: 5, resolution: '720p', aspect_ratio: '9:16' })
+    await new Promise((r) => setTimeout(r, 450))
+    await flushPromises()
+    expect(apiMock.getStudioQuote).toHaveBeenLastCalledWith({ kind: 'video', route_id: 4, prompt: 'a video',
+                                                              params: { duration: 5, resolution: '720p', aspect_ratio: '9:16' } })
+    expect(wrapper.find('[role="status"]').text()).toBe('Each video costs about $0.67 (5 s, 720p, 9:16). You pay what the provider charges.')
+  })
+
+  it('keeps a saved model that is no longer offered, marked, and shows the server\'s finding', async () => {
+    const validation = { errors: [{ node_id: 's', path: 'data.video_model', code: 'preset.video_model_unknown', message: 'The video model of this step is not one you can use now.' }] }
+    await mountStep({ preset: 'video', prompt: 'x', video_model: 'gone/model', duration: 5 }, { validation })
+    expect(options('model')).toContain('gone/model (not offered to you now)')
+    expect(wrapper.text()).toContain('The video model of this step is not one you can use now.')
+  })
+})
+
+describe('the Training Data agent', () => {
+  it('picks a project of the active workspace and one of its dataset versions', async () => {
+    const ctx = await mountStep({ preset: 'training_data', prompt: 'Label', training_project: null, dataset: null })
+    expect(apiMock.get).toHaveBeenCalledWith('/training-data/app/projects/', { noCache: true })
+    expect(options('project')).toEqual(['Choose a project', 'Shelf photos · Find objects'])
+    expect(select('dataset').element.disabled).toBe(true)
+    await select('project').setValue('7')
+    await flushPromises()
+    expect(apiMock.get).toHaveBeenCalledWith('/training-data/app/projects/~7/versions/', { noCache: true })
+    await select('dataset').setValue('train_val-v2')
+    expect(ctx.editor.data.value).toMatchObject({ training_project: 7, dataset: 'train_val-v2' })
+  })
+
+  it('a workflow of another workspace offers none of this workspace\'s projects', async () => {
+    await mountStep({ preset: 'training_data', prompt: 'Label', training_project: null }, { workspace: 12345 })
+    expect(apiMock.get).not.toHaveBeenCalled()
+    expect(select('project').element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('This workflow is in another workspace')
+  })
+
+  it('a saved project that is not listed here stays shown, marked, with the server\'s finding', async () => {
+    const validation = { errors: [{ node_id: 's', path: 'data.training_project', code: 'preset.project_unknown', message: 'The Training Data project of this step was not found.' }] }
+    await mountStep({ preset: 'training_data', prompt: 'Label', training_project: 55 }, { validation })
+    expect(options('project')).toContain('Project #55 (not found in this workspace)')
+    expect(wrapper.text()).toContain('The Training Data project of this step was not found.')
+  })
+})

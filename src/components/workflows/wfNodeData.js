@@ -7,10 +7,11 @@
 // Run state is never part of a node's data (plan D1 rule 1): it lives in useWorkflowRun, keyed by node id.
 import { hydrateMediaNode, serializeMediaNode } from '@/services/mediaWorkflowNode'
 import { workflowJson } from '@/utils/workflowInput'
-import { wfDef } from '@/config/wfNodeDefinitions'
+import { wfDef, wfIcon } from '@/config/wfNodeDefinitions'
 import { nodeIsConfigured, nodeConfigPreview } from '@/utils/wfNodeView'
 import { scheduleSummary } from './wfSchedule'
 import { isTemplate, paramsOf } from './settings/toolParams'
+import { PRESET_ICONS, presetBadge, presetOf } from './agentPresets'
 
 // The node types that take retries, a timeout and an `on_error` choice: the reliability settings in the node window,
 // and the same list decides which cards show the `error` output (plan §3.2). One list, used by both.
@@ -100,6 +101,8 @@ export function nodeBadge(type, data, { modelLabel = null } = {}) {
   }
   if (TRIGGER_KIND[type]) return { text: TRIGGER_KIND[type](d), needsSetup: false }
   if (type === 'llm.call') return { text: d.model_id || 'Default model', needsSetup: false }
+  // A built-in agent step (ADM-1471): its agent and the choice that matters most.
+  if (presetOf(type, d)) return { text: presetBadge(presetOf(type, d), d), needsSetup: false }
   if (type === 'agent.run') {
     // The workflows the step gives its agent (ADM-1399), counted on the chip.
     const n = Array.isArray(d.workflows) ? d.workflows.length : 0
@@ -115,7 +118,13 @@ export function nodeBadge(type, data, { modelLabel = null } = {}) {
 
 /** The card's title: the person's label, else the registry's name for the type. */
 export function nodeTitle(type, data) {
-  return (data && data.label) || wfDef(type)?.label || type
+  return (data && data.label) || presetOf(type, data)?.label || wfDef(type)?.label || type
+}
+
+/** The card's icon: a built-in agent step's own (ADM-1471), else its type's. */
+export function nodeIcon(type, data) {
+  const preset = presetOf(type, data)
+  return (preset && PRESET_ICONS[preset.id]) || wfIcon(type)
 }
 
 // The keys of password fields (bot tokens): never written to the system clipboard.

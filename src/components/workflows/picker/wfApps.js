@@ -16,6 +16,7 @@ import { WF_CATEGORIES, WF_CATEGORY_ORDER, wfCategory, wfDef, wfIcon, wfPaletteI
 import { frameRefusal } from '../wfFrame'
 import { appColor, builtinIcon } from './wfAppColors'
 import { needsInput } from '../wfPickerItems'
+import { PRESET_TYPE, presetPickItems } from '../agentPresets'
 
 // The left sidebar (owner, 2026-12-02: the builder's own tabs, down the left as the reference picker has them):
 // Starred, All, then Apps (every app and tool, A to Z: Slack, Gmail, GitHub, the person's own services, the built-in
@@ -159,7 +160,13 @@ export function quickSteps({ frame = false } = {}) {
 
 /** The AI section's steps (plan §3.4). */
 export function aiSteps({ frame = false } = {}) {
-  return AI_STEP_TYPES.map((t) => stepItem(t, { frame, label: AI_LABELS[t] })).filter(Boolean)
+  const items = AI_STEP_TYPES.map((t) => stepItem(t, { frame, label: AI_LABELS[t] })).filter(Boolean)
+  // The built-in agent steps (ADM-1471) come right after the Agent step they are presets of, refused where it is.
+  const agent = items.find((i) => i.nodeType === PRESET_TYPE)
+  if (!agent) return items
+  const presets = presetPickItems().map((p) => (agent.disabled ? { ...p, disabled: true, reason: agent.reason } : p))
+  const at = items.indexOf(agent) + 1
+  return [...items.slice(0, at), ...presets, ...items.slice(at)]
 }
 
 /** Every built-in step the picker may add here, grouped by category: [{ id, label, items }]. */

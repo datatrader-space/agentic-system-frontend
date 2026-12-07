@@ -792,7 +792,134 @@
     }
    },
    "inputs": {},
-   "branches": []
+   "branches": [],
+   "presets": [
+    {
+     "id": "coding",
+     "label": "Coding agent",
+     "agent": "Coding Agent",
+     "sub": "Changes code in a Let's Code project, can open a pull request",
+     "defaults": {
+      "preset": "coding",
+      "prompt": "",
+      "code_workspace": null,
+      "pull_request": false,
+      "branch": ""
+     },
+     "outputs": {
+      "text": {
+       "kind": "text",
+       "description": "the agent's summary of what it changed"
+      },
+      "changes": {
+       "kind": "object",
+       "description": "the files this step changed, {files: [{path, status}], total}"
+      },
+      "project": {
+       "kind": "object",
+       "description": "the project, {id, name}"
+      },
+      "source_control": {
+       "kind": "text",
+       "description": "the link to the project's Source control"
+      },
+      "pull_request_url": {
+       "kind": "text",
+       "description": "with \"Open a pull request\": the pull request's link"
+      },
+      "pull_request": {
+       "kind": "object",
+       "description": "with \"Open a pull request\": {url, branch, base, existing}"
+      },
+      "branch": {
+       "kind": "text",
+       "description": "with \"Open a pull request\": the branch the changes were committed on"
+      },
+      "commit": {
+       "kind": "text",
+       "description": "with \"Open a pull request\": the commit"
+      }
+     }
+    },
+    {
+     "id": "video",
+     "label": "Video agent",
+     "agent": "Video Studio",
+     "sub": "Makes a video with the Video Studio agent and waits for the render",
+     "defaults": {
+      "preset": "video",
+      "prompt": "",
+      "video_model": "",
+      "duration": 5,
+      "resolution": "",
+      "aspect_ratio": "16:9"
+     },
+     "outputs": {
+      "attachment_id": {
+       "kind": "text",
+       "description": "the video, after the render ended"
+      },
+      "url": {
+       "kind": "text",
+       "description": "the video's link"
+      },
+      "job_id": {
+       "kind": "text",
+       "description": "the render job"
+      },
+      "cost_usd": {
+       "kind": "text",
+       "description": "what the render cost"
+      },
+      "renders": {
+       "kind": "list",
+       "description": "every video this step made: [{attachment_id, url, job_id, cost_usd, ...}]"
+      },
+      "text": {
+       "kind": "text",
+       "description": "the agent's answer"
+      }
+     }
+    },
+    {
+     "id": "training_data",
+     "label": "Training Data agent",
+     "agent": "Training Assistant",
+     "sub": "Works in a Training Data project: data, labels, datasets, training",
+     "defaults": {
+      "preset": "training_data",
+      "prompt": "",
+      "training_project": null,
+      "dataset": null
+     },
+     "outputs": {
+      "summary": {
+       "kind": "text",
+       "description": "what it did"
+      },
+      "dataset": {
+       "kind": "text",
+       "description": "the dataset version it made or used"
+      },
+      "labels": {
+       "kind": "number",
+       "description": "how many labels it made"
+      },
+      "job_id": {
+       "kind": "text",
+       "description": "the training run, labelling assignment or evaluation it started"
+      },
+      "project": {
+       "kind": "object",
+       "description": "the project, {id, name}"
+      },
+      "text": {
+       "kind": "text",
+       "description": "the agent's answer"
+      }
+     }
+    }
+   ]
   },
   {
    "type": "llm.call",

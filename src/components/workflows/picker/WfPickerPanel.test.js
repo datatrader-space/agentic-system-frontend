@@ -71,7 +71,8 @@ describe('sections', () => {
     await w.findAll('[role="tab"]').find((t) => t.text() === 'MCP').trigger('click')
     expect(rowLabels(w)).toEqual(['Fixture MCP'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'AI').trigger('click')
-    expect(rowLabels(w)).toEqual(['Text prompt (Model call)', 'Run agent', 'Generate media', 'Find objects'])
+    expect(rowLabels(w)).toEqual(['Text prompt (Model call)', 'Run agent', 'Coding agent', 'Video agent', 'Training Data agent',
+      'Generate media', 'Find objects'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')
     expect(rowLabels(w)).toContain('Router')
     expect(rowLabels(w)).toContain('Iterator')

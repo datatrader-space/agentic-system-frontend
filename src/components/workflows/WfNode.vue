@@ -101,10 +101,10 @@
 import { computed, inject, ref, onBeforeUnmount, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Handle, NodeToolbar, Position } from '@xyflow/vue'
-import { WF_CATEGORIES, wfCategory, wfIcon } from '@/config/wfNodeDefinitions'
+import { WF_CATEGORIES, wfCategory } from '@/config/wfNodeDefinitions'
 import { ROUTER_TYPE, wfOutputHandles } from '@/utils/wfRouter'
 import { NODE_STATUS_LABELS, NODE_STATUS_ICONS } from '@/utils/wfNodeView'
-import { nodeBadge, nodeTitle, hasReliability, nodeIsOff, canTurnOff, offButtonTitle as offTitleFor, OFF_EXPLAINED, toolModel } from './wfNodeData'
+import { nodeBadge, nodeIcon, nodeTitle, hasReliability, nodeIsOff, canTurnOff, offButtonTitle as offTitleFor, OFF_EXPLAINED, toolModel } from './wfNodeData'
 import { choiceLabel, loadToolInputs, toolInputsState } from './settings/toolInputs'
 import { WF_CANVAS } from './wfCanvasContext'
 
@@ -130,7 +130,7 @@ const MARK_WORD = { add: 'addition', change: 'change', remove: 'removal' }
 const ctx = inject(WF_CANVAS)
 const view = computed(() => ctx.nodeView(props.id))
 const category = computed(() => WF_CATEGORIES[wfCategory(props.type)])
-const icon = computed(() => wfIcon(props.type))
+const icon = computed(() => nodeIcon(props.type, props.data))
 const title = computed(() => nodeTitle(props.type, props.data))
 // A Tool step with a chosen model names it by the label its inputs give it (ADM-1470), read once per tool.
 const chosenModel = computed(() => (props.type === 'action.tool' ? toolModel(props.data) : ''))

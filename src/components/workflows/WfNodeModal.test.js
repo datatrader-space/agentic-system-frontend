@@ -129,6 +129,13 @@ describe('WfNodeModal: the compact step window', () => {
     mountModal({ nodeId: 'ask', nodes: [{ id: 'ask', type: 'agent.run', data: { prompt: '' } }], edges: [] })
     await tick()
     expect(qa('[role="tab"]').map((t) => t.textContent.trim())).toEqual(['Settings', 'Agent', 'Output'])
+    // ADM-1471: a built-in agent step's agent is fixed, so it has no Agent tab; it is named as its preset.
+    wrapper.unmount(); document.body.innerHTML = ''
+    mountModal({ nodeId: 'td', nodes: [{ id: 'td', type: 'agent.run', data: { preset: 'training_data', prompt: '' } }], edges: [] })
+    await tick()
+    expect(qa('[role="tab"]').map((t) => t.textContent.trim())).toEqual(['Settings', 'Output'])
+    expect(document.body.textContent).toContain('Training Data agent')
+    expect(document.body.textContent).toContain('Runs the built-in Training Assistant agent')
   })
 })
 

@@ -10,6 +10,7 @@
 import { ancestorIds } from '@/utils/wfVarExpr'
 import { wfDef, wfOutputSample } from '@/config/wfNodeDefinitions'
 import { enclosingIterator, setVariables } from './settings/flowSteps'
+import { presetOf, presetSample } from './agentPresets'
 
 // The drag payload type of a value dragged from the mapping panel (its value is the token text).
 export const WF_VAR_MIME = 'application/x-wf-var'
@@ -242,6 +243,8 @@ export function secretVarNames(vars) {
 }
 
 function designSample(node) {
+  const preset = presetOf(node.type, node.data)
+  if (preset) return presetSample(preset)        // ADM-1471: what a built-in agent step hands on
   if (node.type === 'agent.run' && Array.isArray(node.data?.output_schema) && node.data.output_schema.length) {
     const sample = { text: '(text)', agent: '(agent name)' }
     for (const f of node.data.output_schema) if (f?.name) sample[f.name] = `(${f.type || 'string'})`

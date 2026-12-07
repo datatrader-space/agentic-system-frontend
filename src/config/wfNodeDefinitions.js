@@ -187,6 +187,8 @@ export function setStepRegistry(json) {
       branches: Array.isArray(s.branches) ? s.branches.filter((b) => typeof b === 'string' && b) : [],
       branchesFrom: s.branches === 'routes' ? 'routes' : null,
       examples: Array.isArray(s.examples) ? s.examples.filter((e) => e && typeof e === 'object' && e.name) : [],
+      // The Agent step's built-in agent steps (ADM-1471: Coding, Video, Training Data agent), read by agentPresets.js.
+      presets: Array.isArray(s.presets) ? s.presets.filter((p) => p && typeof p === 'object' && p.id) : [],
     }
   }
   for (const k of Object.keys(WF_NODE_DEFS)) delete WF_NODE_DEFS[k]

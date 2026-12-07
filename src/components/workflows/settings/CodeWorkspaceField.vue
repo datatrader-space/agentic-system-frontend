@@ -6,12 +6,12 @@
   workflow is saved and when the step runs.
 -->
 <template>
-  <FieldShell :id="`${uid}-cw`" title="Code workspace" :help="help" :errors="errorsAt('data.code_workspace')">
+  <FieldShell :id="`${uid}-cw`" :title="title" :required="required" :help="help" :errors="errorsAt('data.code_workspace')">
     <select
       :id="`${uid}-cw`" class="cw-in" :value="current" :disabled="ro || foreign"
       :aria-describedby="`${uid}-cw-help`" @change="choose($event.target.value)"
     >
-      <option value="">{{ list.loading ? 'Loading your projects…' : 'None' }}</option>
+      <option value="">{{ list.loading ? 'Loading your projects…' : (required ? 'Choose a project' : 'None') }}</option>
       <option v-for="p in options" :key="p.id" :value="p.id" :disabled="p.disabled">{{ p.label }}</option>
     </select>
     <p v-if="foreign" class="cw-msg" role="status">{{ FOREIGN_TEXT }}</p>
@@ -28,6 +28,12 @@ import { useNodeEditor } from './nodeEditor'
 import { otherWorkspace } from './cameraLists'
 import { codeProjectsState, loadCodeProjects, projectOptions } from './codeProjects'
 
+// A Coding agent step (ADM-1471) uses the same field, required and titled Project.
+const props = defineProps({
+  title: { type: String, default: 'Code workspace' },
+  required: { type: Boolean, default: false },
+  hint: { type: String, default: "Optional: a Let's Code project the agent works in, with its code tools. Its changes wait in the project's Source control." },
+})
 const FOREIGN_TEXT = 'This workflow is in another workspace. Switch to that workspace to pick one of its projects.'
 
 const editor = useNodeEditor()
@@ -46,7 +52,7 @@ const options = computed(() => {
 })
 const help = computed(() => (list.value.items && !projects.value.length && !foreign.value
   ? "You have no Let's Code project yet. Clone or start one in Let's Code to give this step a repository."
-  : "Optional: a Let's Code project the agent works in, with its code tools. Its changes wait in the project's Source control."))
+  : props.hint))
 const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
 
 function choose(value) { editor.set('code_workspace', value === '' ? null : Number(value)) }
