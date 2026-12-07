@@ -3,7 +3,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-const api = vi.hoisted(() => ({ twofaStatus: vi.fn(), getCurrentUser: vi.fn(async () => ({ data: {} })) }))
+const api = vi.hoisted(() => ({
+  twofaStatus: vi.fn(), getCurrentUser: vi.fn(async () => ({ data: {} })),
+  listSignedInSessions: vi.fn(async () => ({ data: { sessions: [] } })),
+  getAadmlMcpConnections: vi.fn(async () => ({ data: { connections: [] } })),
+}))
 vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('../../composables/useNotify', () => ({ notify: vi.fn() }))
 

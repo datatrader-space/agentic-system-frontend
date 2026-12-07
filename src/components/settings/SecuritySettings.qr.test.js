@@ -12,6 +12,8 @@ vi.mock('../../services/api', () => ({
     twofaStatus: vi.fn(async () => ({ data: { enabled: false, pending: false, recovery_codes_remaining: 0 } })),
     twofaSetup: vi.fn(async () => ({ data: { secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: URI } })),
     getCurrentUser: vi.fn(async () => ({ data: { email: 'test@example.com', email_verified: true } })),
+    listSignedInSessions: vi.fn(async () => ({ data: { sessions: [] } })),
+    getAadmlMcpConnections: vi.fn(async () => ({ data: { connections: [] } })),
   },
 }))
 vi.mock('../../composables/useNotify', () => ({ notify: vi.fn() }))

@@ -1098,6 +1098,9 @@ export default {
   resetPassword: (token, password) => api.post('/auth/reset-password', { token, password }),
   changePassword: (current_password, new_password) => api.post('/auth/change-password', { current_password, new_password }),
   signOutOtherSessions: (password) => api.post('/auth/sessions/sign-out-others', { password }),
+  // Where this account is signed in, and ending one of those sessions (ADM-1488).
+  listSignedInSessions: () => api.get('/auth/sessions'),
+  signOutSession: (sessionId) => api.post(`/auth/sessions/${sessionId}/sign-out`),
   twofaStatus: () => api.get('/auth/2fa/status'),
   twofaSetup: () => api.post('/auth/2fa/setup'),
   twofaConfirm: (code) => api.post('/auth/2fa/confirm', { code }),

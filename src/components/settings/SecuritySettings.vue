@@ -23,6 +23,54 @@
       </div>
     </div>
 
+    <!-- Where you're signed in (ADM-1488) -->
+    <div class="card">
+      <h3 class="card-title">Where you're signed in</h3>
+      <p class="card-sub" aria-live="polite">{{ sessionsSummary }}</p>
+
+      <LoadError
+        v-if="sessionsState === 'error'"
+        compact
+        title="Couldn't load your sessions"
+        @retry="loadSessions"
+      />
+      <ul v-else-if="sessionsState === 'loading' && !sessions.length" class="sess-list" aria-busy="true">
+        <li v-for="n in 2" :key="n" class="sess-row skeleton"><span class="sess-icon" /><span class="sk-line" /></li>
+      </ul>
+      <ul v-else class="sess-list">
+        <li v-for="s in sessions" :key="s.id" class="sess-row">
+          <span class="sess-icon" aria-hidden="true">
+            <component :is="deviceIcon(s.device_type)" :size="18" :stroke-width="1.75" />
+          </span>
+          <div class="sess-body">
+            <div class="row-label">
+              {{ deviceName(s) }}
+              <span v-if="s.current" class="chip ok sm">This device</span>
+            </div>
+            <div class="row-hint">
+              <template v-if="s.current">Active now</template>
+              <template v-else>Last active {{ relativeTime(s.last_active_at) }}</template>
+              <template v-if="s.ip_address"> · {{ s.ip_address }}</template>
+              · Signed in {{ fmtDate(s.signed_in_at) }}<template v-if="methodLabel(s.sign_in_method)"> with {{ methodLabel(s.sign_in_method) }}</template>
+            </div>
+          </div>
+          <button
+            v-if="!s.current"
+            class="btn-danger sm"
+            :disabled="endingId === s.id"
+            :aria-label="`Sign out ${deviceName(s)}`"
+            @click="signOutOne(s)"
+          >{{ endingId === s.id ? 'Signing out…' : 'Sign out' }}</button>
+        </li>
+      </ul>
+
+      <div v-if="appsCount > 0" class="apps-line">
+        <Blocks :size="15" :stroke-width="1.75" aria-hidden="true" />
+        <span>{{ appsCount }} app{{ appsCount === 1 ? '' : 's' }} connected to your account (AADML Code, AI assistants).</span>
+        <router-link to="/dashboard/integrations" class="otp-link">Manage apps</router-link>
+      </div>
+    </div>
+
     <!-- Email verification -->
     <div class="card">
       <h3 class="card-title">Email</h3>
@@ -157,6 +205,9 @@ import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
 import LoadError from '../common/LoadError.vue'
 import { encode } from 'uqr'
+import { Monitor, Smartphone, Tablet, Blocks } from 'lucide-vue-next'
+import { confirm } from '@/composables/useConfirm'
+import { useRelativeTime } from '@/composables/useRelativeTime'
 
 const currentUser = inject('currentUser', ref(null))
 const logout = inject('logout', () => {})
@@ -181,6 +232,72 @@ const qr = computed(() => {
 const pwValid = computed(() => pw.current && pw.next.length >= 8 && pw.next === pw.confirm)
 
 onMounted(refreshTwofa)
+onMounted(loadSessions)
+
+// ── Where you're signed in (ADM-1488) ───────────────────────────────────────────────────────────────
+const { relativeTime } = useRelativeTime()
+const sessions = ref([])
+const sessionsState = ref('loading')     // 'loading' | 'ok' | 'error'
+const endingId = ref(null)
+const appsCount = ref(0)
+
+const sessionsSummary = computed(() => {
+  if (sessionsState.value !== 'ok' && !sessions.value.length) return 'Browsers and devices signed in to this account.'
+  const n = sessions.value.length
+  if (n <= 1) return 'Signed in on this device only.'
+  return `Signed in on ${n} devices. Sign out any you don't recognise, then change your password.`
+})
+
+async function loadSessions() {
+  sessionsState.value = 'loading'
+  const [sessRes, appsRes] = await Promise.allSettled([api.listSignedInSessions(), api.getAadmlMcpConnections()])
+  if (sessRes.status === 'fulfilled') {
+    sessions.value = sessRes.value.data?.sessions || []
+    sessionsState.value = 'ok'
+  } else {
+    sessionsState.value = 'error'
+  }
+  // The apps line is extra: when it can't be read, it is left out rather than failing the list.
+  appsCount.value = appsRes.status === 'fulfilled'
+    ? (appsRes.value.data?.connections || []).filter((c) => c.is_active).length
+    : 0
+}
+
+async function signOutOne(s) {
+  const ok = await confirm({
+    title: `Sign out ${deviceName(s)}?`,
+    message: 'That browser or device is signed out now and has to sign in again to use your account.',
+    confirmText: 'Sign out',
+    danger: true,
+  })
+  if (!ok) return
+  endingId.value = s.id
+  try {
+    await api.signOutSession(s.id)
+    sessions.value = sessions.value.filter((x) => x.id !== s.id)
+    notify.success(`${deviceName(s)} is signed out`)
+  } catch (e) {
+    notify.error(e.response?.data?.error || 'Could not sign out that session')
+    await loadSessions()
+  } finally { endingId.value = null }
+}
+
+function deviceIcon(type) {
+  return type === 'mobile' ? Smartphone : type === 'tablet' ? Tablet : Monitor
+}
+
+function deviceName(s) {
+  const browser = s.browser || 'Unknown browser'
+  return s.os ? `${browser} on ${s.os}` : browser
+}
+
+const METHODS = { password: 'password', two_step: 'two-step code', google: 'Google', github: 'GitHub', sso: 'single sign-on' }
+function methodLabel(m) { return METHODS[m] || '' }
+
+function fmtDate(iso) {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 // 'loading' | 'ok' | 'error'. The 2FA controls show only once the status is known.
 const twofaStatus = ref('loading')
@@ -213,6 +330,7 @@ async function changePassword() {
     await api.changePassword(pw.current, pw.next)
     notify.success('Password updated')
     pw.current = pw.next = pw.confirm = ''
+    await loadSessions()          // a new password signs every other session out
   } catch (e) {
     notify.error(e.response?.data?.error || 'Could not update password')
   } finally { busy.pw = false }
@@ -225,6 +343,7 @@ async function signOutOthers() {
     await api.signOutOtherSessions(others.password)
     others.password = ''
     notify.success('Every other session is signed out')
+    await loadSessions()
   } catch (e) {
     notify.error(e.response?.data?.error || 'Could not sign out the other sessions')
   } finally { busy.others = false }
@@ -332,4 +451,24 @@ async function copy(text) {
 .confirm-row { display: flex; align-items: center; gap: 10px; }
 .codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 12px; background: var(--vm-surface-soft); border: 1px solid var(--vm-line-2); border-radius: 9px; }
 .codes code { font-family: monospace; font-size: 0.85rem; color: var(--vm-ink); }
+.btn-danger.sm { padding: 6px 12px; font-size: 0.75rem; }
+.btn-danger:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-danger:focus-visible, .btn-soft:focus-visible, .btn-primary:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+.chip.sm { padding: 2px 8px; font-size: 0.6875rem; margin-left: 6px; vertical-align: 1px; }
+.sess-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sess-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--vm-line-2); }
+.sess-row:first-child { border-top: none; padding-top: 0; }
+.sess-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; background: var(--vm-surface-soft); color: var(--vm-ink-soft); }
+.sess-body { flex: 1; min-width: 0; }
+.sess-body .row-hint { overflow-wrap: anywhere; }
+.skeleton .sk-line { flex: 1; height: 12px; max-width: 260px; border-radius: 6px; background: var(--vm-surface-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton .sk-line, .skeleton .sess-icon { animation: sk-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes sk-pulse { 50% { opacity: 0.5; } }
+.apps-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--vm-line-2); font-size: 0.8125rem; color: var(--vm-ink-soft); }
+@media (max-width: 480px) {
+  .sess-row { flex-wrap: wrap; }
+  .sess-row .btn-danger { margin-left: 48px; }
+}
 </style>
