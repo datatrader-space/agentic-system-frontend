@@ -77,8 +77,9 @@
 
     <template v-else>
       <p class="tab-lede">
-        A fixed {{ holdout.percent ?? 10 }}% of conversations never receive practices, while still recording what
-        they would have received. Comparing the two is the only way to know whether a practice helps; one measured
+        Practices are no longer given to agents before they work: an agent finds one with its memory search when it
+        needs it. Until then, a fixed {{ holdout.percent ?? 10 }}% of conversations received none while still
+        recording what they would have received; this compares the two over that history, and a practice measured
         to make runs worse is retired by the nightly pass.
       </p>
       <div v-if="harmful.length" class="harm-banner">
