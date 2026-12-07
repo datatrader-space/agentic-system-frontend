@@ -2,7 +2,7 @@
 // snapshot a reload draws the same rows from. A Chat turn's stays as it was.
 import { describe, it, expect } from 'vitest'
 import { useAgentTimeline } from './useAgentTimeline'
-import { workRows, INLINE_IO_CHARS, toolName, toolDescription, dotState } from '../components/chat/workRail'
+import { workRows, INLINE_IO_CHARS, withoutDiffs, toolName, toolDescription, dotState } from '../components/chat/workRail'
 
 // One Work turn, frame by frame, as the socket sends it: the round's text, then its call (the raw `tool_call` before
 // the activity line derived from it), the result, then the next round.
@@ -170,5 +170,42 @@ describe('useAgentTimeline — a call that was not run stays a step', () => {
     const row = tl.steps.value.find((s) => s.toolCallId === 'c9')
     expect(row).toMatchObject({ status: 'held', label: "Not run: you didn't approve it", reason: '' })
     expect(row.input).toBeUndefined()
+  })
+})
+
+// ADM-1478: a file edit's diff (the server's `tool_result.diff`) lands on the row of its call, in any turn mode, and
+// the saved timeline keeps it unless it is very long (the server writes a timeline only up to 1 MB).
+describe('useAgentTimeline — a file edit keeps its diff', () => {
+  const DIFF = { path: 'a.py', added: 1, removed: 1, unified: '--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n' }
+  const edit = (tl, diff, { resultFirst = false } = {}) => {
+    const result = { type: 'tool_result', tool: 'CODE_PATCH_FILE', tool_call_id: 'e1', success: true, output: '{"ok":true}', diff }
+    if (resultFirst) tl.ingest(result)
+    tl.ingest({ type: 'agent_step_started', step_id: 'step_e1', tool_call_id: 'e1', phase: 'editing', label: 'Editing a file' })
+    if (!resultFirst) tl.ingest(result)
+    tl.ingest({ type: 'agent_step_completed', step_id: 'step_e1', tool_call_id: 'e1', status: 'ok', duration_ms: 300 })
+  }
+
+  it('on a Work turn and on a Chat turn, even when the result came before the row opened', () => {
+    for (const [mode, resultFirst] of [['work', false], ['', false], ['work', true]]) {
+      const tl = useAgentTimeline()
+      tl.reset(mode)
+      edit(tl, [DIFF, { path: '', unified: 'x' }], { resultFirst })
+      expect(tl.steps.value.find((s) => s.toolCallId === 'e1').diff).toEqual([DIFF])
+      expect(JSON.parse(JSON.stringify(tl.snapshot())).steps.find((s) => s.toolCallId === 'e1').diff).toEqual([DIFF])
+    }
+  })
+
+  it('a 200 kB diff stays whole on the row, and the timeline the page saves carries no diff at all', () => {
+    const big = { ...DIFF, unified: `@@ -1 +1 @@\n+${'z'.repeat(200_000)}\n` }
+    const tl = useAgentTimeline()
+    tl.reset('work')
+    edit(tl, [big])
+    expect(tl.steps.value.find((s) => s.toolCallId === 'e1').diff).toEqual([big])
+    const snap = tl.snapshot()
+    expect(snap.steps.find((s) => s.toolCallId === 'e1').diff).toEqual([big])       // the open page keeps it
+    const saved = withoutDiffs(JSON.parse(JSON.stringify(snap)))                       // what persist_turn_meta sends
+    expect(saved.steps.find((s) => s.toolCallId === 'e1')).not.toHaveProperty('diff')
+    expect(JSON.stringify(saved).length).toBeLessThan(5000)
+    expect(saved.steps.find((s) => s.toolCallId === 'e1')).toMatchObject({ toolCallId: 'e1', status: 'ok' })
   })
 })

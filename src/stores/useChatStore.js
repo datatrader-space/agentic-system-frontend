@@ -20,6 +20,12 @@ import { ensureNotifyPermission, notifyRunFinished, pageIsFocused } from '../com
 import { stripThinkBlocks, ThinkStreamFilter } from '../utils/thinkFilter'
 import { resumeStatusLine } from '../utils/resumeStatus'
 import { savedCitations } from '../components/chat/answerMeta'
+import { withoutDiffs } from '../components/chat/workRail'
+
+//: The largest turn timeline the server keeps (ADM-1478, backend `turn_timelines.MAX_BYTES`): 15 MiB, under the 16 MiB a
+//: socket frame may carry.
+export const TURN_META_MAX_BYTES = 15 * 1024 * 1024
+const TURN_META_TOO_LARGE = "This turn's steps are too large to save, so they will not show after a reload."
 import { voiceReplyOf, voiceReplyFromFrame } from '../utils/voiceNotes'
 import { withPageContext, withoutPageContext } from '../utils/pageContext'
 import { hasLiveHitlCard as _hasLiveCard, hitlNothingToAnswer, skipHitlCard, supersedeHitlCard,
@@ -2162,7 +2168,16 @@ export const useChatStore = defineStore('chat', {
       try {
         if (!m || !m.timeline || !this.conversationId || !this._conn) return
         if (m.serverId == null) { m.timelineUnsent = true; return }
-        const timeline = JSON.parse(JSON.stringify(m.timeline))
+        // Without the edits' diffs (ADM-1478): the server keeps those itself, whole, and gives them back by call id.
+        const timeline = withoutDiffs(JSON.parse(JSON.stringify(m.timeline)))
+        // ADM-1478: the server keeps any size up to its abuse bound (a large one stored whole in the platform bucket).
+        // One over it would not fit in a socket frame: it is not sent, and the person is told, never silently lost.
+        const size = new TextEncoder().encode(JSON.stringify(timeline)).length
+        if (size > TURN_META_MAX_BYTES) {
+          m.timelineUnsent = false
+          notify.error(TURN_META_TOO_LARGE)
+          return
+        }
         this._conn.send({ type: 'persist_turn_meta', conversation_id: this.conversationId,
                           message_id: m.serverId, timeline })
         m.timelineUnsent = false
@@ -2456,6 +2471,13 @@ export const useChatStore = defineStore('chat', {
           target.serverId = msg.message_id
           target.awaitingSavedId = false
           if (target.timelineUnsent) this._persistTurnMeta(target)   // it waited for this id
+          break
+        }
+        case 'turn_meta_not_saved': {
+          // ADM-1478: the server could not keep a turn's steps (over its abuse bound, or a storage error): said, not
+          // dropped in silence. The open page still shows them.
+          if (String(msg.conversation_id ?? '') !== String(this.conversationId ?? '')) break
+          notify.error(msg.reason === 'too_large' ? TURN_META_TOO_LARGE : "This turn's steps could not be saved, so they will not show after a reload.")
           break
         }
         case 'message_received': {

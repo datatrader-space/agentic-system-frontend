@@ -2,7 +2,7 @@
 // Code UI events, and the chat-core state built from them (AADML Code plan 9.9, W1).
 import { describe, it, expect } from 'vitest'
 import { UiEventSchema } from '@aadml/protocol'
-import { messageEvents, buildLcChatState } from './lcChatAdapter'
+import { messageEvents, buildLcChatState, callsWithoutDiffs } from './lcChatAdapter'
 
 const user = (id, content, extra = {}) => ({ id, role: 'user', content, status: 'done', ...extra })
 const answer = (id, content, steps = [], extra = {}) => ({
@@ -165,5 +165,87 @@ describe('buildLcChatState', () => {
     const warm = performance.now() - t
     expect(cold).toBeLessThan(3000)
     expect(warm).toBeLessThan(cold)
+  })
+})
+
+// ADM-1478: each file edit's diff (the server's `tool_result.diff`, kept on the step) reaches the shared chat's edit
+// card, which shows it side by side when the chat is wide and in one column when it is narrow.
+describe('a file edit carries its diff into the chat', () => {
+  const DIFF = { path: 'src/app.ts', added: 1, removed: 1, unified: '--- a/src/app.ts\n+++ b/src/app.ts\n@@ -3 +3 @@\n-a\n+b\n' }
+  const edit = (extra = {}) => tool('e1', { tool: 'CODE_PATCH_FILE', title: 'Update', label: 'src/app.ts',
+                                            input: { path: 'src/app.ts' }, output: '{"ok":true}', diff: [DIFF], ...extra })
+
+  it('a done edit\'s tool.finished has the diff, in the protocol\'s shape, and the tool row holds it', () => {
+    const events = messageEvents(answer('a1', 'Done.', [edit()]))
+    const finished = events.find((e) => e.type === 'tool.finished')
+    expect(finished.diff).toEqual([DIFF])
+    expect(UiEventSchema.safeParse(finished).success).toBe(true)
+    const { state } = buildLcChatState([answer('a1', 'Done.', [edit()])])
+    const row = state.entries[0].items.find((x) => x.kind === 'tool')
+    expect(row.diff).toEqual([DIFF])
+  })
+
+  it('only well-formed diffs, exactly the four keys, and none on a failed edit or a step without one', () => {
+    const messy = [{ ...DIFF, extra: 'x' }, { path: '', unified: 'x', added: 0, removed: 0 }, { path: 'b', unified: '', added: 0, removed: 0 },
+                   { path: 'c', unified: '@@', added: -1, removed: 0 }, 'nope']
+    const [one] = messageEvents(answer('a1', '', [edit({ diff: messy })])).filter((e) => e.type === 'tool.finished')
+    expect(one.diff).toEqual([DIFF])
+    const [failed] = messageEvents(answer('a1', '', [edit({ status: 'failed' })])).filter((e) => e.type === 'tool.finished')
+    expect(failed).not.toHaveProperty('diff')
+    const [plain] = messageEvents(answer('a1', '', [tool('s1')])).filter((e) => e.type === 'tool.finished')
+    expect(plain).not.toHaveProperty('diff')
+  })
+
+  it('a diff that arrives on a live step rebuilds that message', () => {
+    const cache = new WeakMap()
+    const live = [edit({ diff: undefined })]
+    const msgs = [{ id: 'a2', role: 'assistant', content: '', status: 'streaming', turnMode: 'work' }]
+    const first = buildLcChatState(msgs, { cache, liveSteps: live, streaming: true })
+    live[0].diff = [DIFF]
+    const second = buildLcChatState(msgs, { cache, liveSteps: live, streaming: true })
+    expect(second.state.entries[0]).not.toBe(first.state.entries[0])
+    expect(second.state.entries[0].items.find((x) => x.kind === 'tool').diff).toEqual([DIFF])
+  })
+})
+
+// ADM-1478: after a reload the saved timeline carries no diff; the panel asks the server for the edits' diffs by call
+// id and the adapter draws them from that copy, however large the turn was.
+describe('a saved edit gets its diff from the server', () => {
+  const DIFF = { path: 'src/app.ts', added: 1, removed: 1, unified: '--- a/src/app.ts\n+++ b/src/app.ts\n@@ -3 +3 @@\n-a\n+b\n' }
+  const saved = (id, extra = {}) => tool(id, { tool: 'CODE_PATCH_FILE', toolCallId: `call-${id}`, output: '{"ok":true}', ...extra })
+
+  it('the calls to ask for: finished tool steps of saved answers with no diff, not already asked, never a live turn\'s', () => {
+    const msgs = [
+      user('u1', 'go'),
+      answer('a1', 'done', [saved('s1'), saved('s2', { diff: [DIFF] }), { stepId: 't', isText: true, text: 'x' },
+                            saved('s3', { status: 'running' }), tool('s4')]),
+      { id: 'a2', role: 'assistant', content: '', status: 'streaming', turnMode: 'work', timeline: { steps: [saved('s5')] } },
+    ]
+    expect(callsWithoutDiffs(msgs, new Set())).toEqual(['call-s1'])
+    expect(callsWithoutDiffs(msgs, new Set(['call-s1']))).toEqual([])
+  })
+
+  it('a 200 kB diff from the server is drawn whole on the edit, in a turn of many large edits', () => {
+    const big = { ...DIFF, unified: `@@ -1 +1 @@\n+${'z'.repeat(200_000)}\n` }
+    const steps = Array.from({ length: 8 }, (_, n) => saved(`e${n}`))
+    const diffs = Object.fromEntries(steps.map((s) => [s.toolCallId, [{ ...big, path: `${s.toolCallId}.ts` }]]))
+    const { state } = buildLcChatState([answer('a1', 'Done.', steps)], { diffs })
+    const rows = state.entries[0].items.filter((x) => x.kind === 'tool')
+    expect(rows).toHaveLength(8)
+    expect(rows.every((r) => r.diff && r.diff[0].unified === big.unified)).toBe(true)
+  })
+
+  it('a step\'s own live diff wins; a diff that arrives later rebuilds the message', () => {
+    const cache = new WeakMap()
+    const diffs = {}
+    const msgs = [answer('a1', 'Done.', [saved('e1')])]
+    const first = buildLcChatState(msgs, { cache, diffs })
+    expect(first.state.entries[0].items.find((x) => x.kind === 'tool').diff).toBeNull()
+    diffs['call-e1'] = [DIFF]
+    const second = buildLcChatState(msgs, { cache, diffs })
+    expect(second.state.entries[0].items.find((x) => x.kind === 'tool').diff).toEqual([DIFF])
+    const own = { ...DIFF, path: 'own.ts' }
+    const third = buildLcChatState([answer('a1', 'Done.', [saved('e1', { diff: [own] })])], { diffs })
+    expect(third.state.entries[0].items.find((x) => x.kind === 'tool').diff).toEqual([own])
   })
 })

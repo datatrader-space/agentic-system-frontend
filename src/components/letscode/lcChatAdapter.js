@@ -14,7 +14,7 @@
 // message's entries are cached by the message and a signature of what it shows, so a 5,000-message chat
 // re-reads only the message that changed while a turn streams.
 import { applyEvent, createChatState } from '@aadml/chat-core'
-import { workRows, isSubagent, needsLoad, outputText } from '@/components/chat/workRail'
+import { workRows, isSubagent, needsLoad, outputText, fileDiffs } from '@/components/chat/workRail'
 
 const SESSION = 'lets-code'
 
@@ -54,6 +54,31 @@ function withLoaded(step, loaded) {
 
 const STOP_REASONS = { balance_empty: 'wallet_empty', cost_budget_reached: 'spend_limit' }
 
+// A step's diffs: the ones its live frame carried, else the server's copy by its call id (`diffs`, ADM-1478).
+function stepDiff(s, diffs) {
+  if (Array.isArray(s.diff) && s.diff.length) return s.diff
+  return s.toolCallId && diffs ? diffs[String(s.toolCallId)] || null : null
+}
+
+/**
+ * ADM-1478: the call ids of the finished tool steps of saved answers that have no diff yet and were not asked for
+ * (`asked`), whose diffs the panel asks the server for (`GET /conversations/<id>/file-diffs/`); the server answers
+ * only the calls that changed files. A streaming answer's steps get theirs on their live frames.
+ */
+export function callsWithoutDiffs(messages, asked) {
+  const out = []
+  for (const m of messages || []) {
+    if (!m || m.role !== 'assistant' || m.status === 'streaming') continue
+    for (const s of stepsOf(m, [])) {
+      if (!s || !s.toolCallId || s.isText || s.isPhase || s.isCompaction || s.status === 'running') continue
+      if (Array.isArray(s.diff) && s.diff.length) continue
+      const id = String(s.toolCallId)
+      if (!(asked && asked.has(id))) out.push(id)
+    }
+  }
+  return out
+}
+
 /** The person's messages and the server's notes between turns. */
 function userEvents(m) {
   const id = String(m.id)
@@ -81,7 +106,7 @@ function userEvents(m) {
 }
 
 /** One answer of the agent: its rail (thoughts, narration, tools, subagents, steers, compactions) and its answer. */
-function turnEvents(m, steps, loaded, fullText) {
+function turnEvents(m, steps, loaded, fullText, diffs) {
   const streaming = m.status === 'streaming'
   const turnId = `t${m.id}`
   // A long answer's whole text, once loaded ("Show full answer"), in place of the stub the history keeps.
@@ -133,8 +158,13 @@ function turnEvents(m, steps, loaded, fullText) {
         }
         events.push({ type: 'tool.started', id: key, name: String(s.tool || s.title || 'Tool'), label: String(s.label || ''), input })
         if (status !== 'running') {
+          // ADM-1478: what a file edit did, as the server diffed it: live from its `tool_result.diff`, after a reload
+          // from the server's own copy (`diffs`, by call id). The edit card shows it, side by side when the chat is
+          // wide, one column when it is narrow.
+          const diff = status === 'ok' ? fileDiffs(stepDiff(s, diffs)) : []
           events.push({ type: 'tool.finished', id: key, status, head, ref,
-                        duration_ms: s.durationMs != null ? Math.max(0, Math.round(s.durationMs)) : 0 })
+                        duration_ms: s.durationMs != null ? Math.max(0, Math.round(s.durationMs)) : 0,
+                        ...(diff.length ? { diff } : {}) })
         }
         break
       }
@@ -170,9 +200,9 @@ function turnEvents(m, steps, loaded, fullText) {
  * streams); `loaded`: full tool texts loaded on demand, by ref. A server-written run prompt is not the person's
  * message and gives nothing.
  */
-export function messageEvents(m, { liveSteps = [], loaded = null, fullText = null } = {}) {
+export function messageEvents(m, { liveSteps = [], loaded = null, fullText = null, diffs = null } = {}) {
   if (!m) return []
-  if (m.role === 'assistant') return turnEvents(m, stepsOf(m, liveSteps), loaded, fullText)
+  if (m.role === 'assistant') return turnEvents(m, stepsOf(m, liveSteps), loaded, fullText, diffs)
   if (m.role === 'user' && m.authoredBy === 'system' && m.kind !== 'system_event') return []
   if (m.role === 'user') return userEvents(m)
   return []
@@ -203,14 +233,14 @@ function scoped(prefix, s) {
 }
 
 // What a message shows, cheaply: enough to know its entries must be built again. Never its whole text.
-function signature(m, steps, loaded, fullText) {
+function signature(m, steps, loaded, fullText, diffs) {
   const c = String((fullText && fullText[m.id]) || m.content || '')
   let sig = `${m.role}|${m.status}|${m.kind || ''}|${m.queued ? 1 : 0}|${m.serverId ?? ''}|${m.restoreCheckpointId ?? ''}|` +
     `${m.errorCode || ''}|${m.stopReason || ''}|${c.length}|${c.slice(-24)}|${(m.attachments || []).length}|${steps.length}`
   for (const s of steps) {
     if (!s) continue
     sig += `;${s.stepId}:${s.status}:${String(s.text || '').length}:${String(s.reasoningText || '').length}:` +
-      `${s.output != null ? 1 : 0}${s.ioRef && loaded && loaded[s.ioRef] ? 'L' : ''}`
+      `${s.output != null ? 1 : 0}${s.ioRef && loaded && loaded[s.ioRef] ? 'L' : ''}:${(stepDiff(s, diffs) || []).length}`
   }
   return sig
 }
@@ -220,7 +250,7 @@ function signature(m, steps, loaded, fullText) {
  * message's entries (and its cards) are reused while its signature stays the same.
  * Returns the state plus `messageOf`: entry id -> the store message it came from (for the panel's own lines).
  */
-export function buildLcChatState(messages, { liveSteps = [], loaded = null, fullText = null, streaming = false, hasMore = false,
+export function buildLcChatState(messages, { liveSteps = [], loaded = null, fullText = null, diffs = null, streaming = false, hasMore = false,
                                              cache = new WeakMap() } = {}) {
   const state = createChatState()
   const entries = []
@@ -234,10 +264,10 @@ export function buildLcChatState(messages, { liveSteps = [], loaded = null, full
   for (const m of messages || []) {
     if (!m) continue
     const steps = m.role === 'assistant' ? stepsOf(m, liveSteps) : []
-    const sig = signature(m, steps, loaded, fullText)
+    const sig = signature(m, steps, loaded, fullText, diffs)
     let built = cache.get(m)
     if (!built || built.sig !== sig) {
-      const s = stateFromEvents(messageEvents(m, { liveSteps, loaded, fullText }))
+      const s = stateFromEvents(messageEvents(m, { liveSteps, loaded, fullText, diffs }))
       const ids = scoped(String(m.id), s)
       built = { sig, entries: ids.entries, permissions: s.permissions, questions: s.questions, plans: s.plans,
                 lastError: ids.lastError, activeTurnId: s.activeTurnId }

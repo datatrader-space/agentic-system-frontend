@@ -59,6 +59,9 @@
   --aadml-diff-del-bg: var(--vm-red-soft);
   --aadml-diff-add-fg: var(--vm-green-ink);
   --aadml-diff-del-fg: var(--vm-red-ink);
+  /* ADM-1478: a changed word inside a changed line of a side-by-side diff: a stronger tint of the same colour. */
+  --aadml-diff-add-word-bg: color-mix(in srgb, var(--vm-green-ink) 24%, transparent);
+  --aadml-diff-del-word-bg: color-mix(in srgb, var(--vm-red-ink) 22%, transparent);
 
   --aadml-syn-keyword: var(--vm-violet-ink);
   --aadml-syn-string: var(--vm-green-ink);

@@ -338,7 +338,7 @@ import { CODING_CHAT_TABS, createCodingChatTabs } from '@/stores/useCodingChatTa
 import { Transcript, Composer } from '@aadml/chat-ui'
 import '@aadml/chat-ui/style.css'
 import './lcChatTokens.css'
-import { buildLcChatState } from './lcChatAdapter'
+import { buildLcChatState, callsWithoutDiffs } from './lcChatAdapter'
 import { slashCommands, runSlash } from './lcSlashCommands'
 import { createSlashActions } from './lcSlashActions'
 import LcCommandPanel from './LcCommandPanel.vue'
@@ -442,9 +442,37 @@ const loadedIo = reactive({})          // a tool call's full IN/OUT, loaded on "
 const fullText = reactive({})          // a long answer's whole text, by message id ("Show full answer")
 const loadingFull = reactive({})
 const fullError = reactive({})
+// ADM-1478: each file edit's diffs, by call id, from the server (which keeps them whole with the conversation's steps):
+// a saved answer's edits are drawn with their diffs after a reload, however large the turn was.
+const diffsByCall = reactive({})
+let diffsAsked = new Set()
+let diffsConv = null
+const DIFF_CALLS_PER_REQUEST = 100        // ids per request, so the address stays short; every id is asked for
+async function loadDiffs() {
+  const cid = chat.conversationId
+  if (cid !== diffsConv) {
+    diffsConv = cid
+    diffsAsked = new Set()
+    for (const k of Object.keys(diffsByCall)) delete diffsByCall[k]
+  }
+  if (!cid) return
+  const ids = callsWithoutDiffs(chat.messages, diffsAsked)
+  for (const id of ids) diffsAsked.add(id)
+  for (let i = 0; i < ids.length; i += DIFF_CALLS_PER_REQUEST) {
+    const calls = ids.slice(i, i + DIFF_CALLS_PER_REQUEST)
+    try {
+      const res = await api.get(`/conversations/${cid}/file-diffs/`, { params: { calls: calls.join(',') } })
+      if (chat.conversationId !== cid) return
+      Object.assign(diffsByCall, (res && res.data && res.data.diffs) || {})
+    } catch {
+      for (const id of calls) diffsAsked.delete(id)       // asked again on the next change
+    }
+  }
+}
+watch(() => [chat.conversationId, chat.messages.length, chat.isStreaming], loadDiffs, { immediate: true })
 const tx = computed(() => buildLcChatState(chat.messages, {
-  liveSteps: chat.liveSteps, loaded: loadedIo, fullText, streaming: !!chat.isStreaming, hasMore: !!chat.messagesHasMore,
-  cache: txCache,
+  liveSteps: chat.liveSteps, loaded: loadedIo, fullText, diffs: diffsByCall, streaming: !!chat.isStreaming,
+  hasMore: !!chat.messagesHasMore, cache: txCache,
 }))
 const lightboxEl = ref(null)
 // An answer's picture is shown as a link (chat-ui never loads a remote image by itself); it opens in the lightbox.

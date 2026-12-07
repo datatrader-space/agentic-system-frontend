@@ -84,3 +84,42 @@ describe('a failed turn, live', () => {
     expect(sent(chat)).toEqual([])
   })
 })
+
+// ADM-1478: the server keeps each file edit's diffs itself; the timeline the page saves never carries them, so a turn
+// of large edits is never over the size the server writes. The page's own copy keeps them.
+describe('the saved timeline carries no diff', () => {
+  it('sends the steps without their diffs and leaves the open page\'s timeline as it is', () => {
+    const chat = useChatStore()
+    chat.conversationId = 37
+    chat._conn = { send: vi.fn() }
+    const diff = [{ path: 'a.py', added: 1, removed: 0, unified: `@@ -0,0 +1 @@\n+${'z'.repeat(200000)}\n` }]
+    const m = { serverId: 70, timeline: { steps: [{ stepId: 's1', toolCallId: 'c1', status: 'ok', diff }] } }
+    chat._persistTurnMeta(m)
+    const [frame] = sent(chat)
+    expect(frame.timeline.steps[0]).toEqual({ stepId: 's1', toolCallId: 'c1', status: 'ok' })
+    expect(m.timeline.steps[0].diff).toBe(diff)
+  })
+})
+
+// ADM-1478: a timeline is never dropped in silence. Over the server's bound (15 MiB) it is not sent and the person is
+// told; the server's own refusal (`turn_meta_not_saved`) is said too.
+describe('a timeline too large to save is said, not lost in silence', () => {
+  it('is not sent over the bound, and the person is told', async () => {
+    const { notify } = await import('../composables/useNotify')
+    const spy = vi.spyOn(notify, 'error').mockImplementation(() => {})
+    const chat = useChatStore()
+    chat.conversationId = 37
+    chat._conn = { send: vi.fn() }
+    const m = { serverId: 71, timeline: { steps: [{ stepId: 's1', text: 'z'.repeat(16 * 1024 * 1024) }] } }
+    chat._persistTurnMeta(m)
+    expect(sent(chat)).toEqual([])
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('too large to save'))
+    const small = { serverId: 72, timeline: { steps: [{ stepId: 's1', text: 'z'.repeat(3 * 1024 * 1024) }] } }
+    chat._persistTurnMeta(small)
+    expect(sent(chat)).toHaveLength(1)                              // 3 MB is sent: the server stores it whole
+    spy.mockClear()
+    chat._onEvent({ type: 'turn_meta_not_saved', conversation_id: 37, message_id: 72, reason: 'error' })
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('could not be saved'))
+    spy.mockRestore()
+  })
+})

@@ -17,7 +17,7 @@
 
 import { ref, computed } from 'vue'
 import { fmtTokens, shownCost } from './tokens'
-import { compactIo } from '../components/chat/workRail'
+import { compactIo, fileDiffs } from '../components/chat/workRail'
 import { turnHeadline } from './stopReason'
 
 const RICH_EVENT_TYPES = new Set([
@@ -298,6 +298,14 @@ export function useAgentTimeline() {
           .filter((a) => a.url)
         if (media.length) row.media = [...(row.media || []), ...media]
       }
+    }
+    // WHAT A FILE EDIT DID (ADM-1478): the server's diff of each file the call changed (`diff`, the protocol's
+    // FileDiff list), on the row of that call, for the chat to draw it (side by side when wide). Person-only, like the
+    // rest of this frame; one that arrives before its row opens lands on it when it does. Not consumed: the host still
+    // handles it.
+    if (evt && evt.type === 'tool_result' && evt.tool_call_id && Array.isArray(evt.diff) && evt.diff.length) {
+      const diff = fileDiffs(evt.diff)
+      if (diff.length) _applyIo(evt.tool_call_id, { diff })
     }
     // A CALL THAT WAS NOT RUN (`tool_blocked`) STAYS A STEP, WITH WHY (ADM-1290), like Claude Code's rejected tool
     // row. Plan mode refusing a change is the mode doing its job; a call the person did not approve says so; a rule

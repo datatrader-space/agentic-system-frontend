@@ -263,6 +263,34 @@ export function compactIo(row) {
   return out
 }
 
+// A file edit's diff as the server sent it on the call's `tool_result` (ADM-1478): each file's `{ path, added, removed,
+// unified }` (the protocol's FileDiff, exactly these keys), anything malformed left out.
+export function fileDiffs(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  for (const d of value) {
+    if (!d || typeof d !== 'object' || typeof d.path !== 'string' || !d.path.trim()) continue
+    if (typeof d.unified !== 'string' || !d.unified.trim()) continue
+    const added = Number(d.added)
+    const removed = Number(d.removed)
+    if (!Number.isInteger(added) || !Number.isInteger(removed) || added < 0 || removed < 0) continue
+    out.push({ path: d.path, added, removed, unified: d.unified })
+  }
+  return out
+}
+
+// A timeline as the page saves it (`persist_turn_meta`), without the edits' diffs (ADM-1478): the server keeps each
+// edit's diffs with the conversation's steps and gives them back by call id (`GET /conversations/<id>/file-diffs/`),
+// so the saved timeline never carries them. The timeline itself is left as it is.
+export function withoutDiffs(timeline) {
+  if (!timeline || !Array.isArray(timeline.steps)) return timeline
+  return { ...timeline, steps: timeline.steps.map((s) => {
+    if (!s || !('diff' in s)) return s
+    const { diff: _drop, ...rest } = s
+    return rest
+  }) }
+}
+
 //: How many lines a closed row's IN and OUT preview shows (Claude Code shows a few lines that fade out).
 export const PREVIEW_LINES = 3
 // The first lines of a long IN or OUT, kept in the saved timeline for the closed row's preview: one line more than
