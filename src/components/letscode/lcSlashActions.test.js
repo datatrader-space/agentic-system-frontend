@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+// What the Let's Code / commands do on the page (ADM-1485): each reuses the page's own data and calls (the model picker's
+// model list and pick, the effort levels, the context measurement, each answer's usage, the rename, the person's lists)
+// and the server's /btw, /recap, /goal and /output-style endpoints. Answers go to the command panel, never the chat.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { reactive } from 'vue'
+import { createSlashActions } from './lcSlashActions'
+
+let chat, api, deps, s
+beforeEach(() => {
+  localStorage.clear()
+  chat = reactive({ messages: [], isBusy: false, reasoningEffort: '', turnMode: 'work', connectionLost: false,
+                    contextUsage: null, compactNow: vi.fn(), setTurnMode: vi.fn() })
+  api = {
+    get: vi.fn(), post: vi.fn(), updateConversation: vi.fn(() => Promise.resolve({ data: {} })),
+    getAgentModelOptions: vi.fn(), selectAgentModel: vi.fn(), getAgentReasoningOptions: vi.fn(),
+    billingWallet: vi.fn(() => Promise.resolve({ data: { balance_usd: '12.40' } })),
+    getConnectors: vi.fn(), listSchedules: vi.fn(), getWorkflowGraphs: vi.fn(), listAssignableAgentTypes: vi.fn(),
+  }
+  deps = {
+    chat, api, agentId: () => 7, conversationId: () => 61, project: () => ({ branch: 'lets-code/61' }), title: () => 'Login work',
+    openTasks: vi.fn(), openPicker: vi.fn(), reloadPicker: vi.fn(), sendLine: vi.fn(), newChat: vi.fn(), openHistory: vi.fn(),
+    rewindLast: vi.fn(), newBranch: vi.fn(), viewChanges: vi.fn(), openFile: vi.fn(), go: vi.fn(), onRenamed: vi.fn(),
+    clipboard: vi.fn(() => Promise.resolve()), download: vi.fn(),
+  }
+  s = createSlashActions(deps)
+})
+
+describe('the server commands', () => {
+  it('/btw and /recap show the answer in the panel; nothing is sent to the chat', async () => {
+    api.post.mockResolvedValueOnce({ data: { answer: 'src/login.vue' } })
+    await s.ctx.sideQuestion('btw', 'which file?')
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/side-question/', { kind: 'btw', question: 'which file?' })
+    expect(s.panel.value).toMatchObject({ title: 'Side question (not added to the conversation): which file?', text: 'src/login.vue' })
+    api.post.mockResolvedValueOnce({ data: { answer: 'Adding tests; next: run them.' } })
+    await s.ctx.sideQuestion('recap')
+    expect(s.panel.value).toMatchObject({ title: 'Recap', text: 'Adding tests; next: run them.' })
+    expect(deps.sendLine).not.toHaveBeenCalled()
+  })
+
+  it('a refusal is said in words, and a chat not started yet is asked for', async () => {
+    api.post.mockRejectedValueOnce({ response: { data: { error: 'No model is chosen' } } })
+    await s.ctx.sideQuestion('btw', 'why?')
+    expect(s.panel.value).toMatchObject({ level: 'warning', text: 'It could not be done: No model is chosen' })
+    deps.conversationId = () => null
+    s = createSlashActions(deps)
+    s.ctx.sideQuestion('recap')
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(s.panel.value.text).toMatch(/send a first message/)
+  })
+
+  it('/goal alone shows its status, /goal clear clears it', async () => {
+    api.get.mockResolvedValueOnce({ data: { text: 'Goal active: all tests pass' } })
+    await s.ctx.goalStatus()
+    expect(api.get).toHaveBeenCalledWith('/lets-code/conversations/61/goal/')
+    expect(s.panel.value.text).toBe('Goal active: all tests pass')
+    api.post.mockResolvedValueOnce({ data: { text: 'Goal cleared: all tests pass' } })
+    await s.ctx.goalClear()
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/goal/', { action: 'clear' })
+    expect(s.panel.value.text).toBe('Goal cleared: all tests pass')
+  })
+
+  it('/output-style lists the styles to press, and switches by name', async () => {
+    api.get.mockResolvedValueOnce({ data: { current: 'Default', styles: [{ name: 'Default', description: 'usual' }, { name: 'Concise', description: 'short' }] } })
+    await s.ctx.outputStyle('')
+    expect(s.panel.value.rows.map((r) => [r.label, !!r.current])).toEqual([['Default', true], ['Concise', false]])
+    api.post.mockResolvedValueOnce({ data: { current: 'Concise', styles: [] } })
+    await s.panel.value.rows[1].onClick()
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/output-style/', { style: 'Concise' })
+    expect(s.panel.value.text).toBe('Output style: Concise. It applies from your next message.')
+  })
+})
+
+describe('the model, the effort and fast mode', () => {
+  it('/model alone opens the picker; /model <name> picks it by id or name', async () => {
+    s.ctx.model('')
+    expect(deps.openPicker).toHaveBeenCalled()
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { models: [{ id: 3, name: 'GPT-5', model_id: 'openai/gpt-5' }] } })
+    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' } } })
+    await s.ctx.model('openai/GPT-5')
+    expect(api.selectAgentModel).toHaveBeenCalledWith(7, 3)
+    expect(deps.reloadPicker).toHaveBeenCalled()
+    expect(s.panel.value.text).toBe('Model: GPT-5.')
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { models: [] } })
+    await s.ctx.model('nope')
+    expect(s.panel.value.text).toBe('There is no model "nope" you may use. /model lists them.')
+  })
+
+  it('/effort sets the same effort the slider sets, only to a level the model takes', async () => {
+    api.getAgentReasoningOptions.mockResolvedValue({ data: { supported: true, enabled: true, levels: ['low', 'high'] } })
+    await s.ctx.effort('high')
+    expect(chat.reasoningEffort).toBe('high')
+    await s.ctx.effort('medium')
+    expect(s.panel.value).toMatchObject({ level: 'warning', text: 'This model takes auto, low, high.' })
+    expect(chat.reasoningEffort).toBe('high')
+    await s.ctx.effort('auto')
+    expect(chat.reasoningEffort).toBe('')
+  })
+
+  it("/fast switches to the platform's fast model and back to the person's own pick", async () => {
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5', yours: true }, fast: { id: 9, name: 'Mini' } } })
+    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: 9, name: 'Mini' } } })
+    await s.ctx.fast('')
+    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, 9)
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 9, name: 'Mini', yours: true }, fast: { id: 9, name: 'Mini' } } })
+    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' } } })
+    await s.ctx.fast('off')
+    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, 3)
+    expect(s.panel.value.text).toBe('Fast mode is off. The chat uses GPT-5 again.')
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' }, fast: {} } })
+    await s.ctx.fast('on')
+    expect(s.panel.value.level).toBe('warning')
+  })
+})
+
+describe('the page commands', () => {
+  it('/usage adds up the answers and reads the balance; /context shows the measurement with Compact now', async () => {
+    chat.messages = [{ role: 'assistant', content: 'x', usage: { prompt_tokens: 1000, completion_tokens: 200, cost_usd: 0.02 } }]
+    await s.ctx.usage()
+    expect(s.panel.value.text).toContain('This chat: 1 answers')
+    expect(s.panel.value.text).toContain('Balance: $12.40.')
+    s.panel.value.actions[0].run()
+    expect(deps.go).toHaveBeenCalledWith('/dashboard/billing')
+    chat.contextUsage = { used: 50000, window: 200000, percent: 25, compactAt: 80 }
+    s.ctx.context()
+    expect(s.panel.value.text).toMatch(/^25% of the context used/)
+    s.panel.value.actions[0].run()
+    expect(chat.compactNow).toHaveBeenCalled()
+  })
+
+  it('/copy, /rename and /export act on this chat', async () => {
+    chat.messages = [{ role: 'assistant', content: 'the answer', status: 'done' }]
+    await s.ctx.copy('')
+    expect(deps.clipboard).toHaveBeenCalledWith('the answer')
+    await s.ctx.rename('Login page')
+    expect(api.updateConversation).toHaveBeenCalledWith(61, { title: 'Login page' })
+    expect(deps.onRenamed).toHaveBeenCalledWith('Login page')
+    api.get.mockResolvedValueOnce({ data: { messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] } })
+    await s.ctx.exportChat()
+    expect(api.get).toHaveBeenCalledWith('/conversations/61/', { params: { full: 1 } })
+    const [name, md] = deps.download.mock.calls[0]
+    expect(name).toBe('Login-work-61.md')
+    expect(md).toContain('## You\n\nhi')
+  })
+
+  it('the lists show the person\'s own rows with a link to their page', async () => {
+    api.getConnectors.mockResolvedValueOnce({ data: { connectors: [{ name: 'GitHub', status: 'connected' }] } })
+    await s.ctx.mcp()
+    expect(s.panel.value.rows).toEqual([{ label: 'GitHub', detail: 'connected' }])
+    s.panel.value.actions[0].run()
+    expect(deps.go).toHaveBeenCalledWith('/dashboard/connectors')
+    api.listSchedules.mockResolvedValueOnce({ data: [] })
+    await s.ctx.schedules()
+    expect(s.panel.value.text).toMatch(/^No schedules yet/)
+  })
+
+  it('a command for the agent is sent during a turn too (it waits as a message does); /compact and /rewind wait', () => {
+    chat.isBusy = true
+    s.ctx.sendLine('/init')
+    expect(deps.sendLine).toHaveBeenCalledWith('/init')
+    expect(s.panel.value).toBe(null)
+    s.ctx.compact('the API')
+    s.ctx.rewindLast()
+    expect(chat.compactNow).not.toHaveBeenCalled()
+    expect(deps.rewindLast).not.toHaveBeenCalled()
+    expect(s.panel.value.text).toMatch(/Wait for the turn to end/)
+    // Commands that only read or open something run at once.
+    s.ctx.help()
+    expect(s.panel.value.title).toBe('/help')
+    chat.isBusy = false
+    s.ctx.compact('the API')
+    expect(chat.compactNow).toHaveBeenCalledWith('the API')
+  })
+
+  it('/help lists every command by group; /status names the model, branch, style and goal', async () => {
+    s.ctx.help()
+    expect(s.panel.value.groups.map((g) => g.group)).toEqual(['Session', 'Model', 'Context and cost', 'Project', 'Account and help'])
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' } } })
+    api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith('output-style/')
+      ? { current: 'Concise' } : { goal: { state: 'active', condition: 'tests pass' } } }))
+    await s.ctx.status()
+    const rows = Object.fromEntries(s.panel.value.rows.map((r) => [r.label, r.detail]))
+    expect(rows).toMatchObject({ Model: 'GPT-5', Branch: 'lets-code/61', 'Output style': 'Concise', Goal: 'tests pass', Balance: '$12.40' })
+  })
+})

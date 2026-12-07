@@ -831,7 +831,8 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     await box.trigger('input')
     await flushPromises()
     await box.trigger('keyup')
-    expect(w.findAll('.cp-menu-head').map((x) => x.text())).toEqual(['Session', 'Mode', 'Project'])
+    expect(w.findAll('.cp-menu-head').map((x) => x.text()))
+      .toEqual(['Session', 'Model', 'Context and cost', 'Project', 'Account and help'])
     expect(w.findAll('.cp-menu-row').map((x) => x.find('.cp-menu-label').text())).toContain('/compact [what to keep]')
     await box.setValue('/compact keep the API notes')
     await w.get('[data-test="composer-send"]').trigger('click')
@@ -842,6 +843,44 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     await box.setValue('/plan')
     await w.get('[data-test="composer-send"]').trigger('click')
     expect(chat.setTurnMode).toHaveBeenLastCalledWith('plan')
+    w.unmount()
+  })
+
+  it('a command that asks the agent is sent as typed; /btw is answered in the command panel, never sent', async () => {
+    const api = (await import('@/services/api')).default
+    api.post = vi.fn(() => Promise.resolve({ data: { kind: 'btw', answer: 'It changed src/login.vue.' } }))
+    chat.conversationId = 61
+    const w = await mountChat()
+    const box = w.get('textarea')
+    await box.setValue('/init')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    expect(chat.sendMessage).toHaveBeenCalledWith('/init')
+    chat.sendMessage.mockClear()
+    await box.setValue('/btw which file changed?')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    expect(chat.sendMessage).not.toHaveBeenCalled()
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/side-question/',
+      { kind: 'btw', question: 'which file changed?' })
+    expect(w.get('[data-test="lc-command-text"]').text()).toBe('It changed src/login.vue.')
+    // Said to a screen reader by the chat's live line; Escape in the message box closes the panel.
+    expect(w.get('[data-test="uac-cmd-live"]').text()).toContain('It changed src/login.vue.')
+    await box.trigger('keydown', { key: 'Escape' })
+    expect(w.find('[data-test="lc-command-panel"]').exists()).toBe(false)
+    await box.setValue('/help')
+    await w.get('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="lc-command-close"]').trigger('click')
+    expect(w.find('[data-test="lc-command-panel"]').exists()).toBe(false)
+    // A goal's check reaches the person as a line of this chat's panel; another chat's is not shown here.
+    chat.surfaceHandler({ type: 'lets_code_notice', conversation_id: 99, text: 'Goal achieved: other', level: 'info' })
+    await flushPromises()
+    expect(w.find('[data-test="lc-command-panel"]').exists()).toBe(false)
+    chat.surfaceHandler({ type: 'lets_code_notice', conversation_id: 61, text: 'Goal not met yet (check 1): 2 fail', level: 'info' })
+    await flushPromises()
+    expect(w.get('[data-test="lc-command-text"]').text()).toBe('Goal not met yet (check 1): 2 fail')
+    chat.conversationId = null
     w.unmount()
   })
 

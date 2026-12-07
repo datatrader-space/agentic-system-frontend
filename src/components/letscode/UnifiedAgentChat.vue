@@ -215,7 +215,8 @@
                    :system-id="systemId" :repo-id="repoId" :chat-id="chat.conversationId" :refresh-key="branchRefresh"
                    @branch="(b) => tabsStore.setBranch(b.chatId, b.branch)" />
 
-    <div class="uac-composer">
+    <!-- Escape closes a command's panel unless something in the box used it first (the / menu, Stop while it runs). -->
+    <div class="uac-composer" @keydown.esc="onComposerEscape">
       <!-- The chat's background work (ADM-1360 release), like Claude Code's footer: "2 background tasks running". Shown
            ONLY while something runs or waits for its time (owner, 2026-11-25): when the last one ends it fades out; the
            finished ones stay in the bottom panel's Background tab. Opens the list: a popover here, a bottom sheet on a
@@ -233,6 +234,9 @@
       </Transition>
       </Teleport>
       <BackgroundTasksSheet v-if="bg.sheetOpen" @close="closeBgSheet" />
+      <!-- What a / command answered (ADM-1485): a side question, the recap, a goal's progress, /status, /help. Never
+           part of the conversation. -->
+      <LcCommandPanel v-if="slashPanel" :panel="slashPanel" @close="closeSlashPanel" />
       <!-- The message box: chat-ui's Composer (plan W2), with its `/` menu of this page's commands and its `@` menu of the
            project's files (Go to file's own search, useFileSearch). The page's own controls sit in its slots: the
            files, the editor selection, the mic, "Work on a new branch", the model, Chat / Work / Plan, the context ring.
@@ -274,7 +278,7 @@
               <Icon icon="lucide:git-branch-plus" />
             </button>
             <!-- The same pick as the main chat for a shared agent: the person's own model for the Coding Agent. -->
-            <AgentModelPicker v-if="agentId" :agent-id="agentId" />
+            <AgentModelPicker v-if="agentId" ref="modelPickerEl" :agent-id="agentId" />
             <!-- Chat / Work / Plan: the main chat's own switch (one control, the shared chat store). -->
             <TurnModeSwitch compact class="uac-turnmode" />
           </template>
@@ -285,6 +289,8 @@
       </div>
       <!-- A background task's state changes, said to a screen reader (the list itself may be closed). -->
       <p class="sr-only" role="status" aria-live="polite" data-test="uac-bg-live">{{ bg.announcement }}</p>
+      <!-- What a / command answered, said to a screen reader (the panel above is not a live region of its own). -->
+      <p class="sr-only" role="status" aria-live="polite" data-test="uac-cmd-live">{{ slashAnnouncement }}</p>
       <!-- The connection (ADM-1484): the browser offline says so plainly (the chat reconnects by itself when it is back);
            online but the socket still failing: "Reconnecting" and, after a few failed tries, the main chat's own
            "Reconnect now". -->
@@ -324,6 +330,8 @@ import '@aadml/chat-ui/style.css'
 import './lcChatTokens.css'
 import { buildLcChatState } from './lcChatAdapter'
 import { slashCommands, runSlash } from './lcSlashCommands'
+import { createSlashActions } from './lcSlashActions'
+import LcCommandPanel from './LcCommandPanel.vue'
 import BackgroundEventCard from '@/components/chat/BackgroundEventCard.vue'
 import VoiceNotePlayer from '@/components/chat/VoiceNotePlayer.vue'
 import VoiceReply from '@/components/chat/VoiceReply.vue'
@@ -562,6 +570,13 @@ function onProjectFrame(d) {
     if (c) c.preview = { port: d.port, error: '' }
     scrollDown(); return true
   }
+  if (t === 'lets_code_notice') {
+    // A line for the person about this chat that is not part of it (ADM-1485): a goal's check and what it decided.
+    if (String(d.conversation_id ?? '') === String(chat.conversationId || '')) {
+      slash.show({ title: '/goal', text: String(d.text || ''), level: d.level === 'warning' ? 'warning' : 'info' })
+    }
+    return true
+  }
   if (t === 'lets_code_branch') {
     // A turn of a chat in its own copy ended (ADM-1327): its tab names the branch and its branch bar reads it again.
     noteBranch(d)
@@ -647,28 +662,69 @@ function pickFiles() { if (props.crsReady && !chat.isBusy) fileEl.value?.click()
 function onPasteCapture(e) { onPaste(e); if (e.defaultPrevented) e.stopPropagation() }
 function onDropCapture(e) { onDrop(e); e.stopPropagation() }
 
-// The / menu (AADML Code W2): this page's own commands, grouped. A command is carried out, never sent.
+// The / menu (AADML Code W2, ADM-1485): AADML Code's commands, grouped. A command is carried out by this page or the
+// server (lcSlashActions.js); one that asks the agent is sent as typed. What a command answers shows in the command
+// panel above the message box, never in the conversation.
 const slashList = slashCommands()
-const slashCtx = {
+const modelPickerEl = ref(null)
+const slash = createSlashActions({
+  chat, api,
+  agentId: () => agentId.value || null,
+  conversationId: () => chat.conversationId || null,
+  project: () => ({ branch: chat.conversationId ? tabsStore.branches[String(chat.conversationId)] || '' : '' }),
+  title: () => { const tab = activeTab(); return tab ? tabTitle(tab) : '' },
+  openTasks: () => bg.openSheet(),
+  openPicker: () => modelPickerEl.value?.openModels(),
+  reloadPicker: () => modelPickerEl.value?.reload(),
+  sendLine: (text) => send(text),
   newChat: () => newChat(),
   openHistory: () => { historyOpen.value = true; loadHistory() },
-  compact: (instructions) => chat.compactNow(instructions),
   rewindLast: () => {
     const m = [...chat.messages].reverse().find((x) => x.role === 'user' && x.restoreCheckpointId && x.serverId)
     if (m) restoreTo(m)
     else notify.info(t('chat.nothingToRewind'))
   },
-  setMode: (mode) => chat.setTurnMode(mode),
-  viewChanges: () => emit('view-changes'),
   newBranch: () => {
     if (chat.conversationId) { notify.info(t('chat.branchOnlyNew')); return }
     ownBranch.value = true
     notify.info(t('chat.branchOn'))
   },
+  viewChanges: () => emit('view-changes'),
+  openFile: (path) => emit('open-file', path),
+  go: (path) => router.push(path),
+  onRenamed: (title) => {
+    const id = String(chat.conversationId || '')
+    const tab = activeTab()
+    if (tab) tab.label = title
+    if (id) titles.value = { ...titles.value, [id]: title }
+    saveTabs()
+  },
+  clipboard: (text) => navigator.clipboard.writeText(String(text || '')),
+  download: (name, text) => {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
+})
+const slashPanel = slash.panel
+function closeSlashPanel() { slash.close(); nextTick(() => composerEl.value?.focus()) }
+function onComposerEscape(e) {
+  if (!slashPanel.value || e.defaultPrevented) return
+  e.preventDefault()
+  closeSlashPanel()
 }
+const slashAnnouncement = computed(() => {
+  const p = slashPanel.value
+  if (!p || p.loading) return ''
+  const rows = (p.rows || []).map((r) => (r.detail ? `${r.label}: ${r.detail}` : r.label))
+  return [p.title, p.text, ...rows].filter(Boolean).join('. ')
+})
+// A panel about one chat goes when another chat comes on screen.
+watch(() => chat.conversationId, () => slash.close())
 function onComposerSend(req) {
   const text = String(req?.text || '')
-  if (runSlash(text, slashCtx)) { input.value = ''; mentionText.value = null; return }
+  if (runSlash(text, slash.ctx)) { input.value = ''; mentionText.value = null; return }
   for (const m of req?.mentions || []) if (m?.value && !picked.includes(m.value)) picked.push(m.value)
   send(text)
 }

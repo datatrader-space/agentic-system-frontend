@@ -93,6 +93,12 @@ describe('messageEvents', () => {
     expect(messageEvents(user('u1', 'continue the run', { authoredBy: 'system' }))).toEqual([])
     expect(messageEvents(user('u2', '', { kind: 'plan_approval' }))[0]).toMatchObject({ type: 'notice', text: 'You approved the plan' })
     expect(messageEvents(user('u3', '', { kind: 'system_event', authoredBy: 'system' }))[0]).toMatchObject({ type: 'notice' })
+    // A turn a chat's goal started (ADM-1485, /goal): its note is the line; a background task's note stays empty.
+    const goal = messageEvents(user('u4', '[Goal] Not met yet (check 2): 1 test fails\nKeep working toward the goal: tests pass',
+      { kind: 'system_event', authoredBy: 'system' }))
+    expect(goal).toEqual([{ type: 'notice', level: 'info',
+                            text: 'Goal: Not met yet (check 2): 1 test fails\nKeep working toward the goal: tests pass' }])
+    expect(messageEvents(user('u5', '[Goal] x', { kind: 'system_event', backgroundTasks: [{ id: 't' }] }))[0].text).toBe('')
   })
 
   it('an error offers Try again, a wallet error Top up; a budget pause ends the turn paused', () => {

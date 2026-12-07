@@ -401,6 +401,19 @@ watch(() => props.agentId, () => {
   source.value = null
   load()
 })
+
+// Let's Code's /model and /fast (ADM-1485): open this same picker on its model list, and read the pick again after a
+// command changed it.
+async function openModels() {
+  if (!open.value) toggle()
+  if (!showModels.value) await toggleModels()
+}
+function reload() {
+  models.value = null
+  reloadReasoning()
+  return load()
+}
+defineExpose({ openModels, reload })
 </script>
 
 <style scoped>

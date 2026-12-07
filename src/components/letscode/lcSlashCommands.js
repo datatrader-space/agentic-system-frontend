@@ -1,42 +1,173 @@
-// The Let's Code composer's `/` commands (AADML Code plan 9.9, phase W2), listed by chat-ui's composer `/` menu under
-// their group. Each one is something this page really does, through the same code as its button or menu; a command
-// the web app cannot carry out (fork, model by name, memory, permissions rules, MCP, hooks) is left out rather than
-// faked. The words are in the Let's Code catalogue (messages.js).
+// The Let's Code composer's `/` commands (AADML Code plan 9.9, W2; ADM-1485): AADML Code's commands, with its names,
+// groups and words (aadml-code chat-core `commands.ts`), fitted to the web, where the project's code is in its own
+// sandbox. Each one is carried out by this page or the server, never faked:
+// - a command that asks the agent (/init, /code-review, /security-review, /simplify, /goal <condition>, /subtask,
+//   /schedule <description>) is SENT as typed; the server gives the model its prompt (lets_code_commands.expand);
+// - /btw and /recap are answered by the server outside the conversation; /goal and /output-style are kept on the chat;
+// - the rest are this page's own controls (the model picker, the context ring, the background tasks, history, ...).
+// A command AADML Code has that acts on the person's own computer (/cd, /add-dir, /ide, /terminal-setup, /login, ...)
+// is left out. The words are in the Let's Code catalogue (messages.js).
 import { t } from './messages'
 
-/** name -> { group, run(arg, ctx) }; `ctx` is the panel's handlers. Order here is the menu's order. */
+const GROUPS = ['session', 'model', 'context', 'project', 'account']
+
+/** The words that clear a goal (`/goal clear`), as AADML Code and Claude Code accept them. */
+export const GOAL_CLEAR_WORDS = new Set(['clear', 'stop', 'off', 'reset', 'none', 'cancel'])
+/** The longest goal condition (the server refuses more). */
+export const GOAL_MAX_CHARS = 4000
+
+/**
+ * name -> { group, aliases?, hint?, run(arg, ctx, line) }; `ctx` is the panel's handlers (lcSlashActions.js). Order here
+ * is the menu's order. `line` is the text as typed (a command sent to the agent goes as typed).
+ */
 const COMMANDS = [
-  { name: 'new', group: 'Session', run: (_a, c) => c.newChat() },
-  { name: 'clear', group: 'Session', run: (_a, c) => c.newChat() },
-  { name: 'history', group: 'Session', run: (_a, c) => c.openHistory() },
-  { name: 'compact', group: 'Session', hint: true, run: (a, c) => c.compact(a) },
-  { name: 'rewind', group: 'Session', run: (_a, c) => c.rewindLast() },
-  { name: 'chat', group: 'Mode', run: (_a, c) => c.setMode('chat') },
-  { name: 'work', group: 'Mode', run: (_a, c) => c.setMode('work') },
-  { name: 'plan', group: 'Mode', run: (_a, c) => c.setMode('plan') },
-  { name: 'changes', group: 'Project', run: (_a, c) => c.viewChanges() },
-  { name: 'branch', group: 'Project', run: (_a, c) => c.newBranch() },
+  // ── Session ──
+  { name: 'clear', group: 'session', aliases: ['new', 'reset'], run: (_a, c) => c.newChat() },
+  { name: 'compact', group: 'session', hint: true, run: (a, c) => c.compact(a) },
+  { name: 'resume', group: 'session', aliases: ['history', 'continue'], run: (_a, c) => c.openHistory() },
+  { name: 'rewind', group: 'session', aliases: ['checkpoint', 'undo'], run: (_a, c) => c.rewindLast() },
+  { name: 'branch', group: 'session', run: (_a, c) => c.newBranch() },
+  { name: 'subtask', group: 'session', hint: true,
+    run: (a, c, line) => (a ? c.sendLine(line) : c.say('subtask', t('slash.subtask.usage'))) },
+  { name: 'btw', group: 'session', hint: true, run: (a, c) => c.sideQuestion('btw', a) },
+  { name: 'recap', group: 'session', run: (_a, c) => c.sideQuestion('recap') },
+  { name: 'goal', group: 'session', hint: true, run: (a, c, line) => {
+    if (!a) return c.goalStatus()
+    if (GOAL_CLEAR_WORDS.has(a.toLowerCase())) return c.goalClear()
+    if (a.length > GOAL_MAX_CHARS) return c.say('goal', t('slash.goal.tooLong', { n: a.length, max: GOAL_MAX_CHARS }), 'warning')
+    return c.sendLine(line)
+  } },
+  { name: 'copy', group: 'session', hint: true, run: (a, c) => c.copy(a) },
+  { name: 'rename', group: 'session', hint: true, run: (a, c) => c.rename(a) },
+  { name: 'export', group: 'session', run: (_a, c) => c.exportChat() },
+  // ── Model ──
+  { name: 'model', group: 'model', hint: true, run: (a, c) => c.model(a) },
+  { name: 'effort', group: 'model', hint: true, run: (a, c) => c.effort(a) },
+  { name: 'chat', group: 'model', run: (_a, c) => c.setMode('chat') },
+  { name: 'work', group: 'model', run: (_a, c) => c.setMode('work') },
+  { name: 'plan', group: 'model', hint: true, run: (a, c) => { c.setMode('plan'); if (a) c.sendLine(a) } },
+  { name: 'fast', group: 'model', hint: true, run: (a, c) => c.fast(a) },
+  { name: 'output-style', group: 'model', hint: true, run: (a, c) => c.outputStyle(a) },
+  // ── Context and cost ──
+  { name: 'context', group: 'context', run: (_a, c) => c.context() },
+  { name: 'usage', group: 'context', aliases: ['cost'], run: (_a, c) => c.usage() },
+  { name: 'tasks', group: 'context', aliases: ['bashes'], run: (_a, c) => c.tasks() },
+  // ── Project ──
+  { name: 'changes', group: 'project', aliases: ['diff'], run: (_a, c) => c.viewChanges() },
+  { name: 'memory', group: 'project', run: (_a, c) => c.memory() },
+  { name: 'init', group: 'project', run: (_a, c, line) => c.sendLine(line) },
+  { name: 'code-review', group: 'project', aliases: ['review'], hint: true, run: (_a, c, line) => c.sendLine(line) },
+  { name: 'security-review', group: 'project', hint: true, run: (_a, c, line) => c.sendLine(line) },
+  { name: 'simplify', group: 'project', hint: true, run: (_a, c, line) => c.sendLine(line) },
+  { name: 'mcp', group: 'project', run: (_a, c) => c.mcp() },
+  { name: 'skills', group: 'project', run: (_a, c) => c.skills() },
+  { name: 'agents', group: 'project', run: (_a, c) => c.agents() },
+  // ── Account and help ──
+  { name: 'schedule', group: 'account', aliases: ['routines'], hint: true,
+    run: (a, c, line) => (a ? c.sendLine(line) : c.schedules()) },
+  { name: 'workflows', group: 'account', run: (_a, c) => c.workflows() },
+  { name: 'status', group: 'account', run: (_a, c) => c.status() },
+  { name: 'help', group: 'account', run: (_a, c) => c.help() },
 ]
 
-/** The menu's rows: chat-ui `SlashCommand` objects. */
-export function slashCommands() {
-  return COMMANDS.map((c) => ({
+function row(c) {
+  return {
     name: c.name,
     description: t(`slash.${c.name}`),
-    group: t(`slash.group.${c.group.toLowerCase()}`),
+    group: t(`slash.group.${c.group}`),
     ...(c.hint ? { argumentHint: t(`slash.${c.name}.hint`) } : {}),
-  }))
+  }
+}
+
+/** The menu's rows: chat-ui `SlashCommand` objects, grouped in AADML Code's order. */
+export function slashCommands() {
+  return GROUPS.flatMap((g) => COMMANDS.filter((c) => c.group === g)).map(row)
+}
+
+/** The command a name or an alias names (`new` -> `clear`), or null. */
+export function findCommand(name) {
+  const n = String(name || '').toLowerCase()
+  return COMMANDS.find((c) => c.name === n || (c.aliases || []).includes(n)) || null
+}
+
+/** `/name rest of line` -> { name, args }; null when the text is not a command line. */
+export function parseSlash(text) {
+  const m = /^\/([a-z][a-z-]*)(?:\s+([\s\S]*))?$/i.exec(String(text || '').trim())
+  return m ? { name: m[1].toLowerCase(), args: (m[2] || '').trim() } : null
 }
 
 /**
- * A message that is one of the commands (`/compact keep the API notes`) is carried out instead of sent; returns
- * true then. Anything else, a path like `/etc/hosts is wrong` included, is an ordinary message (false).
+ * A message that is one of the commands (`/compact keep the API notes`, an alias `/new` included) is carried out instead
+ * of sent as it is; returns true then. Anything else, a path like `/etc/hosts is wrong` included, is an ordinary
+ * message (false).
  */
 export function runSlash(text, ctx) {
-  const m = /^\/([a-z][a-z-]*)(?:\s+([\s\S]*))?$/.exec(String(text || '').trim())
-  if (!m) return false
-  const cmd = COMMANDS.find((c) => c.name === m[1])
+  const p = parseSlash(text)
+  if (!p) return false
+  const cmd = findCommand(p.name)
   if (!cmd) return false
-  cmd.run((m[2] || '').trim(), ctx)
+  cmd.run(p.args, ctx, String(text || '').trim())
   return true
+}
+
+/** `/help` (as AADML Code's): every command with its words, by group, each with its aliases. */
+export function helpRows() {
+  return GROUPS.map((g) => ({
+    group: t(`slash.group.${g}`),
+    commands: COMMANDS.filter((c) => c.group === g).map((c) => ({
+      label: `/${c.name}${c.hint ? ` ${t(`slash.${c.name}.hint`)}` : ''}`,
+      description: t(`slash.${c.name}`),
+      aliases: (c.aliases || []).map((a) => `/${a}`),
+    })),
+  }))
+}
+
+// ── /copy, /export and /usage: from the store's messages ──
+
+/** The chat's answers, latest first: each finished answer's text. */
+export function answerTexts(messages) {
+  return (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && m.role === 'assistant' && m.status !== 'streaming' && String(m.content || '').trim())
+    .map((m) => String(m.content).trim())
+    .reverse()
+}
+
+/** `/copy [N]`: the Nth latest answer (1 = the last), or why there is none. */
+export function copyTarget(messages, args) {
+  const a = String(args || '').trim()
+  if (a && !/^[1-9]\d*$/.test(a)) return { ok: false, reason: t('slash.copy.notNumber', { a }) }
+  const n = a ? Number(a) : 1
+  const all = answerTexts(messages)
+  if (!all.length) return { ok: false, reason: t('slash.copy.none') }
+  const text = all[n - 1]
+  if (text === undefined) return { ok: false, reason: t(all.length === 1 ? 'slash.copy.onlyOne' : 'slash.copy.only', { n: all.length }) }
+  return { ok: true, text, n }
+}
+
+/** `/export`: the conversation as Markdown (the person's messages and the answers, in order). */
+export function conversationMarkdown(messages, title) {
+  const out = [`# ${title || t('chat.tabChat')}`, '']
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const text = String(m?.content || '').trim()
+    if (!text) continue
+    if (m.role === 'user') out.push(`## ${t(m.kind === 'system_event' ? 'slash.export.event' : 'slash.export.you')}`, '', text, '')
+    else if (m.role === 'assistant') out.push(`## ${t('slash.export.agent')}`, '', text, '')
+  }
+  return out.join('\n')
+}
+
+/** `/usage`: this chat's tokens and cost, added up from each answer's usage (what each answer's line shows). */
+export function usageTotals(messages) {
+  const tot = { answers: 0, prompt: 0, completion: 0, cached: 0, cost: 0, priced: 0 }
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const u = m && m.role === 'assistant' ? m.usage : null
+    if (!u || typeof u !== 'object') continue
+    tot.answers += 1
+    tot.prompt += Number(u.prompt_tokens) || 0
+    tot.completion += Number(u.completion_tokens) || 0
+    tot.cached += Number(u.cached_tokens) || 0
+    const cost = Number(u.cost_usd)
+    if (u.cost_usd != null && Number.isFinite(cost)) { tot.cost += cost; tot.priced += 1 }
+  }
+  return tot
 }

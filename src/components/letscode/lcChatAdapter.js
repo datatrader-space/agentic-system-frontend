@@ -58,8 +58,12 @@ const STOP_REASONS = { balance_empty: 'wallet_empty', cost_budget_reached: 'spen
 function userEvents(m) {
   const id = String(m.id)
   if (m.kind === 'plan_approval') return [{ type: 'notice', text: 'You approved the plan', level: 'info' }]
-  // A background task ended (ADM-1360): the panel draws its card under this (empty) line.
-  if (m.kind === 'system_event') return [{ type: 'notice', text: '', level: 'info' }]
+  // A background task ended (ADM-1360): the panel draws its card under this (empty) line. A chat's goal started this
+  // turn (ADM-1485, /goal): its note says what the check found missing.
+  if (m.kind === 'system_event') {
+    const goal = !(m.backgroundTasks || []).length && /^\[Goal\]/.test(String(m.content || ''))
+    return [{ type: 'notice', text: goal ? String(m.content).replace(/^\[Goal\]\s*/, 'Goal: ') : '', level: 'info' }]
+  }
   const chips = (Array.isArray(m.attachments) ? m.attachments : [])
     .filter((a) => a && !a.isVoiceNote)
     .map((a) => ({ kind: a.isImage ? 'image' : 'file', label: String(a.name || 'file') }))
