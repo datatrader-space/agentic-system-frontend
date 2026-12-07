@@ -97,6 +97,7 @@ export const WF_ICONS = Object.freeze({
   'logic.text_aggregator': 'lucide:text-quote',
   'data.set_variable': 'lucide:variable',
   'action.webhook_response': 'lucide:reply',
+  'action.needs_setup': 'lucide:puzzle',     // ADM-1487: a step imported from another platform with no AADML step
   // ADM-1448 (CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.3, §10.4): a camera's program on the canvas.
   'vision.motion': 'lucide:activity',
   'vision.track': 'lucide:locate-fixed',

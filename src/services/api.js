@@ -1464,7 +1464,10 @@ export default {
   // working at once). Each call is audited; the page keeps the value only while it is shown.
   getWorkflowTriggerSecret: (id, nodeId) => api.get(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
   rotateWorkflowTriggerSecret: (id, nodeId) => api.post(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),
-  exportWorkflowGraph: (id) => api.get(`/workflow-graphs/${id}/export/`),
+  // ADM-1487: `format` aadml | n8n | make | zapier answers { format, filename, data, report }; without it, AADML's own
+  // document as before.
+  exportWorkflowGraph: (id, format) => (format ? api.get(`/workflow-graphs/${id}/export/`, { params: { format }, noCache: true })
+    : api.get(`/workflow-graphs/${id}/export/`)),
   // The builder's frame (ADM-1413 plan §10.2): the workflow's settings and Explain.
   patchWorkflowGraph: (id, data) => api.patch(`/workflow-graphs/${id}/`, data),
   explainWorkflowGraph: (id) => api.post(`/workflow-graphs/${id}/explain/`),
@@ -1492,6 +1495,9 @@ export default {
   // 204; the template's creator or a workspace admin (the server decides)
   deleteWorkflowTemplate: (id) => api.delete(`/workflow-graph-templates/${id}/`),
   // ── end ADM-1413 workflow folders, labels, templates ──
+  // ADM-1487: a FormData (a `file`) or an object ({ text | data | graph, format, zap, name }). Without `confirm` the
+  // answer is the preview { format, name, graph, report, valid, errors, connections }; with `confirm: true` the workflow
+  // is made in the active workspace (the X-Workspace-ID header) and answered 201.
   importWorkflowGraph: (payload) => api.post('/workflow-graphs/import/', payload),
   getWorkflowGraphVersions: (id, params) => api.get(`/workflow-graphs/${id}/versions/`, { params }),
   restoreWorkflowGraphVersion: (id, versionId) =>

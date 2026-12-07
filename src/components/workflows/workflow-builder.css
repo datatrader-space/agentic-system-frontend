@@ -188,6 +188,7 @@
 .wfb-menu__item.is-danger{color:var(--wf-danger-ink)}
 .wfb-menu__item kbd{margin-left:auto}
 .wfb-menu__sep{height:1px;margin:5px 2px;background:var(--wf-line)}
+.wfb-menu__label{padding:6px 10px 2px;color:var(--wf-muted);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
 
 /* ── canvas ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 .wfb-canvas{position:absolute;inset:0}

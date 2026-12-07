@@ -44,7 +44,7 @@ beforeEach(() => {
     get: vi.fn(async () => ({ data: { run_id: null } })),
     getWorkflowGraphBundle: vi.fn(async () => ({ data: { graph: JSON.parse(JSON.stringify(GRAPH)), all_graphs: [], scripts: [], agents: [] } })),
     saveWorkflowGraph: vi.fn(async (_id, body) => ({ data: { status: body.status, etag: 'e2', version: 2 } })),
-    exportWorkflowGraph: vi.fn(async () => ({ data: { format: 'workflow-graph/v1', name: 'Orders', graph: GRAPH.graph } })),
+    exportWorkflowGraph: vi.fn(async () => ({ data: { format: 'aadml', filename: 'Orders.workflow.json', report: { counts: {} }, data: { format: 'workflow-graph/v1', name: 'Orders', graph: GRAPH.graph } } })),
     explainWorkflowGraph: vi.fn(async () => ({ data: { text: 'Every 15 minutes it fetches the orders.' } })),
   })
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => {}), readText: vi.fn(async () => '') } })
@@ -119,8 +119,8 @@ describe('the builder frame on the page', () => {
     URL.createObjectURL = created
     URL.revokeObjectURL = vi.fn()
     await mountPage()
-    await menu('Export')
-    expect(apiMock.exportWorkflowGraph).toHaveBeenCalledWith('9')
+    await menu('AADML workflow file')
+    expect(apiMock.exportWorkflowGraph).toHaveBeenCalledWith('9', 'aadml')
     expect(created).toHaveBeenCalledTimes(1)
   })
 

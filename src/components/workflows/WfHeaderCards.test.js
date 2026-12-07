@@ -89,13 +89,13 @@ describe('WfHeaderCards', () => {
 
   it('the owner has every menu action; a viewer has only what reads', async () => {
     await mountCards({ role: 'owner' })
-    expect(await menuItems()).toEqual(expect.arrayContaining(['Share', 'Versions', 'Duplicate workflow', 'Export (JSON file)', 'Import from a file…',
+    expect(await menuItems()).toEqual(expect.arrayContaining(['Share', 'Versions', 'Duplicate workflow', 'AADML workflow file', 'n8n workflow', 'Make.com blueprint', 'Zapier Zap', 'Import (AADML, n8n, Make.com, Zapier)…',
       'Copy to clipboard', 'Paste from clipboard', 'Move to folder…', 'Labels…', 'Theme', 'Steps as a list', 'Validate', 'Shortcuts', 'Archive workflow']))
     wrapper.unmount(); document.body.innerHTML = ''
     await mountCards({ role: 'viewer' })
     const items = await menuItems()
-    expect(items).toEqual(expect.arrayContaining(['Versions', 'Duplicate workflow', 'Export (JSON file)', 'Copy to clipboard', 'Theme', 'Shortcuts']))
-    for (const no of ['Share', 'Import from a file…', 'Paste from clipboard', 'Move to folder…', 'Labels…', 'Validate', 'Archive workflow']) expect(items).not.toContain(no)
+    expect(items).toEqual(expect.arrayContaining(['Versions', 'Duplicate workflow', 'AADML workflow file', 'n8n workflow', 'Copy to clipboard', 'Theme', 'Shortcuts']))
+    for (const no of ['Share', 'Import (AADML, n8n, Make.com, Zapier)…', 'Paste from clipboard', 'Move to folder…', 'Labels…', 'Validate', 'Archive workflow']) expect(items).not.toContain(no)
     expect(wrapper.find('.wfh-active').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Open the AI builder"]').exists()).toBe(false)
   })
@@ -103,8 +103,9 @@ describe('WfHeaderCards', () => {
   it('a menu choice is emitted', async () => {
     await mountCards()
     await menuItems()
-    ;[...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.includes('Export')).click()
+    ;[...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.includes('Make.com blueprint')).click()
     await flushPromises()
-    expect(wrapper.emitted('export')).toHaveLength(1)
+    // ADM-1487: each export item names its platform's format.
+    expect(wrapper.emitted('export')).toEqual([['make']])
   })
 })

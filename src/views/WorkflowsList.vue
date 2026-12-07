@@ -28,6 +28,7 @@
           <router-link :to="{ name: 'dashboard-workflow-templates' }" class="wf-btn">
             <LayoutTemplate :size="15" :stroke-width="2" aria-hidden="true" /> Templates
           </router-link>
+          <!-- ADM-1487: a workflow file of AADML, n8n, Make.com or Zapier, previewed before it is made (WfImportDialog). -->
           <button type="button" @click="triggerImport" :disabled="creating" class="wf-btn">
             <Upload :size="15" :stroke-width="2" aria-hidden="true" /> Import
           </button>
@@ -35,13 +36,14 @@
           <button type="button" @click="openExamples" :disabled="creating" class="wf-btn">
             <Sparkles :size="15" :stroke-width="2" aria-hidden="true" /> Start from an example
           </button>
-          <input ref="fileInput" type="file" accept="application/json,.json" class="hidden" aria-label="Workflow JSON file to import" @change="onImportFile" />
           <button type="button" @click="createNew" :disabled="creating" class="wf-btn wf-btn--primary">
             <Plus :size="15" :stroke-width="2.2" aria-hidden="true" /> {{ creating ? 'Creating…' : 'New workflow' }}
           </button>
         </div>
       </div>
 
+      <WfImportDialog v-model:open="importOpen" mode="create" @created="onImported" />
+      <WfExportResult v-model:result="exportResult" />
       <div class="wf-list__body">
       <WfFolderNav class="wf-list__folders" :folders="org.folders.value" :selected="folderFilter" :can-edit="org.canEdit.value"
         :loading="org.loading.value" :error="org.error.value" :dragging="draggingId !== null"
@@ -144,9 +146,17 @@
               <button type="button" class="wf-card__act" :disabled="creating" :aria-label="`Duplicate ${g.name}`" @click="duplicate(g)">
                 <Copy :size="13" :stroke-width="2" aria-hidden="true" /> Duplicate
               </button>
-              <button type="button" class="wf-card__act" :aria-label="`Export ${g.name}`" @click="exportGraph(g)">
-                <Download :size="13" :stroke-width="2" aria-hidden="true" /> Export
-              </button>
+              <!-- ADM-1487: the same four formats as the builder's menu (WfExportItems). -->
+              <DropdownMenuRoot>
+                <DropdownMenuTrigger class="wf-card__act" :aria-label="`Export ${g.name}`">
+                  <Download :size="13" :stroke-width="2" aria-hidden="true" /> Export
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuContent class="wf-menu" align="end" :side-offset="4">
+                    <WfExportItems item-class="wf-menu__item" label-class="wf-menu__label" @export="(f) => exportGraph(g, f)" />
+                  </DropdownMenuContent>
+                </DropdownMenuPortal>
+              </DropdownMenuRoot>
               <!-- Archive and Restore are the owner's; the server refuses them for anyone else. -->
               <button v-if="isOwner(g) && g.is_active === false" type="button" class="wf-card__act" :aria-label="`Restore ${g.name}`" @click="restore(g)">
                 <ArchiveRestore :size="13" :stroke-width="2" aria-hidden="true" /> Restore
@@ -198,6 +208,10 @@ import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenu
 import api from '../services/api'
 import PageLoader from '../components/common/PageLoader.vue'
 import WfFolderNav from '../components/workflow-list/WfFolderNav.vue'
+import WfImportDialog from '../components/workflows/WfImportDialog.vue'
+import WfExportItems from '../components/workflows/WfExportItems.vue'
+import WfExportResult from '../components/workflows/WfExportResult.vue'
+import { exportWorkflowFile, reportNeedsAttention } from '../components/workflows/wfInterop'
 import WfLabelChip from '../components/workflow-list/WfLabelChip.vue'
 import WfMoveDialog from '../components/workflow-list/WfMoveDialog.vue'
 import WfLabelsDialog from '../components/workflow-list/WfLabelsDialog.vue'
@@ -207,9 +221,8 @@ import { WORKFLOW_DRAG_TYPE } from '../components/workflow-list/workflowDrag'
 import { useWorkflowOrganize } from '@/composables/useWorkflowOrganize'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
-import { saveBlob } from '../utils/saveBlob'
 import { cameraStarter, cameraWorkflow, NO_CAMERA_WORKSPACE } from '../utils/cameraWorkflow'
-import { ROLE_LABELS, personName, workflowCan, workflowRole } from '../utils/workflowAccess'
+import { ROLE_LABELS, personName, serverSentence, workflowCan, workflowRole } from '../utils/workflowAccess'
 
 const router = useRouter()
 const route = useRoute()
@@ -220,7 +233,8 @@ const total = ref(0)
 const hasMore = ref(false)
 const loadingMore = ref(false)
 const creating = ref(false)
-const fileInput = ref(null)
+const importOpen = ref(false)
+const exportResult = ref(null)     // ADM-1487: { format, filename, report } of an export that needs checking
 // Archived workflows are hidden unless the person asks for them (the list's ?include_archived=true).
 const showArchived = ref(false)
 // Whose workflows: every one I can see, only mine, or only the ones shared with me (`?shared=mine|me`).
@@ -329,38 +343,26 @@ async function duplicate(g) {
 function openRuns() { router.push('/dashboard/workflow-runs') }
 function openTables() { router.push({ name: 'dashboard-workflow-tables' }) }
 
-function triggerImport() { if (!creating.value) fileInput.value?.click() }
+function triggerImport() { if (!creating.value) importOpen.value = true }
 
-async function onImportFile(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''   // allow re-importing the same file
-  if (!file || creating.value) return
-  creating.value = true
-  try {
-    const text = await file.text()
-    const obj = JSON.parse(text)
-    const { data } = await api.importWorkflowGraph({
-      name: obj.name || file.name.replace(/\.json$/i, ''),
-      description: obj.description || '',
-      graph: obj.graph || obj,   // accept both export-wrapper and raw graph
-    })
-    if (data.import_valid === false) notify.warning('Imported with validation issues — fix on the canvas')
-    else notify.success('Workflow imported')
-    router.push(`/dashboard/workflow-builder/${data.id}`)
-  } catch (err) {
-    notify.error(err?.response?.data?.error || 'Could not import — invalid JSON file')
-  } finally {
-    creating.value = false
-  }
+/** The Import dialog made the workflow in the active workspace: open it (its steps that need setup are marked there). */
+function onImported(data) {
+  const setup = Number(data?.import_report?.counts?.needs_setup || 0)
+  if (setup) notify.warning(`Imported. ${setup} step${setup === 1 ? '' : 's'} need${setup === 1 ? 's' : ''} setting up before it runs.`)
+  else if (data?.import_valid === false) notify.warning('Imported with validation issues. Fix them on the canvas.')
+  else notify.success('Workflow imported')
+  router.push(`/dashboard/workflow-builder/${data.id}`)
 }
 
-async function exportGraph(g) {
+/** Export (ADM-1487): the workflow as a file for AADML, n8n, Make.com or Zapier, as the builder's menu does; an export
+ * to another platform whose report has steps to check opens that report. */
+async function exportGraph(g, format = 'aadml') {
   try {
-    const { data } = await api.exportWorkflowGraph(g.id)
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    saveBlob(blob, `${(g.name || 'workflow').replace(/[^a-z0-9-_]+/gi, '_')}.json`)
+    const { filename, report } = await exportWorkflowFile(api, g.id, format)
+    if (format !== 'aadml' && reportNeedsAttention(report)) exportResult.value = { format, filename, report }
+    else notify.success(`Exported ${filename}`)
   } catch (e) {
-    notify.error('Failed to export')
+    notify.error(serverSentence(e, 'The workflow was not exported'))
   }
 }
 
@@ -695,6 +697,7 @@ a.wf-btn { text-decoration: none; }
   font-size: 13px; color: var(--vm-ink); cursor: pointer; outline: none;
 }
 .wf-menu__item[data-highlighted] { background: var(--vm-surface-soft); }
+.wf-menu__label { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--vm-ink-faint); }
 @media (hover: none), (pointer: coarse) {
   .wf-labels__edit, .wf-menu__item { min-height: 44px; }
 }

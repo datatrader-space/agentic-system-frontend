@@ -119,6 +119,7 @@
                     <Icon :icon="i.level === 'error' ? 'lucide:circle-alert' : 'lucide:triangle-alert'" aria-hidden="true" />{{ i.message }}
                   </li>
                 </ul>
+                <InteropNote v-if="tab === 'settings'" />
                 <NodeSettings :key="`${nodeId}:${tab}`" :tab="tab" />
               </template>
             </div>
@@ -172,6 +173,7 @@ import { WF_CATEGORIES, wfCategory } from '@/config/wfNodeDefinitions'
 import WfMappingPanel from './WfMappingPanel.vue'
 import WfNodeOutputPane from './WfNodeOutputPane.vue'
 import NodeSettings from './settings/NodeSettings.vue'
+import InteropNote from './settings/InteropNote.vue'
 import { createNodeEditor, provideNodeEditor } from './settings/nodeEditor'
 import { findTool } from './settings/toolParams'
 import { OFF_EXPLAINED, canTurnOff, nodeIcon, nodeIsOff } from './wfNodeData'

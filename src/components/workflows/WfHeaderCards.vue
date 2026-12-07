@@ -106,8 +106,9 @@
             <DropdownMenuItem class="wfb-menu__item" :disabled="loading" @select="emit('versions')"><Icon icon="lucide:history" aria-hidden="true" />Versions</DropdownMenuItem>
             <DropdownMenuItem class="wfb-menu__item" :disabled="disabled" @select="emit('duplicate')"><Icon icon="lucide:copy" aria-hidden="true" />Duplicate workflow</DropdownMenuItem>
             <DropdownMenuSeparator class="wfb-menu__sep" />
-            <DropdownMenuItem class="wfb-menu__item" :disabled="loading" @select="emit('export')"><Icon icon="lucide:download" aria-hidden="true" />Export (JSON file)</DropdownMenuItem>
-            <DropdownMenuItem v-if="can.edit" class="wfb-menu__item" :disabled="disabled" @select="emit('import')"><Icon icon="lucide:upload" aria-hidden="true" />Import from a file…</DropdownMenuItem>
+            <!-- ADM-1487: export for AADML or in n8n's, Make.com's or Zapier's own format (wfInterop.js). -->
+            <WfExportItems item-class="wfb-menu__item" label-class="wfb-menu__label" :disabled="loading" @export="(f) => emit('export', f)" />
+            <DropdownMenuItem v-if="can.edit" class="wfb-menu__item" :disabled="disabled" @select="emit('import')"><Icon icon="lucide:upload" aria-hidden="true" />Import (AADML, n8n, Make.com, Zapier)…</DropdownMenuItem>
             <DropdownMenuItem class="wfb-menu__item" :disabled="loading" @select="emit('copy')"><Icon icon="lucide:clipboard-copy" aria-hidden="true" />Copy to clipboard</DropdownMenuItem>
             <DropdownMenuItem v-if="can.edit" class="wfb-menu__item" :disabled="disabled" @select="emit('paste')"><Icon icon="lucide:clipboard-paste" aria-hidden="true" />Paste from clipboard</DropdownMenuItem>
             <template v-if="can.edit">
@@ -153,6 +154,7 @@ import {
 } from 'reka-ui'
 import { ROLE_HELP, ROLE_LABELS, workflowAbilities } from '@/utils/workflowAccess'
 import { findSteps } from './wfFrameBar'
+import WfExportItems from './WfExportItems.vue'
 
 const props = defineProps({
   name: { type: String, default: '' },

@@ -93,7 +93,7 @@
         @versions="openVersions"
         @duplicate="duplicateWorkflow"
         @export="exportWorkflow"
-        @import="importInput?.click()"
+        @import="importOpen = true"
         @copy="copyWorkflow"
         @paste="pasteWorkflow"
         @folder="organize = 'folder'"
@@ -104,7 +104,6 @@
         @shortcuts="shortcutsOpen = true"
         @archive="archiveWorkflow"
       />
-      <input ref="importInput" type="file" class="wf-sr" accept="application/json,.json" tabindex="-1" aria-hidden="true" @change="importFile">
 
       <div class="wfb-stage__bottom">
         <WfBottomBar
@@ -217,6 +216,9 @@
     <WfSettingsPanel v-if="steps.ready" v-model:open="settingsOpen" :doc="doc" :read-only="editLocked" />
     <WfOrganizeDialog v-if="organize" :open="!!organize" :mode="organize" :graph-id="graphId" :doc="doc" @update:open="(v) => { if (!v) organize = '' }" @saved="(v) => Object.assign(doc.meta, v)" />
     <!-- A viewer or runner has no AI panel: Explain's answer is shown here. -->
+    <!-- ADM-1487: import a file of AADML, n8n, Make.com or Zapier into this draft; and what an export did with each step. -->
+    <WfImportDialog v-if="can.edit" v-model:open="importOpen" mode="replace" @apply="applyImport" />
+    <WfExportResult v-model:result="exportResult" />
     <AppDialog :open="explainDialog" title="What this workflow does" size="md" @update:open="explainDialog = $event">
       <div class="wfb-root wfb-layer wfb-explain">
         <p v-if="explainState.status === 'loading'" role="status">Explaining the workflow…</p>
@@ -360,6 +362,9 @@ import WfShareDialog from '@/components/workflows/WfShareDialog.vue'
 import WfPublishDialog from '@/components/workflows/WfPublishDialog.vue'
 import WfMissingInputs from '@/components/workflows/WfMissingInputs.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import WfImportDialog from '@/components/workflows/WfImportDialog.vue'
+import WfExportResult from '@/components/workflows/WfExportResult.vue'
+import { exportWorkflowFile, interopFormat, reportNeedsAttention } from '@/components/workflows/wfInterop'
 import AppSheet from '@/components/common/AppSheet.vue'
 import { useWorkflowDoc } from '@/composables/useWorkflowDoc'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
@@ -910,7 +915,8 @@ function goBack() { router.push('/dashboard/workflow-builder') }
 const aiOpen = ref(false)
 const settingsOpen = ref(false)
 const organize = ref('')            // '' | 'folder' | 'labels'
-const importInput = ref(null)
+const importOpen = ref(false)
+const exportResult = ref(null)     // { format, filename, report } of an export that needs checking
 const trigger = computed(() => triggerChip(doc.nodes.value))
 const active = computed(() => activeState(doc.meta.status, doc.meta.publishedVersionId))
 // The bottom bar's collapsed state is remembered in this browser (storage may be refused).
@@ -926,24 +932,14 @@ async function setActive(on) {
   await setLifecycle(on ? 'published' : 'paused')
 }
 
-const fileName = () => `${String(doc.name.value || 'workflow').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'}.workflow.json`
-function download(text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName()
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-/** Export: the server's portable JSON of the SAVED workflow (secret values left out), as a file. */
-async function exportWorkflow() {
+/** Export (ADM-1487): the SAVED workflow as a file for AADML, n8n, Make.com or Zapier (secret values and credentials left
+  out). An export to another platform whose report has steps to check opens that report. */
+async function exportWorkflow(format = 'aadml') {
   if (doc.dirty.value) notify.info('The file has the last saved version. Save first to include your changes.')
   try {
-    const { data } = await api.exportWorkflowGraph(graphId)
-    download(JSON.stringify(data, null, 2))
-    announce('Exported the workflow.')
+    const { filename, report } = await exportWorkflowFile(api, graphId, format)
+    announce(`Exported the workflow as ${filename}.`)
+    if (format !== 'aadml' && reportNeedsAttention(report)) exportResult.value = { format, filename, report }
   } catch (e) {
     notify.error(serverSentence(e, 'The workflow was not exported'))
   }
@@ -965,13 +961,9 @@ async function replaceDraft(graph, from) {
     nextTick(() => canvas.value?.fit())
   }
 }
-async function importFile(e) {
-  const file = e?.target?.files?.[0]
-  if (e?.target) e.target.value = ''
-  if (!file) return
-  let parsed
-  try { parsed = readWorkflowJson(await file.text()) } catch (err) { notify.error(err.message); return }
-  await replaceDraft(parsed.graph, 'file')
+/** The Import dialog's preview (ADM-1487): its graph replaces the draft, asking first, with one undo. */
+async function applyImport({ graph, format }) {
+  await replaceDraft(graph || { nodes: [], edges: [] }, `${interopFormat(format)?.label || 'imported'} file`)
 }
 /** Copy: the draft's JSON on the clipboard, secret values left out. */
 async function copyWorkflow() {

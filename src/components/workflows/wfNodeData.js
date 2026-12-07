@@ -97,6 +97,10 @@ export function toolModel(data) {
  */
 export function nodeBadge(type, data, { modelLabel = null } = {}) {
   const d = data || {}
+  // ADM-1487: a step imported from n8n, Make or Zapier that still needs setting up (data.interop.needs_setup).
+  if (d.interop?.needs_setup === true || type === 'action.needs_setup') {
+    return { text: `Imported from ${interopPlatform(d.interop?.from)} · needs setup`, needsSetup: true }
+  }
   if (!nodeIsConfigured(type, d)) return { text: 'Needs setup', needsSetup: true }
   if (type === 'action.tool' && toolModel(d)) {
     const model = toolModel(d)
@@ -117,6 +121,11 @@ export function nodeBadge(type, data, { modelLabel = null } = {}) {
   if (type === 'media.generate') return { text: d.operation ? `Media · ${d.operation}` : 'Media', needsSetup: false }
   const preview = nodeConfigPreview(type, d)
   return { text: preview || wfDef(type)?.sub || type, needsSetup: false }
+}
+
+/** The name of the platform a step was imported from (ADM-1487). */
+export function interopPlatform(from) {
+  return { n8n: 'n8n', make: 'Make.com', zapier: 'Zapier', aadml: 'AADML' }[from] || 'another platform'
 }
 
 /** The card's title: the person's label, else the registry's name for the type. */

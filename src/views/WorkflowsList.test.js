@@ -82,12 +82,18 @@ describe('WorkflowsList — card actions (F16)', () => {
   })
 
   it('an action does not also open the builder', async () => {
-    api.exportWorkflowGraph.mockResolvedValue({ data: {} })
+    api.exportWorkflowGraph.mockResolvedValue({ data: { filename: 'Flow_1.json', data: {}, report: { counts: { mapped: 2 } } } })
     const w = mountPage()
     await tick()
-    await w.find('[aria-label="Export Flow 1"]').trigger('click')
+    // ADM-1487: Export offers the builder's four formats (WfExportItems).
+    w.find('[aria-label="Export Flow 1"]').element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await tick()
-    expect(api.exportWorkflowGraph).toHaveBeenCalledWith(1)
+    const items = [...document.body.querySelectorAll('[role="menuitem"]')]
+    expect(items.map((i) => i.textContent.trim())).toEqual(['AADML workflow file', 'n8n workflow', 'Make.com blueprint', 'Zapier Zap'])
+    items[1].click()
+    await tick()
+    expect(api.exportWorkflowGraph).toHaveBeenCalledWith(1, 'n8n')
+    expect(notifyMock.success).toHaveBeenCalledWith('Exported Flow_1.json')
     expect(push).not.toHaveBeenCalled()
     await w.findAll('button.wf-card__main')[0].trigger('click')
     expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/1')
@@ -669,5 +675,32 @@ describe('WorkflowsList — Start from an example (ADM-1448)', () => {
     await tick()
     expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/w-1')
     expect(notifyMock.success.mock.calls[0][0]).toContain('Made 1 workflow')
+  })
+})
+
+// ADM-1487: Import opens the dialog that previews a file of AADML, n8n, Make.com or Zapier; the created workflow opens.
+describe('WorkflowsList — import from another platform', () => {
+  it('Import opens the dialog; a created workflow opens in the builder and its steps to set up are said', async () => {
+    api.importWorkflowGraph.mockImplementation(async (fd) => (fd.get('confirm') === 'true'
+      ? { data: { id: 77, import_valid: false, import_report: { counts: { needs_setup: 2 } } } }
+      : { data: { format: 'make', name: 'Orders', graph: { nodes: [], edges: [] }, report: { counts: { mapped: 3, needs_setup: 2 }, steps: [] } } }))
+    const w = mountPage()
+    await tick()
+    await w.findAll('button').find((b) => b.text().includes('Import')).trigger('click')
+    await tick()
+    expect(document.body.textContent).toContain('Import a workflow')
+    ;[...document.body.querySelectorAll('input[type="radio"]')].find((r) => r.value === 'paste').click()
+    await tick()
+    const ta = document.body.querySelector('textarea')
+    ta.value = '{"flow": []}'
+    ta.dispatchEvent(new Event('input'))
+    await tick()
+    ;[...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Preview').click()
+    await tick()
+    expect(document.body.textContent).toContain('Make.com blueprint')
+    ;[...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Create workflow').click()
+    await tick()
+    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/77')
+    expect(notifyMock.warning).toHaveBeenCalledWith('Imported. 2 steps need setting up before it runs.')
   })
 })
