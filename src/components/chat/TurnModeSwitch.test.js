@@ -87,7 +87,8 @@ describe('where the switch appears', () => {
     // not empty (its card lives in the thread), so the switch goes with the welcome screen, not with
     // `chat.isEmpty` alone.
     expect(bar).toContain('v-if="showWelcome"')
-    expect(text).toContain('const showWelcome = computed(() => chat.isEmpty && ')
+    // ADM-1418: a chat the active workspace does not hold shows its not-found state, never the welcome screen.
+    expect(text).toContain('const showWelcome = computed(() => !chatNotFound.value && chat.isEmpty && ')
     expect(text.match(/<TurnModeSwitch /g) || []).toHaveLength(1)
   })
 })

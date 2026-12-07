@@ -27,8 +27,7 @@ export const useBudgetStore = defineStore('budgets', {
     events: [],           // recent budget enforcement events (audit trail)
     hasBudget: false,
     organization: null,   // the active org for the current view {id, name}
-    organizations: [],    // orgs the user can access (for the selector) [{id, name, is_personal}]
-    selectedOrgId: null,  // explicitly chosen org (multi-org); null = active context
+    selectedOrgId: null,  // the active workspace's org, as the server resolved it (ADM-1418); null until loaded
     canManage: false,     // may the user create/edit budgets for the active org?
     loading: false,
     saving: false,
@@ -103,7 +102,6 @@ export const useBudgetStore = defineStore('budgets', {
         this.alerts = data.alerts || []
         this.hasBudget = !!data.has_budget
         this.organization = data.organization || null
-        this.organizations = data.organizations || []
         this.canManage = !!data.can_manage
         // Lock the selected org to whatever the server resolved, so subsequent writes target the same org.
         if (this.organization?.id) this.selectedOrgId = this.organization.id
@@ -147,11 +145,6 @@ export const useBudgetStore = defineStore('budgets', {
     },
     async setPeriod(period) {
       await this.load(period)
-    },
-    async setOrg(orgId) {
-      this.selectedOrgId = orgId
-      this.loaded = false
-      await this.load()
     },
     async saveBudget(payload) {
       this.saving = true

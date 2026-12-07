@@ -198,6 +198,7 @@
   </div>
 </template>
 <script setup>
+import { withLinkWorkspace } from '@/services/activeWorkspace'
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, useId, watch } from 'vue'
 import * as tl from './timelineModel'
 import { TOOLS } from './useClipEditor'
@@ -305,7 +306,7 @@ function peaks(item) {
   if (!m?.peaks_url || item.type === 'text') return null
   if (!(m.peaks_url in peakCache)) {
     peakCache[m.peaks_url] = null
-    fetch(m.peaks_url, { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(d => { peakCache[m.peaks_url] = d }).catch(() => {})
+    fetch(withLinkWorkspace(m.peaks_url), { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(d => { peakCache[m.peaks_url] = d }).catch(() => {})
   }
   const d = peakCache[m.peaks_url]
   if (!d?.peaks?.length) return null

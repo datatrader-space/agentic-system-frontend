@@ -396,6 +396,7 @@
 </template>
 
 <script setup>
+import { withLinkWorkspace } from '@/services/activeWorkspace';
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import AskUserQuestions from '@/components/chat/AskUserQuestions.vue';
 import { isSafeUrl as _isSafeUrl } from '@/utils/safeMarkdown'
@@ -717,7 +718,8 @@ const resolveOAuthStartUrl = async (startUrl) => {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), OAUTH_START_TIMEOUT_MS);
   try {
-    const res = await fetch(startUrl, { credentials: 'include', signal: ctrl.signal });
+    // The connector's sign-in is saved in the ACTIVE workspace (ADM-1418): the start names it (?ws=).
+    const res = await fetch(withLinkWorkspace(startUrl), { credentials: 'include', signal: ctrl.signal });
     if (res.ok) {
       const data = await res.json().catch(() => null);
       if (data?.redirect_url) return data.redirect_url;

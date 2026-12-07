@@ -8,7 +8,7 @@ import { projectCache } from './projectCache'
 import { runProjectJob } from './projectJobs'
 import { MAX_BYTES_PER_PART } from '../utils/droppedFiles'
 import { noteApiResponse, noteApiError } from '../utils/projectOpenTiming'
-import { activeWorkspaceId } from '../utils/activeWorkspace'
+import { getActiveWorkspaceId, emitWorkspaceSignal } from './activeWorkspace'
 
 // Create axios instance
 // Default timeout is 60s. Genuinely-long operations (discovery / enrichment / model sync / reindex / analyze /
@@ -59,8 +59,10 @@ api.interceptors.request.use(
     // Session-based auth (cookies are sent automatically with withCredentials: true)
     // No need to add Authorization header for session auth
 
-    // Workspace context — picked up by WorkspaceContextMiddleware on the server
-    const wsId = activeWorkspaceId()
+    // The active workspace (ADM-1418): a selector the server checks on every request. Before one is known
+    // (first load on a new device) none is sent and the server uses the person's default, naming it in the
+    // X-Workspace-ID response header, which the response interceptor adopts.
+    const wsId = getActiveWorkspaceId()
     if (wsId) {
       config.headers['X-Workspace-ID'] = wsId
     }
@@ -78,10 +80,28 @@ api.interceptors.request.use(
   }
 )
 
+// The workspace the request was sent with and the one the server says it used (ADM-1418).
+function _workspaceEcho(response) {
+  const sent = String(response?.config?.headers?.['X-Workspace-ID'] || '')
+  const h = response?.headers
+  const echoed = String((h && (typeof h.get === 'function' ? h.get('x-workspace-id') : h['x-workspace-id'])) || '')
+  return { sent, echoed }
+}
+export const _WORKSPACE_ERRORS = new Set(['workspace_access_denied', 'workspace_required'])
+
+// The organization an org API call named (`/v2/orgs/<slug>/...`), or ''.
+export function _orgSlugOf(config) {
+  const m = /(?:^|\/)v2\/orgs\/([^/?#]+)\//.exec(String(config?.url || ''))
+  if (!m) return ''
+  try { return decodeURIComponent(m[1]) } catch { return m[1] }
+}
+
 // Response interceptor
 api.interceptors.response.use(
   (response) => {
     noteApiResponse(response.config)      // a Let's Code project's open, step by step (ADM-1326)
+    const echo = _workspaceEcho(response)
+    if (echo.echoed && echo.echoed !== echo.sent) emitWorkspaceSignal('echo', echo)
     return response
   },
   async (error) => {
@@ -103,6 +123,20 @@ api.interceptors.response.use(
     if (error.response) {
       // Server responded with error
       console.error('API Error:', error.response.status, error.response.data)
+      // The workspace selector was refused, or no workspace is possible: useWorkspace picks one the person
+      // can open and reloads the page, so nothing of the refused workspace stays on screen.
+      const code = error.response.data && error.response.data.error
+      if (error.response.status === 403 && _WORKSPACE_ERRORS.has(code)) {
+        emitWorkspaceSignal(code === 'workspace_required' ? 'required' : 'denied',
+          { source: 'http', sent: _workspaceEcho(error.response).sent })
+      }
+      // An org's admin API called while another org is active (403 organization_not_active): useWorkspace opens
+      // that org (switches to one of its workspaces, the page loads again) when the person has a workspace in it;
+      // otherwise nothing switches and the page shows the refusal.
+      if (error.response.status === 403 && code === 'organization_not_active') {
+        const slug = _orgSlugOf(error.config || error.response.config)
+        if (slug) emitWorkspaceSignal('org_inactive', { slug })
+      }
       // Session died (expired/revoked). This global handler is what lets the router guard be
       // OPTIMISTIC (navigate first, revalidate in background): any API call proves the session, so
       // when one comes back 401 we clear cached auth state and land on /login. Skip when already on
@@ -191,7 +225,7 @@ export function _ttlFor(url) {
   return 0
 }
 export function _key(url, config) {
-  return 'ws:' + activeWorkspaceId() + '|' + url + '::' + JSON.stringify((config && config.params) || {})
+  return 'ws:' + getActiveWorkspaceId() + '|' + url + '::' + JSON.stringify((config && config.params) || {})
 }
 
 const _rawGet = api.get.bind(api)
@@ -332,6 +366,9 @@ export default {
   getCommunityTemplates: params => api.get('/video/community/templates/', { params, noCache: true }),
   shareCommunityTemplate: data => api.post('/video/community/templates/', data),
   communityTemplateAction: (id, action, data, key) => api.post(`/video/community/templates/${encodeURIComponent(id)}/${action}/`, data || {}, key ? { headers: { 'Idempotency-Key': key } } : undefined),
+  // Platform administrators only (the server checks is_staff): templates hidden after reports, and the decision on one.
+  getCommunityReviews: () => api.get('/video/community/admin/reviews/', { noCache: true }),
+  moderateCommunityTemplate: (id, status) => api.post(`/video/community/admin/templates/${encodeURIComponent(id)}/moderate/`, { status }),
   // P8: the timeline as Lottie, and a finished video as a downloadable web page.
   getTimelineLottie: (projectId, revisionId) => api.get(`/video/projects/${encodeURIComponent(projectId)}/timeline/lottie/`, { params: revisionId ? { revision_id: revisionId } : {}, noCache: true }),
   // A zip; a refusal comes back as a Blob too and is read as the server's JSON ({error: {code, message, field}}).
@@ -501,13 +538,7 @@ export default {
   // disconnect), which would have 405'd the moment anything called them. Use the existing pair.
   getServiceOAuthStatus: (serviceId) => api.get(`/oauth/status/${serviceId}/`),
 
-  // Service Sharing
-  shareService: (serviceId, data) => api.post(`/services/${serviceId}/share/`, data),
-  listShares: (serviceId) => api.get(`/services/${serviceId}/shares/`),
-  // Its own name: a second `revokeShare` (a chat share, by token) further down replaced this one, so revoking a
-  // service share sent DELETE /shares/<service id>/ and revoked nothing (found by ESLint no-dupe-keys, ADM-1201).
-  revokeServiceShare: (serviceId, shareId) => api.post(`/services/${serviceId}/shares/${shareId}/revoke/`),
-  getSharedWithMe: () => api.get('/services/shared-with-me/'),
+  // Service sharing is a workspace share (ADM-1418): tenancyApi.createShare / listShares / revokeShare.
 
   // Service Draft Management
   saveDraft: (data) => {
@@ -1073,10 +1104,21 @@ export default {
   twofaDisable: (password, code) => api.post('/auth/2fa/disable', { password, code }),
   twofaVerify: (ephemeral_token, code) => api.post('/auth/2fa/verify', { ephemeral_token, code }),
 
-  // Billing: the prepaid top-up wallet (backend agentic-docs/PAYMENTS_TOPUP_PLAN.md). Always the caller's OWN
-  // wallet; money is added only by Stripe's signed webhook, never by the return from Checkout.
+  // Billing: the prepaid top-up wallet of the ACTIVE organization (backend agentic-docs/PAYMENTS_TOPUP_PLAN.md;
+  // ADM-1418: one wallet per organization, limits per org, workspace and member). The server reads the organization
+  // and workspace from the X-Workspace-ID header, never from these calls; money is added only by Stripe's signed
+  // webhook, never by the return from Checkout.
   billingWallet: () => api.get('/billing/wallet/', { noCache: true }),
+  // params.scope: 'org' | 'workspace' | 'mine' (the server refuses a scope the person may not read).
   billingEntries: (params = {}) => api.get('/billing/wallet/entries/', { params, noCache: true }),
+  billingUsage: (params = {}) => api.get('/billing/usage/', { params, noCache: true }),
+  billingSetOrgLimit: (monthlyLimitUsd) => api.put('/billing/limits/org/', { monthly_limit_usd: monthlyLimitUsd }),
+  billingSetWorkspaceLimit: (monthlyLimitUsd, paused) =>
+    api.put('/billing/limits/workspace/', { monthly_limit_usd: monthlyLimitUsd, paused }),
+  // Members' spend and limits in the ACTIVE workspace (any other workspace id answers 404).
+  billingMemberSpend: (workspaceId) => api.get(`/billing/workspaces/${workspaceId}/member-spend/`, { noCache: true }),
+  billingSetMemberLimit: (workspaceId, userId, monthlyLimitUsd, paused) =>
+    api.put(`/billing/workspaces/${workspaceId}/member-spend/${userId}/`, { monthly_limit_usd: monthlyLimitUsd, paused }),
   billingTopUp: (amountUsd) => api.post('/billing/topups/', { amount_usd: amountUsd }),
   billingTopUpStatus: (id) => api.get(`/billing/topups/${id}/`, { noCache: true }),
   // Automatic top-up (ADM-1436, backend agentic-docs/AADML_AUTO_TOPUP_PLAN.md). The card is saved on Stripe's page
@@ -1091,9 +1133,10 @@ export default {
   billingAdminSettings: () => api.get('/billing/admin/settings/', { noCache: true }),
   billingAdminSaveSettings: (data) => api.put('/billing/admin/settings/', data),
   billingAdminWallets: (params = {}) => api.get('/billing/admin/wallets/', { params, noCache: true }),
-  billingAdminWallet: (userId, params = {}) => api.get(`/billing/admin/wallets/${userId}/`, { params, noCache: true }),
-  billingAdminAdjust: (userId, amountUsd, reason) =>
-    api.post(`/billing/admin/wallets/${userId}/adjust/`, { amount_usd: amountUsd, reason }),
+  // An organization's wallet, by its wallet id (ADM-1418: one wallet per organization).
+  billingAdminWallet: (walletId, params = {}) => api.get(`/billing/admin/wallets/${walletId}/`, { params, noCache: true }),
+  billingAdminAdjust: (walletId, amountUsd, reason) =>
+    api.post(`/billing/admin/wallets/${walletId}/adjust/`, { amount_usd: amountUsd, reason }),
   billingAdminReleaseHold: (reservationId) => api.post(`/billing/admin/reservations/${reservationId}/release/`),
   // ADM-1260: give back what a poor render charged (staff only; at most that charge, once per job, a reason required).
   billingAdminCreditRender: (jobId, amountUsd, reason) =>

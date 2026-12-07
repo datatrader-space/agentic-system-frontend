@@ -284,6 +284,7 @@ import { usePoller } from '@/composables/usePoller'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
 import { notifyProjectJob, isFollowed } from '@/services/projectJobs'
 import { saveBlob, filenameFrom } from '@/utils/saveBlob'
+import { socketUrl } from '@/services/activeWorkspace'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useIdeTheme } from '@/composables/useIdeTheme'
 import { cloneRequest } from '@/utils/cloneByUrl'
@@ -681,9 +682,7 @@ function connectWs() {
   if (!active.value) { ws.close(); return }
   const repoId = active.value.repo_id
   watchState.value = ''
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const host = import.meta.env.VITE_WS_HOST || window.location.host
-  ws.connect(() => `${proto}//${host}/ws/lets-code/${repoId}/`)
+  ws.connect(() => socketUrl(`/ws/lets-code/${repoId}/`))
   resumeProjectJobs()
 }
 

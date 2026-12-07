@@ -7,11 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../services/api', () => ({ default: { get: vi.fn().mockResolvedValue({ data: { projects: [
   { project_id: 'p-apple', title: 'apple', aspect_ratio: '9:16', updated_at: '2026-10-20T12:53:00Z', conversation_id: 2876, thumbnail_url: '/api/library/v1/thumbnail/' },
   { project_id: 'p-pear', title: 'pear', aspect_ratio: '1:1', updated_at: '2026-10-19T10:00:00Z', conversation_id: null },
-] } }), post: vi.fn().mockResolvedValue({data:{project_id:'new'}}) }, clearApiCache: vi.fn() }))
+] } }), post: vi.fn().mockResolvedValue({data:{project_id:'new'}}), put: vi.fn().mockResolvedValue({ data: {} }) }, clearApiCache: vi.fn() }))
 
 import VideoStudioProjects from './VideoStudioProjects.vue'
 import api from '../services/api'
-import { useWorkspace } from '../composables/useWorkspace'
+import { useWorkspace, _nav } from '../composables/useWorkspace'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
@@ -54,14 +54,13 @@ describe('VideoStudioProjects sharing', () => {
     abilities: { view: true, comment: true, edit: true, manage: true, own: true }, review_status: 'approved', workspace_id: 7, folder_id: null }
   const trashed = { project_id: 'p-old', title: 'Old film', trashed_at: '2026-11-01T00:00:00Z', restore_until: '2026-12-01T00:00:00Z', my_role: 'owner', abilities: { own: true } }
   function route(url, config) {
-    if (url === '/v2/workspaces/') return Promise.resolve({ data: [{ id: 7, name: 'Acme film' }] })
     if (url === '/video/folders/') return Promise.resolve({ data: { folders: [{ folder_id: 3, workspace_id: 7, name: 'Launch', shared: true, pinned: true, project_count: 1, can_manage: true }] } })
     if (config?.params?.trash) return Promise.resolve({ data: { projects: [trashed] } })
     return Promise.resolve({ data: { projects: [mine, shared] } })
   }
 
-  // The Studio menu's workspace is Acme film (ISSUE-19): its folders are listed.
-  beforeEach(() => { useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' }) })
+  // The active workspace is Acme film (ISSUE-19, ADM-1418): its folders are listed.
+  beforeEach(async () => { vi.spyOn(_nav, 'reload').mockImplementation(() => {}); await useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' }) })
 
   it("labels a shared project with its owner, my role and its review, and opens the share dialog from the card", async () => {
     api.get.mockImplementation(route)
@@ -100,16 +99,35 @@ describe('VideoStudioProjects sharing', () => {
     expect(api.delete).toHaveBeenCalledWith('/video/projects/p-old/')
   })
 
-  it('starts the workspace picker on the menu\'s workspace, not the first listed, and follows the menu (ISSUE-19)', async () => {
-    const ws = useWorkspace(); ws.switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
-    api.get.mockClear(); api.get.mockImplementation((url, config) => url === '/v2/workspaces/'
-      ? Promise.resolve({ data: [{ id: 4, name: 'ADM-243 Acceptance 2026-08-31', org_id: 2, org_name: 'Tests' }, { id: 7, name: 'Acme film', org_id: 1, org_name: 'Acme' }] })
-      : route(url, config))
+  // ISSUE-19, ADM-1418: folders and projects follow the ACTIVE workspace only; there is no workspace picker here.
+  it('opens on the active workspace, shows it as a label, and reloads its data when the active workspace changes', async () => {
+    const ws = useWorkspace(); await ws.switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
+    api.get.mockClear(); api.get.mockImplementation(route)
     const w = mount(VideoStudioProjects, { global: { stubs } }); await flush(); await flush()
-    expect(w.get('[data-test="vsp-workspace"]').element.value).toBe('7')
+    expect(w.get('[data-test="vsp-workspace-name"]').text()).toContain('ACME FILM')
     expect(api.get).toHaveBeenCalledWith('/video/folders/', { params: { workspace_id: '7' } })
-    ws.switchWorkspace({ id: 4, name: 'ADM-243 Acceptance 2026-08-31' }, { id: 2, name: 'Tests', slug: 'tests' }); await flush(); await flush()
-    expect(w.get('[data-test="vsp-workspace"]').element.value).toBe('4')
+    // Every request is about the active workspace: no list of "my workspaces", no other workspace's folders.
+    const urls = api.get.mock.calls.map(c => c[0])
+    expect(urls).not.toContain('/v2/workspaces/')
+    expect(api.get.mock.calls.filter(c => c[0] === '/video/folders/').map(c => c[1].params.workspace_id)).toEqual(['7'])
+    api.get.mockClear()
+    await ws.switchWorkspace({ id: 4, name: 'ADM-243 Acceptance 2026-08-31' }, { id: 2, name: 'Tests', slug: 'tests' }); await flush(); await flush()
+    expect(w.get('[data-test="vsp-workspace-name"]').text()).toContain('ADM-243 ACCEPTANCE 2026-08-31')
+    expect(api.get).toHaveBeenCalledWith('/video/folders/', { params: { workspace_id: '4' } })
+    expect(api.get).toHaveBeenCalledWith('/video/projects/', { params: { scope: 'all', page: 1, page_size: 50 } })
+    // (Earlier tests' pages are still mounted and follow the switch too: every folder read is for workspace 4.)
+    const after = api.get.mock.calls.filter(c => c[0] === '/video/folders/').map(c => c[1].params.workspace_id)
+    expect(after.length).toBeGreaterThan(0); expect(after.every(id => id === '4')).toBe(true)
+    w.unmount()
+  })
+
+  it('has no workspace picker on the page', async () => {
+    api.get.mockImplementation(route)
+    const w = mount(VideoStudioProjects, { global: { stubs } }); await flush(); await flush()
+    expect(w.find('[data-test="vsp-workspace"]').exists()).toBe(false)
+    // The only select left is a project's folder (vsp-move), never a workspace.
+    expect(w.findAll('select').every(el => el.attributes('data-test') === 'vsp-move')).toBe(true)
+    expect(w.text()).not.toMatch(/choose a workspace/i)
     w.unmount()
   })
 })

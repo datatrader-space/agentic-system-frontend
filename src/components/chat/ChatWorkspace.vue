@@ -7,7 +7,7 @@
          sits beside the attach button. -->
     <div v-if="showWelcome" class="turnmode-bar"><TurnModeSwitch /></div>
 
-    <div v-if="showWelcome" class="floating-history" :class="{ tucked: historyOpen }">
+    <div v-if="showWelcome || chatNotFound" class="floating-history" :class="{ tucked: historyOpen }">
       <button class="icon-btn" data-history-toggle title="Chat history" aria-label="Chat history"
               :aria-expanded="historyOpen" @click.stop="toggleHistory">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 3v6h6" /><path d="M12 7v5l3 2" /></svg>
@@ -15,7 +15,7 @@
     </div>
 
     <!-- Thread header (only once a conversation has started) -->
-    <header v-if="!showWelcome" class="chat-header">
+    <header v-if="!showWelcome && !chatNotFound" class="chat-header">
       <div class="chat-head-text">
         <h2 class="chat-title">{{ title }}</h2>
         <span v-if="chat.currentAgent" class="chat-agent">{{ chat.currentAgent.name }}</span>
@@ -90,11 +90,23 @@
          dock, expanded). One per conversation; out of the way while the large view is up. -->
     <!-- Gone once the browser has ended: a preview headed "Ended" over a blank picture is a card for
          something that is no longer there. It comes back with the next browser the agent starts. -->
-    <BrowserCard v-if="!showWelcome && browser.hasSession && !browser.ended && !browser.expanded" />
+    <BrowserCard v-if="!showWelcome && !chatNotFound && browser.hasSession && !browser.ended && !browser.expanded" />
 
     <!-- Body -->
     <div class="chat-body" :class="{ 'welcome-scroll': showWelcome }">
-      <ChatWelcome v-if="showWelcome" ref="welcomeRef" @submit="onSend" @voice-note="onVoiceNote" />
+      <!-- A chat the active workspace does not hold (another workspace's, or deleted): said so, with the way out.
+           Never the empty composer, which would start a new chat at this chat's address (ADM-1418). -->
+      <div v-if="chatNotFound" class="chat-not-found" data-test="chat-not-found">
+        <LoadError title="This chat is not in this workspace"
+                   message="It belongs to another workspace, or it was deleted. Switch workspace to open it, or pick one of your chats here."
+                   :retryable="false">
+          <div class="chat-not-found__actions">
+            <button type="button" class="chat-not-found__btn" data-history-toggle @click.stop="toggleHistory">Open your chats</button>
+            <router-link to="/dashboard/chat/new" class="chat-not-found__btn chat-not-found__btn--primary">Start a new chat</router-link>
+          </div>
+        </LoadError>
+      </div>
+      <ChatWelcome v-else-if="showWelcome" ref="welcomeRef" @submit="onSend" @voice-note="onVoiceNote" />
       <ChatMessageList v-else>
         <!-- A WORK turn's approvals and questions go on its rail, under its last row (ADM-1302). -->
         <template v-if="chat.latestTurnIsWork && chat.hitlRequests.length" #rail-pending>
@@ -105,7 +117,7 @@
     </div>
 
     <!-- Composer (thread mode; welcome screen has its own) -->
-    <div v-if="!showWelcome" class="chat-footer">
+    <div v-if="!showWelcome && !chatNotFound" class="chat-footer">
       <!-- The socket keeps retrying on its own and never gives up; after a few failures in a row the
            person can also make it try now (replaces the old "Lost connection — please refresh"). -->
       <div v-if="chat.connectionLost" class="conn-lost" role="status">
@@ -199,6 +211,7 @@ import { useArtifactsStore } from '../../stores/useArtifactsStore'
 import { useBrowserStore } from '../../stores/useBrowserStore'
 import BrowserCard from '../browser/BrowserCard.vue'
 import ChatWelcome from './ChatWelcome.vue'
+import LoadError from '../common/LoadError.vue'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatComposer from './ChatComposer.vue'
 import ChatTaskList from './ChatTaskList.vue'
@@ -249,7 +262,10 @@ watch(chatCanHaveVideo, (can) => { if (can) loadVideoWork() })
 // The welcome screen is for a chat with nothing in it. A video estimate made from the welcome composer
 // creates the conversation and a job but no message, and the estimate card lives in the thread's jobs tray:
 // keying the welcome on messages alone kept the card out of sight (live test 2026-10-16, conversation 2830).
-const showWelcome = computed(() => chat.isEmpty && !video.jobsFor(chat.conversationId).length)
+// The address names a chat the active workspace does not hold (the store's 404): its not-found state, nothing else.
+const chatNotFound = computed(() => !!chat.conversationId && !!chat.notFoundConversationId
+  && String(chat.notFoundConversationId) === String(chat.conversationId))
+const showWelcome = computed(() => !chatNotFound.value && chat.isEmpty && !video.jobsFor(chat.conversationId).length)
 // After a turn, the assistant may have planned or changed the project: show the current records.
 watch(() => chat.isBusy, (busy, was) => {
   if (was && !busy && chat.conversationId && video.project) video.loadProject(chat.conversationId)
@@ -759,6 +775,18 @@ watch(
 /* Drawer styles live in ChatHistoryDrawer.vue. */
 
 .chat-body { flex: 1; min-height: 0; }
+.chat-not-found { display: flex; align-items: center; justify-content: center; height: 100%; padding: 24px 16px; }
+.chat-not-found__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.chat-not-found__btn {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: transparent;
+  color: var(--text-primary); font-size: var(--text-sm); text-decoration: none; cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.chat-not-found__btn:hover { border-color: var(--primary); color: var(--primary); }
+.chat-not-found__btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.chat-not-found__btn--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.chat-not-found__btn--primary:hover { color: #fff; filter: brightness(1.05); }
 /* The welcome composer grows with video settings and references. Give it its own scroll area:
    the outer split intentionally clips overflow, while the message list owns scrolling in a thread. */
 .chat-body.welcome-scroll { overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }

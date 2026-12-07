@@ -6,6 +6,7 @@
 // Every address must be same-origin or served with CORS: a picture from another origin without it cannot become a
 // WebGL texture (the browser refuses a "tainted" source).
 
+import { withLinkWorkspace } from '@/services/activeWorkspace'
 import { parseCube } from './ffmpegMath'
 
 const RATE_LIMITS = [0.0625, 16]
@@ -152,7 +153,7 @@ export class MediaSources {
     if (!l) {
       l = { loading: true }
       this.luts.set(url, l)
-      fetch(url, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      fetch(withLinkWorkspace(url), { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(text => { const lut = parseCube(text); lut.key = url; l.lut = lut })
         .catch(e => { l.error = e.message || 'The LUT could not be read.' })
         .finally(() => { l.loading = false; this.onChange() })

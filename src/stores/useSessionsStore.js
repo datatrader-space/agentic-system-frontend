@@ -10,7 +10,6 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
 import { ChatConnection } from '../services/chatService'
-import { activeWorkspaceId } from '../utils/activeWorkspace'
 
 export const SESSION_STATES = ['needs_input', 'working', 'done', 'failed', 'stopped']
 
@@ -191,7 +190,6 @@ export const useSessionsStore = defineStore('sessions', {
       if (_conn) return
       _conn = new ChatConnection(null, {
         onEvent: (evt) => this._onEvent(evt),
-        workspaceId: activeWorkspaceId,
         onOpen: () => { this.live = true },
         onClose: () => { this.live = false },
         // Back after a gap: frames sent meanwhile were missed, so the list is read again.

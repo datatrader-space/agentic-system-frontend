@@ -2,7 +2,7 @@
   <section class="vsp" aria-labelledby="vsp-title" data-test="video-studio-projects">
     <header class="vsp-head">
       <div class="vsp-head-text">
-        <p class="vsp-eyebrow">YOUR WORKSPACE</p><h1 id="vsp-title">A home for every story.</h1>
+        <p class="vsp-eyebrow" data-test="vsp-workspace-name"><span class="vsp-sr">Workspace: </span>{{ workspaceName ? workspaceName.toUpperCase() : 'YOUR WORKSPACE' }}</p><h1 id="vsp-title">A home for every story.</h1>
         <p class="vsp-sub">Keep the brief, assets and versions together. Share a project with your team, review it together, and open it to continue with your agent.</p>
       </div>
       <button type="button" class="vsp-btn primary" data-test="vsp-new" @click="createDialog.showModal()">＋ New project</button>
@@ -13,10 +13,9 @@
         <button v-for="t in scopes" :key="t.value" type="button" role="tab" class="vsp-tab" :class="{ on: scope === t.value }" :aria-selected="scope === t.value ? 'true' : 'false'" :data-test="`vsp-scope-${t.value}`" @click="setScope(t.value)">{{ t.label }}</button>
       </div>
 
-      <section v-if="scope !== 'trash' && workspaces.length" class="vsp-folders" aria-label="Folders" data-test="vsp-folders">
+      <!-- The folders of the ACTIVE workspace (ADM-1418); another workspace is opened in the workspace switcher. -->
+      <section v-if="scope !== 'trash' && workspaceId" class="vsp-folders" aria-label="Folders" data-test="vsp-folders">
         <div class="vsp-folder-bar">
-          <label v-if="workspaces.length > 1 || !workspaceId" class="vsp-ws"><span class="vsp-sr">Workspace</span>
-            <select :value="workspaceId" data-test="vsp-workspace" @change="chooseWorkspace($event.target.value)"><option v-if="!workspaceId" value="" disabled>Choose a workspace</option><option v-for="w in workspaces" :key="w.id" :value="String(w.id)">{{ w.name }}</option></select></label>
           <button type="button" class="vsp-chip" :class="{ on: folderFilter === '' }" :aria-pressed="folderFilter === '' ? 'true' : 'false'" @click="pickFolder('')">All</button>
           <button type="button" class="vsp-chip" :class="{ on: folderFilter === 'none' }" :aria-pressed="folderFilter === 'none' ? 'true' : 'false'" @click="pickFolder('none')">Not in a folder</button>
           <button v-for="f in sortedFolders" :key="f.folder_id" type="button" class="vsp-chip" :class="{ on: folderFilter === String(f.folder_id) }" :aria-pressed="folderFilter === String(f.folder_id) ? 'true' : 'false'" data-test="vsp-folder" @click="pickFolder(String(f.folder_id))">
@@ -118,8 +117,8 @@ const error = ref('')
 const q = ref('')
 const scopes = [{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'shared', label: 'Shared with me' }, { value: 'trash', label: 'Trash' }]
 const scope = ref('all')
-// The workspace the Studio menu shows, kept in step with it (ISSUE-19): its folders are the ones listed here.
-const { workspaces, workspaceId, loadWorkspaces, chooseWorkspace } = useStudioWorkspace({ onChange: () => { folderFilter.value = ''; loadFolders(); load() } })
+// The active workspace (ISSUE-19, ADM-1418): its folders are the ones listed here.
+const { workspaceId, workspaceName } = useStudioWorkspace({ onChange: () => { folderFilter.value = ''; loadFolders(); load() } })
 const folders = ref([]), folderFilter = ref('')
 const folderForm = ref(null), folderBusy = ref(false), folderError = ref(''), confirmFolderDelete = ref(false), folderName = ref(null)
 const sharing = ref(null), busyId = ref(''), actionError = ref(''), confirmTrash = ref(''), confirmPurge = ref('')
@@ -215,7 +214,6 @@ const restore = (p) => act(p, () => share.restore(p.project_id), 'The project co
 const purge = (p) => act(p, () => share.purge(p.project_id), 'The project could not be deleted.')
 onMounted(async () => {
   load()
-  await loadWorkspaces()
   await loadFolders()
 })
 </script>
@@ -276,7 +274,7 @@ onMounted(async () => {
 .vsp-tab{min-height:44px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--vm-ink-soft);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
 .vsp-tab:hover{color:var(--vm-ink)}.vsp-tab.on{color:var(--vm-ink);border-bottom-color:var(--vm-violet)}
 .vsp-folders{display:grid;gap:10px}.vsp-folder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.vsp-ws select,.vsp-move select,.vsp-folder-form input[type=text]{min-height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--vm-line);border-radius:6px;background:var(--vm-surface);color:var(--vm-ink);font:inherit;font-size:13px}
+.vsp-move select,.vsp-folder-form input[type=text]{min-height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--vm-line);border-radius:6px;background:var(--vm-surface);color:var(--vm-ink);font:inherit;font-size:13px}
 .vsp-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--vm-line);border-radius:999px;background:transparent;color:var(--vm-ink-soft);font:inherit;font-size:12.5px;cursor:pointer}
 .vsp-chip svg{width:14px;height:14px}.vsp-chip small{font-size:11px;color:var(--vm-ink-faint);font-variant-numeric:tabular-nums}
 .vsp-chip:hover{color:var(--vm-ink);background:var(--vm-surface)}.vsp-chip.on{color:var(--vm-ink);background:var(--vm-primary-soft);border-color:var(--vm-primary-line)}.vsp-chip.add{border-style:dashed}
@@ -299,5 +297,5 @@ onMounted(async () => {
 .vsp-create-in{color:var(--vm-ink-soft)!important}
 .vsp-more{justify-self:center;min-height:44px}.vsp-more:disabled{opacity:.6;cursor:progress}
 .vsp-tab:focus-visible,.vsp-chip:focus-visible,.vsp-link:focus-visible,select:focus-visible,.vsp-item a:focus-visible{outline:2px solid var(--vs-accent-ink,var(--vm-link));outline-offset:2px}
-@media(max-width:640px){.vsp-tabs{gap:0}.vsp-tab{flex:1 1 auto;padding:0 8px}.vsp-chip{min-height:44px}.vsp-card-actions .vsp-btn,.vsp-move select{min-height:44px}.vsp-ws select,.vsp-folder-form input[type=text]{font-size:16px;min-height:44px}}
+@media(max-width:640px){.vsp-tabs{gap:0}.vsp-tab{flex:1 1 auto;padding:0 8px}.vsp-chip{min-height:44px}.vsp-card-actions .vsp-btn,.vsp-move select{min-height:44px}.vsp-folder-form input[type=text]{font-size:16px;min-height:44px}}
 </style>

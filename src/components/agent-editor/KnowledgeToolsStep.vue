@@ -482,6 +482,7 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { usePoller } from '@/composables/usePoller'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
+import { socketUrl } from '@/services/activeWorkspace'
 import { ago } from '../dashboard/time'
 import { useEditorShell } from '../../composables/editorShell'
 import AddWebsiteSourceModal from '../knowledge/AddWebsiteSourceModal.vue'
@@ -892,8 +893,7 @@ const kbWs = reconnectingSocket({
 })
 let kbWsAgentId = null
 function kbWsUrl(id) {
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}/ws/knowledge-index/${id}/`
+  return socketUrl(`/ws/knowledge-index/${id}/`)
 }
 function connectKbWs() {
   const id = agentId.value

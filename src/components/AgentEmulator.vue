@@ -268,6 +268,7 @@ import { useAgentTimeline } from '../composables/useAgentTimeline'
 import api from '../services/api'
 import MemoryChips from './chat/MemoryChips.vue'
 import { mergeSavedMemories, normalizeTodos } from '@/stores/useChatStore'
+import { socketUrl, noteSocketClose } from '../services/activeWorkspace'
 import { fmtTokens, fmtCost, shownCost } from '../composables/tokens'
 import VoiceNoteMic from './chat/VoiceNoteMic.vue'
 import VoiceNotePlayer from './chat/VoiceNotePlayer.vue'
@@ -596,12 +597,11 @@ function renderMarkdown(text) {
 function wsUrl() {
   // Same-origin (dev: Vite proxies /ws -> backend). Session cookie authenticates;
   // agentId pins the agent server-side.
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
   // General agent chat (no repository) → dedicated /ws/chat/agent/ route. ?surface=builder opts THIS
   // surface (the agent-builder emulator/debug view) into the 'builder' stream tier — raw tool names +
   // args previews. The owner-facing New Chat omits it and gets the 'user' tier (friendly labels). Server
   // still verifies the user is the authenticated owner before honoring the marker.
-  return `${scheme}://${window.location.host}/ws/chat/agent/?surface=builder`
+  return socketUrl('/ws/chat/agent/', { params: { surface: 'builder' } })
 }
 
 function closeSocket() {
@@ -633,7 +633,8 @@ function connect() {
         try { sock.send(JSON.stringify({ type: 'resume', conversation_id: conversationId.value })) } catch (e) { /* noop */ }
       }
     }
-    sock.onclose = () => {
+    sock.onclose = (event) => {
+      noteSocketClose(event)
       connected.value = false
       // The in-flight turn (if any) is gone the moment the socket drops — the backend won't
       // resume it after a reload/crash. Finalize the streaming bubble so it can't spin

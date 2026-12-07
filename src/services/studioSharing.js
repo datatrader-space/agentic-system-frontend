@@ -59,12 +59,6 @@ export const sharing = {
   setMemberSpend: (wsId, userId, body) => api.put(`/billing/workspaces/${enc(wsId)}/member-spend/${enc(userId)}/`, body),
 }
 
-/** The person's workspaces (GET /api/v2/workspaces/ answers a list). */
-export async function myWorkspaces() {
-  const { data } = await api.get('/v2/workspaces/')
-  return Array.isArray(data) ? data : (data?.results || data?.workspaces || [])
-}
-
 // How a person is named in the Studio's project pages (ISSUE-15): "You" for the signed-in person, their display name
 // when the server sends one, and their email only as the secondary line. The server's `name` is the person's full
 // name, else their username, which is often their email address: an email in `name` is shown once, as the email.

@@ -50,6 +50,29 @@ describe('ChatConnection reconnect', () => {
     expect(onError.mock.calls.flat().some((m) => /refresh/i.test(String(m)))).toBe(false)
   })
 
+  // ADM-1418: a refused socket is accepted and closed at once with its code so the page receives it; that open is no
+  // success, so the backoff keeps growing (never a tight reconnect loop).
+  it('a refusal close (4401/4403) right after the open keeps the backoff growing', () => {
+    const conn = new ChatConnection(null, {})
+    conn.connect(0)
+    sockets[0].fail()
+    vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    sockets[1].fail()
+    vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    expect(conn._reconnectAttempts).toBe(2)
+    sockets[2].readyState = 1
+    sockets[2].onopen?.()
+    expect(conn._reconnectAttempts).toBe(0)
+    sockets[2].readyState = 3
+    sockets[2].onclose?.({ code: 4403 })
+    expect(conn._reconnectAttempts).toBe(3)       // went on from 2, not back to 1
+    vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    sockets[3].open()
+    sockets[3].readyState = 3
+    sockets[3].onclose?.({ code: 1006 })          // a drop after a real open: a fresh backoff, as before
+    expect(conn._reconnectAttempts).toBe(1)
+  })
+
   it('reports "lost" after a few failures in a row, and "open" when it is back', () => {
     const onConnectionState = vi.fn()
     const conn = new ChatConnection(null, { onConnectionState })

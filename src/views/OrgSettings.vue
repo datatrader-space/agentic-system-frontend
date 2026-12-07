@@ -19,8 +19,22 @@
       </div>
     </div>
 
+    <!-- Another organization than the active one: it is opened first (a workspace switch), never called from here -->
+    <div v-if="scope !== 'active'" class="settings-layout settings-layout--scope">
+      <div v-if="scope === 'checking' || scope === 'switching'" class="loading-row" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        {{ scope === 'switching' ? 'Opening this organisation…' : 'Loading…' }}
+      </div>
+      <LoadError
+        v-else
+        title="You can't manage this organisation here"
+        message="None of your workspaces belongs to this organisation. Ask its owner or an admin to invite you, or pick one of your workspaces in the switcher."
+        :retryable="false"
+      />
+    </div>
+
     <!-- Layout -->
-    <div class="settings-layout">
+    <div v-else class="settings-layout">
       <!-- Sidebar Tabs -->
       <aside class="settings-sidebar">
         <nav>
@@ -37,7 +51,7 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="sidebar-group">
+          <div v-if="canManage" class="sidebar-group">
             <div class="sidebar-label">Platform</div>
             <button
               v-for="tab in platformTabs"
@@ -51,7 +65,7 @@
               <span v-if="tab.soon" class="soon-dot"></span>
             </button>
           </div>
-          <div class="sidebar-group">
+          <div v-if="isOwner" class="sidebar-group">
             <div class="sidebar-label">Admin</div>
             <button
               class="settings-tab settings-tab--danger"
@@ -72,18 +86,22 @@
           <h2 class="settings-section-title">General</h2>
           <LoadError v-if="orgError" compact title="Couldn't load this organisation" :message="orgError" @retry="load" />
           <div v-else class="settings-card">
+            <p v-if="org && !canManage" class="readonly-note" role="note">
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/></svg>
+              You are a {{ myRole || 'member' }} of this organisation. Only its owner or an admin can change these settings.
+            </p>
             <div class="form-row">
-              <label>Organisation Name</label>
-              <input v-model="form.name" class="settings-input" placeholder="Acme Corp" />
+              <label for="org-settings-name">Organisation Name</label>
+              <input id="org-settings-name" v-model="form.name" class="settings-input" placeholder="Acme Corp" :readonly="!canManage" />
             </div>
             <div class="form-row">
-              <label>Slug</label>
+              <label for="org-settings-slug">Slug</label>
               <div class="input-prefix-wrap">
                 <span class="input-prefix">app.system/</span>
-                <input v-model="form.slug" class="settings-input settings-input--prefix" placeholder="acme-corp" />
+                <input id="org-settings-slug" v-model="form.slug" class="settings-input settings-input--prefix" placeholder="acme-corp" :readonly="!canManage" />
               </div>
             </div>
-            <div class="settings-card-footer">
+            <div v-if="canManage" class="settings-card-footer">
               <button class="btn-primary" @click="saveGeneral" :disabled="saving">
                 {{ saving ? 'Saving…' : 'Save Changes' }}
               </button>
@@ -95,14 +113,14 @@
         <section v-if="activeTab === 'members'" class="settings-section">
           <div class="section-header-row">
             <h2 class="settings-section-title">Members <span class="count-badge">{{ members.length }}</span></h2>
-            <button class="btn-primary btn-sm" @click="showInvite = !showInvite">
+            <button v-if="canManage" class="btn-primary btn-sm" @click="showInvite = !showInvite">
               <svg viewBox="0 0 20 20" fill="currentColor" class="btn-icon"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd"/></svg>
               Invite
             </button>
           </div>
 
           <!-- Invite Row -->
-          <div v-if="showInvite" class="invite-row">
+          <div v-if="canManage && showInvite" class="invite-row">
             <input v-model="inviteName" type="text" maxlength="150" class="settings-input" placeholder="Their name" autocomplete="off" @keydown.enter="inviteMember" />
             <input v-model="inviteEmail" type="email" class="settings-input" placeholder="colleague@company.com" @keydown.enter="inviteMember" />
             <select v-model="inviteRole" class="settings-select">
@@ -137,7 +155,7 @@
                 <span class="member-email">{{ m.email || m.user?.email }}</span>
               </div>
               <span class="role-badge" :class="`role-${m.role}`">{{ m.role }}</span>
-              <div class="member-actions">
+              <div v-if="canManage" class="member-actions">
                 <select
                   v-if="m.role !== 'owner'"
                   :value="m.role"
@@ -158,7 +176,7 @@
           </div>
 
           <!-- Pending Invites -->
-          <div v-if="pendingInvites.length" style="margin-top: 24px;">
+          <div v-if="canManage && pendingInvites.length" style="margin-top: 24px;">
             <h3 class="settings-section-title" style="font-size: 15px; margin-bottom: 12px;">Pending Invites <span class="count-badge">{{ pendingInvites.length }}</span></h3>
             <div class="settings-card">
               <div
@@ -191,7 +209,7 @@
         <section v-if="activeTab === 'workspaces'" class="settings-section">
           <div class="section-header-row">
             <h2 class="settings-section-title">Workspaces <span class="count-badge">{{ workspaces.length }}</span></h2>
-            <button class="btn-primary btn-sm" @click="showCreateWs = true">
+            <button v-if="canCreateWorkspace" class="btn-primary btn-sm" @click="showCreateWs = true">
               <svg viewBox="0 0 20 20" fill="currentColor" class="btn-icon"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd"/></svg>
               New Workspace
             </button>
@@ -231,7 +249,7 @@
         </section>
 
         <!-- ─── Billing (Placeholder) ─────────────────── -->
-        <section v-if="activeTab === 'billing'" class="settings-section">
+        <section v-if="activeTab === 'billing' && canManage" class="settings-section">
           <h2 class="settings-section-title">Billing & Usage</h2>
           <div class="placeholder-card">
             <div class="placeholder-icon">💳</div>
@@ -265,7 +283,7 @@
         </section>
 
         <!-- ─── API Keys (Placeholder) ────────────────── -->
-        <section v-if="activeTab === 'api-keys'" class="settings-section">
+        <section v-if="activeTab === 'api-keys' && canManage" class="settings-section">
           <h2 class="settings-section-title">API Keys</h2>
           <div class="placeholder-card">
             <div class="placeholder-icon">🔑</div>
@@ -299,7 +317,7 @@
         </section>
 
         <!-- ─── Security (Placeholder) ────────────────── -->
-        <section v-if="activeTab === 'security'" class="settings-section">
+        <section v-if="activeTab === 'security' && canManage" class="settings-section">
           <h2 class="settings-section-title">Security</h2>
           <div class="placeholder-card">
             <div class="placeholder-icon">🛡️</div>
@@ -326,7 +344,7 @@
         </section>
 
         <!-- ─── Danger Zone ───────────────────────────── -->
-        <section v-if="activeTab === 'danger'" class="settings-section">
+        <section v-if="activeTab === 'danger' && isOwner" class="settings-section">
           <h2 class="settings-section-title settings-section-title--danger">Danger Zone</h2>
           <div class="danger-card">
             <div class="danger-item">
@@ -386,11 +404,16 @@ import { useRoute } from 'vue-router'
 import tenancyApi from '../services/tenancyApi'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
+import { useWorkspace } from '@/composables/useWorkspace'
 import LoadError from '@/components/common/LoadError.vue'
 import OrgSsoSettings from '@/components/org/OrgSsoSettings.vue'
 
 const route = useRoute()
 const orgSlug = computed(() => route.params.orgSlug)
+// ADM-1418: an organization's settings are managed in the ACTIVE organization only (the server answers 403
+// organization_not_active otherwise). 'checking' | 'active' | 'switching' | 'none' (useWorkspace ensureActiveOrg).
+const { ensureActiveOrg } = useWorkspace()
+const scope = ref('checking')
 
 const org           = ref(null)
 const members       = ref([])
@@ -423,6 +446,23 @@ function errText(err, fallback) {
 
 const activeTab = ref(route.params.tab || 'general')
 
+// The person's role in this organisation (the org API's `my_role`). The page offers only what that role may do; the
+// server still checks every write. Member (or any other role): a read-only view. Admin: everything except deleting the
+// organisation and transferring ownership. Owner: everything. Unknown until the org loads: nothing (fail closed).
+const myRole = computed(() => org.value?.my_role || null)
+const isOwner = computed(() => myRole.value === 'owner')
+const canManage = computed(() => myRole.value === 'owner' || myRole.value === 'admin')
+// tenancy/services.py WORKSPACE_CREATE_ROLES: an owner, an admin or a member may create a workspace.
+const canCreateWorkspace = computed(() => ['owner', 'admin', 'member'].includes(myRole.value))
+const MANAGE_TABS = new Set(['billing', 'api-keys', 'security'])
+// A tab the role may not open (an address like /settings/danger) falls back to General once the role is known.
+watch(myRole, (role) => {
+  if (!role) return
+  if ((MANAGE_TABS.has(activeTab.value) && !canManage.value) || (activeTab.value === 'danger' && !isOwner.value)) {
+    activeTab.value = 'general'
+  }
+})
+
 const orgTabs = [
   { key: 'general',    label: 'General',    icon: '<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.062 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>' },
   { key: 'members',    label: 'Members',    icon: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/></svg>' },
@@ -450,6 +490,7 @@ async function load() {
     org.value = r.data
     form.value = { name: r.data.name, slug: r.data.slug }
     orgError.value = ''
+    if (activeTab.value === 'members') loadInvites()   // needs the role: only an owner or admin reads them
   } catch (err) {
     orgError.value = errText(err, 'Check your connection and try again.')
   }
@@ -480,6 +521,7 @@ async function loadWorkspaces() {
 }
 
 async function saveGeneral() {
+  if (!canManage.value) return
   saving.value = true
   try {
     await tenancyApi.updateOrg(orgSlug.value, form.value)
@@ -512,6 +554,7 @@ async function inviteMember() {
 }
 
 async function loadInvites() {
+  if (!canManage.value) return               // the pending invitations are an owner's and admins' list
   try {
     const r = await tenancyApi.getOrgInvites(orgSlug.value)
     pendingInvites.value = (r.data?.results ?? r.data ?? []).map(i => ({ ...i, _resending: false }))
@@ -593,6 +636,7 @@ async function removeMember(m) {
 }
 
 async function deleteOrg() {
+  if (!isOwner.value) return
   if (!(await confirm({ title: 'Delete organisation?', message: `Permanently delete "${org.value?.name}"? This cannot be undone.`, confirmText: 'Delete', danger: true }))) return
   deleting.value = true
   try {
@@ -605,15 +649,32 @@ async function deleteOrg() {
 }
 
 watch(activeTab, (tab) => {
+  if (scope.value !== 'active') return
   if (tab === 'members' && !members.value.length) { loadMembers(); loadInvites() }
   if (tab === 'workspaces' && !workspaces.value.length) loadWorkspaces()
 })
 
-onMounted(() => {
+// The org must be the active one before any of its APIs is called; another org the person has a workspace in is
+// opened (the page loads again at this address), one they have none in shows the not-allowed state.
+async function open() {
+  scope.value = 'checking'
+  org.value = null
+  members.value = []
+  workspaces.value = []
+  pendingInvites.value = []
+  const slug = orgSlug.value
+  const result = await ensureActiveOrg(slug)
+  if (slug !== orgSlug.value) return            // the address changed meanwhile: that run decides
+  scope.value = result
+  if (result !== 'active') return
   load()
-  if (activeTab.value === 'members') { loadMembers(); loadInvites() }
+  if (activeTab.value === 'members') loadMembers()       // the invitations follow once load() knows the role
   if (activeTab.value === 'workspaces') loadWorkspaces()
-})
+}
+
+watch(orgSlug, (next, prev) => { if (next !== prev) open() })
+
+onMounted(open)
 </script>
 
 <style scoped>
@@ -652,6 +713,7 @@ onMounted(() => {
 
 /* Layout */
 .settings-layout { display: flex; max-width: 1100px; margin: 0 auto; padding: 32px 40px; gap: 32px; }
+.settings-layout--scope { display: block; max-width: 640px; }
 
 /* Sidebar */
 .settings-sidebar { width: 200px; flex-shrink: 0; }
@@ -892,6 +954,11 @@ onMounted(() => {
 
 .loading-row { display: flex; align-items: center; gap: 10px; padding: 20px; color: var(--vm-ink-faint); font-size: 13px; }
 .empty-state { padding: 24px 20px; text-align: center; color: var(--vm-ink-faint); font-size: 13px; }
+.readonly-note {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px;
+  font-size: 13px; line-height: 1.5; color: var(--vm-ink-soft, var(--vm-ink));
+}
+.readonly-note svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; color: var(--vm-ink-faint); }
 .spinner {
   width: 16px; height: 16px;
   border: 2px solid rgba(139,92,246,0.3);

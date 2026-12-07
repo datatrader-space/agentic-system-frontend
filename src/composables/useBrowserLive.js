@@ -10,6 +10,7 @@
 // What comes back is handed to the caller as plain callbacks. Nothing here touches the DOM or a store, so
 // it can be tested with a fake WebSocket.
 import { parseFrame } from '../utils/browserLive'
+import { socketUrl, noteSocketClose } from '../services/activeWorkspace'
 
 const RETRY_FIRST_MS = 1000
 const RETRY_MAX_MS = 15000
@@ -20,8 +21,7 @@ const INPUT_BATCH_MAX = 48
 const FINAL_CODES = new Set([4401, 4403, 4404])
 
 export function liveUrl(sessionId, loc = window.location) {
-  const proto = loc.protocol === 'https:' ? 'wss' : 'ws'
-  return `${proto}://${loc.host}/ws/browser/${encodeURIComponent(sessionId)}/live/`
+  return socketUrl(`/ws/browser/${encodeURIComponent(sessionId)}/live/`, { loc, env: {} })
 }
 
 /**
@@ -77,6 +77,7 @@ export function createBrowserLive(handlers = {}, { WebSocketImpl } = {}) {
     }
     ws.onclose = (ev) => {
       if (ws !== socket) return
+      noteSocketClose(ev)
       socket = null
       if (closedByUs) { emit('onStatus', 'closed'); return }
       if (FINAL_CODES.has(ev && ev.code)) { closedByUs = true; emit('onEnd', 'denied'); return }

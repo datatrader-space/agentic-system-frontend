@@ -16,6 +16,13 @@ const api = vi.hoisted(() => ({
   billingAutoTopUpOff: vi.fn(),
   billingAutoTopUpRemoveCard: vi.fn(),
   billingAutoTopUpOffLink: vi.fn(),
+  billingUsage: vi.fn(() => Promise.resolve({ data: { groups: [], total_charged_usd: '0.00' } })),
+  billingSetOrgLimit: vi.fn(),
+  billingSetWorkspaceLimit: vi.fn(),
+  billingMemberSpend: vi.fn(() => Promise.resolve({ data: { can_manage: true, members: [
+    { user: { id: 5, name: 'Ben', email: 'ben@x.com' }, role: 'member', spent_usd: '2.00', held_usd: '0.00',
+      monthly_limit_usd: null, paused: false }] } })),
+  billingSetMemberLimit: vi.fn(),
 }))
 vi.mock('../services/api', () => ({ default: api }))
 vi.mock('../composables/useNotify', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
@@ -24,9 +31,18 @@ vi.mock('../composables/useConfirm', () => ({ confirm }))
 
 import Billing from './Billing.vue'
 
+const OWNER = { id: 3, name: 'Acme', is_personal: false, role: 'owner', can_top_up: true, can_read_org: true,
+  can_read_workspace: true, can_manage_limits: true }
+const LIMITS = {
+  month: '2026-12',
+  organization: { monthly_limit_usd: '100.00', used_usd: '12.00', can_manage: true },
+  workspace: { monthly_limit_usd: null, paused: false, used_usd: '4.00', can_manage: true },
+  member: { monthly_limit_usd: '10.00', paused: false, used_usd: '1.50' },
+}
 const wallet = (balance, extra = {}) => ({ data: {
   wallet: { balance_usd: balance, balance_exact_usd: balance, held_usd: '0.00', available_usd: balance },
   settings: { min_topup_usd: '5.00', max_topup_usd: '500.00', preset_amounts: [5, 10, 25, 50], low_balance_usd: '1.00' },
+  organization: OWNER, workspace: { id: 9, name: 'Design' }, limits: LIMITS,
   payments_configured: true, topups: [], ...extra } })
 
 // GET /api/billing/auto-topup/ (ADM-1436): off and never set up unless a test says otherwise.
@@ -74,7 +90,7 @@ describe('Billing', () => {
     w = mount(Billing); await flushPromises()
     await w.findAll('.preset')[2].trigger('click')                  // $25
     expect(w.find('button[type="submit"]').text()).toContain('Add $25')
-    await w.find('form').trigger('submit')
+    await w.find('form.topup').trigger('submit')
     expect(api.billingTopUp).toHaveBeenCalledWith('25')
     expect(w.find('.balance').text()).toBe('$3.00')
   })
@@ -106,6 +122,75 @@ describe('Billing', () => {
     expect(api.billingTopUpStatus).toHaveBeenCalledWith('7')
     expect(w.text()).toContain('$10.00 was added to your balance.')
     expect(w.find('.balance').text()).toBe('$11.00')
+  })
+
+  it('names the organization that pays and the active workspace', async () => {
+    api.billingWallet.mockResolvedValue(wallet('3.00'))
+    w = mount(Billing); await flushPromises()
+    expect(w.find('[data-test="scope-line"]').text()).toContain('Acme')
+    expect(w.find('[data-test="scope-line"]').text()).toContain('Design')
+  })
+
+  it('a member sees no top-up form and only their own spend', async () => {
+    const member = { ...OWNER, role: 'member', can_top_up: false, can_read_org: false, can_read_workspace: false,
+      can_manage_limits: false }
+    api.billingWallet.mockResolvedValue(wallet('3.00', { organization: member, limits: {
+      ...LIMITS, organization: { monthly_limit_usd: null, used_usd: null, can_manage: false },
+      workspace: { ...LIMITS.workspace, can_manage: false } } }))
+    w = mount(Billing); await flushPromises()
+    expect(w.find('form.topup').exists()).toBe(false)
+    expect(w.find('[data-test="no-topup"]').text()).toContain('Ask one of them')
+    expect(api.billingEntries).toHaveBeenCalledWith(expect.objectContaining({ scope: 'mine' }))
+    expect(api.billingUsage).toHaveBeenCalledWith(expect.objectContaining({ scope: 'mine' }))
+    expect(w.find('#org-limit').exists()).toBe(false)
+    expect(w.find('#ws-limit').exists()).toBe(false)
+  })
+
+  it('an owner reads the whole organization and switches to this workspace', async () => {
+    api.billingWallet.mockResolvedValue(wallet('3.00'))
+    w = mount(Billing); await flushPromises()
+    expect(api.billingEntries).toHaveBeenCalledWith(expect.objectContaining({ scope: 'org' }))
+    const chip = w.findAll('[data-test="usage"] .chip').find(c => c.text() === 'This workspace')
+    await chip.trigger('click'); await flushPromises()
+    expect(api.billingUsage).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'workspace' }))
+    expect(api.billingEntries).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'workspace' }))
+  })
+
+  it('an owner saves the workspace limit and is told when the server refuses it', async () => {
+    api.billingWallet.mockResolvedValue(wallet('3.00'))
+    api.billingSetWorkspaceLimit.mockRejectedValueOnce({ response: { data: {
+      detail: "A workspace's limit cannot be above its organization's ($100.00)." } } })
+    w = mount(Billing); await flushPromises()
+    await w.find('#ws-limit').setValue('150')
+    await w.findAll('.limit-edit')[1].trigger('submit'); await flushPromises()
+    expect(api.billingSetWorkspaceLimit).toHaveBeenCalledWith('150', false)
+    expect(w.text()).toContain('cannot be above its organization')
+    api.billingSetWorkspaceLimit.mockResolvedValueOnce({ data: { limits: {
+      ...LIMITS, workspace: { ...LIMITS.workspace, monthly_limit_usd: '50.00' } } } })
+    await w.find('#ws-limit').setValue('50')
+    await w.findAll('.limit-edit')[1].trigger('submit'); await flushPromises()
+    expect(w.find('[data-test="limits"]').text()).toContain('$50.00 a month')
+  })
+
+  it('an owner sets the limit of a member in the active workspace', async () => {
+    api.billingWallet.mockResolvedValue(wallet('3.00'))
+    api.billingSetMemberLimit.mockResolvedValue({ data: { user: { id: 5, name: 'Ben', email: 'ben@x.com' },
+      spent_usd: '2.00', held_usd: '0.00', monthly_limit_usd: '20.00', paused: true } })
+    w = mount(Billing); await flushPromises()
+    expect(api.billingMemberSpend).toHaveBeenCalledWith(9)
+    await w.find('#member-limit-5').setValue('20')
+    await w.find('[data-test="members"] input[type="checkbox"]').setValue(true)
+    await w.find('[data-test="members"] form').trigger('submit'); await flushPromises()
+    expect(api.billingSetMemberLimit).toHaveBeenCalledWith(9, 5, '20', true)
+    expect(w.find('[data-test="members"]').text()).toContain('$20.00 a month')
+  })
+
+  it('a member never asks for the spend of the other members', async () => {
+    api.billingWallet.mockResolvedValue(wallet('3.00', { organization: { ...OWNER, role: 'member', can_top_up: false,
+      can_read_org: false, can_read_workspace: false, can_manage_limits: false } }))
+    w = mount(Billing); await flushPromises()
+    expect(api.billingMemberSpend).not.toHaveBeenCalled()
+    expect(w.find('[data-test="members"]').exists()).toBe(false)
   })
 })
 

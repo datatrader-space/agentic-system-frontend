@@ -24,7 +24,7 @@ vi.mock('../../composables/useNotify', () => ({ notify: notifyMock }))
 import AdminBilling from './AdminBilling.vue'
 
 const summary = { group_by: 'user', total_charged_usd: '0.7', total_cost_usd: '0.56', total_margin_usd: '0.14',
-  groups: [{ key: { wallet__user_id: 7, wallet__user__username: 'ben', wallet__user__email: 'ben@x.com' }, count: 1,
+  groups: [{ key: { acting_user_id: 7, acting_user__username: 'ben', acting_user__email: 'ben@x.com' }, count: 1,
     charged_usd: '0.5', cost_usd: '0.4', margin_usd: '0.1', prompt_tokens: 100, completion_tokens: 50 }] }
 const charge = { id: 31, created_at: '2026-10-27T10:00:00Z', kind: 'charge', usage_kind: 'llm', user_id: 7, username: 'ben',
   email: 'ben@x.com', amount_usd: '-0.5', provider_cost_usd: '0.4', markup: '1.25', balance_after_usd: '0.5',
@@ -43,8 +43,8 @@ beforeEach(() => {
   api.billingAdminCharges.mockResolvedValue({ data: { charges: [charge], next_before: null } })
   api.billingAdminSettings.mockResolvedValue({ data: { settings: settings() } })
   api.billingAdminSaveSettings.mockResolvedValue({ data: { settings: settings() } })
-  api.billingAdminWallets.mockResolvedValue({ data: { wallets: [{ wallet_id: 1, user_id: 7, username: 'ben', email: 'ben@example.test', balance_usd: '0.00000017', held_usd: '2' }], next_before: null } })
-  api.billingAdminWallet.mockResolvedValue({ data: { user: { id: 7, username: 'ben', email: 'ben@example.test' }, wallet: { balance_usd: '0.00000017' }, entries: [charge], holds: [], next_before: null } })
+  api.billingAdminWallets.mockResolvedValue({ data: { wallets: [{ wallet_id: 1, organization: { id: 4, name: 'ben', is_personal: false }, owner_id: 7, username: 'ben', email: 'ben@example.test', balance_usd: '0.00000017', held_usd: '2' }], next_before: null } })
+  api.billingAdminWallet.mockResolvedValue({ data: { wallet_id: 1, organization: { id: 4, name: 'ben', is_personal: false }, owner_id: 7, username: 'ben', email: 'ben@example.test', wallet: { balance_usd: '0.00000017' }, entries: [charge], holds: [], next_before: null } })
   api.billingAdminPricingCoverage.mockResolvedValue({ data: { total: 3, missing: 1, models: [
     { provider_id: 1, model_id: 'paid', name: 'Paid model', status: 'priced', price: { per_item_usd: '0.01' } },
     { provider_id: 1, model_id: 'missing', name: 'Unpriced model', status: 'missing' },
@@ -84,12 +84,12 @@ describe('Admin billing: every cent traced', () => {
     api.billingAdminAdjust.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     w = mount(AdminBilling); await flushPromises()
     await w.find('#tab-wallets').trigger('click'); await flushPromises()
-    await w.find('button[aria-label="Open wallet for ben"]').trigger('click'); await flushPromises()
+    await w.find('button[aria-label="Open wallet of ben"]').trigger('click'); await flushPromises()
     await w.findAll('.adjust input')[0].setValue('5')
     await w.findAll('.adjust input')[1].setValue('Customer service credit')
     await w.find('.adjust').trigger('submit')
     await w.find('.adjust').trigger('submit')
-    expect(api.billingAdminAdjust).toHaveBeenCalledExactlyOnceWith(7, '5', 'Customer service credit')
+    expect(api.billingAdminAdjust).toHaveBeenCalledExactlyOnceWith(1, '5', 'Customer service credit')   // the wallet id
     await w.find('.back').trigger('click')
     finish({ data: {} }); await flushPromises()
     expect(w.find('.wallet-toolbar').exists()).toBe(true)
@@ -119,7 +119,7 @@ describe('Admin billing: every cent traced', () => {
   it('opens wallet details without changing a balance and returns to the list', async () => {
     w = mount(AdminBilling); await flushPromises()
     await w.find('#tab-wallets').trigger('click'); await flushPromises()
-    await w.find('button[aria-label="Open wallet for ben"]').trigger('click'); await flushPromises()
+    await w.find('button[aria-label="Open wallet of ben"]').trigger('click'); await flushPromises()
     expect(w.find('.big').text()).toBe('$0.00000017')
     expect(w.find('.adjust button[type="submit"]').attributes('disabled')).toBeDefined()
     expect(api.billingAdminAdjust).not.toHaveBeenCalled()

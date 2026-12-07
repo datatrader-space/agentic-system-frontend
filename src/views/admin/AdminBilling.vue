@@ -229,22 +229,22 @@
     <section v-if="tab === 'wallets'" id="panel-wallets" class="card admin-surface" role="tabpanel" aria-labelledby="tab-wallets">
       <template v-if="!selected">
         <div class="surface">
-        <div class="section-heading"><div><h3 class="admin-section-title">Workspace wallets</h3><p>Search for a person to review their balance and ledger.</p></div><span class="count-label">{{ wallets.length }} loaded</span></div>
+        <div class="section-heading"><div><h3 class="admin-section-title">Organization wallets</h3><p>One wallet per organization. Search for an organization or its owner to review its balance and ledger.</p></div><span class="count-label">{{ wallets.length }} loaded</span></div>
         <div class="wallet-toolbar"><label class="search">
           <Search :size="16" aria-hidden="true" />
-          <span class="sr-only">Search people</span>
-          <input v-model="q" placeholder="Search by username or email…" @input="debouncedSearch" />
+          <span class="sr-only">Search organizations</span>
+          <input v-model="q" placeholder="Search by organization, owner or email…" @input="debouncedSearch" />
         </label><span class="muted admin-muted">Held funds are reserved for work in progress.</span></div>
         <div v-if="walletsLoading && !wallets.length" class="vm-skel" style="height:120px"></div>
         <div v-else class="table-wrap admin-table-scroll">
           <table class="tbl admin-table">
-            <thead><tr><th>Person</th><th class="num">Balance</th><th class="num">Held</th><th></th></tr></thead>
+            <thead><tr><th>Organization</th><th class="num">Balance</th><th class="num">Held</th><th></th></tr></thead>
             <tbody>
               <tr v-for="w in wallets" :key="w.wallet_id">
-                <td><div class="person-cell"><span class="avatar" aria-hidden="true">{{ (w.username || '?').slice(0, 1).toUpperCase() }}</span><div><strong>{{ w.username }}</strong><div class="muted admin-muted">{{ w.email }}</div></div></div></td>
+                <td><div class="person-cell"><span class="avatar" aria-hidden="true">{{ (orgName(w) || '?').slice(0, 1).toUpperCase() }}</span><div><strong>{{ orgName(w) }}</strong><div class="muted admin-muted">Owner {{ w.username }} · {{ w.email }}</div></div></div></td>
                 <td class="num" :class="{ neg: Number(w.balance_usd) <= 0 }">${{ w.balance_usd }}</td>
                 <td class="num">${{ w.held_usd }}</td>
-                <td class="num"><button class="btn sm" type="button" @click="openWallet(w.user_id)" :aria-label="`Open wallet for ${w.username}`">View wallet <ArrowUpRight :size="14" aria-hidden="true" /></button></td>
+                <td class="num"><button class="btn sm" type="button" @click="openWallet(w.wallet_id)" :aria-label="`Open wallet of ${orgName(w)}`">View wallet <ArrowUpRight :size="14" aria-hidden="true" /></button></td>
               </tr>
               <tr v-if="!wallets.length"><td colspan="4" class="muted admin-muted">No wallets found.</td></tr>
             </tbody>
@@ -258,8 +258,8 @@
         <button class="back" type="button" @click="closeWallet"><ArrowLeft :size="16" aria-hidden="true" /> All wallets</button>
         <div class="who surface">
           <div>
-            <h2 class="admin-section-title">{{ selected.user.username }}</h2>
-            <div class="muted admin-muted">{{ selected.user.email }}</div>
+            <h2 class="admin-section-title">{{ orgName(selected) }}</h2>
+            <div class="muted admin-muted">Owner {{ selected.username }} · {{ selected.email }}</div>
           </div>
           <div><span class="balance-label">Current balance</span><div class="big">${{ selected.wallet.balance_usd }}</div></div>
         </div>
@@ -451,7 +451,8 @@ function signedUsd(v, sign = true) {
   return (n < 0 ? '−' : sign && n > 0 ? '+' : '') + '$' + exactUsd(Math.abs(n))
 }
 const ENTRY_KINDS = ['charge', 'topup', 'refund', 'dispute', 'adjustment', 'starting_credit', 'all']
-const GROUPS = [{ key: 'user', label: 'Person' }, { key: 'usage_kind', label: 'Kind' }, { key: 'model', label: 'Model' },
+const GROUPS = [{ key: 'user', label: 'Person' }, { key: 'organization', label: 'Organization' },
+  { key: 'workspace', label: 'Workspace' }, { key: 'usage_kind', label: 'Kind' }, { key: 'model', label: 'Model' },
   { key: 'provider', label: 'Provider' }, { key: 'agent', label: 'Agent' }, { key: 'conversation', label: 'Chat' },
   { key: 'day', label: 'Day' }]
 const filters = ref({ q: '', user: '', kind: 'charge', usage_kind: '', provider: '', model: '', agent: '',
@@ -479,7 +480,9 @@ function exactUsd(v) {
 }
 function groupLabel(g) {
   const k = g.key || {}
-  if (groupBy.value === 'user') return `${k.wallet__user__username || '?'} (${k.wallet__user__email || 'no email'})`
+  if (groupBy.value === 'user') return `${k.acting_user__username || '?'} (${k.acting_user__email || 'no email'})`
+  if (groupBy.value === 'organization') return k.wallet__organization__name || `Organization ${k.wallet__organization_id}`
+  if (groupBy.value === 'workspace') return k.workspace__name || 'No workspace'
   if (groupBy.value === 'model') return `${k.model_name || '—'} · ${k.provider_type || '—'}`
   if (groupBy.value === 'agent') return k.agent_name || (k.agent_id ? `Agent ${k.agent_id}` : 'No agent')
   if (groupBy.value === 'conversation') return k.conversation_id ? `Chat ${k.conversation_id}` : 'No chat'
@@ -487,7 +490,7 @@ function groupLabel(g) {
 }
 function drill(g) {
   const k = g.key || {}
-  if (groupBy.value === 'user') filters.value.user = k.wallet__user_id
+  if (groupBy.value === 'user') filters.value.user = k.acting_user_id
   else if (groupBy.value === 'usage_kind') filters.value.usage_kind = k.usage_kind || ''
   else if (groupBy.value === 'model') { filters.value.model = k.model_name || ''; filters.value.provider = k.provider_type || '' }
   else if (groupBy.value === 'provider') filters.value.provider = k.provider_type || ''
@@ -626,28 +629,33 @@ async function loadWallets(reset = true) {
   } catch (e) { if (!disposed && request === walletRequest) loadError('wallets', apiError(e, 'Could not load wallets')) } finally { if (request === walletRequest) walletsLoading.value = false }
 }
 function closeWallet() { walletDetailRequest++; selected.value = null }
-async function openWallet(userId) {
+function orgName(w) {
+  const org = w?.organization
+  if (!org) return '(no organization)'
+  return org.is_personal ? `${org.name} (personal)` : org.name
+}
+async function openWallet(walletId) {
   const request = ++walletDetailRequest
   try {
-    const { data } = await api.billingAdminWallet(userId)
+    const { data } = await api.billingAdminWallet(walletId)
     if (disposed || request !== walletDetailRequest) return
     selected.value = data
     adj.value = { amount: '', reason: '' }
   } catch (e) { notify.error(apiError(e, 'Could not open the wallet')) }
 }
 async function moreEntries() {
-  const { data } = await api.billingAdminWallet(selected.value.user.id, { before: selected.value.next_before })
+  const { data } = await api.billingAdminWallet(selected.value.wallet_id, { before: selected.value.next_before })
   selected.value = { ...selected.value, entries: [...selected.value.entries, ...data.entries], next_before: data.next_before }
 }
 async function adjust() {
   if (adjusting.value || !selected.value || !adj.value.amount || !adj.value.reason.trim()) return
-  const userId = selected.value.user.id
+  const walletId = selected.value.wallet_id
   adjusting.value = true
   try {
-    await api.billingAdminAdjust(userId, adj.value.amount, adj.value.reason.trim())
+    await api.billingAdminAdjust(walletId, adj.value.amount, adj.value.reason.trim())
     notify.success('Balance adjusted')
     await loadWallets(true)
-    if (selected.value?.user.id === userId) await openWallet(userId)
+    if (selected.value?.wallet_id === walletId) await openWallet(walletId)
   } catch (e) { notify.error(apiError(e, 'Could not adjust the balance')) } finally { adjusting.value = false }
 }
 // ── Refund a poor render (ADM-1260). The server enforces every rule; the form checks first so a mistake is shown here. ──
@@ -698,7 +706,7 @@ async function releaseHold(h) {
   try {
     await api.billingAdminReleaseHold(h.id)
     notify.success('Hold released')
-    await openWallet(selected.value.user.id)
+    await openWallet(selected.value.wallet_id)
   } catch (e) { notify.error(apiError(e, 'Could not release the hold')) }
 }
 

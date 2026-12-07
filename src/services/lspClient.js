@@ -8,12 +8,12 @@
 // answered by `onRequest`. A closed socket fails every request still waiting, so no caller waits for ever.
 
 import { noteLanguageServer } from '../utils/projectOpenTiming'
+import { socketUrl, noteSocketClose } from './activeWorkspace'
 
-// AADML's address of one of a project's editor sockets (`lsp/<language>`, `dap/<adapter>`): this site, its own host.
+// AADML's address of one of a project's editor sockets (`lsp/<language>`, `dap/<adapter>`): this site, its own host,
+// in the ACTIVE workspace (socketUrl, ADM-1418).
 export function projectSocketUrl(repoId, tail, loc = window.location, env = import.meta.env) {
-  const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:'
-  const host = (env && env.VITE_WS_HOST) || loc.host
-  return `${proto}//${host}/ws/lets-code/${repoId}/${tail}/`
+  return socketUrl(`/ws/lets-code/${repoId}/${tail}/`, { loc, env })
 }
 
 export function lspSocketUrl(repoId, lang, loc = window.location, env = import.meta.env) {
@@ -49,6 +49,7 @@ export class LspConnection {
     sock.onmessage = (ev) => this._onFrame(ev.data)
     sock.onclose = (ev) => {
       if (this.sock !== sock) return
+      noteSocketClose(ev)
       this.sock = null
       this._failAll('The language server connection closed.')
       if (this.state !== 'error') this._setState({ state: 'closed', code: ev && ev.code })

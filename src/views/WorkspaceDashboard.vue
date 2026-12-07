@@ -124,14 +124,15 @@
           <div v-if="loading" class="loading-block"><div class="spinner"></div> Loading…</div>
           <div v-else-if="!agents.length" class="empty-block">
             <div class="empty-icon">🤖</div>
-            <p>No agents linked to this workspace.</p>
+            <p>No agents in this workspace yet.</p>
             <button class="empty-link" @click="openPicker('agents')">+ Add Agent</button>
           </div>
           <div v-else class="resource-grid">
-            <div v-for="a in agents" :key="a.bridge_id || a.id" class="resource-card">
+            <div v-for="a in agents" :key="a.share_id || a.id" class="resource-card">
               <div class="resource-card-header">
                 <span class="resource-icon">🤖</span>
-                <button class="unlink-btn" @click.stop="unlinkResource('agents', a)" title="Remove from workspace">✕</button>
+                <span v-if="a.shared_from" class="resource-shared" :title="`Shared from ${a.shared_from.workspace_name}`">shared</span>
+                <button v-if="a.share_id" class="unlink-btn" @click.stop="unlinkResource('agents', a)" title="Stop sharing into this workspace" aria-label="Stop sharing into this workspace">✕</button>
               </div>
               <router-link :to="`/agents/${a.id}`" class="resource-card-link">
                 <div class="resource-card-name">{{ a.name }}</div>
@@ -152,14 +153,15 @@
           </div>
           <div v-if="!services.length" class="empty-block">
             <div class="empty-icon">🔌</div>
-            <p>No services linked to this workspace.</p>
+            <p>No services in this workspace yet.</p>
             <button class="empty-link" @click="openPicker('services')">+ Add Service</button>
           </div>
           <div v-else class="resource-grid">
-            <div v-for="s in services" :key="s.bridge_id || s.id" class="resource-card">
+            <div v-for="s in services" :key="s.share_id || s.id" class="resource-card">
               <div class="resource-card-header">
                 <span class="resource-icon">🔌</span>
-                <button class="unlink-btn" @click.stop="unlinkResource('services', s)" title="Remove from workspace">✕</button>
+                <span v-if="s.shared_from" class="resource-shared" :title="`Shared from ${s.shared_from.workspace_name}`">shared</span>
+                <button v-if="s.share_id" class="unlink-btn" @click.stop="unlinkResource('services', s)" title="Stop sharing into this workspace" aria-label="Stop sharing into this workspace">✕</button>
               </div>
               <router-link :to="`/services`" class="resource-card-link">
                 <div class="resource-card-name">{{ s.name }}</div>
@@ -180,14 +182,15 @@
           </div>
           <div v-if="!mcpServers.length" class="empty-block">
             <div class="empty-icon">⚡</div>
-            <p>No MCP servers linked to this workspace.</p>
+            <p>No MCP servers in this workspace yet.</p>
             <button class="empty-link" @click="openPicker('mcp')">+ Add MCP Server</button>
           </div>
           <div v-else class="resource-grid">
-            <div v-for="m in mcpServers" :key="m.bridge_id || m.id" class="resource-card">
+            <div v-for="m in mcpServers" :key="m.share_id || m.id" class="resource-card">
               <div class="resource-card-header">
                 <span class="resource-icon">⚡</span>
-                <button class="unlink-btn" @click.stop="unlinkResource('mcp', m)" title="Remove from workspace">✕</button>
+                <span v-if="m.shared_from" class="resource-shared" :title="`Shared from ${m.shared_from.workspace_name}`">shared</span>
+                <button v-if="m.share_id" class="unlink-btn" @click.stop="unlinkResource('mcp', m)" title="Stop sharing into this workspace" aria-label="Stop sharing into this workspace">✕</button>
               </div>
               <router-link :to="`/mcp`" class="resource-card-link">
                 <div class="resource-card-name">{{ m.name }}</div>
@@ -662,8 +665,10 @@ async function linkSelected() {
 }
 
 async function unlinkResource(type, item) {
-  if (!orgSlug.value || !wsSlug.value || !item.bridge_id) return
-  if (!(await confirm({ title: 'Remove from workspace?', message: `Remove "${item.name}" from this workspace?`, confirmText: 'Remove', danger: true }))) return
+  // Only a resource SHARED into this workspace can be removed here (its share ends); a workspace's own
+  // resources live in it and are deleted from their own page (ADM-1418).
+  if (!orgSlug.value || !wsSlug.value || !item.share_id) return
+  if (!(await confirm({ title: 'Stop sharing?', message: `"${item.name}" will no longer be shared into this workspace.`, confirmText: 'Stop sharing', danger: true }))) return
 
   const unlinkFn = {
     agents:   tenancyApi.unlinkWSAgent,
@@ -672,10 +677,11 @@ async function unlinkResource(type, item) {
   }[type]
 
   try {
-    await unlinkFn(orgSlug.value, wsSlug.value, item.bridge_id)
+    await unlinkFn(orgSlug.value, wsSlug.value, item.share_id)
     await loadAll()
   } catch (err) {
     console.error('[unlink]', err)
+    notify.error(errText(err, 'Could not stop sharing'))
   }
 }
 
@@ -808,7 +814,8 @@ onMounted(loadAll)
 .resource-card-name { font-size: 14px; font-weight: 600; color: var(--vm-ink); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resource-card-meta { font-size: 12px; color: var(--vm-ink-faint); }
 .resource-card-link { text-decoration: none; color: inherit; display: block; }
-.unlink-btn { background: none; border: none; color: var(--vm-ink-faint); font-size: 14px; cursor: pointer; padding: 2px 4px; border-radius: 4px; transition: all 0.15s; line-height: 1; }
+.resource-shared { font-size: 11px; color: var(--vm-ink-faint); margin-left: auto; margin-right: 6px; }
+.unlink-btn { background: none;border: none; color: var(--vm-ink-faint); font-size: 14px; cursor: pointer; padding: 2px 4px; border-radius: 4px; transition: all 0.15s; line-height: 1; }
 .unlink-btn:hover { color: var(--vm-red-ink); background: rgba(239,68,68,0.12); }
 
 /* Members */

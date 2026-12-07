@@ -21,6 +21,7 @@ import { prefetchRoute } from './utils/prefetchRoute'
 import { installChunkReload } from './services/chunkReload'
 import { prerenderedRoutes, redirectsSignedIn, SIGNED_IN_HINT_KEY, takeOverPrerendered } from './prerenderedPages'
 import reveal, { keepOnScreenShown } from './directives/reveal'
+import { useWorkspace } from './composables/useWorkspace'
 
 // The Kurumera connector's own mark (`kurumera:logo`) is served by /api/iconify from the backend's
 // icon_store.LOCAL_ICONS, like any other runtime icon, so its markup lives in one place.
@@ -396,6 +397,8 @@ const router = createRouter({
         // AADML's plugin blocklist (backend ADM-1429, code_api/plugin_blocklist.py): every AADML Code reads it hourly.
         { path: 'plugin-blocklist', name: 'admin-plugin-blocklist', component: () => import('./views/admin/AdminPluginBlocklist.vue') },
         { path: 'issues', name: 'admin-issues', component: () => import('./views/admin/AdminIssues.vue') },
+        // Video Studio community templates hidden after reports: restore or remove (platform administrators).
+        { path: 'community-reviews', name: 'admin-community-reviews', component: () => import('./views/admin/AdminCommunityReviews.vue') },
         // Agent builder inside the ADMIN shell. Same AgentEditor component as /dashboard (ONE editor,
         // no fork) — admins editing a system/built-in agent stay on the admin side instead of being
         // bounced into the user dashboard. AgentEditor derives its breadcrumb/redirect base from the
@@ -582,6 +585,14 @@ router.beforeEach(async (to, from, next) => {
       next()
     }
   }
+})
+
+// A link that names its workspace (`?ws=<id>`: an e-mail, a notification, a copied URL) opens in that workspace when
+// the person can open it, and says so when they cannot (ADM-1418, useWorkspace.js adoptLinkWorkspace). After the
+// sign-in guard above, so it runs only for a signed-in person on a signed-in route; on load and on every route change.
+router.beforeEach((to) => {
+  if (to.query?.ws === undefined || !to.meta?.requiresAuth || !_auth?.authenticated) return undefined
+  return useWorkspace().adoptLinkWorkspace(to)
 })
 
 // First-party analytics: record a pageview on public/marketing routes only

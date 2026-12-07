@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   // instance.get is the wrapper by the time the tests run.
   rawGet: null,
   responseErrorHandler: null,
+  responseOkHandler: null,
+  requestHandler: null,
 }))
 
 vi.mock('axios', () => {
@@ -22,8 +24,8 @@ vi.mock('axios', () => {
     patch: vi.fn(() => Promise.resolve({ data: {} })),
     delete: vi.fn(() => Promise.resolve({ data: {} })),
     interceptors: {
-      request: { use: vi.fn() },
-      response: { use: vi.fn((_ok, err) => { h.responseErrorHandler = err }) },
+      request: { use: vi.fn((ok) => { h.requestHandler = ok }) },
+      response: { use: vi.fn((ok, err) => { h.responseOkHandler = ok; h.responseErrorHandler = err }) },
     },
     defaults: { withCredentials: true },
   }
@@ -286,5 +288,60 @@ describe('api long-operation timeout', () => {
 
   it('a plain read does not', () => {
     expect(_isLongOperation({ url: '/agents/' })).toBe(false)
+  })
+})
+
+// ── ADM-1418: the active workspace on every request, the server's echo, a refused workspace ─────────────
+import { onWorkspaceSignal } from './activeWorkspace'
+
+describe('api workspace selector (ADM-1418)', () => {
+  let signals, off
+  beforeEach(() => {
+    localStorage.removeItem('activeWorkspaceId')
+    signals = []
+    off = onWorkspaceSignal((type, detail) => signals.push([type, detail]))
+    return () => off()
+  })
+
+  it('sends the stored workspace as X-Workspace-ID, and none before one is known', () => {
+    expect(h.requestHandler({ url: '/agents/', headers: {} }).headers['X-Workspace-ID']).toBeUndefined()
+    localStorage.setItem('activeWorkspaceId', '42')
+    expect(h.requestHandler({ url: '/agents/', headers: {} }).headers['X-Workspace-ID']).toBe('42')
+  })
+
+  it('reports the workspace the server used when it differs from the one sent', () => {
+    h.responseOkHandler({ config: { headers: {} }, headers: { 'x-workspace-id': '7' }, data: {} })
+    h.responseOkHandler({ config: { headers: { 'X-Workspace-ID': '7' } }, headers: { 'x-workspace-id': '7' }, data: {} })
+    expect(signals).toEqual([['echo', { sent: '', echoed: '7' }]])
+  })
+
+  it.each([
+    ['workspace_access_denied', 'denied'],
+    ['workspace_required', 'required'],
+  ])('a 403 %s is reported as %s', async (code, type) => {
+    const error = { response: { status: 403, data: { error: code }, config: { headers: { 'X-Workspace-ID': '9' } }, headers: {} } }
+    await expect(h.responseErrorHandler(error)).rejects.toBe(error)
+    expect(signals).toEqual([[type, { source: 'http', sent: '9' }]])
+  })
+
+  it('a 403 organization_not_active from an org API is reported as org_inactive with the org it named', async () => {
+    const error = {
+      config: { url: '/v2/orgs/acme%20co/invites/', headers: { 'X-Workspace-ID': '9' } },
+      response: { status: 403, data: { error: 'organization_not_active' }, config: { headers: { 'X-Workspace-ID': '9' } }, headers: {} },
+    }
+    await expect(h.responseErrorHandler(error)).rejects.toBe(error)
+    expect(signals).toEqual([['org_inactive', { slug: 'acme co' }]])
+  })
+
+  it('a 403 organization_not_active from a URL that names no org reports nothing', async () => {
+    const error = { config: { url: '/v2/sso/x/' }, response: { status: 403, data: { error: 'organization_not_active' }, config: { headers: {} }, headers: {} } }
+    await expect(h.responseErrorHandler(error)).rejects.toBe(error)
+    expect(signals).toEqual([])
+  })
+
+  it('any other 403 is not a workspace refusal', async () => {
+    const error = { response: { status: 403, data: { error: 'not_a_member' }, config: { headers: {} }, headers: {} } }
+    await expect(h.responseErrorHandler(error)).rejects.toBe(error)
+    expect(signals).toEqual([])
   })
 })

@@ -64,20 +64,6 @@ export const credentialsApi = {
     getBuiltinScopes: () =>
         api.get(`/credentials/builtin-scopes/`),
 
-    /**
-     * Get workspace routing info for an agent
-     */
-    getWorkspaceRouting: (agentId) =>
-        api.get(`/agents/${agentId}/workspace-routing/`),
-
-    /**
-     * Toggle share_credentials for a workspace link
-     * @param {number} agentId
-     * @param {Object} data - { workspace_id, share_credentials: bool }
-     */
-    toggleShareCredentials: (agentId, data) =>
-        api.patch(`/agents/${agentId}/share-credentials/`, data),
-
     // ============================================================================
     // Global (user-scoped) Credentials — agent_profile=None
     // ============================================================================

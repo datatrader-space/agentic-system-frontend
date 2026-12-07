@@ -11,6 +11,8 @@
     >
       {{ retrying ? 'Retrying…' : retryText }}
     </button>
+    <!-- What the person can do instead (a link elsewhere), when there is nothing to retry. -->
+    <slot />
   </div>
 </template>
 

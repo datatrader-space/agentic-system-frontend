@@ -78,7 +78,7 @@
 
           <label class="sn-field">
             <span>Workspace</span>
-            <input v-model.trim="editing.workspace_id" placeholder="Leave blank for platform-wide" />
+            <input v-model.trim="editing.workspace_id" inputmode="numeric" placeholder="Workspace id. Leave blank for platform-wide" />
             <small>A workspace rule overrides the platform default for that workspace only.</small>
           </label>
         </div>
@@ -254,7 +254,7 @@ function loadRow(row) {
   Object.assign(editing, {
     id: row.id,
     profile_id: row.profile_id,
-    workspace_id: row.workspace_id,
+    workspace_id: row.workspace_id == null ? '' : String(row.workspace_id),   // null on a platform row
     mode: row.mode,
     allow_domains: (row.allow_domains || []).join('\n'),
     deny_domains: (row.deny_domains || []).join('\n'),

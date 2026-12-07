@@ -152,13 +152,16 @@ describe('AgentIdentityStep — workspace (ADM-1465)', () => {
     expect(w.text()).toContain('A new agent belongs to the workspace you are working in.')
   })
 
-  it('an existing agent keeps its workspace and may move to any workspace the person can open', async () => {
+  it('an existing agent shows its own workspace as a label and is never offered another (ADM-1418)', async () => {
+    // The server refuses a save that names any workspace but the active one (AgentProfileSerializer), so the field
+    // only shows the agent's own workspace, disabled: no workspace picker outside the switcher.
     const agent = reactive({ id: 3, name: 'A', workspace: 6, tool_ids: [] })
     const w = mount(AgentIdentityStep, { props: { agent, isNew: false }, global: { stubs } })
     await flushPromises()
     expect(agent.workspace).toBe(6)
-    expect(options(w)).toEqual(['Select a workspace', 'Acme · Sales', 'Acme · Ops'])
-    expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeUndefined()
+    expect(options(w)).toEqual(['Acme · Ops'])
+    expect(options(w)).not.toContain('Acme · Sales')
+    expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeDefined()
   })
 })
 

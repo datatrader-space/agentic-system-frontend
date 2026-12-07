@@ -299,7 +299,8 @@ const selectedWorkspaceMissing = computed(() =>
 
 function applySettings(data) {
   execTarget.value = data?.execution_target || 'daytona'
-  selectedWorkspaceId.value = data?.workspace ?? null
+  // The chosen MACHINE is `connection` (ADM-1418: `workspace` only ever means a tenancy workspace now).
+  selectedWorkspaceId.value = data?.connection ?? null
   connectedWorkspaces.value = data?.connected_workspaces || []
   workspaceConnected.value = !!data?.workspace_connected
   workspaceName.value = data?.workspace_name || ''
@@ -315,7 +316,7 @@ async function loadSandboxSettings() {
 }
 
 async function save(payload, message) {
-  const previous = { execution_target: execTarget.value, workspace: selectedWorkspaceId.value }
+  const previous = { execution_target: execTarget.value, connection: selectedWorkspaceId.value }
   savingTarget.value = true
   try {
     const { data } = await api.updateSandboxSettings(payload)
@@ -324,7 +325,7 @@ async function save(payload, message) {
   } catch (e) {
     // Revert so the control never shows a selection the server did not accept.
     execTarget.value = previous.execution_target
-    selectedWorkspaceId.value = previous.workspace
+    selectedWorkspaceId.value = previous.connection
     notify.error('Could not change where code runs.')
   } finally {
     savingTarget.value = false
@@ -338,7 +339,7 @@ const selectCloud = () =>
 // state the UI should be able to produce.
 const selectWorkspace = (id) => {
   const name = connectedWorkspaces.value.find((w) => w.id === id)?.name || 'your computer'
-  return save({ execution_target: 'local_workspace', workspace: id },
+  return save({ execution_target: 'local_workspace', connection: id },
               `Code will now run on ${name}.`)
 }
 

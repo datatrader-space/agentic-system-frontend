@@ -1,80 +1,79 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content share-modal">
+    <div class="modal-content share-modal" role="dialog" aria-modal="true" aria-labelledby="share-service-title">
       <!-- Header -->
       <div class="modal-header">
         <div class="flex items-center gap-3">
-          <div class="text-2xl">🔗</div>
+          <div class="text-2xl" aria-hidden="true">🔗</div>
           <div>
-            <h2>Share Service</h2>
+            <h2 id="share-service-title">Share Service</h2>
             <p class="text-gray-500 text-sm">{{ service.name }}</p>
           </div>
         </div>
-        <button class="close-button" @click="$emit('close')">✕</button>
+        <button class="close-button" aria-label="Close" @click="$emit('close')">✕</button>
       </div>
 
       <div class="modal-body">
         <!-- Share Form -->
         <div class="section">
-          <h3>👤 Share with User</h3>
+          <h3>Share with another workspace</h3>
           <div class="share-form">
             <div class="form-row">
-              <input
-                v-model="shareUsername"
-                type="text"
-                placeholder="Enter username or email"
-                class="share-input"
-                @keyup.enter="handleShare"
-              />
-              <select v-model="sharePermission" class="permission-select">
-                <option value="use">Use Only</option>
-                <option value="manage">Manage</option>
-                <option value="admin">Full Admin</option>
+              <label class="sr-only" for="share-target">Share with</label>
+              <select id="share-target" v-model="target" class="share-input">
+                <option value="" disabled>Choose where to share it</option>
+                <option v-if="activeOrg" :value="`org:${activeOrg.id}`">Every workspace of {{ activeOrg.name }}</option>
+                <option v-for="w in otherWorkspaces" :key="w.id" :value="`ws:${w.id}`">
+                  {{ w.name }}{{ w.org_name ? ` · ${w.org_name}` : '' }}
+                </option>
+              </select>
+              <label class="sr-only" for="share-role">Role</label>
+              <select id="share-role" v-model="shareRole" class="permission-select">
+                <option value="viewer">Can see</option>
+                <option value="user">Can use</option>
+                <option value="editor">Can edit</option>
               </select>
               <button
                 @click="handleShare"
                 class="share-button"
-                :disabled="!shareUsername.trim() || sharing"
+                :disabled="!target || sharing"
               >
-                {{ sharing ? 'Sharing...' : 'Share' }}
+                {{ sharing ? 'Sharing…' : 'Share' }}
               </button>
             </div>
             <p class="form-help">
-              <strong>Use Only</strong> — can use tools, cannot modify.
-              <strong>Manage</strong> — can toggle actions.
-              <strong>Admin</strong> — full config access except delete.
+              The service stays in this workspace. People in the workspace you share with use it with
+              <strong>their own sign-ins</strong>; your credentials are never shared.
             </p>
-            <div v-if="shareError" class="error-msg">{{ shareError }}</div>
-            <div v-if="shareSuccess" class="success-msg">{{ shareSuccess }}</div>
+            <div v-if="shareError" class="error-msg" role="alert">{{ shareError }}</div>
+            <div v-if="shareSuccess" class="success-msg" role="status">{{ shareSuccess }}</div>
           </div>
         </div>
 
         <!-- Current Shares -->
         <div class="section">
-          <h3>👥 Current Shares</h3>
+          <h3>Shared with</h3>
           <div v-if="loadingShares" class="loading-state">
             <div class="spinner-sm"></div>
-            <span>Loading shares...</span>
+            <span>Loading shares…</span>
           </div>
           <div v-else-if="shares.length === 0" class="empty-state">
-            <p>This service hasn't been shared with anyone yet.</p>
+            <p>This service is not shared with another workspace.</p>
           </div>
           <div v-else class="shares-list">
             <div v-for="share in shares" :key="share.id" class="share-item">
               <div class="share-info">
                 <div class="share-user">
-                  <span class="user-avatar">{{ share.shared_with_username.charAt(0).toUpperCase() }}</span>
+                  <span class="user-avatar" aria-hidden="true">{{ targetName(share).charAt(0).toUpperCase() }}</span>
                   <div>
-                    <div class="font-medium">{{ share.shared_with_username }}</div>
+                    <div class="font-medium">{{ targetName(share) }}</div>
                     <div class="text-xs text-gray-500">
-                      Shared by {{ share.shared_by_username }} · {{ formatDate(share.created_at) }}
+                      Shared by {{ share.granted_by?.username || 'someone' }} · {{ formatDate(share.created_at) }}
                     </div>
                   </div>
                 </div>
                 <div class="share-meta">
-                  <span class="permission-badge" :class="'perm-' + share.permission">
-                    {{ formatPermission(share.permission) }}
-                  </span>
+                  <span class="permission-badge" :class="'perm-' + share.role">{{ formatRole(share.role) }}</span>
                   <span v-if="share.expires_at" class="text-xs text-gray-500">
                     Expires {{ formatDate(share.expires_at) }}
                   </span>
@@ -85,7 +84,7 @@
                 class="revoke-button"
                 :disabled="revoking === share.id"
               >
-                {{ revoking === share.id ? '...' : 'Revoke' }}
+                {{ revoking === share.id ? '…' : 'Stop sharing' }}
               </button>
             </div>
           </div>
@@ -102,8 +101,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import api from '../../services/api'
+// ADM-1418: a service is shared with a WORKSPACE (or every workspace of the organization) through one ResourceShare
+// (tenancyApi.createShare); the person-to-person service share is retired. Credentials are never shared.
+import { computed, ref, onMounted } from 'vue'
+import tenancyApi from '../../services/tenancyApi'
+import { getActiveWorkspaceId } from '../../services/activeWorkspace'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 
@@ -113,23 +115,42 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'updated'])
 
-// Share form state
-const shareUsername = ref('')
-const sharePermission = ref('use')
+const workspaces = ref([])
+const target = ref('')
+const shareRole = ref('user')
 const sharing = ref(false)
 const shareError = ref('')
 const shareSuccess = ref('')
 
-// Shares list state
 const shares = ref([])
 const loadingShares = ref(true)
 const revoking = ref(null)
 
+const activeWorkspace = computed(() =>
+  workspaces.value.find(w => String(w.id) === String(getActiveWorkspaceId())) || null)
+const activeOrg = computed(() => {
+  const w = activeWorkspace.value
+  const id = w?.organization_id ?? w?.org_id ?? w?.organization?.id
+  return id ? { id, name: w.org_name || w.organization?.name || 'this organization' } : null
+})
+const otherWorkspaces = computed(() =>
+  workspaces.value.filter(w => String(w.id) !== String(getActiveWorkspaceId())))
+
+const loadWorkspaces = async () => {
+  try {
+    const res = await tenancyApi.getAllWorkspaces()
+    workspaces.value = res.data?.results ?? res.data ?? []
+  } catch (err) {
+    console.error('Failed to load workspaces:', err)
+  }
+}
+
 const loadShares = async () => {
   loadingShares.value = true
   try {
-    const response = await api.listShares(props.service.id)
-    shares.value = response.data.shares || []
+    const res = await tenancyApi.listShares({ direction: 'out' })
+    shares.value = (res.data?.shares || []).filter(
+      s => s.kind === 'service' && String(s.resource_id) === String(props.service.id))
   } catch (err) {
     console.error('Failed to load shares:', err)
   } finally {
@@ -137,46 +158,48 @@ const loadShares = async () => {
   }
 }
 
+const targetName = (share) =>
+  share.target_workspace?.name || (share.target_organization ? `Every workspace of ${share.target_organization.name}` : '?')
+
 const handleShare = async () => {
-  if (!shareUsername.value.trim()) return
+  if (!target.value) return
   sharing.value = true
   shareError.value = ''
   shareSuccess.value = ''
-
+  const [kind, id] = target.value.split(':')
   try {
-    await api.shareService(props.service.id, {
-      username: shareUsername.value.trim(),
-      permission: sharePermission.value
+    await tenancyApi.createShare({
+      kind: 'service',
+      resource_id: props.service.id,
+      role: shareRole.value,
+      ...(kind === 'org' ? { target_organization_id: Number(id) } : { target_workspace_id: Number(id) }),
     })
-    shareSuccess.value = `Shared with ${shareUsername.value.trim()}`
-    shareUsername.value = ''
+    shareSuccess.value = 'Shared.'
+    target.value = ''
     await loadShares()
     emit('updated')
   } catch (err) {
-    shareError.value = err.response?.data?.error || 'Failed to share service'
+    shareError.value = err.response?.data?.detail || err.response?.data?.error || 'Failed to share service'
   } finally {
     sharing.value = false
   }
 }
 
 const handleRevoke = async (share) => {
-  if (!(await confirm({ title: 'Revoke access?', message: `Revoke access for ${share.shared_with_username}?`, confirmText: 'Revoke', danger: true }))) return
+  if (!(await confirm({ title: 'Stop sharing?', message: `${props.service.name} will no longer be shared with ${targetName(share)}.`, confirmText: 'Stop sharing', danger: true }))) return
   revoking.value = share.id
   try {
-    await api.revokeServiceShare(props.service.id, share.id)
+    await tenancyApi.revokeShare(share.id)
     await loadShares()
     emit('updated')
   } catch (err) {
-    notify.error('Failed to revoke: ' + (err.response?.data?.error || err.message))
+    notify.error('Failed to stop sharing: ' + (err.response?.data?.detail || err.response?.data?.error || err.message))
   } finally {
     revoking.value = null
   }
 }
 
-const formatPermission = (perm) => {
-  const labels = { 'use': '👁 Use', 'manage': '⚙️ Manage', 'admin': '👑 Admin' }
-  return labels[perm] || perm
-}
+const formatRole = (role) => ({ viewer: 'Can see', user: 'Can use', editor: 'Can edit' }[role] || role)
 
 const formatDate = (dateString) => {
   if (!dateString) return ''
@@ -189,7 +212,7 @@ const formatDate = (dateString) => {
   return date.toLocaleDateString()
 }
 
-onMounted(() => loadShares())
+onMounted(() => { loadWorkspaces(); loadShares() })
 </script>
 
 <style scoped>
@@ -322,9 +345,9 @@ onMounted(() => loadShares())
   font-size: 11px;
   font-weight: 600;
 }
-.perm-use { background: var(--vm-surface-soft); color: var(--vm-link); }
-.perm-manage { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
-.perm-admin { background: var(--vm-red-soft); color: var(--vm-red-ink); }
+.perm-viewer { background: var(--vm-surface-soft); color: var(--vm-link); }
+.perm-user { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
+.perm-editor { background: var(--vm-red-soft); color: var(--vm-red-ink); }
 .revoke-button {
   padding: 6px 14px;
   background: transparent;

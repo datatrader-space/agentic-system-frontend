@@ -7,7 +7,6 @@ import { defineStore } from 'pinia'
 import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { ChatConnection } from '../services/chatService'
-import { activeWorkspaceId } from '../utils/activeWorkspace'
 import { willIngestChatAttachment } from '../services/ingestionPolicy'
 import { useCanvasStore } from './useCanvasStore'
 import { useArtifactsStore } from './useArtifactsStore'
@@ -390,6 +389,10 @@ export const useChatStore = defineStore('chat', {
     //: last load FAILED, so re-opening that chat loads it again instead of no-oping on an empty thread.
     _loadingConversationId: null,
     _loadFailedConversationId: null,
+    // The chat the address names that the ACTIVE workspace does not hold (GET /conversations/<id>/ answered 404: it is
+    // another workspace's, or it was deleted). The chat page shows its not-found state for it, never an empty composer
+    // that would start a new chat at the old address (ADM-1418 local browser check).
+    notFoundConversationId: null,
   }),
   getters: {
     isEmpty: (s) => s.messages.length === 0,
@@ -713,6 +716,7 @@ export const useChatStore = defineStore('chat', {
       this._clearTurnState()
       this.messages = []
       this.conversationId = null
+      this.notFoundConversationId = null
       this.todos = []
       // A new chat starts on its default mode: Work for a Coding Agent project chat (Let's Code), Chat elsewhere.
       this.turnMode = this.newChatRepoId ? 'work' : 'chat'
@@ -919,6 +923,7 @@ export const useChatStore = defineStore('chat', {
       this.conversationId = String(id)
       this._loadingConversationId = String(id)
       this._loadFailedConversationId = null
+      this.notFoundConversationId = null
       this.messages = []
       this.todos = []
       this.messagesHasMore = false   // recomputed from this conversation's response below
@@ -963,10 +968,13 @@ export const useChatStore = defineStore('chat', {
         this._connect()
         // The socket taken back still points at this chat, so connecting asks nothing: ask whether its turn runs.
         if (_parked && this._conn === _parked) this._conn.sendIfOpen({ type: 'resume', conversation_id: String(id) })
-      } catch {
+      } catch (err) {
         if (String(this.conversationId) !== String(id)) return
         this._loadFailedConversationId = String(id)
-        this.error = 'Failed to load conversation'
+        // 404: the active workspace does not hold this chat (scoped to the workspace, ADM-1418). Not a load error to
+        // retry: the page shows the chat's not-found state, and nothing may be sent into it.
+        if (err?.response?.status === 404) this.notFoundConversationId = String(id)
+        else this.error = 'Failed to load conversation'
       } finally {
         // Only the load of the chat still on screen owns these flags; a stale one leaves them alone.
         if (String(this._loadingConversationId) === String(id)) this._loadingConversationId = null
@@ -1130,6 +1138,8 @@ export const useChatStore = defineStore('chat', {
       // `opts.voiceNote`: a recording (utils/voiceNotes.voiceNoteAttachment). It is the whole message: the server
       // hears it and its words are what the agent answers (VOICE_NOTES_PLAN.md). Files waiting in the composer stay
       // there for the next typed message.
+      // A chat the active workspace does not hold is never written to (its page shows the not-found state).
+      if (this.notFoundConversationId && String(this.notFoundConversationId) === String(this.conversationId)) return false
       const voiceNote = opts.voiceNote || null
       const content = voiceNote ? '' : (text || '').trim()
       const atts = voiceNote ? [voiceNote] : this.pendingAttachments.slice()
@@ -1524,8 +1534,6 @@ export const useChatStore = defineStore('chat', {
     _connectionHandlers() {
       return {
         onEvent: (msg) => this._onEvent(msg),
-        // The workspace the socket names (`?workspace_id=`), as every HTTP request names it (ADM-1467).
-        workspaceId: activeWorkspaceId,
         // After a few failed reconnects (chatService): is the session gone? A 401 also lands on /login through the
         // global 401 handler in services/api.js.
         checkSignedIn: async () => {

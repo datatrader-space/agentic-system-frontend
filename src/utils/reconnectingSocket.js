@@ -10,12 +10,13 @@
 //
 // Usage:
 //   const live = reconnectingSocket({ onMessage: (e) => handle(JSON.parse(e.data)) })
-//   live.connect(() => `${scheme}://${host}/ws/thing/${id}/`)   // re-run on every (re)connect
+//   live.connect(() => socketUrl(`/ws/thing/${id}/`))   // services/activeWorkspace; re-run on every (re)connect
 //   live.close()
 // The target function may return a URL, `{ url, protocols }`, or a promise of either (so a caller can
 // fetch a fresh short-lived token before each attempt); a target that throws or returns nothing counts as a
 // failed attempt and is retried with the same backoff.
 import { getCurrentScope, onScopeDispose } from 'vue'
+import { noteSocketClose, isRefusalClose } from '../services/activeWorkspace.js'
 
 export const RECONNECT_BASE_MS = 1000
 export const RECONNECT_CAP_MS = 30000
@@ -60,8 +61,10 @@ export function reconnectingSocket(handlers = {}) {
     let sock
     try { sock = protocols ? new WebSocket(url, protocols) : new WebSocket(url) } catch { schedule(); return }
     ws = sock
+    let attemptsAtOpen = attempts
     sock.onopen = () => {
       if (ws !== sock) return
+      attemptsAtOpen = attempts
       attempts = 0
       handlers.onOpen?.(sock)
       settleWaiters(sock)
@@ -71,6 +74,9 @@ export function reconnectingSocket(handlers = {}) {
     sock.onclose = (event) => {
       if (ws !== sock) return
       ws = null
+      // A refusal (accepted, then closed at once) was no success: the backoff keeps growing from before its open.
+      if (isRefusalClose(event)) attempts = Math.max(attempts, attemptsAtOpen)
+      noteSocketClose(event)   // a 4403 = the server refused the workspace (ADM-1418)
       handlers.onClose?.(event)
       schedule()
     }

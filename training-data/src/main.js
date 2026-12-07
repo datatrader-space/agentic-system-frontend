@@ -1,6 +1,7 @@
 import { createApp, reactive } from 'vue';
 import { loadSession } from './api/session.js';
 import { ApiError, signInUrl } from './api/client.js';
+import { adoptLinkWorkspace } from './api/workspaces.js';
 
 import { cameraSecret, consentSecret, phoneCamSecret, phoneSecret } from './api/phone.js';
 import { watchForUpdates } from './api/updateCheck.js';
@@ -49,9 +50,14 @@ else {
   app.catch(() => { /* said by the step below, once the sign-in is known */ });
   loadSession().then(async session => {
     if (!session.signedIn) { window.location.assign(signInUrl()); return; }
+    // A link that names its workspace (?ws=) opens in it when this person can open it (api/workspaces.js); the session
+    // is read again in the workspace it chose. A workspace they cannot open is said on the page (`linkNotice`).
+    const link = await adoptLinkWorkspace();
+    if (link.switched) session = await loadSession();
     // The AADML chat is embedded on the Agent page, Auto-label and a model's Try (ADM-1419): its store, toasts and links.
     const { installEmbeddedChat } = await import('../../src/services/embeddedChatApp.js');
-    installEmbeddedChat(createApp((await app).default)).provide('session', reactive(session)).mount('#training-data-app');
+    installEmbeddedChat(createApp((await app).default)).provide('session', reactive(session))
+      .provide('linkNotice', link.notice).mount('#training-data-app');
   }).catch(showError);
 }
 function showError(error) {

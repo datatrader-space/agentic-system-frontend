@@ -14,6 +14,7 @@
 //                     tool_call {tool, params} / tool_result {tool_name, result, success}
 //                     agent_session_complete | stop_acknowledged | error {error|message}
 import { reconnectDelay, RECONNECT_BASE_MS, RECONNECT_CAP_MS } from '../utils/reconnectingSocket.js'
+import { socketUrl, noteSocketClose, isRefusalClose, getActiveWorkspaceId } from './activeWorkspace.js'
 
 // Heartbeat / reconnect tuning. A backend reload kills the socket WITHOUT always delivering a
 // close frame (half-open) — so we ping and treat silence as death, then reconnect automatically.
@@ -98,18 +99,16 @@ export class ChatConnection {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return
     }
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
     // Same-origin: the Vite dev server proxies /ws → the backend (see vite.config.js).
     // General agent chat (no repo) → dedicated /ws/chat/agent/ route; a real repo → repo-scoped route.
     const path = this.repoId ? `/ws/chat/repository/${this.repoId}/` : '/ws/chat/agent/'
     // This chat draws `chat_action` cards (ChatActionButtons), so the agent may offer a Connect / Assign button;
     // a client that does not say so is given a link instead (backend `_renders_chat_actions`).
-    // THE ACTIVE WORKSPACE (ADM-1418, ADM-1467): the socket names it as `?workspace_id=`, what the consumer reads
-    // (`_resolve_workspace`, the HTTP path's member check), as every request names it in X-Workspace-ID. The caller
-    // says which (`handlers.workspaceId`): this file is shared with the Training Data app and reads no app's storage.
-    this._workspaceId = this._workspaceNow()
-    const ws = this._workspaceId ? `&workspace_id=${encodeURIComponent(this._workspaceId)}` : ''
-    const url = `${proto}://${window.location.host}${path}?client_caps=chat_action${ws}`
+    // THE ACTIVE WORKSPACE (ADM-1418, ADM-1467): socketUrl adds it as `?workspace_id=` (what the consumer's
+    // `_resolve_workspace` reads), read again on every reconnect. The id it named is kept, so a message sent after a
+    // workspace switch goes on a socket of the new workspace, never this one (`_dropSocketOfAnotherWorkspace`).
+    this._workspaceId = getActiveWorkspaceId()
+    const url = socketUrl(path, { params: { client_caps: 'chat_action' } })
     try {
       this.ws = new WebSocket(url)
     } catch (e) {
@@ -121,6 +120,7 @@ export class ChatConnection {
     this.ws.onopen = () => {
       this.isOpen = true
       const wasLost = this._reconnectAttempts >= RECONNECT_LOST_AFTER
+      this._attemptsAtOpen = this._reconnectAttempts
       this._reconnectAttempts = 0
       if (wasLost) this.handlers.onConnectionState?.('open')
       this._lastActivity = Date.now()
@@ -155,7 +155,11 @@ export class ChatConnection {
       this.handlers.onEvent?.(msg)
     }
     this.ws.onerror = () => this.handlers.onError?.('Chat connection error')
-    this.ws.onclose = () => {
+    this.ws.onclose = (event) => {
+      // A refusal (accepted, then closed at once, ADM-1418) was no success: the backoff keeps growing from before
+      // its open, so a refused socket never reconnects in a tight loop.
+      if (isRefusalClose(event)) this._reconnectAttempts = Math.max(this._reconnectAttempts, this._attemptsAtOpen || 0)
+      noteSocketClose(event)
       this.isOpen = false
       this._stopHeartbeat()
       // Detach this dead socket's handlers so a half-open/late event can't drive reconnect churn.
@@ -228,16 +232,11 @@ export class ChatConnection {
     }
   }
 
-  /** The page's active workspace id, from the caller ('' when none). */
-  _workspaceNow() {
-    try { return String(this.handlers.workspaceId?.() || '') } catch { return '' }
-  }
-
   // The person switched workspace since this socket opened: a message goes on a socket of the new one, never the old.
   // The old socket is dropped (its unacknowledged messages go again on the new one, which saves a resent message once).
   _dropSocketOfAnotherWorkspace() {
     const dead = this.ws
-    if (!dead || this._workspaceNow() === (this._workspaceId || '')) return
+    if (!dead || getActiveWorkspaceId() === (this._workspaceId || '')) return
     dead.onopen = dead.onmessage = dead.onerror = dead.onclose = null
     try { dead.close() } catch { /* ignore */ }
     this._stopHeartbeat()

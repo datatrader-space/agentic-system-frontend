@@ -71,6 +71,29 @@ describe('reconnectingSocket', () => {
     s.close()
   })
 
+  // ADM-1418: the server accepts a refused socket and closes it at once with its code (4401/4403/4404/4429), so the
+  // page receives the code. That open is no success: the backoff keeps growing, never a tight reconnect loop.
+  it('a refusal close right after the open keeps the backoff growing', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1)
+    const s = reconnectingSocket({})
+    s.connect(() => 'ws://h/ws/x/')
+    await flush()
+    last().drop()                                   // attempt 0 failed: up to 1 s
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(FakeSocket.instances).toHaveLength(2)
+    last().open()                                   // accepted ...
+    last().onclose?.({ code: 4404 })                // ... and refused at once: attempt 1, up to 2 s (not 1 s)
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(FakeSocket.instances).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(FakeSocket.instances).toHaveLength(3)
+    last().open()
+    last().onclose?.({ code: 1006 })                // a drop after a real open: fresh backoff, as before
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(FakeSocket.instances).toHaveLength(4)
+    s.close()
+  })
+
   it('never waits more than 30 s however many attempts fail', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(1)
     const s = reconnectingSocket()

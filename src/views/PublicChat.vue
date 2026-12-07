@@ -156,6 +156,8 @@ function wsUrl() {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
   // Public widget = general agent chat (no repo); the token decides the 'public' tier (route-agnostic). It goes
   // in a subprotocol, never the URL (security S5): a URL is kept in access logs and the browser history.
+  // No workspace_id: the visitor is not working in a workspace of their own; the published agent's token
+  // decides (ADM-1418). A signed-in visitor's own active workspace must not travel to someone's public chat.
   return `${scheme}://${window.location.host}/ws/chat/agent/`
 }
 function connect() {

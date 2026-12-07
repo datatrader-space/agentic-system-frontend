@@ -152,6 +152,10 @@ watch(page, now => { if (notice.value && now !== noticePage) notice.value = ''; 
 watch(page, (now, before) => { if (now === 'projects' && before && before !== 'projects') loadProjects(); });
 function openProject(project) { selected.value = project; savedBatch.value = null; projectFlyout.value = false; navigate(dataOnly(project) ? 'records' : 'upload'); }
 onMounted(() => { media = window.matchMedia('(max-width: 700px)'); syncMobile(); media.addEventListener('change', syncMobile); window.addEventListener('keydown', onKey); readHash(); window.addEventListener('hashchange', readHash); loadProjects(); loadUnread(); unreadTimer=setInterval(loadUnread,60000); kindResource.refresh().catch(() => {}); });
+// A link for a workspace this person cannot open (`?ws=`, main.js + api/workspaces.js adoptLinkWorkspace) is said on the
+// page it opened, after the address is read; nothing switched.
+const linkNotice = inject('linkNotice', '');
+onMounted(() => { if (linkNotice) notice.value = linkNotice; });
 onUnmounted(() => { clearInterval(unreadTimer); window.removeEventListener('hashchange', readHash); window.removeEventListener('keydown', onKey); media?.removeEventListener('change', syncMobile); });
 </script>
 <template>

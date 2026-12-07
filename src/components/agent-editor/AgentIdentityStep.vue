@@ -68,12 +68,11 @@
 
       <div class="mt-4">
         <label class="mb-1.5 block text-[13px] font-semibold text-[#344054]">Workspace</label>
-        <select aria-label="Selected Workspace" v-model="selectedWorkspace" class="field" :disabled="isNew">
-          <option v-if="!isNew" :value="null">Select a workspace</option>
+        <select aria-label="Selected Workspace" v-model="selectedWorkspace" class="field" disabled>
           <option v-for="w in workspaceChoices" :key="w.id" :value="w.id">{{ w.org_name ? `${w.org_name} · ${w.name}` : w.name }}</option>
         </select>
         <p v-if="isNew" class="mt-1.5 text-xs text-[#667085]">A new agent belongs to the workspace you are working in. To make it in another one, switch workspace first.</p>
-        <p v-else class="mt-1.5 text-xs text-[#667085]">Choose where this agent will live and which data it can access.</p>
+        <p v-else class="mt-1.5 text-xs text-[#667085]">This agent belongs to this workspace and works with its data. An agent cannot move to another workspace.</p>
       </div>
     </section>
 
@@ -96,6 +95,7 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, Check, Database, FileText, Lightbulb, MessageCircle, Plus, Search, Sparkles, Users } from 'lucide-vue-next'
 import api from '../../services/api'
 import tenancyApi from '../../services/tenancyApi'
+import { getActiveWorkspaceId } from '../../services/activeWorkspace'
 
 const router = useRouter()
 const shell = useEditorShell()
@@ -107,17 +107,17 @@ const agent = defineModel('agent', { type: Object, required: true })
 
 // The workspaces the person can open (GET /api/v2/workspaces/: the server's own `workspaces_for`, the same set a
 // save is checked against). A NEW agent belongs to the ACTIVE workspace (ADM-1465: the create refuses any other), so it
-// is chosen for it and the field offers only it; an existing agent may move to any workspace the person can open.
+// is chosen for it. An existing agent stays in its own workspace: the server refuses a save that names any other
+// (ADM-1418, AgentProfileSerializer: "the active workspace only"), so the field only shows it, as a label, never a
+// picker (frontend CLAUDE.md: no workspace picker outside the switcher).
 const workspaces = ref([])
 const activeWorkspaceId = (() => {
-  const raw = localStorage.getItem('activeWorkspaceId')
+  const raw = getActiveWorkspaceId()
   return raw && /^\d+$/.test(raw) ? Number(raw) : null
 })()
 if (props.isNew && agent.value.workspace == null && activeWorkspaceId !== null) agent.value.workspace = activeWorkspaceId
 const selectedWorkspace = ref(agent.value.workspace ?? null)
-const workspaceChoices = computed(() => (props.isNew
-  ? workspaces.value.filter((w) => w.id === selectedWorkspace.value)
-  : workspaces.value))
+const workspaceChoices = computed(() => workspaces.value.filter((w) => w.id === selectedWorkspace.value))
 const selectedTemplate = ref('blank')
 const showMoreTemplates = ref(false)
 

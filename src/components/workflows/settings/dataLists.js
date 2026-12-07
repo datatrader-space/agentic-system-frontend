@@ -6,7 +6,7 @@
 // A failed read is not kept, so Retry asks again. Nothing here ever holds a secret: a connection's projection has none.
 import { reactive } from 'vue'
 import api from '@/services/api'
-import { activeWorkspaceId } from '@/utils/activeWorkspace'
+import { getActiveWorkspaceId as activeWorkspaceId } from '@/services/activeWorkspace'
 
 // The engines each step may use (the backend's steps refuse any other): a picker offers only those.
 export const STEP_ENGINES = Object.freeze({

@@ -28,6 +28,7 @@ import { notify } from '@/composables/useNotify'
 import { usePoller } from '@/composables/usePoller'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
 import { RUN_HELD_STATUSES, runStopKind } from '@/utils/workflowRunPolling'
+import { socketUrl } from '@/services/activeWorkspace'
 
 // Contract C2, as the engine sends it (agent/services/workflow_graph/events.py NODE_STATUSES).
 export const NODE_RUN_STATUSES = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled']
@@ -159,8 +160,8 @@ export function useWorkflowRun(graphId, {
   // ── socket ──
   const socket = socketFactory({ onMessage: (ev) => onSocketMessage(ev) })
   function openSocket(runId) {
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    socket.connect(() => `${proto}://${window.location.host}/ws/workflow-graph-run/${runId}/`)
+    // In the ACTIVE workspace (socketUrl, ADM-1418): a run of another workspace is refused by the server.
+    socket.connect(() => socketUrl(`/ws/workflow-graph-run/${runId}/`))
   }
 
   let fetchTimer = null

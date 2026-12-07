@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
@@ -7,6 +8,7 @@ const api = vi.hoisted(() => ({ getBudgetsSummary: vi.fn() }))
 vi.mock('../services/api', () => ({ default: api }))
 
 import { useOrganizationStore } from './useOrganizationStore'
+import { WORKSPACE_ID_KEY } from '../services/activeWorkspace'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -47,5 +49,27 @@ describe('useOrganizationStore.load', () => {
     tenancy.getMyOrgs.mockRejectedValueOnce(new Error('offline'))
     const store = useOrganizationStore()
     await expect(store.resolveOrgSlug()).resolves.toBeNull()
+  })
+
+  // ADM-1418: the org APIs answer the ACTIVE organization only (403 organization_not_active), so the dashboard asks
+  // for the active workspace's org, never "the first non-personal org" while another one is active.
+  it("resolves the active workspace's organization first", async () => {
+    localStorage.setItem(WORKSPACE_ID_KEY, '7')
+    tenancy.getMyOrgs.mockResolvedValueOnce({ data: [
+      { slug: 'team-org', is_personal: false, workspaces: [{ id: 3 }] },
+      { slug: 'my-own', is_personal: true, workspaces: [{ id: 7 }] },
+    ] })
+    const store = useOrganizationStore()
+    await expect(store.resolveOrgSlug()).resolves.toBe('my-own')
+  })
+
+  it('falls back to a non-personal org only when no listed org holds the active workspace', async () => {
+    localStorage.setItem(WORKSPACE_ID_KEY, '99')
+    tenancy.getMyOrgs.mockResolvedValueOnce({ data: [
+      { slug: 'my-own', is_personal: true, workspaces: [{ id: 7 }] },
+      { slug: 'team-org', is_personal: false, workspaces: [{ id: 3 }] },
+    ] })
+    const store = useOrganizationStore()
+    await expect(store.resolveOrgSlug()).resolves.toBe('team-org')
   })
 })

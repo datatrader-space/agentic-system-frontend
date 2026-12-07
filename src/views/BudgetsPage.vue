@@ -7,10 +7,8 @@
           <p>Set limits, apply rules, and monitor usage across your workspace.</p>
         </div>
         <div class="head-actions">
-          <select v-if="store.organizations.length > 1" :value="store.selectedOrgId" @change="onOrgChange" title="Organization">
-            <option v-for="o in store.organizations" :key="o.id" :value="o.id">{{ o.name }}{{ o.is_personal ? ' (personal)' : '' }}</option>
-          </select>
-          <span v-else-if="store.organization" class="org-chip" title="Active organization">
+          <!-- ADM-1418: budgets follow the active workspace's organization; another org is reached by switching workspace. -->
+          <span v-if="store.organization" class="org-chip" title="Active organization">
             <Icon icon="lucide:building" /> {{ store.organization.name }}
           </span>
           <select :value="store.period" @change="onPeriodChange">
@@ -320,7 +318,6 @@ const rulesView = computed(() => store.rules.map((r) => ({
 })))
 
 function onPeriodChange(e) { store.setPeriod(e.target.value) }
-function onOrgChange(e) { store.setOrg(Number(e.target.value)) }
 
 // ── Approvals + events helpers ───────────────────────────────────────────
 const RULE_LABELS = { monthly_cap: 'Monthly cap', daily_cap: 'Daily cap', per_run: 'Per-run',

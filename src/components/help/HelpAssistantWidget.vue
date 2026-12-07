@@ -65,6 +65,7 @@ import { renderUntrustedMarkdown } from '../../utils/safeMarkdown'
 import api from '../../services/api'
 import { applyAssistantWsEvent, turnsFromMessages } from '../../utils/assistantStream'
 import { reconnectingSocket } from '../../utils/reconnectingSocket'
+import { socketUrl } from '../../services/activeWorkspace'
 import { chatAuthProtocols } from '../../utils/wsAuth'
 
 // Render the (possibly still-streaming) markdown answer to HTML. Same engine + markdown as New Chat.
@@ -165,8 +166,8 @@ async function fetchTransport() {
 async function socketTarget() {
   const t = await fetchTransport()
   if (!t) return null
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return { url: `${scheme}://${window.location.host}${t.ws_url || '/ws/chat/agent/'}`, protocols: chatAuthProtocols(t.token) }
+  // socketUrl carries the ACTIVE workspace (ADM-1418): the assistant answers inside it, never another one.
+  return { url: socketUrl(t.ws_url || '/ws/chat/agent/'), protocols: chatAuthProtocols(t.token) }
 }
 
 // Open (or reuse) the socket. Resolves once OPEN; one that fails or does not open within 15 s rejects.

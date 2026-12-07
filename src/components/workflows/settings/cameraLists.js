@@ -11,7 +11,7 @@ import { reactive } from 'vue'
 import api from '@/services/api'
 import { workspaceIdOf } from '@/composables/useWorkflowDoc'
 import { frameStill } from '@/utils/frameShapes'
-import { activeWorkspaceId } from '@/utils/activeWorkspace'
+import { getActiveWorkspaceId } from '@/services/activeWorkspace'
 import { loadList, peekList } from './dataLists'
 
 const camerasBy = reactive({})    // workspace key -> list state
@@ -20,8 +20,8 @@ const endpointsBy = reactive({})
 const peopleBy = reactive({})
 
 /** The page's active workspace id ('' when none is chosen). */
-export function activeWorkspaceKey(store = globalThis.localStorage) {
-  return activeWorkspaceId(store)
+export function activeWorkspaceKey() {
+  return getActiveWorkspaceId()
 }
 
 /**

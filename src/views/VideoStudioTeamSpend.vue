@@ -1,19 +1,18 @@
 <template>
-  <!-- Team spend in Video Studio (ADM-1248): what each member of a workspace spent this month from their own balance,
-       and the monthly limit or pause their admins set. The server decides what each person sees: admins, the
-       organization's owner and the billing role see everyone; others see their own row. -->
+  <!-- Team spend in Video Studio (ADM-1248, ADM-1418): what each member of the ACTIVE workspace spent this month from
+       the organization's balance, and the monthly limit or pause their admins set. The server decides what each person
+       sees: admins, the organization's owner and the billing role see everyone; others see their own row. -->
   <section class="vts" aria-labelledby="vts-title" data-test="team-spend">
     <header class="vts-head">
       <h1 id="vts-title">Team spend</h1>
-      <p>Everyone pays for what they make from their own balance. A workspace admin can set a monthly limit for a member, or pause their renders. A render that would pass the limit is not started, and nothing is charged.</p>
+      <p>Members' renders are paid from the organization's balance. An admin can set a monthly limit for a member, or pause their renders. A render that would pass the limit is not started, and nothing is charged.</p>
     </header>
     <div class="vts-controls">
-      <label v-if="workspaces.length" class="vts-field"><span>Workspace</span>
-        <select :value="workspaceId" data-test="vts-workspace" @change="chooseWorkspace($event.target.value)"><option v-if="!workspaceId" value="" disabled>Choose a workspace</option><option v-for="w in workspaces" :key="w.id" :value="String(w.id)">{{ w.name }}{{ w.org_name && w.org_name !== w.name ? ` (${w.org_name})` : '' }}</option></select></label>
+      <!-- The active workspace, shown, not chosen here: it is changed in the workspace switcher. -->
+      <p v-if="workspaceId" class="vts-field" data-test="vts-workspace"><span>Workspace</span><strong class="vts-ws">{{ workspaceName }}</strong></p>
       <p v-if="data" class="vts-month">Month: {{ monthName }}</p>
     </div>
-    <p v-if="!workspaces.length && !loading" class="vts-note">You are not in a workspace yet.</p>
-    <p v-else-if="workspaces.length && !workspaceId && !loading" class="vts-note" data-test="vts-choose">You are in personal mode. Choose a workspace to see what its members spent.</p>
+    <p v-if="!workspaceId && !loading" class="vts-note" data-test="vts-no-workspace">Your workspace is not open yet. Spend shows once it is.</p>
     <p v-if="loading" class="vts-note" role="status">Loading spend…</p>
     <p v-else-if="error" class="vts-bad" role="alert">{{ error }} <button type="button" class="vts-btn" @click="load">Try again</button></p>
     <div v-else-if="data" class="vts-table-wrap">
@@ -55,8 +54,8 @@ import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { errorText, isMe, money, personDetail, personName, sharing } from '../services/studioSharing'
 import { useStudioWorkspace } from '../composables/useStudioWorkspace'
 
-// The workspace the Studio menu shows, kept in step with it (ISSUE-19).
-const { workspaces, workspaceId, loadWorkspaces, chooseWorkspace } = useStudioWorkspace({ onChange: () => load() })
+// The active workspace (ISSUE-19, ADM-1418): the page works in it only.
+const { workspaceId, workspaceName } = useStudioWorkspace({ onChange: () => load() })
 // The signed-in person (the Studio shell provides it): their own row says "You" (ISSUE-15).
 const me = inject('studioUser', ref(null))
 const data = ref(null), loading = ref(true), error = ref('')
@@ -92,16 +91,13 @@ async function save(m) {
     saved.value = isMe(m.user, me.value) ? 'Saved for you.' : `Saved for ${personName(m.user, me.value)}.`
   } catch (err) { saveError.value = errorText(err, 'The limit could not be saved.') } finally { saving.value = null }
 }
-onMounted(async () => {
-  await loadWorkspaces()
-  await load()
-})
+onMounted(load)
 </script>
 
 <style scoped>
 .vts{display:grid;gap:18px;align-content:start;box-sizing:border-box;max-width:100%;min-width:0;padding:28px 32px 32px;color:var(--vm-ink)}.vts>*{min-width:0}
 .vts-head{display:grid;gap:8px;max-width:720px}.vts h1{margin:0;font-size:26px;font-weight:550;letter-spacing:-.03em}.vts-head p{margin:0;font-size:13px;line-height:1.7;color:var(--vm-ink-soft)}
-.vts-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px}.vts-field{display:grid;gap:5px;font-size:11.5px;color:var(--vm-ink-soft)}
+.vts-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px}.vts-field{display:grid;gap:5px;margin:0;font-size:11.5px;color:var(--vm-ink-soft)}.vts-ws{font-size:14px;font-weight:500;color:var(--vm-ink);overflow-wrap:anywhere}
 .vts select,.vts input[type=text]{min-height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--vm-line);border-radius:6px;background:var(--vm-surface);color:var(--vm-ink);font:inherit;font-size:13px}
 .vts-month{margin:0 0 10px;font-size:13px;color:var(--vm-ink-soft)}
 .vts-table-wrap{display:grid;gap:10px}

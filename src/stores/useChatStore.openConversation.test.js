@@ -160,3 +160,42 @@ describe('Reconnect now', () => {
     expect(chat.connectionLost).toBe(false)
   })
 })
+
+// ADM-1418 local browser check: another workspace's chat (GET /conversations/<id>/ answers 404 in the active one) is
+// a not-found chat, never an empty one that a message would start anew at the old address.
+describe('openConversation — a chat the active workspace does not hold', () => {
+  it('a 404 marks the chat not found (no load error to retry) and nothing can be sent into it', async () => {
+    const chat = useChatStore()
+    const p = chat.openConversation('77')
+    h.pending.get('77').reject({ response: { status: 404, data: { detail: 'Not found.' } } })
+    await p
+    expect(chat.notFoundConversationId).toBe('77')
+    expect(chat.error).toBe('')
+    expect(chat.messages).toEqual([])
+    expect(await chat.sendMessage('hello')).toBe(false)
+  })
+
+  it('another failure stays a load error, not a not-found chat', async () => {
+    const chat = useChatStore()
+    const p = chat.openConversation('78')
+    h.pending.get('78').reject({ response: { status: 500 } })
+    await p
+    expect(chat.notFoundConversationId).toBe(null)
+    expect(chat.error).toBe('Failed to load conversation')
+  })
+
+  it('opening a chat of this workspace, or a new chat, clears the not-found state', async () => {
+    const chat = useChatStore()
+    const p = chat.openConversation('77')
+    h.pending.get('77').reject({ response: { status: 404 } })
+    await p
+    const q = chat.openConversation('2')
+    expect(chat.notFoundConversationId).toBe(null)
+    h.pending.get('2').resolve(conv('2', 'mine'))
+    await q
+    expect(chat.messages.map((m) => m.content)).toEqual(['mine'])
+    chat.notFoundConversationId = '2'
+    chat.reset()
+    expect(chat.notFoundConversationId).toBe(null)
+  })
+})

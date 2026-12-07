@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 const state = vi.hoisted(() => ({}))
-const actions = vi.hoisted(() => ({ switchWorkspace: vi.fn(), clearWorkspace: vi.fn(), loadMyOrgs: vi.fn(), push: vi.fn(), createWorkspace: vi.fn(), createOrg: vi.fn() }))
+const actions = vi.hoisted(() => ({ switchWorkspace: vi.fn(), loadMyOrgs: vi.fn(), ensureActiveWorkspace: vi.fn(), push: vi.fn(), createWorkspace: vi.fn(), createOrg: vi.fn() }))
 vi.mock('../../composables/useWorkspace', async () => {
   const { ref, computed } = await import('vue')
-  Object.assign(state, { activeWorkspace: ref(null), activeOrg: ref(null), myOrgs: ref([]), loading: ref(false), error: ref(null), tenancyDisabled: ref(false) })
+  Object.assign(state, { activeWorkspace: ref(null), activeOrg: ref(null), myOrgs: ref([]), loading: ref(false), error: ref(null) })
   return { useWorkspace: () => ({ ...state, ...actions, activeWorkspaceName: computed(() => state.activeWorkspace.value?.name || '') }) }
 })
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: actions.push }) }))
@@ -24,19 +24,25 @@ async function render(rect = { left: 16, right: 212, top: 72, bottom: 118, width
 }
 beforeEach(() => {
   vi.stubGlobal('requestIdleCallback', vi.fn(() => 1))
-  state.activeWorkspace.value = null; state.activeOrg.value = null; state.loading.value = false; state.error.value = null; state.tenancyDisabled.value = false
+  state.loading.value = false; state.error.value = null
   state.myOrgs.value = [{ id: 1, slug: 'example-team', name: 'team-administrator@example.test', is_personal: true, workspaces: [{ id: 10, name: 'Default', member_count: 1 }, { id: 11, name: 'Customer support workspace', member_count: 12 }] }]
+  // There is always an active workspace (ADM-1418): the personal org's Default here.
+  state.activeWorkspace.value = state.myOrgs.value[0].workspaces[0]; state.activeOrg.value = state.myOrgs.value[0]
 })
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = ''; vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 describe('workspace switcher popover', () => {
-  it('uses a readable popover width outside the narrow sidebar and exposes the current personal context', async () => {
+  it("shows the active workspace and its org (the personal org as the person's own), with no Personal mode", async () => {
     const w = await render()
-    expect(w.get('.ws-trigger').text()).toContain('Personal mode')
+    expect(w.get('.ws-name').text()).toBe('Default')
+    expect(w.get('.ws-context').text()).toBe('team-administrator@example.test (your org)')
     expect(w.get('.ws-trigger').attributes('aria-expanded')).toBe('true')
     expect(popup().style.width).toBe('304px')
     expect(popup().querySelector('.ws-org-name').textContent).toBe('team-administrator@example.test')
-    expect(popup().querySelector('.ws-item--personal').getAttribute('aria-current')).toBe('true')
+    expect(popup().querySelector('.ws-personal-badge').textContent).toBe('Your org')
+    expect(popup().querySelector('.ws-item--active').textContent).toContain('Default')
+    expect(popup().querySelector('.ws-item--active').getAttribute('aria-current')).toBe('true')
+    expect(popup().textContent).not.toMatch(/personal mode|no workspace/i)
     expect(actions.switchWorkspace).not.toHaveBeenCalled()
     expect(actions.createWorkspace).not.toHaveBeenCalled()
     expect(actions.createOrg).not.toHaveBeenCalled()
@@ -50,8 +56,9 @@ describe('workspace switcher popover', () => {
     expect([...popup().querySelectorAll('.ws-org-group .ws-item')]).toHaveLength(1)
     button('Customer support workspace').click()
     await flushPromises()
-    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0])
-    expect(actions.push).toHaveBeenCalledWith('/workspace/11')
+    // The switch itself reloads into the new workspace (useWorkspace); the router is not used for it.
+    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: '/workspace/11' })
+    expect(actions.push).not.toHaveBeenCalled()
     expect(popup()).toBeNull()
     expect(state.myOrgs.value[0].workspaces).toHaveLength(2)
   })
@@ -61,14 +68,14 @@ describe('workspace switcher popover', () => {
     const input = popup().querySelector('input')
     expect(document.activeElement).toBe(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    expect(document.activeElement).toBe(button('Personal mode'))
+    expect(document.activeElement).toBe(button('Default'))
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await flushPromises()
     expect(popup()).toBeNull()
     expect(document.activeElement).toBe(w.get('.ws-trigger').element)
     await w.get('.ws-trigger').trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
-    expect(document.activeElement).toBe(button('Personal mode'))
+    expect(document.activeElement).toBe(button('Default'))
     const outside = document.createElement('button'); document.body.append(outside); outside.focus()
     await flushPromises()
     expect(popup()).toBeNull()
@@ -83,19 +90,20 @@ describe('workspace switcher popover', () => {
     expect(popup().style.maxHeight).toBe('560px')
   })
 
-  it('retains personal mode and creation actions, and shows a retry instead of a false empty state on failure', async () => {
-    state.activeWorkspace.value = state.myOrgs.value[0].workspaces[0]
-    state.activeOrg.value = state.myOrgs.value[0]
+  it('picking the workspace already active does nothing', async () => {
+    await render()
+    button('Default').click(); await flushPromises()
+    expect(actions.switchWorkspace).not.toHaveBeenCalled()
+    expect(popup()).toBeNull()
+  })
+
+  it('keeps the creation actions, and shows a retry instead of a false empty state on failure', async () => {
     await render()
     expect(popup().querySelector('.ws-footer a').getAttribute('href')).toBe('/org/example-team/settings')
     button('New workspace').click(); await flushPromises()
     expect(document.querySelector('.ws-modal-title').textContent).toBe('New Workspace')
     expect(actions.createWorkspace).not.toHaveBeenCalled()
     document.querySelector('.ws-btn-cancel').click(); await flushPromises()
-    await wrapper.get('.ws-trigger').trigger('click'); await flushPromises()
-    button('Personal mode').click(); await flushPromises()
-    expect(actions.clearWorkspace).toHaveBeenCalledOnce()
-    expect(actions.push).toHaveBeenCalledWith('/')
     state.error.value = 'request failed'
     await wrapper.get('.ws-trigger').trigger('click'); await flushPromises()
     expect(popup().querySelector('[role="alert"]').textContent).toContain('Could not load')
@@ -108,7 +116,9 @@ describe('workspace switcher popover', () => {
     await render()
     expect(popup().classList.contains('ws-dropdown--dark')).toBe(false)
     button('Customer support workspace').click(); await flushPromises()
-    expect(actions.push).toHaveBeenCalledWith('/workspace/11')
+    // The switch reloads into the workspace's page through switchWorkspace's `to`, never router.push.
+    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: '/workspace/11' })
+    expect(actions.push).not.toHaveBeenCalled()
   })
 
   it('in Video Studio, draws the menu and its dialogs dark and keeps the person on the page after a switch (N-1, N-2)', async () => {
@@ -117,10 +127,8 @@ describe('workspace switcher popover', () => {
     await render(undefined, { tone: 'dark', navigateOnSwitch: false })
     expect(popup().classList.contains('ws-dropdown--dark')).toBe(true)
     button('Customer support workspace').click(); await flushPromises()
-    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0])
-    await wrapper.get('.ws-trigger').trigger('click'); await flushPromises()
-    button('Personal mode').click(); await flushPromises()
-    expect(actions.clearWorkspace).toHaveBeenCalledOnce()
+    // No `to`: the page the person is on reloads in the new workspace.
+    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], {})
     expect(actions.push).not.toHaveBeenCalled()
     await wrapper.get('.ws-trigger').trigger('click'); await flushPromises()
     button('New workspace').click(); await flushPromises()

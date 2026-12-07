@@ -30,7 +30,7 @@
       </div>
       <ul v-else class="vcm-grid">
         <li v-for="t in shown" :key="t.template_id" class="vcm-card" :data-test="'vcm-card'">
-          <span class="vcm-cover" aria-hidden="true"><img v-if="t.cover_url && !noCover.has(t.template_id)" :src="t.cover_url" alt="" loading="lazy" @error="coverFailed(t)" /></span>
+          <span class="vcm-cover" aria-hidden="true"><img v-if="t.cover_url && !noCover.has(t.template_id)" :src="withLinkWorkspace(t.cover_url)" alt="" loading="lazy" @error="coverFailed(t)" /></span>
           <div class="vcm-card-body">
             <strong class="vcm-name">{{ t.title }}</strong>
             <span class="vcm-meta">By {{ t.publisher }}. {{ includes(t) }}</span>
@@ -94,6 +94,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import api from '../services/api'
+import { withLinkWorkspace } from '../services/activeWorkspace'
 import { allProjects } from '../services/videoProjects'
 
 const tab = ref('all'), q = ref(''), templates = ref([]), loading = ref(true), loadError = ref('')

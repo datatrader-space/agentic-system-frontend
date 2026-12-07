@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia'
 import tenancyApi from '../services/tenancyApi'
 import api from '../services/api'
+import { getActiveWorkspaceId } from '../services/activeWorkspace'
 
 export const useOrganizationStore = defineStore('organization', {
   state: () => ({
@@ -43,7 +44,8 @@ export const useOrganizationStore = defineStore('organization', {
     },
   },
   actions: {
-    // Resolve the org slug: explicit arg → active workspace's org → first owned/member org.
+    // Resolve the org slug: explicit arg → active workspace's org → first owned/member org. The org APIs answer the
+    // ACTIVE organization only (403 organization_not_active, ADM-1418), so the active workspace's org comes first.
     // null when it cannot be resolved (no org, or the request failed) — for the module pages.
     async resolveOrgSlug() {
       try { return await this.fetchOrgSlug() } catch { return null }
@@ -55,8 +57,10 @@ export const useOrganizationStore = defineStore('organization', {
       const { data } = await tenancyApi.getMyOrgs()
       const orgs = Array.isArray(data) ? data : (data?.results || [])
       if (!orgs.length) return null
-      // Prefer a non-personal org the user owns/administers, else the first.
-      const preferred = orgs.find((o) => !o.is_personal) || orgs[0]
+      // The active workspace's org; only when no listed org holds it, a non-personal org, else the first.
+      const activeId = String(getActiveWorkspaceId() || '')
+      const active = activeId && orgs.find((o) => (o.workspaces || []).some((w) => String(w.id) === activeId))
+      const preferred = active || orgs.find((o) => !o.is_personal) || orgs[0]
       this.orgSlug = preferred.slug
       return this.orgSlug
     },

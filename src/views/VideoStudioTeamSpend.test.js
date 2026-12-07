@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../services/api', () => ({ default: { get: vi.fn(), put: vi.fn() }, clearApiCache: vi.fn() }))
 import api from '../services/api'
 import VideoStudioTeamSpend from './VideoStudioTeamSpend.vue'
-import { useWorkspace } from '../composables/useWorkspace'
+import { useWorkspace, _nav } from '../composables/useWorkspace'
 import { ref } from 'vue'
 
 const rows = (canManage) => ({ workspace: { id: 7, name: 'Acme film' }, month: '2026-11', can_manage: canManage, members: [
@@ -15,12 +15,12 @@ const rows = (canManage) => ({ workspace: { id: 7, name: 'Acme film' }, month: '
   { user: { id: 3, name: 'Cy', email: 'cy@acme.com' }, role: 'member', spent_usd: '0', held_usd: '0', monthly_limit_usd: null, paused: false },
 ] })
 function route(canManage) {
-  return (url) => url === '/v2/workspaces/' ? Promise.resolve({ data: [{ id: 7, name: 'Acme film', org_name: 'Acme' }] }) : Promise.resolve({ data: rows(canManage) })
+  return () => Promise.resolve({ data: rows(canManage) })
 }
 
 describe('VideoStudioTeamSpend', () => {
   // The Studio menu's workspace is Acme film: the page works in it.
-  beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); useWorkspace().switchWorkspace({ id: 7, name: 'Acme film', slug: 'acme-film' }, { id: 1, name: 'Acme', slug: 'acme' }) })
+  beforeEach(async () => { vi.clearAllMocks(); localStorage.clear(); vi.spyOn(_nav, 'reload').mockImplementation(() => {}); await useWorkspace().switchWorkspace({ id: 7, name: 'Acme film', slug: 'acme-film' }, { id: 1, name: 'Acme', slug: 'acme' }) })
 
   it('lets an admin set a limit and pause a member', async () => {
     api.get.mockImplementation(route(true))
@@ -55,50 +55,53 @@ describe('VideoStudioTeamSpend', () => {
   })
 })
 
-// ISSUE-19: the picker starts on the workspace the Studio menu shows, never the first one listed, and the two stay in step.
+// ISSUE-19, ADM-1418: the page works in the ACTIVE workspace only. It shows it as a label, has no workspace picker,
+// never lists "my workspaces", and loads again when the active workspace changes.
 describe('VideoStudioTeamSpend workspace', () => {
-  const list = [{ id: 4, name: 'ADM-243 Acceptance 2026-08-31', org_name: 'Tests', org_id: 2, org_slug: 'tests' }, { id: 7, name: 'Acme film', org_name: 'Acme', org_id: 1, org_slug: 'acme' }]
-  const answer = url => url === '/v2/workspaces/' ? Promise.resolve({ data: list }) : Promise.resolve({ data: { ...rows(false), workspace: { id: Number(/workspaces\/(\d+)/.exec(url)?.[1]), name: 'W' } } })
-  beforeEach(() => { vi.clearAllMocks(); localStorage.clear() })
+  const answer = url => Promise.resolve({ data: { ...rows(false), workspace: { id: Number(/workspaces\/(\d+)/.exec(url)?.[1]), name: 'W' } } })
+  beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); vi.spyOn(_nav, 'reload').mockImplementation(() => {}); vi.spyOn(_nav, 'assign').mockImplementation(() => {}) })
 
-  it('opens on the menu\'s workspace and follows a switch in the menu', async () => {
-    const ws = useWorkspace(); ws.switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
+  it('opens on the active workspace, shows it as a label, and reloads its data when the active workspace changes', async () => {
+    const ws = useWorkspace(); await ws.switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
     api.get.mockImplementation(answer)
     const w = mount(VideoStudioTeamSpend); await flushPromises()
-    expect(w.get('[data-test="vts-workspace"]').element.value).toBe('7')
+    expect(w.get('[data-test="vts-workspace"]').text()).toContain('Acme film')
     expect(api.get).toHaveBeenCalledWith('/billing/workspaces/7/member-spend/')
-    expect(api.get).not.toHaveBeenCalledWith('/billing/workspaces/4/member-spend/')
-    ws.switchWorkspace({ id: 4, name: 'ADM-243 Acceptance 2026-08-31' }, { id: 2, name: 'Tests', slug: 'tests' }); await flushPromises()
-    expect(w.get('[data-test="vts-workspace"]').element.value).toBe('4')
-    expect(api.get).toHaveBeenCalledWith('/billing/workspaces/4/member-spend/')
+    // Every request names the active workspace and nothing else: no list of "my workspaces", no other workspace.
+    expect(api.get.mock.calls.map(c => c[0])).toEqual(['/billing/workspaces/7/member-spend/'])
+    await ws.switchWorkspace({ id: 4, name: 'ADM-243 Acceptance 2026-08-31' }, { id: 2, name: 'Tests', slug: 'tests' }); await flushPromises()
+    expect(w.get('[data-test="vts-workspace"]').text()).toContain('ADM-243 Acceptance 2026-08-31')
+    expect(api.get).toHaveBeenLastCalledWith('/billing/workspaces/4/member-spend/')
+    expect(api.get.mock.calls.map(c => c[0])).not.toContain('/v2/workspaces/')
     w.unmount()
   })
 
-  it('switches the menu\'s workspace when another is picked on the page', async () => {
-    const ws = useWorkspace(); ws.switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
+  it('has no workspace picker on the page', async () => {
+    await useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
     api.get.mockImplementation(answer)
     const w = mount(VideoStudioTeamSpend); await flushPromises()
-    await w.get('[data-test="vts-workspace"]').setValue('4'); await flushPromises()
-    expect(ws.activeWorkspace.value.id).toBe(4)
-    expect(ws.activeOrg.value.name).toBe('Tests')
-    expect(api.get).toHaveBeenCalledWith('/billing/workspaces/4/member-spend/')
+    expect(w.find('select').exists()).toBe(false)
+    expect(w.get('[data-test="vts-workspace"]').element.tagName).not.toBe('SELECT')
+    expect(w.text()).not.toMatch(/personal mode|choose a workspace/i)
     w.unmount()
   })
 
-  it('picks nothing in personal mode and asks the person to choose', async () => {
-    useWorkspace().clearWorkspace()
+  it("says spend comes from the organization's balance, with an admin's member limit or pause", async () => {
+    await useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
     api.get.mockImplementation(answer)
     const w = mount(VideoStudioTeamSpend); await flushPromises()
-    expect(w.get('[data-test="vts-workspace"]').element.value).toBe('')
-    expect(w.find('[data-test="vts-choose"]').exists()).toBe(true)
-    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('/member-spend/'))
+    const intro = w.get('.vts-head p').text()
+    expect(intro).toContain("Members' renders are paid from the organization's balance.")
+    expect(intro).toContain('An admin can set a monthly limit for a member, or pause their renders.')
+    expect(intro).not.toContain('their own balance')
     w.unmount()
   })
 })
 
 // ISSUE-15: the signed-in person is "You"; others by name with their email as the second line.
 it('names the signed-in person "You" and others by name, email second', async () => {
-  useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
+  vi.spyOn(_nav, 'reload').mockImplementation(() => {})
+  await useWorkspace().switchWorkspace({ id: 7, name: 'Acme film' }, { id: 1, name: 'Acme', slug: 'acme' })
   api.get.mockImplementation(route(false))
   const w = mount(VideoStudioTeamSpend, { global: { provide: { studioUser: ref({ id: 2, email: 'ben@acme.com' }) } } }); await flushPromises()
   const [ben, cy] = w.findAll('[data-test="vts-row"]')

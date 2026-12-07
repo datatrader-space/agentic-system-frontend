@@ -56,44 +56,44 @@ export default {
     getTeams: (wsId) => tenancyApi.get(`/workspaces/${wsId}/teams/`),
     createTeam: (wsId, data) => tenancyApi.post(`/workspaces/${wsId}/teams/`, data),
 
-    // ── Workspace Resources (bridge reads) ─────────────────────────────────────
-    getWSAgents: (wsId) => tenancyApi.get(`/workspaces/${wsId}/agents/`),
-    getWSServices: (wsId) => tenancyApi.get(`/workspaces/${wsId}/services/`),
-    getWSMCP: (wsId) => tenancyApi.get(`/workspaces/${wsId}/mcp/`),
     getWSActivity: (wsId, params) => tenancyApi.get(`/workspaces/${wsId}/activity/`, { params }),
 
-    // ── Workspace Resource Linking (CRUD via org/ws slug) ────────────────────
+    // ── Workspace resources (ADM-1418) ──────────────────────────────────────────
+    // A workspace's own agents / services / MCP servers plus the ones SHARED into it (those carry `share_id`).
+    // "Add" shares one of the ACTIVE workspace's resources into it; "remove" ends that share (by `share_id`).
     listWSAgents: (orgSlug, wsSlug, params = {}) =>
         tenancyApi.get(`/orgs/${orgSlug}/workspaces/${wsSlug}/agents/`, { params }),
     linkWSAgent: (orgSlug, wsSlug, data) =>
         tenancyApi.post(`/orgs/${orgSlug}/workspaces/${wsSlug}/agents/`, data),
-    unlinkWSAgent: (orgSlug, wsSlug, bridgePk) =>
-        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/agents/${bridgePk}/`),
+    unlinkWSAgent: (orgSlug, wsSlug, shareId) =>
+        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/agents/${shareId}/`),
 
     listWSServices: (orgSlug, wsSlug) =>
         tenancyApi.get(`/orgs/${orgSlug}/workspaces/${wsSlug}/services/`),
     linkWSService: (orgSlug, wsSlug, data) =>
         tenancyApi.post(`/orgs/${orgSlug}/workspaces/${wsSlug}/services/`, data),
-    unlinkWSService: (orgSlug, wsSlug, bridgePk) =>
-        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/services/${bridgePk}/`),
+    unlinkWSService: (orgSlug, wsSlug, shareId) =>
+        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/services/${shareId}/`),
 
     listWSMCP: (orgSlug, wsSlug) =>
         tenancyApi.get(`/orgs/${orgSlug}/workspaces/${wsSlug}/mcp/`),
     linkWSMCP: (orgSlug, wsSlug, data) =>
         tenancyApi.post(`/orgs/${orgSlug}/workspaces/${wsSlug}/mcp/`, data),
-    unlinkWSMCP: (orgSlug, wsSlug, bridgePk) =>
-        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/mcp/${bridgePk}/`),
+    unlinkWSMCP: (orgSlug, wsSlug, shareId) =>
+        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/mcp/${shareId}/`),
 
-    listWSSystems: (orgSlug, wsSlug) =>
-        tenancyApi.get(`/orgs/${orgSlug}/workspaces/${wsSlug}/systems/`),
-    linkWSSystem: (orgSlug, wsSlug, data) =>
-        tenancyApi.post(`/orgs/${orgSlug}/workspaces/${wsSlug}/systems/`, data),
-    unlinkWSSystem: (orgSlug, wsSlug, bridgePk) =>
-        tenancyApi.delete(`/orgs/${orgSlug}/workspaces/${wsSlug}/systems/${bridgePk}/`),
+    // ── Shares of the active workspace (ADM-1418, one ResourceShare per resource and target) ──
+    // kind: 'agent' | 'service' | 'mcp_server' | 'system' | 'conversation'. Target: exactly one of
+    // target_workspace_id / target_organization_id. role: 'viewer' | 'user' | 'editor'.
+    listShares: (params = {}) => tenancyApi.get('/shares/', { params, noCache: true }),
+    createShare: (data) => tenancyApi.post('/shares/', data),
+    revokeShare: (shareId) => tenancyApi.delete(`/shares/${shareId}/`),
 
     // ── Default Workspace ──────────────────────────────────────────────────────
-    getMyDefaultWorkspace: () => tenancyApi.get('/workspaces/my-default/'),
-    setDefaultWorkspace: (wsId) => tenancyApi.post(`/workspaces/${wsId}/set-default/`),
+    // The workspace a new session starts in: { workspace: <id> | null, workspace_name, org_name, ... }.
+    // Saved on every switch so the next device or session opens where the person left off.
+    getDefaultWorkspace: () => tenancyApi.get('/me/default-workspace/', { noCache: true }),
+    setDefaultWorkspace: (wsId) => tenancyApi.put('/me/default-workspace/', { workspace_id: wsId }),
 
     // ── Invitations ──────────────────────────────────────────────────────────────
     getInviteByToken: (token) => tenancyApi.get(`/invites/${token}/`),

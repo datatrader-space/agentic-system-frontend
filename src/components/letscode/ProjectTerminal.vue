@@ -19,6 +19,7 @@
 import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
+import { socketUrl } from '@/services/activeWorkspace'
 import { useIdeTheme } from '@/composables/useIdeTheme'
 import { notify } from '@/composables/useNotify'
 import { loadXterm } from './loadXterm'
@@ -115,15 +116,8 @@ const sock = reconnectingSocket({
 function stop(o) { overlay.value = o; sock.close(); emit('ended', props.n) }
 function connect() {
   overlay.value = { kind: 'wait', icon: 'lucide:loader', text: 'Opening the terminal…' }
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const host_ = import.meta.env.VITE_WS_HOST || window.location.host
-  sock.connect(() => {
-    const q = new URLSearchParams()
-    if (props.shell) q.set('shell', props.shell)
-    if (freshPending) q.set('new', '1')
-    const qs = q.toString()
-    return `${proto}//${host_}/ws/lets-code/${props.repoId}/terminal/${props.n}/${qs ? `?${qs}` : ''}`
-  })
+  sock.connect(() => socketUrl(`/ws/lets-code/${props.repoId}/terminal/${props.n}/`,
+    { params: { shell: props.shell || '', new: freshPending ? '1' : '' } }))
 }
 function restart() { term?.reset(); connect() }
 let sizeTimer = null

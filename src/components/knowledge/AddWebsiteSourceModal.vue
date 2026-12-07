@@ -167,6 +167,7 @@
 <script setup>
 import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import api from '../../services/api'
+import { socketUrl, noteSocketClose } from '../../services/activeWorkspace'
 import { notify } from '../../composables/useNotify'
 import AddDocumentUrl from './AddDocumentUrl.vue'
 
@@ -230,8 +231,7 @@ async function cancel() {
 }
 
 function progressWsUrl() {
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}/ws/knowledge-index/${props.agentId}/`
+  return socketUrl(`/ws/knowledge-index/${props.agentId}/`)
 }
 function connectProgressWs() {
   if (!props.agentId) return                    // no agent → no group to subscribe to
@@ -246,7 +246,7 @@ function connectProgressWs() {
       if (evt.last_url) currentUrl.value = evt.last_url
       if (typeof evt.discovered === 'number') foundCount.value = evt.discovered
     }
-    sock.onclose = () => { if (progressWs.value === sock) progressWs.value = null }
+    sock.onclose = (event) => { noteSocketClose(event); if (progressWs.value === sock) progressWs.value = null }
     sock.onerror = () => { /* noop — discovery still completes via polling */ }
   } catch (e) { /* noop */ }
 }

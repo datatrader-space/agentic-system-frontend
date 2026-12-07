@@ -163,6 +163,7 @@ import NavProgress from './components/app-shell/NavProgress.vue'
 import { useTheme } from './composables/useTheme'
 import { identify } from './composables/useAnalytics'
 import { isStudioPath } from './services/studioPaths'
+import { useWorkspace } from './composables/useWorkspace'
 
 const router = useRouter()
 const route = useRoute()
@@ -238,6 +239,7 @@ const mainContentClass = computed(() => {
 
 const currentUser = ref(null)
 const notifications = ref([])
+const { ensureActiveWorkspace } = useWorkspace()
 
 // Load current user
 const loadCurrentUser = async () => {
@@ -246,6 +248,10 @@ const loadCurrentUser = async () => {
     currentUser.value = response.data.user
     // Link this visitor to the signed-in user (no-op without analytics consent).
     identify()
+    // Settle the active workspace (stored, else the server default, else the first) once signed in
+    // (ADM-1418). Not awaited: the page's own requests already carry the stored one, or none on a new device,
+    // where the server uses the person's default and names it.
+    if (currentUser.value) ensureActiveWorkspace()
   } catch (error) {
     console.error('Failed to load user:', error)
     currentUser.value = null
