@@ -1,12 +1,12 @@
-// Chart.js for the Learning Monitor — only the pieces these charts use are registered, so the bundle carries
-// bar and line charts and nothing else.
+// Chart.js for the admin charts (Learning Monitor, Infrastructure) — only the pieces these charts use are
+// registered, so the bundle carries bar and line/area charts and nothing else. Filler draws the stacked areas.
 import {
   Chart, BarController, LineController, BarElement, LineElement, PointElement,
-  CategoryScale, LinearScale, Tooltip, Legend,
+  CategoryScale, LinearScale, Tooltip, Legend, Filler,
 } from 'chart.js'
 
 Chart.register(BarController, LineController, BarElement, LineElement, PointElement,
-  CategoryScale, LinearScale, Tooltip, Legend)
+  CategoryScale, LinearScale, Tooltip, Legend, Filler)
 
 // Outcome colours carry meaning (good / partial / bad), so they stay the same on every chart.
 export const COLORS = {

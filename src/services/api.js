@@ -1107,6 +1107,10 @@ export default {
   // What AWS charged both accounts in a month (?month=YYYY-MM); Refresh is rate-limited on the server (429).
   billingAdminInfraCost: (month) => api.get('/billing/admin/infra-cost/', { params: month ? { month } : {}, noCache: true }),
   billingAdminInfraCostRefresh: (month) => api.post('/billing/admin/infra-cost/refresh/', { month }),
+  billingAdminInfraMonitor: (hours) => api.get('/billing/admin/infra-monitor/', { params: { hours }, noCache: true }),
+  billingAdminInfraMoment: (at) => api.get('/billing/admin/infra-monitor/moment/', { params: { at }, noCache: true }),
+  billingAdminInfraResources: () => api.get('/billing/admin/infra-resources/', { noCache: true }),
+  billingAdminInfraResourcesRefresh: () => api.post('/billing/admin/infra-resources/refresh/', {}),
   // Ready-to-use models (SAM 3 ...) the platform admin starts, stops and prices (backend
   // FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md section 10.5). Platform administrators only; every other person gets 403.
   readyModelsAdmin: () => api.get('/training-data/admin/ready-models/', { noCache: true }),
