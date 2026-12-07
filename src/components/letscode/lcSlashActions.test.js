@@ -216,3 +216,59 @@ describe('report a problem and fork', () => {
     expect(s.panel.value.level).toBe('warning')
   })
 })
+
+// ADM-1483: /skills and /agents read the project's extensions (the project's, its plugins' and the account's); /plugin
+// and /agent-map open their panels.
+describe("the project's skills, agent types, plugins and agent map", () => {
+  const EXT = {
+    skills: [{ name: 'deploy', description: 'Deploy the app', source: 'project' },
+             { name: 'fmt:style', description: 'Style rules', source: 'plugin', plugin: 'fmt' },
+             { name: 'aadml:release', description: 'Ship a release', source: 'account' }],
+    agent_types: [{ name: 'Explore', description: 'Reads', source: 'built-in', tools: null },
+                  { name: 'reviewer', description: 'Reviews code', source: 'project', tools: ['CODE_READ_FILE'] },
+                  { name: 'fmt:fixer', description: 'Fixes', source: 'plugin', plugin: 'fmt', tools: null }],
+    commands: [{ name: 'ship', description: 'Ship it', source: 'project' }],
+    warnings: ['.claude/agents/x.md: skipped, it has no description'], sandbox: 'ready',
+  }
+  let ext
+  beforeEach(() => {
+    ext = { extensions: vi.fn(() => Promise.resolve({ data: EXT })) }
+    deps.repoId = () => 14
+    deps.extClient = ext
+    deps.onExtensions = vi.fn()
+    deps.openPlugins = vi.fn()
+    deps.openAgentMap = vi.fn()
+    s = createSlashActions(deps)
+  })
+
+  it('/skills lists every skill with where it comes from', async () => {
+    await s.ctx.skills()
+    expect(ext.extensions).toHaveBeenCalledWith(14, 61)
+    expect(s.panel.value.rows.map((r) => r.label)).toEqual(['deploy', 'fmt:style', 'aadml:release'])
+    expect(s.panel.value.rows[1].detail).toContain('plugin fmt')
+    expect(s.panel.value.rows[2].detail).toContain('your account')
+    expect(s.panel.value.text).toContain('1 file(s) could not be used')
+    expect(deps.onExtensions).toHaveBeenCalledWith(EXT)
+  })
+
+  it("/agents lists the built-in and the project's types with their tools", async () => {
+    await s.ctx.agents()
+    const rows = Object.fromEntries(s.panel.value.rows.map((r) => [r.label, r.detail]))
+    expect(rows.Explore).toContain('built-in')
+    expect(rows.reviewer).toContain('tools: CODE_READ_FILE')
+    expect(rows['fmt:fixer']).toContain("the agent's tools")
+    expect(api.listAssignableAgentTypes).not.toHaveBeenCalled()
+  })
+
+  it('/plugin opens the Plugins panel; /agent-map opens the map, and needs a chat', () => {
+    s.ctx.plugins()
+    expect(deps.openPlugins).toHaveBeenCalled()
+    s.ctx.agentMap()
+    expect(deps.openAgentMap).toHaveBeenCalled()
+    deps.conversationId = () => null
+    s = createSlashActions(deps)
+    s.ctx.agentMap()
+    expect(deps.openAgentMap).toHaveBeenCalledTimes(1)
+    expect(s.panel.value.text).toMatch(/send a first message/)
+  })
+})

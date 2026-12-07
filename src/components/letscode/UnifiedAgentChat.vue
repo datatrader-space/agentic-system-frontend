@@ -237,10 +237,21 @@
           <Icon :icon="bgCounts.running ? 'lucide:loader-2' : 'lucide:alarm-clock'" :class="{ spin: bgCounts.running }" aria-hidden="true" />
           <span>{{ bgPillText }}</span>
         </button>
+        <!-- ADM-1483: the chat's running subagents, like AADML Code's "N agents" chip; opens the agent map. -->
+        <button v-if="agentsRunning" ref="agentsChipEl" type="button" class="uac-bg-pill uac-agents-chip live"
+                :class="{ on: agentMapOpen }" aria-haspopup="dialog" :aria-expanded="agentMapOpen ? 'true' : 'false'"
+                :title="t('chat.agentsChipTitle')" :data-count="agentsRunning" data-test="uac-agents-chip" @click="toggleAgentMap">
+          <Icon icon="lucide:network" aria-hidden="true" />
+          <span>{{ tn('chat.agentsChip', agentsRunning) }}</span>
+        </button>
       </div>
       </Transition>
       </Teleport>
       <BackgroundTasksSheet v-if="bg.sheetOpen" @close="closeBgSheet" />
+      <!-- ADM-1483: the project's plugins (/plugin) and the chat's agent map (/agent-map, the agents chip). -->
+      <LcPluginsPanel v-if="pluginsOpen" :repo-id="repoId" @close="closePlugins" @changed="loadExtensions" />
+      <LcAgentMap v-if="agentMapOpen && chat.conversationId" :conversation-id="chat.conversationId"
+                  :refresh-key="subagentKey" @close="closeAgentMap" @open-task="openSubagentTask" />
       <!-- What a / command answered (ADM-1485): a side question, the recap, a goal's progress, /status, /help. Never
            part of the conversation. -->
       <LcCommandPanel v-if="slashPanel" :panel="slashPanel" @close="closeSlashPanel" />
@@ -381,6 +392,9 @@ const ShareModal = lazyComponent(() => import('@/components/chat/ShareModal.vue'
 const BackgroundTasksSheet = lazyComponent(() => import('./BackgroundTasksSheet.vue'), { showLoading: false })
 const BackgroundTaskDrawer = lazyComponent(() => import('./BackgroundTaskDrawer.vue'), { showLoading: false })
 const BackgroundTaskCard = lazyComponent(() => import('./BackgroundTaskCard.vue'), { showLoading: false })
+// ADM-1483: the Plugins panel and the agent map are their own chunks, fetched when first opened.
+const LcPluginsPanel = lazyComponent(() => import('./LcPluginsPanel.vue'), { showLoading: false })
+const LcAgentMap = lazyComponent(() => import('./LcAgentMap.vue'), { showLoading: false })
 
 const props = defineProps({
   systemId: { type: [String, Number], required: true },
@@ -731,7 +745,21 @@ function onDropCapture(e) { onDrop(e); e.stopPropagation() }
 // The / menu (AADML Code W2, ADM-1485): AADML Code's commands, grouped. A command is carried out by this page or the
 // server (lcSlashActions.js); one that asks the agent is sent as typed. What a command answers shows in the command
 // panel above the message box, never in the conversation.
-const slashList = slashCommands()
+// The project's own commands and its plugins' (`.aadml/commands`, `.claude/commands`, `<plugin>:<name>`, ADM-1483) join
+// the menu in their own group; read from the project's extensions when the chat opens and after a plugin changes.
+const projectCommands = ref([])
+const slashList = computed(() => slashCommands(projectCommands.value))
+let extSeq = 0
+async function loadExtensions() {
+  if (!props.crsReady || !props.repoId) return
+  const mine = ++extSeq
+  try {
+    const client = (await import('@/services/lcExtensionsApi')).default
+    const { data } = await client.extensions(props.repoId, chat.conversationId || null)
+    if (mine === extSeq) projectCommands.value = Array.isArray(data?.commands) ? data.commands : []
+  } catch { /* the menu keeps the built-in commands */ }
+}
+watch(() => [props.repoId, props.crsReady], () => loadExtensions(), { immediate: true })
 const modelPickerEl = ref(null)
 const slash = createSlashActions({
   chat, api,
@@ -740,6 +768,10 @@ const slash = createSlashActions({
   project: () => ({ branch: chat.conversationId ? tabsStore.branches[String(chat.conversationId)] || '' : '' }),
   title: () => { const tab = activeTab(); return tab ? tabTitle(tab) : '' },
   openTasks: () => bg.openSheet(),
+  repoId: () => props.repoId || null,
+  openPlugins: () => { pluginsOpen.value = true },
+  openAgentMap: () => { agentMapOpen.value = true },
+  onExtensions: (data) => { projectCommands.value = Array.isArray(data?.commands) ? data.commands : [] },
   openPicker: () => modelPickerEl.value?.openModels(),
   reloadPicker: () => modelPickerEl.value?.reload(),
   sendLine: (text) => send(text),
@@ -910,6 +942,26 @@ function anchorStarted(d) {
   if (anchorMsg) bg.anchor(cid, anchorMsg.id, task.id)
 }
 function toggleBgSheet() { if (bg.sheetOpen) closeBgSheet(); else bg.openSheet() }
+// ── ADM-1483: the agents chip, the agent map and the Plugins panel ──
+// The chip counts the chat's running background subagents (a subagent waiting for an approval still runs), from the same
+// task list the pill reads, so it changes with every `background_task` frame.
+const subagentTasks = computed(() => bg.listFor(bg.conversationId).filter((x) => x && x.kind === 'subagent'))
+const agentsRunning = computed(() => subagentTasks.value.filter((x) => x.state === 'running').length)
+// The map is read again whenever a subagent's state changes.
+const subagentKey = computed(() => subagentTasks.value.map((x) => `${x.id}:${x.state}:${x.status}`).join('|'))
+const pluginsOpen = ref(false)
+const agentMapOpen = ref(false)
+const agentsChipEl = ref(null)
+function toggleAgentMap() { if (agentMapOpen.value) closeAgentMap(); else agentMapOpen.value = true }
+function closeAgentMap() {
+  agentMapOpen.value = false
+  nextTick(() => (agentsChipEl.value ? agentsChipEl.value.focus() : composerEl.value?.focus()))
+}
+function closePlugins() { pluginsOpen.value = false; nextTick(() => composerEl.value?.focus()) }
+function openSubagentTask(taskId) {
+  const task = bg.listFor(bg.conversationId).find((x) => String(x.id) === String(taskId))
+  if (task) { bg.open(task); agentMapOpen.value = false }
+}
 function closeBgSheet() {
   bg.closeSheet()
   // The pill is gone when the last task ended while the list was open: the message box takes the focus then.
@@ -1373,7 +1425,7 @@ defineExpose({ send, addSelection, sendReview, openChat, loadHistory, openConver
 .uac-tasks + .uac-composer { border-top: none; }
 
 /* ── The background-tasks pill (ADM-1360 release), above the composer's box ── */
-.uac-bg { display: flex; }
+.uac-bg { display: flex; flex-wrap: wrap; gap: 6px; }
 .uac-bg-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 10px; border: 1px solid var(--vm-line-2); border-radius: 999px; background: var(--vm-surface); color: var(--vm-ink-soft); font: 600 12px var(--vm-font-sans); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; touch-action: manipulation; }
 .uac-bg-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uac-bg-pill :deep(svg) { width: 14px; height: 14px; flex: 0 0 auto; }

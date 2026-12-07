@@ -417,3 +417,40 @@ describe('the project is warmed before the person sends', () => {
     w.unmount()
   })
 })
+
+// ADM-1483: the chat's running subagents as AADML Code's "N agents" chip, beside the pill; it opens the agent map.
+const extApi = vi.hoisted(() => ({
+  extensions: vi.fn(() => Promise.resolve({ data: { skills: [], agent_types: [], commands: [{ name: 'ship', description: 'Ship it' }] } })),
+  agentMap: vi.fn(() => Promise.resolve({ data: { root: { id: 'chat', name: 'Coding Agent' }, agents: [], running: 0, total: 0,
+                                                  total_tokens: 0, total_cost_usd: 0 } })),
+}))
+vi.mock('@/services/lcExtensionsApi', () => ({ default: extApi }))
+
+describe('the agents chip (ADM-1483)', () => {
+  const sub = (n, state = 'running') => ({ id: U(n), kind: 'subagent', name: `Agent ${n}`, state, status: '',
+                                           started_at: '2026-12-07T10:00:00Z' })
+  it('counts the running subagents, is hidden with none, and opens the agent map', { timeout: 60000 }, async () => {
+    const w = await mountChat([sub(1), sub(2), sub(3, 'finished'), running])
+    chat.conversationId = 85
+    await settle()
+    const chip = w.find('[data-test="uac-agents-chip"]')
+    expect(chip.text()).toBe('2 agents')
+    await chip.trigger('click')
+    // The map is its own chunk, fetched when first opened.
+    await vi.waitFor(async () => { await settle(); expect(extApi.agentMap).toHaveBeenCalledWith(85) }, { timeout: 20000 })
+    expect(w.find('[data-test="lc-agent-map"]').exists()).toBe(true)
+    w.unmount()
+    const w2 = await mountChat([running])
+    chat.conversationId = 86
+    await settle()
+    expect(w2.find('[data-test="uac-agents-chip"]').exists()).toBe(false)
+    w2.unmount()
+  })
+
+  it("reads the project's commands for the / menu", async () => {
+    const w = await mountChat([])
+    await settle()
+    expect(extApi.extensions).toHaveBeenCalledWith(14, null)
+    w.unmount()
+  })
+})

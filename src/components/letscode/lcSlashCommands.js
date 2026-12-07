@@ -69,6 +69,9 @@ const COMMANDS = [
   // ADM-1484: the project's permission rules (allow / ask / deny) and its hooks, in the Permissions panel.
   { name: 'permissions', group: 'project', run: (_a, c) => c.openPermissions() },
   { name: 'hooks', group: 'project', run: (_a, c) => c.openHooks() },
+  // ADM-1483: the project's plugins (AADML Code's /plugin) and the chat's subagents (its /agent-map).
+  { name: 'plugin', group: 'project', aliases: ['plugins', 'marketplace'], run: (_a, c) => c.plugins() },
+  { name: 'agent-map', group: 'project', aliases: ['agentmap'], run: (_a, c) => c.agentMap() },
   // ── Account and help ──
   { name: 'schedule', group: 'account', aliases: ['routines'], hint: true,
     run: (a, c, line) => (a ? c.sendLine(line) : c.schedules()) },
@@ -89,9 +92,24 @@ function row(c) {
   }
 }
 
-/** The menu's rows: chat-ui `SlashCommand` objects, grouped in AADML Code's order. */
-export function slashCommands() {
-  return GROUPS.flatMap((g) => COMMANDS.filter((c) => c.group === g)).map(row)
+/**
+ * The menu's rows: chat-ui `SlashCommand` objects, grouped in AADML Code's order. `custom` (ADM-1483): the commands of
+ * the project's files and its plugins (`.aadml/commands`, `.claude/commands`, `<plugin>:<name>`), from the project's
+ * extensions, last in their own group. Typed, such a line is sent to the agent as it is, and the server gives the
+ * model the command's instructions; a built-in command of the same name stays the built-in one.
+ */
+export function slashCommands(custom = []) {
+  const builtin = GROUPS.flatMap((g) => COMMANDS.filter((c) => c.group === g)).map(row)
+  const taken = new Set(COMMANDS.flatMap((c) => [c.name, ...(c.aliases || [])]))
+  const extra = (Array.isArray(custom) ? custom : [])
+    .filter((c) => c && typeof c.name === 'string' && c.name && !taken.has(c.name.toLowerCase()))
+    .map((c) => ({
+      name: c.name,
+      description: c.description || (c.plugin ? t('slash.ext.source.plugin', { name: c.plugin }) : t('slash.ext.source.project')),
+      group: t('slash.group.custom'),
+      ...(c.argument_hint ? { argumentHint: c.argument_hint } : {}),
+    }))
+  return [...builtin, ...extra]
 }
 
 /** The command a name or an alias names (`new` -> `clear`), or null. */

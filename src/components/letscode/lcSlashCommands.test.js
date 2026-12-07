@@ -6,7 +6,7 @@ import { slashCommands, runSlash, findCommand, helpRows, copyTarget, conversatio
 const HANDLERS = ['newChat', 'openHistory', 'compact', 'rewindLast', 'setMode', 'viewChanges', 'newBranch', 'say',
   'sendLine', 'sideQuestion', 'goalStatus', 'goalClear', 'outputStyle', 'model', 'effort', 'fast', 'context', 'usage',
   'tasks', 'copy', 'rename', 'exportChat', 'memory', 'skills', 'mcp', 'schedules', 'workflows', 'agents', 'status', 'help',
-  'report', 'fork', 'openPermissions', 'openHooks']
+  'report', 'fork', 'openPermissions', 'openHooks', 'plugins', 'agentMap']
 const ctx = () => Object.fromEntries(HANDLERS.map((k) => [k, vi.fn()]))
 
 describe('the / commands', () => {
@@ -20,7 +20,7 @@ describe('the / commands', () => {
     expect(byGroup.Model).toEqual(['model', 'effort', 'chat', 'work', 'plan', 'fast', 'output-style'])
     expect(byGroup['Context and cost']).toEqual(['context', 'usage', 'tasks'])
     expect(byGroup.Project).toEqual(['changes', 'memory', 'init', 'code-review', 'security-review', 'simplify', 'mcp',
-      'skills', 'agents', 'permissions', 'hooks'])
+      'skills', 'agents', 'permissions', 'hooks', 'plugin', 'agent-map'])
     expect(byGroup['Account and help']).toEqual(['schedule', 'workflows', 'status', 'bug', 'feedback', 'help'])
     for (const c of list) {
       expect(c.description).not.toMatch(/^slash\./)
@@ -148,5 +148,26 @@ describe('report a problem and fork', () => {
     expect(rows.find((r) => r.name === 'fork')).toMatchObject({ description: 'Copy this conversation into a new chat; keep working here',
                                                                  argumentHint: '[prompt]' })
     expect(helpRows().flatMap((g) => g.commands).find((x) => x.label.startsWith('/bug')).aliases).toEqual(['/share'])
+  })
+})
+
+// ADM-1483: the project's and its plugins' commands join the menu in their own group; a built-in name stays built-in.
+describe("the project's commands in the menu", () => {
+  it('are listed last, in their own group, never over a built-in command', () => {
+    const list = slashCommands([{ name: 'ship', description: 'Ship it', argument_hint: '<version>' },
+                                { name: 'fmt:check', plugin: 'fmt' }, { name: 'review', description: 'mine' }])
+    const custom = list.filter((c) => c.group === 'This project')
+    expect(custom.map((c) => c.name)).toEqual(['ship', 'fmt:check'])
+    expect(custom[0].argumentHint).toBe('<version>')
+    expect(custom[1].description).toBe('plugin fmt')
+    expect(list.filter((c) => c.name === 'review').length).toBe(0)
+  })
+  it('a line of a project command is not run on the page: it goes to the agent', () => {
+    const c = ctx()
+    expect(runSlash('/fmt:check src', c)).toBe(false)
+    expect(runSlash('/plugin', c)).toBe(true)
+    expect(c.plugins).toHaveBeenCalled()
+    expect(runSlash('/agent-map', c)).toBe(true)
+    expect(c.agentMap).toHaveBeenCalled()
   })
 })

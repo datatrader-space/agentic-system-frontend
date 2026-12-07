@@ -244,8 +244,40 @@ export function createSlashActions(deps) {
       return { text: rows.length ? '' : t(none), rows, actions: [{ label: t(open), run: () => deps.go(path) }] }
     })
   }
-  const skills = () => listing('skills', async () => listOf((await deps.api.get('/skills/')).data, 'skills'),
-    { none: 'slash.skills.none', open: 'slash.mcp.open', path: '/dashboard/connectors?tab=skills', detail: ['description'] })
+  // ── ADM-1483: the project's, its plugins' and the account's skills and agent types (AADML Code's /skills, /agents),
+  // read from the project's extensions; /plugin and /agent-map open their panels. ──
+  const extClient = () => (deps.extClient ? Promise.resolve(deps.extClient)
+    : import('@/services/lcExtensionsApi').then((m) => m.default))
+  function sourceOf(x) {
+    if (x.source === 'plugin') return t('slash.ext.source.plugin', { name: x.plugin || '' })
+    return t(`slash.ext.source.${x.source}`)
+  }
+  async function extensions() {
+    const c = await extClient()
+    const { data } = await c.extensions(deps.repoId(), cid())
+    if (deps.onExtensions) deps.onExtensions(data)
+    return data || {}
+  }
+  function notes(data) {
+    const lines = []
+    if (data.sandbox && data.sandbox !== 'ready') lines.push(t('slash.skills.starting'))
+    const w = Array.isArray(data.warnings) ? data.warnings : []
+    if (w.length) lines.push(t('slash.ext.problems', { n: w.length, first: w[0] }))
+    return lines
+  }
+  function skills() {
+    if (!deps.repoId || !deps.repoId()) {
+      return listing('skills', async () => listOf((await deps.api.get('/skills/')).data, 'skills'),
+        { none: 'slash.skills.none', open: 'slash.mcp.open', path: '/dashboard/connectors?tab=skills', detail: ['description'] })
+    }
+    return busy('skills', async () => {
+      const data = await extensions()
+      const list = Array.isArray(data.skills) ? data.skills : []
+      const rows = list.map((x) => ({ label: x.name, detail: `${x.description || ''} (${sourceOf(x)})`.trim() }))
+      return { text: [rows.length ? t('slash.skills.text') : t('slash.skills.none'), ...notes(data)].join('\n'), rows,
+               actions: [{ label: t('slash.mcp.open'), run: () => deps.go('/dashboard/connectors?tab=skills') }] }
+    })
+  }
   const mcp = () => listing('mcp', async () => listOf((await deps.api.getConnectors()).data, 'connectors'),
     { none: 'slash.mcp.none', open: 'slash.mcp.open', path: '/dashboard/connectors', detail: ['status', 'category', 'description'] })
   const schedules = () => listing('schedule', async () => listOf((await deps.api.listSchedules()).data, 'schedules'),
@@ -253,10 +285,30 @@ export function createSlashActions(deps) {
   const workflows = () => listing('workflows', async () => listOf((await deps.api.getWorkflowGraphs()).data, 'workflows'),
     { none: 'slash.workflows.none', open: 'slash.workflows.open', path: '/dashboard/workflow-builder', detail: ['description', 'status'] })
   function agents() {
+    if (!deps.repoId || !deps.repoId()) {
+      return busy('agents', async () => {
+        const rows = listOf((await deps.api.listAssignableAgentTypes()).data, 'types').map((x) => rowOf(x, ['description', 'when_to_use']))
+        return { text: rows.length ? '' : t('slash.agents.none'), rows }
+      })
+    }
     return busy('agents', async () => {
-      const rows = listOf((await deps.api.listAssignableAgentTypes()).data, 'types').map((x) => rowOf(x, ['description', 'when_to_use']))
-      return { text: rows.length ? '' : t('slash.agents.none'), rows }
+      const data = await extensions()
+      const list = Array.isArray(data.agent_types) ? data.agent_types : []
+      const rows = list.map((x) => {
+        const tools = x.source === 'built-in' ? '' : ` · ${t('slash.ext.tools', { tools: Array.isArray(x.tools) ? (x.tools.join(', ') || '-') : t('slash.ext.allTools') })}`
+        return { label: x.name, detail: `${x.description || ''} (${sourceOf(x)}${tools})`.trim() }
+      })
+      return { text: [rows.length ? t('slash.agents.text') : t('slash.agents.none'), ...notes(data)].join('\n'), rows }
     })
+  }
+  function plugins() {
+    close()
+    deps.openPlugins()
+  }
+  function agentMap() {
+    if (needChat('agent-map')) return
+    close()
+    deps.openAgentMap()
   }
   function status() {
     return busy('status', async () => {
@@ -343,6 +395,7 @@ export function createSlashActions(deps) {
     openHooks: () => { close(); deps.openHooks() },
     say, sendLine, sideQuestion, goalStatus, goalClear, outputStyle, model, effort, fast, context, usage, tasks,
     copy, rename, exportChat, memory, skills, mcp, schedules, workflows, agents, status, help, report, fork,
+    plugins, agentMap,
   }
   return { ctx, panel, close, show }
 }
