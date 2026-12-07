@@ -5,11 +5,26 @@
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 // The forms a task Try of its own handles (open_models.HF_TASK_FORMS), and the photo-prompted tasks it handles.
-export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series'];
+export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series', 'audio', 'speech'];
 export const takesTaskTry = (form, task) => TASK_TRY_FORMS.includes(form) || (form === 'photo-prompted' && task === 'keypoint-detection');
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo';
 // The largest file the Try call takes (platform_servers.HF_CALL_BYTES).
 export const TRY_MAX_MB = 24;
+// A recording to try (the ``audio`` form: speech recognition answers its words, sound classification its labels).
+export const AUDIO_TYPES = 'audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/flac,audio/ogg,audio/webm,audio/mp4,audio/x-m4a';
+// What a model heard in a recording: speech recognition's words, ``{text}`` or a plain string; '' when it said nothing.
+export function heardOf(output) {
+  if (typeof output === 'string') return output.trim();
+  return typeof output?.text === 'string' ? output.text.trim() : '';
+}
+// The audio a voice model made (the ``speech`` form: ``{audio: base64, content_type}``) as an address an <audio> plays;
+// '' for anything else. Only base64 and an audio/* type are taken from the server's answer.
+export function madeAudioOf(output) {
+  const audio = output?.audio;
+  if (typeof audio !== 'string' || !audio || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return '';
+  const type = /^audio\/[a-z0-9.+-]+$/i.test(String(output.content_type || '')) ? output.content_type : 'audio/wav';
+  return `data:${type};base64,${audio}`;
+}
 
 // ── a table: rows typed, or a CSV pasted (header row) -> {rows: [{column: value}]} ──
 // A number-looking value is sent as a number, an empty cell as null (missing), anything else as text.

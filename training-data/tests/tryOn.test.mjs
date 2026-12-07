@@ -74,8 +74,10 @@ test('an open model idle on a machine keeps its try open, and a try starts it ag
   assert.match(vue, /const asleep = computed\(\(\) => \(isOpen\.value && state\.value\?\.phase === 'idle' && state\.value\?\.asleep_on\) \|\| null\)/);
   assert.match(vue, /const usable = computed\(\(\) => ready\.value \|\| Boolean\(asleep\.value\)\)/);
   assert.match(vue, /publishedApi\.act\(key, 'start', `machine:\$\{where\.id\}`\)/);
-  // Each kind of try waits for it first: the image or try-on, a chat message, a photo, a recording or words.
-  assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 4);
+  // Each kind of try waits for it first: the image or try-on, a chat message, a photo; a text, clip, table, series,
+  // recording or words through TaskTry's call (taskCall).
+  assert.equal((vue.match(/if \(!\(await wakeFirst\(\)\)\) return;/g) || []).length, 3);
+  assert.match(vue, /async function taskCall\(input\) \{\s*if \(!\(await wakeFirst\(\)\)\) return null;/);
   assert.match(vue, /data-test="asleep">Idle on \{\{ asleep\.label \}\}/);
   assert.match(vue, /watch\(asleep, now => \{ if \(now\) machine\.value = `machine:\$\{now\.id\}`; \}, \{ immediate: true \}\);/);
   assert.match(vue, /:disabled="!usable\|\|asking\|\|!!waking" aria-label="Choose a photo to try" @change="chooseOpen"/);
@@ -83,16 +85,19 @@ test('an open model idle on a machine keeps its try open, and a try starts it ag
 
 test('an open audio model is tried with a recording (speech recognition) or words (text to speech or audio)', () => {
   // Owner, 2026-12-01: test an audio transcription and an audio generation open model. The server says the form
-  // (hf_form: audio, speech); a recording goes as a file, words as {inputs}, both to published/<key>/call/.
-  assert.match(vue, /const audioTry = computed\(\(\) => isOpen\.value && \(hfForm\.value === 'audio' \|\| hfForm\.value === 'speech'\)\)/);
-  assert.match(vue, /<template v-else-if="state && audioTry">[\s\S]*?<template v-else-if="state && readyPipeline">/);
-  assert.match(vue, /await askAudio\(\{ inputs: text \}\)/);
-  assert.match(vue, /async function askAudio\(input\) \{\s*if \(!\(await wakeFirst\(\)\)\) return;/);
-  assert.match(vue, /data-test="made-audio"/);
+  // (hf_form: audio, speech); a recording goes as a file, words as {inputs}, both to published/<key>/call/. Since
+  // ADM-1462 the one Try form of every task (TaskTry) takes them, so a project's Test page tries them too.
+  assert.match(vue, /<TaskTry v-else-if="state && taskTry" :key="trying\.key" :form="hfForm"/);
+  assert.doesNotMatch(vue, /audioTry|askAudio|audioAnswer/);   // no second audio Try beside it
+  const taskTry = readFileSync(new URL('../src/components/TaskTry.vue', import.meta.url), 'utf8');
+  assert.match(taskTry, /<label v-else-if="form === 'audio'" class="test-input"[^>]*data-test="audio-input"/);
+  assert.match(taskTry, /<form v-else-if="form === 'speech'" class="try-form" novalidate data-test="speech-form" @submit\.prevent="sayIt">/);
+  assert.match(taskTry, /send\(\{ inputs: t \}, \{ text: t \}\);/);
+  assert.match(taskTry, /data-test="made-audio"/);
+  assert.match(taskTry, /data-test="heard"/);
   assert.match(vue, /hfForm === 'audio' \? `\$\{trying\.name\} writes down what it hears in your recording\.` : hfForm === 'speech' \? `\$\{trying\.name\} makes audio from your words\.`/);
   assert.match(vue, /hfForm\.value === 'audio' \? 'recording' : hfForm\.value === 'speech' \? 'text' : taskTry\.value \? TASK_UNIT\[hfForm\.value\] \|\| 'photo' : 'photo'/);   // "Each recording goes to..."
   assert.match(vue, /trySteps\(state\.value, openUnit\.value\)/);   // the last step says "Try some text", never "Try a photo"
-  assert.match(vue, /data-test="heard"/);
   const api = readFileSync(new URL('../src/api/workspace.js', import.meta.url), 'utf8');
   assert.match(api, /call: \(key, input\) => \{[\s\S]*?form\.append\('file', input\);[\s\S]*?\/published\/\$\{enc\(key\)\}\/call\/`/);
 });

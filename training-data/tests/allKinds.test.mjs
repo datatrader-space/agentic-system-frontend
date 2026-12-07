@@ -4,8 +4,9 @@ import {
   itemMedia, takesClips, isItemTask, labelsWholePhoto, licenceWords, csvHeader, guessTimeColumn, segmentFaults, sortedSegments, clock,
   addSpan, spanPieces, itemLabelBody, draftOf, itemDraftMissing, photoExtrasBody, wholeOf, wholeMissing, boxOf, skeletonLines,
   parsePoints, parseLines, linesText, importWords, importProblems, emptyKeypoints, choosesLabelMode, singleLabel, toggleLabel,
-  mediaNoun, headerComplete,
+  mediaNoun, headerComplete, kindGuide, TASK_FORMS,
 } from '../src/allKinds.js';
+import { readFileSync } from 'node:fs';
 import { sourceLine } from '../src/api/dataset.js';
 
 test('the items a project takes: an item task’s own media, and clips for Video generation beside its photos', () => {
@@ -164,4 +165,16 @@ test('an import is said in counts, and its refused rows and labels to fix are li
   assert.deepEqual(importProblems([{ name: 'row 1', state: 'added', label: 'approved' }, { name: 'row 2', state: 'rejected', detail: 'no text' },
     { name: 'a.wav', state: 'added', label: 'to_fix', label_detail: 'the checks found 1 thing(s)' }]),
   [{ name: 'row 2', why: 'no text' }, { name: 'a.wav', why: 'the checks found 1 thing(s)' }]);
+});
+
+test('every kind opens its own step-by-step guide from the project column; an older project with no kind has none', () => {
+  // ADM-1437 Part C: a guide a kind (backend agent/training_help kinds_*.py, slug td-kind-<task>).
+  assert.equal(kindGuide('image_edit'), '#help/td-kind-image-edit');   // the Help address takes hyphens, never underscores
+  assert.equal(kindGuide('fmw_walls'), '#help/td-kind-fmw-walls');
+  for (const task of Object.keys(TASK_FORMS)) assert.match(kindGuide(task), /^#help\/td-kind-[a-z0-9-]+$/);
+  assert.equal(kindGuide(''), '');
+  assert.equal(kindGuide('nothing_like_it'), '');
+  assert.equal(Object.keys(TASK_FORMS).length, 21);
+  const app = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8');
+  assert.match(app, /<a v-if="kindGuide\(selected\.task\)" class="project-guide-link" :href="kindGuide\(selected\.task\)">How to train this kind, step by step<\/a>/);
 });

@@ -120,42 +120,8 @@ const chatTakesVideo = computed(() => readyChat.value && (state.value?.video ?? 
 // A chat model that reads photos (its hosted row's ``vision``): only then does its Try chat offer photos and say so.
 const chatTakesPhotos = computed(() => readyChat.value && ((state.value?.vision ?? trying.value?.vision) === true || chatTakesVideo.value));
 const readyPipeline = computed(() => onPlatform.value && state.value?.call === 'pipeline');
-// An open audio model (owner, 2026-12-01): speech recognition takes a recording and answers its words; text to speech
-// or to audio takes words and answers a WAV (the server's ``hf_form``: audio or speech).
+// The server's input form of the model (``hf_form``): audio and speech models are tried in TaskTry as well (ADM-1462).
 const hfForm = computed(() => state.value?.hf_form || '');
-const audioTry = computed(() => isOpen.value && (hfForm.value === 'audio' || hfForm.value === 'speech'));
-const AUDIO_TYPES = 'audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/flac,audio/ogg,audio/webm,audio/mp4,audio/x-m4a';
-const AUDIO_MAX_MB = 24;
-const sayText = ref(''); const audioAnswer = ref(null); const audioName = ref('');
-// The made audio's length, as the browser read it from the WAV (its ``loadedmetadata``); 0 until then.
-const madeSeconds = ref(0);
-watch(audioAnswer, () => { madeSeconds.value = 0; });
-function audioRead(event) { const d = event.target.duration; madeSeconds.value = Number.isFinite(d) ? d : 0; }
-const heard = computed(() => {
-  const out = audioAnswer.value?.output;
-  if (!out || hfForm.value !== 'audio') return '';
-  return typeof out === 'string' ? out : String(out.text ?? (Array.isArray(out) ? out.map(o => o?.label ? `${o.label} ${Math.round((o.score || 0) * 100)}%` : '').join(', ') : '')).trim();
-});
-const madeAudio = computed(() => {
-  const out = audioAnswer.value?.output;
-  return hfForm.value === 'speech' && out?.audio ? `data:${out.content_type || 'audio/wav'};base64,${out.audio}` : '';
-});
-async function chooseAudio(event) {
-  const picked = event.target.files?.[0]; event.target.value = '';
-  tryError.value = ''; audioAnswer.value = null;
-  if (!picked) return;
-  if (!picked.type.startsWith('audio/')) { tryError.value = 'Choose a recording: WAV, MP3, FLAC, OGG, WebM or M4A.'; return; }
-  if (picked.size > AUDIO_MAX_MB * 1024 * 1024) { tryError.value = `The recording is larger than ${AUDIO_MAX_MB} MB.`; return; }
-  audioName.value = picked.name;
-  await askAudio(picked);
-}
-async function sayIt() {
-  const text = sayText.value.trim();
-  tryError.value = ''; audioAnswer.value = null;
-  if (!text) { tryError.value = 'Write what it should say.'; return; }
-  if (text.length > 2000) { tryError.value = 'Write at most 2,000 characters.'; return; }
-  await askAudio({ inputs: text });
-}
 // The tasks every kind of project is served for (ALL_KINDS_TRAINING_PLAN.md P4): a text, a clip, table rows, a series,
 // or a photo for keypoints, tried in TaskTry. The model is woken first; a free try is counted as for the other forms.
 const tryTask = computed(() => state.value?.task || trying.value?.task || '');
@@ -188,17 +154,6 @@ async function cameraCall(fields) {
     await loadState();
     throw e;
   }
-}
-async function askAudio(input) {
-  if (!(await wakeFirst())) return;
-  const key = trying.value.key;
-  asking.value = true;
-  try {
-    const body = await sendWhenStarted(() => publishedApi.call(key, input));
-    if (trying.value?.key === key) audioAnswer.value = body;
-  } catch (e) {
-    if (trying.value?.key === key) { tryError.value = e.message; await loadState(); }
-  } finally { asking.value = false; }
 }
 // A hosted image or video generation model (ADM-1365 phase 2c): its Try is a form of words (and a photo for an
 // image-to-* task) and the image or video it makes. Its row says so before the state is read.
@@ -359,7 +314,7 @@ onUnmounted(() => { alive = false; clearTimeout(timer); forget(); });
 function startTrying(row) {
   forget(); trying.value = row; state.value = null; said.value = ''; tryError.value = ''; freeUsed.value = ''; least.value = 0;
   classes.value = []; classText.value = ''; chatLines.value = []; chatText.value = ''; openAnswer.value = null; forgetGen();
-  audioAnswer.value = null; sayText.value = ''; audioName.value = ''; loadState();
+  loadState();
   // Every Try opens in the side panel (ADM-1365; an open model's too, 2026-11-30): focus moves into it, Escape or the
   // backdrop closes it.
   opener = document.activeElement; nextTick(() => document.getElementById('try-close')?.focus());
@@ -750,8 +705,8 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
             <p v-if="waking" class="waiting" role="status" data-test="waking"><span class="spinner" aria-hidden="true"></span>{{ waking }}</p>
             <p v-if="isOpen&&ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text }}, charged by the second of each call. Each {{ openUnit }} goes to {{ state.machine.name }} and is not kept. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
             <p v-else-if="isOpen&&ready" class="muted">Its server is ready. It stops by itself after {{ state.idle_minutes }} minutes without a call.</p>
-            <p v-else-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text || 'the platform fee for your machine' }}, charged by the second it runs. Each photo you try goes to {{ state.machine.name }} and is not kept. It is yours alone, and stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
-            <p v-else-if="ready" class="muted">Its test server is ready. {{ state.trial?.photos_tried || 0 }} photo{{ state.trial?.photos_tried===1?'':'s' }} tried. It stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
+            <p v-else-if="ready&&state.machine" class="muted">{{ state.machine.label }}: {{ state.machine.price_text || 'the platform fee for your machine' }}, charged by the second it runs. What you try goes to {{ state.machine.name }} and is not kept. It is yours alone, and stops by itself after {{ state.idle_minutes }} minutes unused.</p>
+            <p v-else-if="ready" class="muted">Its test server is ready. {{ state.trial?.photos_tried || 0 }} photo{{ state.trial?.photos_tried===1?'':'s' }} tried. It stops by itself after {{ state.idle_minutes }} minutes unused.</p>
             <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy"/>
             <p v-else-if="state.running_on" class="muted running-on">Runs on {{ state.running_on.gpu_name }} ({{ state.running_on.memory_gb }} GB) in {{ state.running_on.data_center }}, ${{ state.running_on.usd_per_hour }} an hour.</p>
             <div class="try-actions">
@@ -841,23 +796,6 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           </form>
           <CameraTry v-else-if="state && cameraTryKind" :key="trying.key" :kind="cameraTryKind" :name="trying.name" :usable="usable && !waking" :max-mb="state.max_mb || 15" :call="cameraCall" />
           <TaskTry v-else-if="state && taskTry" :key="trying.key" :form="hfForm" :task="tryTask" :name="trying.name" :usable="usable && !waking" :call="taskCall" />
-          <template v-else-if="state && audioTry">
-            <template v-if="hfForm==='audio'">
-              <label class="test-input" :class="{off:!usable}" data-test="audio-input"><Upload :size="26"/><strong>{{ asking ? 'Listening…' : audioName ? 'Choose another recording' : 'Choose a recording' }}</strong><span>WAV, MP3, FLAC, OGG, WebM or M4A, up to {{ AUDIO_MAX_MB }} MB. The recording is not kept.</span>
-                <input type="file" :accept="AUDIO_TYPES" :disabled="!usable||asking||!!waking" aria-label="Choose a recording to try" @change="chooseAudio"></label>
-            </template>
-            <form v-else class="gen-form" novalidate data-test="speech-form" @submit.prevent="sayIt">
-              <label class="field-label" for="say-text">What it should say</label>
-              <textarea id="say-text" v-model="sayText" class="text-input" rows="4" maxlength="2000" :disabled="!!waking" placeholder="Write a sentence or two"></textarea>
-              <UiButton type="submit" variant="primary" :disabled="!usable||asking||!!waking||!sayText.trim()" data-test="speech-go">{{ asking ? 'Making the audio…' : 'Make the audio' }}</UiButton>
-            </form>
-            <section v-if="audioAnswer" class="audio-result" aria-live="polite" data-test="audio-result">
-              <template v-if="hfForm==='audio'"><h3>What it heard</h3><p class="heard" data-test="heard">{{ heard || 'Nothing it could make out.' }}</p></template>
-              <template v-else-if="madeAudio"><h3>The audio</h3><audio :src="madeAudio" controls preload="metadata" data-test="made-audio" aria-label="The audio it made" @loadedmetadata="audioRead"></audio><p v-if="madeSeconds" class="audio-length" data-test="audio-length">Length: {{ madeSeconds < 10 ? madeSeconds.toFixed(1) : Math.round(madeSeconds) }} seconds</p>
-                <a class="button" :href="madeAudio" :download="`${trying.key}-audio.wav`"><Download :size="15" aria-hidden="true"/> Download the audio</a></template>
-              <p class="muted">{{ audioAnswer.charged }}<template v-if="audioAnswer.billed_seconds"> · {{ audioAnswer.billed_seconds }} s</template></p>
-            </section>
-          </template>
           <template v-else-if="state && readyPipeline">
             <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!usable||asking||!!waking" aria-label="Choose a photo to try" @change="chooseOpen"></label>
@@ -901,7 +839,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
           </section>
           <div v-else class="gen-empty" data-test="gen-empty"><component :is="isVideo ? Film : ImageIcon" :size="28" aria-hidden="true"/><p>{{ generating ? genWaiting : `Describe ${isVideo ? 'a video' : 'an image'}, then generate it: what ${trying.name} makes is shown here.` }}</p></div>
         </div>
-        <div v-else-if="taskTry || audioTry || cameraTryKind"></div>
+        <div v-else-if="taskTry || cameraTryKind"></div>
         <div v-else-if="readyPipeline"><PipelineResult v-if="openAnswer" :answer="openAnswer" :photo-url="openPhotoUrl"/></div>
         <div v-else-if="!readyChat&&!openChat"><PredictionResult :answer="answer" :photo-url="photoUrl" :asking="asking" :least="Number(least)" :waiting-text="onPlatform ? `Choose a photo: what ${trying.name} finds is drawn on it.` : 'Once its test server is ready, choose a photo: what the model finds is drawn on it.'"/></div>
       </div>
@@ -1128,8 +1066,6 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 .try-actions{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
-.audio-result{display:grid;gap:8px;margin-top:12px}.audio-result h3{margin:0;font-size:14px}.audio-result audio{width:100%;min-height:44px}.audio-result .audio-length{margin:0;font-size:13px;color:#475569}.audio-result .button{justify-self:start;min-height:44px}
-.heard{margin:0;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb;white-space:pre-wrap}
 .hosted-phase{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:13px;color:#b54708}
 .hosted-phase.on{color:#27765a}.hosted-phase.idle{color:#475569}
 .hosted-dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}

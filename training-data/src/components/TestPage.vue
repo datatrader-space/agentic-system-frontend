@@ -33,9 +33,13 @@ const least = ref(0);
 const floor = computed(() => confidenceFloor(state.value));
 watch(floor, f => { if (Number(least.value) < f) least.value = f; }, { immediate: true });
 
+const rentedRefused = ref('');
 async function loadModels() {
   try {
-    models.value = (await trialApi.models(props.projectRef)).models;
+    const body = await trialApi.models(props.projectRef);
+    models.value = body.models;
+    // The project's data-use answer keeps its data off the machines AADML rents: the picker offers your own (trials.start).
+    rentedRefused.value = body.rented_refused || '';
     if (!models.value.some(m => m.number === chosen.value)) chosen.value = models.value[0]?.number ?? null;
   } catch (e) { error.value = e.message; models.value = []; }
 }
@@ -157,8 +161,8 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
             <p><strong>Live on staging.</strong> Photos go to the staging endpoint; no test server is needed.</p>
           </template>
           <template v-else-if="state.phase==='ready'">
-            <p v-if="state.machine"><strong>{{ state.machine.label }}.</strong> {{ state.machine.price_text || 'The platform fee for your machine' }}, charged by the second it runs. Each photo you try goes to {{ state.machine.name }} and is not kept.</p>
-            <p><strong>The test server is ready.</strong> {{ state.trial.photos_tried }} photo{{ state.trial.photos_tried===1?'':'s' }} tried<template v-if="state.trial.started_by"> · started by {{ state.trial.started_by }}</template> at {{ when(state.trial.started_at) }}. It stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
+            <p v-if="state.machine"><strong>{{ state.machine.label }}.</strong> {{ state.machine.price_text || 'The platform fee for your machine' }}, charged by the second it runs. What you try goes to {{ state.machine.name }} and is not kept.</p>
+            <p><strong>The test server is ready.</strong> <template v-if="!taskForm&&!lora">{{ state.trial.photos_tried }} photo{{ state.trial.photos_tried===1?'':'s' }} tried · </template>Started<template v-if="state.trial.started_by"> by {{ state.trial.started_by }}</template> at {{ when(state.trial.started_at) }}. It stops by itself after {{ state.idle_minutes }} minutes unused.</p>
             <UiButton :disabled="busy" @click="act('stop')"><Square :size="14"/> {{ acting==='stop' ? 'Stopping…' : 'Stop test server' }}</UiButton>
           </template>
           <template v-else-if="state.phase==='starting'">
@@ -170,9 +174,9 @@ const when = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '
           <template v-else>
             <p v-if="state.trial?.state==='failed'" class="test-error">The last test server failed: {{ state.trial.failure_reason }}</p>
             <p v-else-if="state.trial?.state==='stopped'&&state.trial.failure_reason" class="test-meta">The last test server stopped: {{ state.trial.failure_reason }}</p>
-            <p>To try a photo, the model needs its test server, on a GPU you choose below. Nothing starts until you press Start; starting it stops any other test server of this project, and it stops by itself after {{ state.idle_minutes }} minutes without a photo.</p>
+            <p>To try it, the model needs its test server, on a machine you choose below. Nothing starts until you press Start; starting it stops any other test server of this project, and it stops by itself after {{ state.idle_minutes }} minutes unused.</p>
             <p v-if="state.refused" class="test-error">{{ state.refused }}</p>
-            <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy"/>
+            <MachinePicker v-if="state.may.start" ref="picker" v-model="machine" :load="loadMachines" :disabled="busy" :rented-refused="rentedRefused"/>
             <UiButton variant="primary" :disabled="busy||!state.may.start||!machine" @click="startOn"><Play :size="14"/> {{ acting==='start' ? 'Starting…' : 'Start test server' }}</UiButton>
             <p v-if="acting==='start'" class="test-meta" role="status">Starting the test server: getting the machine you chose can take 20 to 30 seconds before AADML answers.</p>
           </template>

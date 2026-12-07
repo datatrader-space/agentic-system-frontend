@@ -1,14 +1,15 @@
 <script setup>
 // Try a model of the tasks every kind of project is served for (platform_api.FORM_PAYLOAD_NOTES): a text (its labels,
 // or the things it finds marked in the text), a video clip (its actions with their scores), table rows (a prediction a
-// row), a series (its forecast on a chart) and a photo for keypoints (the points and skeleton drawn on it; boxes may
+// row), a series (its forecast on a chart), a recording (the words it heard, or a sound's labels), words a voice says
+// (the audio it made; ADM-1462, moved here from the Models page so the project's Test page tries them too) and a photo for keypoints (the points and skeleton drawn on it; boxes may
 // be drawn first, else the server's detector finds the objects). ``call`` sends the input (the panel wakes the model
 // first, counts free tries, and gives back the answer or throws the server's words).
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { Upload, Send, Trash2 } from 'lucide-vue-next';
+import { Upload, Send, Trash2, Download } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import ForecastChart from './ForecastChart.vue';
-import { VIDEO_TYPES, TRY_MAX_MB, tableRows, tableAnswers, seriesBody, scoredLabels, entitySpans, keypointAnswer, boxFrom } from '../api/taskTry.js';
+import { VIDEO_TYPES, AUDIO_TYPES, TRY_MAX_MB, heardOf, madeAudioOf, tableRows, tableAnswers, seriesBody, scoredLabels, entitySpans, keypointAnswer, boxFrom } from '../api/taskTry.js';
 import { spanPieces } from '../allKinds.js';
 const props = defineProps({ form: String, task: String, name: String, usable: Boolean, call: Function });
 const busy = ref(false); const error = ref(''); const field = ref(''); const answer = ref(null); const sent = ref(null);
@@ -33,6 +34,31 @@ function chooseVideo(event) {
   send(picked, { name: picked.name });
 }
 const actions = computed(() => scoredLabels(answer.value?.output));
+// audio: a recording, sent as a file
+function chooseAudio(event) {
+  const picked = event.target.files?.[0]; event.target.value = ''; error.value = '';
+  if (!picked) return;
+  if (!picked.type.startsWith('audio/')) { error.value = 'Choose a recording: WAV, MP3, FLAC, OGG, WebM or M4A.'; return; }
+  if (picked.size > TRY_MAX_MB * 1024 * 1024) { error.value = `The recording is larger than ${TRY_MAX_MB} MB.`; return; }
+  send(picked, { name: picked.name });
+}
+const soundLabels = computed(() => scoredLabels(answer.value?.output));
+const heard = computed(() => heardOf(answer.value?.output));
+// speech: words in, the audio the voice made out
+const sayText = ref('');
+function sayIt() {
+  const t = sayText.value.trim();
+  if (!t) { error.value = 'Write what it should say.'; field.value = 'inputs'; return; }
+  if (t.length > 2000) { error.value = 'Write at most 2,000 characters.'; field.value = 'inputs'; return; }
+  send({ inputs: t }, { text: t });
+}
+const madeAudio = computed(() => madeAudioOf(answer.value?.output));
+// The made audio's length, as the browser read it (its ``loadedmetadata``); 0 until then.
+const madeSeconds = ref(0);
+function audioRead(event) { const d = event.target.duration; madeSeconds.value = Number.isFinite(d) ? d : 0; }
+const audioFile = computed(() => `${String(props.name || 'model').replace(/[^a-z0-9.-]+/gi, '-')}-audio.wav`);
+// A list of labels with scores: a text's, a clip's actions, a sound's.
+const labelList = computed(() => (props.form === 'video' ? actions.value : props.form === 'audio' ? soundLabels.value : textLabels.value));
 // table
 const tableText = ref('');
 function sendTable() { const made = tableRows(tableText.value); if (made.error) { error.value = made.error; field.value = 'rows'; return; } send({ rows: made.rows }, { rows: made.rows }); }
@@ -98,6 +124,13 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       </div>
       <UiButton type="submit" variant="primary" :disabled="!usable || busy"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Forecasting…' : 'Forecast' }}</UiButton>
     </form>
+    <label v-else-if="form === 'audio'" class="test-input" :class="{ off: !usable }" data-test="audio-input"><Upload :size="26" aria-hidden="true" /><strong>{{ busy ? 'Listening…' : sent ? 'Choose another recording' : 'Choose a recording' }}</strong><span>WAV, MP3, FLAC, OGG, WebM or M4A, up to {{ TRY_MAX_MB }} MB. The recording is not kept.</span>
+      <input type="file" :accept="AUDIO_TYPES" :disabled="!usable || busy" aria-label="Choose a recording to try" @change="chooseAudio"></label>
+    <form v-else-if="form === 'speech'" class="try-form" novalidate data-test="speech-form" @submit.prevent="sayIt">
+      <label class="field-label" for="say-text">What it should say</label>
+      <textarea id="say-text" v-model="sayText" class="text-input" rows="4" maxlength="2000" :aria-invalid="field === 'inputs'" placeholder="Write a sentence or two" />
+      <UiButton type="submit" variant="primary" :disabled="!usable || busy || !sayText.trim()" data-test="speech-go"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Making the audio…' : 'Make the audio' }}</UiButton>
+    </form>
     <div v-else-if="task === 'keypoint-detection'" class="try-form">
       <label class="test-input" :class="{ off: !usable }"><Upload :size="26" aria-hidden="true" /><strong>{{ photo ? 'Choose another photo' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP. The photo is not kept.</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!usable || busy" aria-label="Choose a photo to try" @change="choosePhoto"></label>
@@ -118,8 +151,12 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       <template v-if="form === 'text' && isEntities"><h3>Things found</h3>
         <p v-if="pieces.some(p => p.span)" class="marked"><template v-for="(p, i) in pieces" :key="i"><mark v-if="p.span" :data-label="p.span.label" :title="p.span.score !== null ? pct(p.span.score) : ''">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></p>
         <p v-else class="muted">Nothing was found in this text.</p></template>
-      <template v-else-if="form === 'text' || form === 'video'"><h3>{{ form === 'video' ? 'What happens in it' : 'Labels' }}</h3>
-        <ol v-if="(form === 'video' ? actions : textLabels).length" class="scores"><li v-for="s in (form === 'video' ? actions : textLabels)" :key="s.label"><span>{{ s.label }}</span><meter min="0" max="1" :value="s.score" :aria-label="`${s.label} ${pct(s.score)}`" /><strong>{{ pct(s.score) }}</strong></li></ol>
+      <template v-else-if="form === 'audio' && !soundLabels.length"><h3>What it heard</h3><p class="heard" data-test="heard">{{ heard || 'Nothing it could make out.' }}</p></template>
+      <template v-else-if="form === 'speech'"><template v-if="madeAudio"><h3>The audio</h3><audio :key="madeAudio.length" :src="madeAudio" controls preload="metadata" data-test="made-audio" aria-label="The audio it made" @loadedmetadata="audioRead"></audio><p v-if="madeSeconds" class="audio-length" data-test="audio-length">Length: {{ madeSeconds < 10 ? madeSeconds.toFixed(1) : Math.round(madeSeconds) }} seconds</p>
+        <a class="button" :href="madeAudio" :download="audioFile"><Download :size="15" aria-hidden="true" /> Download the audio</a></template>
+        <p v-else class="muted">The model answered without audio.</p></template>
+      <template v-else-if="form === 'text' || form === 'video' || form === 'audio'"><h3>{{ form === 'video' ? 'What happens in it' : 'Labels' }}</h3>
+        <ol v-if="labelList.length" class="scores"><li v-for="s in labelList" :key="s.label"><span>{{ s.label }}</span><meter min="0" max="1" :value="s.score" :aria-label="`${s.label} ${pct(s.score)}`" /><strong>{{ pct(s.score) }}</strong></li></ol>
         <pre v-else class="raw">{{ JSON.stringify(answer.output, null, 2) }}</pre></template>
       <template v-else-if="form === 'table'"><h3>Predictions</h3>
         <table class="preds"><thead><tr><th scope="col">Row</th><th scope="col">Prediction</th><th v-if="anyScores" scope="col">Scores</th></tr></thead>
@@ -138,6 +175,8 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
 .test-input input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit}.test-input span{font-size:12px;color:#475569}.try-form{display:grid;gap:8px}.try-form .button,.row .button{justify-self:start;min-height:44px}.row{display:flex;gap:8px;flex-wrap:wrap}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}.muted{font-size:12px;color:#475569}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.heard{margin:0;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb;white-space:pre-wrap}
+.task-answer audio{width:100%;min-height:44px}.audio-length{margin:0;font-size:13px;color:#475569}.task-answer>.button{justify-self:start;min-height:44px}
 .kp-stage{position:relative}.kp-stage img{width:100%;height:auto;display:block;border-radius:8px}.kp-stage svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .asked{fill:#2563eb14;stroke:#2563eb;stroke-width:2;vector-effect:non-scaling-stroke}.drawing{stroke-dasharray:6 4}
 .bone{stroke:#f59e0b;stroke-width:3;vector-effect:non-scaling-stroke}.joint{fill:#2563eb;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}

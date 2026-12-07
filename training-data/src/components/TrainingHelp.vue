@@ -2,8 +2,8 @@
 // Training Data's Help (ADM-1437): the shared GuideHelp page with this product's guides (section "training-data" of the
 // docs backend), its topics and words. "#help" is the home, "#help/<guide>" a guide, "#help/<guide>/<heading>" a heading.
 import {
-  Cctv, ChartNoAxesCombined, Cpu, CreditCard, FolderOpen, GitBranch, Network, Rocket, ScanLine, Server, ServerCog,
-  Sparkles, Upload, Users, Workflow, Wrench,
+  Cctv, ChartNoAxesCombined, Cpu, CreditCard, FolderOpen, GitBranch, ListOrdered, Network, Rocket, ScanLine, Server,
+  ServerCog, Sparkles, Upload, Users, Workflow, Wrench,
 } from 'lucide-vue-next';
 import GuideHelp from '@/components/help/GuideHelp.vue';
 import { apiFetch } from '../api/client.js';
@@ -13,6 +13,7 @@ const emit = defineEmits(['navigate']);
 // How each topic looks on the home page.
 const CATEGORIES = {
   'Get started': { icon: Rocket, blurb: 'What Training Data does, and your first model from start to finish.' },
+  'Step by step, each kind': { icon: ListOrdered, blurb: 'Each kind of model from upload to a trained model, with what its data looks like.' },
   'Projects': { icon: FolderOpen, blurb: 'Pick the right kind of project, create it and keep it organised.' },
   'Add data': { icon: Upload, blurb: 'Photos, video, audio, text, tables and labelled datasets, from files, apps or a phone.' },
   'Label data': { icon: ScanLine, blurb: 'Label photos, recordings and text by hand or with AI, and review the work.' },

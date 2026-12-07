@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { takesTaskTry, tableRows, tableAnswers, seriesBody, forecastChart, scoredLabels, entitySpans, keypointAnswer, boxFrom, depthAnswer, depthColour, depthValue } from '../src/api/taskTry.js';
+import { takesTaskTry, heardOf, madeAudioOf, tableRows, tableAnswers, seriesBody, forecastChart, scoredLabels, entitySpans, keypointAnswer, boxFrom, depthAnswer, depthColour, depthValue } from '../src/api/taskTry.js';
 import { generateBody } from '../src/api/workspace.js';
 import { anySnippet } from '../src/api/models.js';
 
 test('the Try forms of the new tasks, by the hf_form the server gives', () => {
-  assert.deepEqual(['text', 'video', 'table', 'series', 'audio', 'photo'].map(f => takesTaskTry(f, '')), [true, true, true, true, false, false]);
+  // ADM-1462: a recording (audio) and words a voice says (speech) are tried here too, on the Test page and on Models.
+  assert.deepEqual(['text', 'video', 'table', 'series', 'audio', 'speech', 'photo'].map(f => takesTaskTry(f, '')), [true, true, true, true, true, true, false]);
   assert.equal(takesTaskTry('photo-prompted', 'keypoint-detection'), true);
   assert.equal(takesTaskTry('photo-prompted', 'zero-shot-object-detection'), false);
 });
@@ -91,4 +92,15 @@ test('the Use dialog of every new served task: a clip as bytes, rows and a serie
   const keypoints = { model: 'open-k1', example: { image: 'image.jpg', threshold: 0.5 }, how: { address: address('open-k1'), send: 'json', file: null, files: ['image'], answer: 'now' } };
   assert.ok(anySnippet('JavaScript', at, keypoints).includes('await base64(image)'));
   assert.ok(anySnippet('cURL', at, keypoints).includes('"image":"<image.jpg as base64>"'));
+});
+
+test('a recording answers the words heard; a voice answer plays only when it is base64 audio', () => {
+  assert.equal(heardOf({ text: ' hello there ' }), 'hello there');
+  assert.equal(heardOf(' plain words '), 'plain words');
+  assert.equal(heardOf([{ label: 'dog', score: 0.9 }]), '');          // a sound's labels are shown as labels, not words
+  assert.equal(heardOf(null), '');
+  assert.equal(madeAudioOf({ audio: 'UklGRg==', content_type: 'audio/wav' }), 'data:audio/wav;base64,UklGRg==');
+  assert.equal(madeAudioOf({ audio: 'UklGRg==', content_type: 'text/html' }), 'data:audio/wav;base64,UklGRg==');   // never another type
+  assert.equal(madeAudioOf({ audio: 'x"><script>' }), '');            // the server's answer is untrusted
+  assert.equal(madeAudioOf({}), '');
 });

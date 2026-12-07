@@ -29,6 +29,10 @@ export const TASK_FORMS = {
   llm_chat: { media: 'text', labels: 'llm' },
 };
 export const formOf = task => TASK_FORMS[task] || { media: 'photo', labels: 'shapes' };
+// The Help guide that walks a kind from upload to a trained model (backend agent/training_help kinds_*.py, slug
+// td-kind-<task> with hyphens: the Help address takes letters, digits and hyphens only; ADM-1437 Part C), or '' for a
+// project with no kind of its own.
+export const kindGuide = task => (TASK_FORMS[task] ? `#help/td-kind-${task.replace(/_/g, '-')}` : '');
 // The tasks the Train page's own engine (RF-DETR and the walls trainer's SegFormer; backend families.TASKS trainer
 // ``segment`` and ``walls``) trains: Find objects and the walls kind, and an older project with no task of its own (a
 // photo task labelled with shapes, as formOf says). Every other kind trains with its own form.
