@@ -23,6 +23,7 @@
       <span class="wf-node__title" :title="title">{{ title }}</span>
       <span class="wf-node__badge" :class="{ 'is-setup': badge.needsSetup }" :title="off ? offTitle : badge.text">
         <span v-if="off" class="wf-node__off"><Icon icon="lucide:circle-slash" aria-hidden="true" />Off</span>
+        <WfConnectionMark :type="type" :data="data" />
         <Icon v-if="badge.needsSetup" icon="lucide:circle-dashed" aria-hidden="true" />{{ badge.text }}
       </span>
     </span>
@@ -107,6 +108,7 @@ import { NODE_STATUS_LABELS, NODE_STATUS_ICONS } from '@/utils/wfNodeView'
 import { nodeBadge, nodeIcon, nodeTitle, hasReliability, nodeIsOff, canTurnOff, offButtonTitle as offTitleFor, OFF_EXPLAINED, toolModel } from './wfNodeData'
 import { choiceLabel, loadToolInputs, toolInputsState } from './settings/toolInputs'
 import { WF_CANVAS } from './wfCanvasContext'
+import WfConnectionMark from './WfConnectionMark.vue'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

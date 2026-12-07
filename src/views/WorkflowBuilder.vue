@@ -383,6 +383,7 @@ import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/component
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
 import { withInputPrefill } from '@/components/workflows/settings/stepInput'
 import { issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
+import { useStepConnections } from '@/components/workflows/wfConnections'
 import { FRAME_RUN_NOTE, emptyRequiredInputs, isFrameWorkflow, isRequiredInput, runInputs } from '@/components/workflows/wfFrame'
 import { convertedNote } from '@/components/workflows/settings/flowSteps'
 import { copyText, parseClip, pasteOps } from '@/components/workflows/wfClipboard'
@@ -397,6 +398,7 @@ const router = useRouter()
 const graphId = route.params.id
 
 const doc = useWorkflowDoc(graphId, { hydrateNode, serializeNode, onMissingInputs: (errors) => showMissing(errors) })
+useStepConnections(graphId, () => doc.nodes.value)   // ADM-1471 C: each app step's connection (cards, settings, dialog)
 const history = useWorkflowHistory(doc)
 const consoleEl = ref(null)
 const run = useWorkflowRun(graphId, {

@@ -6,6 +6,7 @@ import { mount } from '@vue/test-utils'
 import { MISSING_INPUT, inputLabel, issueMap, missingFromResponse, precheckMissing, stillMissing } from './wfMissingInputs'
 import { loadToolInputs, resetToolInputs } from './settings/toolInputs'
 import WfMissingInputs from './WfMissingInputs.vue'
+import { NOT_CONNECTED, resetConnectionStatuses, setConnectionsGraph } from './wfConnections'
 
 const INPUTS = {
   GENERATE_VIDEO: [
@@ -14,7 +15,7 @@ const INPUTS = {
   ],
   JIRA_GET_ISSUE: [{ name: 'path.issueIdOrKey', type: 'string', required: true, wrapper: 'path' }],
 }
-const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn() }))
+const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn(), getWorkflowConnections: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: api }))
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ beforeEach(() => {
     return { data: { tool, inputs: INPUTS[tool] } }
   })
 })
-afterEach(() => { resetToolInputs(); document.body.innerHTML = '' })
+afterEach(() => { resetToolInputs(); resetConnectionStatuses(); document.body.innerHTML = '' })
 
 const tool = (id, toolName, params, extra = {}) => ({ id, type: 'action.tool', position: { x: 0, y: 0 }, data: { tool: toolName, params, ...extra } })
 const finding = (node_id, input, message = `${input} is missing.`) => ({ node_id, path: `nodes.${node_id}.data.params.${input}`, code: MISSING_INPUT, input, message })
@@ -71,6 +72,22 @@ describe('precheckMissing', () => {
     expect(stillMissing(errors, [tool('j', 'JIRA_GET_ISSUE', {})])).toHaveLength(1)
     expect(stillMissing(errors, [tool('j', 'JIRA_GET_ISSUE', { path: { issueIdOrKey: 'A-1' } })])).toHaveLength(0)
     expect(stillMissing(errors, [])).toHaveLength(0)
+  })
+})
+
+describe('an app step that is not connected (ADM-1471 C)', () => {
+  const jira = { app: { key: 'remote.7', name: 'Jira', kind: 'service' }, state: 'not_connected', connect: { service_id: 7, auth: 'oauth' }, message: 'Jira is not connected.' }
+
+  it('is in the same list as a missing input, marked on its card and named before a run or a publish', async () => {
+    const appFinding = { node_id: 'j', path: 'nodes.j.data.tool', code: NOT_CONNECTED, message: 'Jira is not connected.' }
+    expect(missingFromResponse({ error: 'missing_inputs', errors: [appFinding, finding('v', 'prompt')] })).toHaveLength(2)
+    expect(issueMap([appFinding])).toEqual({ j: 'Jira is not connected.' })
+    setConnectionsGraph('42')
+    api.getWorkflowConnections.mockResolvedValue({ data: { refs: { JIRA_GET_ISSUE: jira } } })
+    const found = await precheckMissing({ nodes: [tool('j', 'JIRA_GET_ISSUE', { path: { issueIdOrKey: 'A-1' } })] })
+    expect(found.map((e) => [e.node_id, e.code, e.service_id])).toEqual([['j', NOT_CONNECTED, 7]])
+    expect(stillMissing(found, [tool('j', 'JIRA_GET_ISSUE', {})])).toHaveLength(1)
+    expect(stillMissing(found, [])).toHaveLength(0)
   })
 })
 

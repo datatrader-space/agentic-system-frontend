@@ -22,6 +22,7 @@
       <div><dt>MCP server</dt><dd translate="no">{{ editor.data.value.server_name || (editor.data.value.server_id ? `#${editor.data.value.server_id}` : 'Not set') }}</dd></div>
       <div><dt>Tool</dt><dd translate="no">{{ editor.data.value.tool_name || 'Not set' }}</dd></div>
     </dl>
+    <WfConnectionStatus :connection-ref="stepConnectionRef('action.mcp_tool', editor.data.value) || ''" :read-only="editor.readOnly.value" />
     <p v-if="mcpTool?.description" class="mt-help">{{ mcpTool.description }}</p>
     <p v-if="catalogError" class="mt-warn" role="alert">{{ catalogError }}</p>
     <ParamFields :parameters="declared" :empty-help="emptyHelp" />
@@ -32,6 +33,8 @@
 <script setup>
 import { computed, useId } from 'vue'
 import ParamFields from './ParamFields.vue'
+import WfConnectionStatus from '../WfConnectionStatus.vue'
+import { stepConnectionRef } from '../wfConnections'
 import { findMcpTool, paramsFromSchema } from './toolParams'
 import { useNodeEditor } from './nodeEditor'
 

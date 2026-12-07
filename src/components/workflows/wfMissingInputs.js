@@ -12,11 +12,12 @@ import { ancestorIds } from '@/utils/wfVarExpr'
 import { nodeIsOff } from './wfNodeData'
 import { inputStillMissing, loadToolInputs, missingRequired, toolInputsState } from './settings/toolInputs'
 import { WRAPPER_TITLES } from './settings/toolParams'
+import { connectionStillMissing, isConnectionCode, precheckConnections } from './wfConnections'
 
 export const MISSING_INPUT = 'tool.missing_input'
 
-/** The missing-input findings among a list of validation errors. */
-export const missingOnly = (errors) => (Array.isArray(errors) ? errors : []).filter((e) => e && e.code === MISSING_INPUT && e.node_id)
+/** The missing-input findings among a list of validation errors, an app step's missing connection included (ADM-1471 C). */
+export const missingOnly = (errors) => (Array.isArray(errors) ? errors : []).filter((e) => e && (e.code === MISSING_INPUT || isConnectionCode(e.code)) && e.node_id)
 
 /** The findings of a server refusal ({ error: "missing_inputs", errors }), or null when it is another refusal. */
 export function missingFromResponse(data) {
@@ -45,6 +46,7 @@ const toolOf = (n) => String(n?.data?.tool || '').trim()
  */
 export function stillMissing(errors, nodes) {
   return missingOnly(errors).filter((e) => {
+    if (isConnectionCode(e.code)) return connectionStillMissing(e, nodes)
     const n = (nodes || []).find((x) => x.id === e.node_id)
     return !!n && n.type === 'action.tool' && !nodeIsOff(n.data) && inputStillMissing(toolInputsState(toolOf(n)).items, n.data, e.input)
   })
@@ -73,5 +75,6 @@ export async function precheckMissing({ nodes = [], edges = [], untilNode = null
     }
   }
   for (const e of stillMissing(validationErrors, steps)) add(e)
+  for (const e of await precheckConnections({ nodes, scope })) add(e)        // ADM-1471 C: an app not connected
   return out
 }

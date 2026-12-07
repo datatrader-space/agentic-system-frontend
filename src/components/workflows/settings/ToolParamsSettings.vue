@@ -27,6 +27,7 @@
       </datalist>
     </FieldShell>
 
+    <WfConnectionStatus v-if="data.tool && !unknownTool" :connection-ref="stepConnectionRef('action.tool', data)" :read-only="ro" />
     <p v-if="catalogError" class="tp-warn" role="alert">
       <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ catalogError }}</span>
       <button type="button" class="tp-btn" @click="editor.catalog?.reload?.()">Try again</button>
@@ -80,6 +81,8 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
+import WfConnectionStatus from '../WfConnectionStatus.vue'
+import { stepConnectionRef } from '../wfConnections'
 import ParamFields from './ParamFields.vue'
 import FieldShell, { describedBy } from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'

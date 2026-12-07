@@ -2,19 +2,21 @@
   "Some steps are missing inputs" (ADM-1470, wfMissingInputs.js): opened when Run, Test, Test up to here or Publish is
   refused for a Tool step's required input with no value (by the server's 400 missing_inputs, or before the request
   when the builder can tell). Each row names the step, the input and the reason, with "Go to step", which selects and
-  centres the step and opens its settings (the page does that on `go`).
+  centres the step and opens its settings (the page does that on `go`). A step whose app is not connected
+  (ADM-1471 C, app.not_connected / app.reconnect) shows the app and its Connect button (WfConnectionStatus).
 
     <WfMissingInputs v-model:open="open" :errors="errors" :nodes="doc.nodes.value" @go="goToStep" />
 -->
 <template>
-  <AppDialog :open="open" title="Some steps are missing inputs" :description="description" size="md" @update:open="$emit('update:open', $event)">
+  <AppDialog :open="open" :title="title" :description="description" size="md" @update:open="$emit('update:open', $event)">
     <div class="wfb-root wfb-layer wfb-validate">
-      <ul class="wfb-validate__list" :aria-label="`${rows.length} missing ${rows.length === 1 ? 'input' : 'inputs'}`">
+      <ul class="wfb-validate__list" :aria-label="listLabel">
         <li v-for="r in rows" :key="r.key" class="is-error wfb-missing">
           <span class="wfb-missing__text">
             <strong>{{ r.step }}</strong>
             <span class="wfb-missing__input" translate="no">{{ r.input }}</span>
             <span class="wfb-missing__msg">{{ r.message }}</span>
+            <WfConnectionStatus v-if="r.isApp && r.connectionRef" :connection-ref="r.connectionRef" compact />
           </span>
           <button v-if="r.exists" type="button" class="wfb-link-btn" :aria-label="`Go to step ${r.step}`" @click="$emit('go', r.nodeId)">
             <Icon icon="lucide:locate-fixed" aria-hidden="true" />Go to step
@@ -34,6 +36,8 @@ import { Icon } from '@iconify/vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { nodeTitle } from './wfNodeData'
 import { inputLabel, missingOnly } from './wfMissingInputs'
+import WfConnectionStatus from './WfConnectionStatus.vue'
+import { isConnectionCode, refOfFinding } from './wfConnections'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -44,14 +48,27 @@ defineEmits(['update:open', 'go'])
 
 const rows = computed(() => missingOnly(props.errors).map((e, i) => {
   const n = props.nodes.find((x) => x.id === e.node_id)
+  const app = isConnectionCode(e.code)
   return {
-    key: `${e.node_id}|${e.input}|${i}`, nodeId: e.node_id, exists: !!n,
-    step: n ? nodeTitle(n.type, n.data) : e.node_id, input: inputLabel(e.input), message: e.message || '',
+    key: `${e.node_id}|${e.input || e.code}|${i}`, nodeId: e.node_id, exists: !!n,
+    step: n ? nodeTitle(n.type, n.data) : e.node_id, input: app ? (e.app_name || 'App') : inputLabel(e.input), message: e.message || '',
+    isApp: app, connectionRef: app ? refOfFinding(e, props.nodes) : null,
   }
 }))
+const apps = computed(() => rows.value.filter((r) => r.isApp).length)
+const inputs = computed(() => rows.value.length - apps.value)
+const title = computed(() => {
+  if (apps.value && inputs.value) return 'Some steps need inputs or a connection'
+  return apps.value ? 'Some apps are not connected' : 'Some steps are missing inputs'
+})
+const listLabel = computed(() => [inputs.value && `${inputs.value} missing ${inputs.value === 1 ? 'input' : 'inputs'}`,
+  apps.value && `${apps.value} ${apps.value === 1 ? 'app' : 'apps'} not connected`].filter(Boolean).join(', '))
 const description = computed(() => {
   const steps = new Set(rows.value.map((r) => r.nodeId)).size
-  return `${steps === 1 ? 'One step needs' : `${steps} steps need`} a value for each input below before the workflow can run or be published. Give one, or link it to an earlier step.`
+  const who = steps === 1 ? 'One step needs' : `${steps} steps need`
+  if (apps.value && !inputs.value) return `${who} its app connected before the workflow can run or be published. Connect each app below.`
+  if (apps.value) return `${who} a value for each input, or its app connected, before the workflow can run or be published.`
+  return `${who} a value for each input below before the workflow can run or be published. Give one, or link it to an earlier step.`
 })
 </script>
 

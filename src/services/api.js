@@ -1514,6 +1514,10 @@ export default {
   // required_when, wrapper }] }; `enum` may be the person's own list (their video models). 404 for a tool the person
   // may not use. Kept per workspace and tool by components/workflows/settings/toolInputs.js, so never cached here.
   getWorkflowToolInputs: (tool) => api.get('/workflow-graphs/tool-inputs/', { params: { tool }, noCache: true }),
+  // Each app step's connection (ADM-1471 C): { workflow, workspace, steps: [...], refs: { <ref>: status } }, judged in
+  // the workflow's own workspace. A sign-in changes it with no SPA write, so never cached (workflows/wfConnections.js).
+  getWorkflowConnections: (graph, refs = []) =>
+    api.get('/workflow-graphs/connections/', { params: { graph, ref: refs.join(',') }, noCache: true }),
   // A schedule step's settings in words, its next 3 runs (UTC ISO) and its problems, from the rule the scheduler fires
   // (ADM-1354). Reads nothing stored; asked while the person picks, so never cached.
   previewWorkflowSchedule: (data) => api.post('/workflow-graphs/schedule-preview/', { data }),
