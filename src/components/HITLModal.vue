@@ -68,6 +68,11 @@
                 <dt>Risk</dt>
                 <dd><span class="risk-badge" :class="`risk-${currentRequest.risk}`" data-test="hitl-risk">{{ currentRequest.risk }} risk</span></dd>
               </div>
+              <!-- ADM-1484: a rule of the person's or a hook of the project made it ask (not the platform's own reason). -->
+              <div v-if="codingAskedBy" class="coding-facts__row">
+                <dt>Asked by</dt>
+                <dd data-test="hitl-asked-by">{{ codingAskedBy }}</dd>
+              </div>
             </dl>
 
             <!-- Payload Preview (collapsible) -->
@@ -135,7 +140,13 @@
                 </button>
               </div>
               <!-- The rest, quietly: approve this tool for the session, or stop the agent's run altogether. -->
-              <div v-if="currentRequest.payload?.session_approval || (isToolApproval && showStop)" class="approval-links">
+              <div v-if="currentRequest.payload?.session_approval || codingAlwaysRules.length || (isToolApproval && showStop)" class="approval-links">
+                <!-- ADM-1484: approve and keep the rule(s) the server offered for this project (Permissions panel). -->
+                <button v-if="codingAlwaysRules.length" @click="respondProject"
+                        class="link-btn" data-test="hitl-allow-project"
+                        :title="`Approve now and save ${codingAlwaysRules.join(', ')} as an allow rule for this project`">
+                  Always allow for this project
+                </button>
                 <button v-if="currentRequest.payload?.session_approval" @click="respondSession"
                         class="link-btn" data-test="hitl-allow-session"
                         title="Approve now and stop asking for this tool for the rest of this session">
@@ -464,6 +475,19 @@ const workingCopyLabel = computed(() => {
   const branch = currentRequest.value?.working_copy;
   return branch ? `This chat's branch ${branch}` : "The project's shared copy";
 });
+// ADM-1484: what the server says made a Let's Code step ask, and the rules "Always allow for this project" saves (only
+// when a rule may cover the step: never a push, a pull request, a deploy or a protected file).
+const codingAskedBy = computed(() => {
+  const c = currentRequest.value?.payload?.coding;
+  if (!c) return '';
+  if (c.decided_by === 'rule') return c.rule ? `Your rule ${c.rule}` : 'Your rule for this project';
+  if (c.decided_by === 'hook') return "A hook of this project (Hooks)";
+  return '';
+});
+const codingAlwaysRules = computed(() => {
+  const c = currentRequest.value?.payload?.coding;
+  return c && c.can_always_allow && Array.isArray(c.suggested_rules) ? c.suggested_rules.filter(Boolean) : [];
+});
 
 // An Element's approval card (MANAGE_ELEMENT ask_approval): the element and its rights statement, answered here.
 const elementApproval = computed(() => {
@@ -630,6 +654,8 @@ const sendInstruction = () => {
 // "Approve & don't ask again this session": approve NOW and tell the backend to whitelist this tool
 // for the rest of the session (session_approvals) so the same tool won't prompt again this run.
 const respondSession = () => respond({ approved: true, scope: 'session' });
+// "Always allow for this project" (ADM-1484): approve now; the server saves the rules it put on the card.
+const respondProject = () => respond({ approved: true, scope: 'project' });
 
 // "Stop agent": cancel this request and abort the whole run. The parent handles the actual stop
 // (sends stop_execution, which also cancels the server-side approval wait).

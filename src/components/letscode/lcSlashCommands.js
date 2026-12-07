@@ -5,7 +5,8 @@
 //   /schedule <description>) is SENT as typed; the server gives the model its prompt (lets_code_commands.expand);
 // - /btw and /recap are answered by the server outside the conversation; /goal and /output-style are kept on the chat;
 // - the rest are this page's own controls (the model picker, the context ring, the background tasks, history, ...);
-// - /bug and /feedback file a report through the server, /fork copies the chat on the server (ADM-1482).
+// - /bug and /feedback file a report through the server, /fork copies the chat on the server (ADM-1482);
+// - /permissions and /hooks open the project's Permissions panel (ADM-1484).
 // A command AADML Code has that acts on the person's own computer (/cd, /add-dir, /ide, /terminal-setup, /login, ...)
 // is left out. The words are in the Let's Code catalogue (messages.js).
 import { t } from './messages'
@@ -65,6 +66,9 @@ const COMMANDS = [
   { name: 'mcp', group: 'project', run: (_a, c) => c.mcp() },
   { name: 'skills', group: 'project', run: (_a, c) => c.skills() },
   { name: 'agents', group: 'project', run: (_a, c) => c.agents() },
+  // ADM-1484: the project's permission rules (allow / ask / deny) and its hooks, in the Permissions panel.
+  { name: 'permissions', group: 'project', run: (_a, c) => c.openPermissions() },
+  { name: 'hooks', group: 'project', run: (_a, c) => c.openHooks() },
   // ── Account and help ──
   { name: 'schedule', group: 'account', aliases: ['routines'], hint: true,
     run: (a, c, line) => (a ? c.sendLine(line) : c.schedules()) },

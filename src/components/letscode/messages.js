@@ -393,6 +393,8 @@ const en = {
   'report.discardTitle': 'Discard this report?',
   'report.discardMessage': 'What you wrote is not sent and will be lost.',
   'report.discard': 'Discard',
+  'slash.permissions': 'Rules for what the agent may do without asking (allow, ask, deny)',
+  'slash.hooks': "See the project's hooks and turn them on or off",
   // The count pill above the composer (ADM-1360 release): the chat's background tasks, like Claude Code's footer.
   'chat.bgTasks.one': '{n} background task',
   'chat.bgTasks.other': '{n} background tasks',

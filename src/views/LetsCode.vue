@@ -219,6 +219,8 @@
         <ProjectCommands ref="projCommands" :repo-id="Number(active.repo_id)" :ready="ready" />
         <!-- The project's environment variables, for the Terminal and the Coding Agent's commands (ADM-1205 phase D). -->
         <ProjectEnv ref="projEnv" :repo-id="Number(active.repo_id)" />
+        <!-- What the Coding Agent may do without asking (allow / ask / deny rules) and the project's hooks (ADM-1484). -->
+        <ProjectPermissions ref="projPerms" :repo-id="Number(active.repo_id)" />
         <!-- Background tasks that end in a pull request, and GitHub's checks and reviews coming back as fixes (ADM-1328). -->
         <ProjectTasks ref="projTasks" :repo-id="Number(active.repo_id)" @open-chat="onOpenTaskChat" />
         <DeployButton ref="deployBtn" :repo-id="Number(active.repo_id)" :project-name="active.name" :branch="active.branch || ''" :ready="ready" />
@@ -251,7 +253,7 @@
                   :system-id="active.system_id" :repo-id="active.repo_id" :crs-ready="ready"
                   :chat-id="linkedChatId" pill-to="#lc-phone-pill" @chat-opened="onChatOpened"
                   @changes="onChanges" @activity="onActivity" @view-changes="onViewChanges" @review-changes="onReviewChanges"
-                  @open-preview="onOpenPreview" @open-file="onOpenFile"
+                  @open-preview="onOpenPreview" @open-file="onOpenFile" @open-permissions="(tab) => projPerms?.openPanel(tab)"
                 />
               </template>
             </CodeBrowser>
@@ -301,6 +303,7 @@ import { useLayoutStore } from '@/stores/useLayoutStore'
 import DeployButton from '../components/letscode/DeployButton.vue'
 import ProjectCommands from '../components/letscode/ProjectCommands.vue'
 import ProjectEnv from '../components/letscode/ProjectEnv.vue'
+import ProjectPermissions from '../components/letscode/ProjectPermissions.vue'
 import ProjectTasks from '../components/letscode/ProjectTasks.vue'
 import PipelineStepper from '../components/letscode/PipelineStepper.vue'
 import StatusPill from '../components/letscode/StatusPill.vue'
@@ -813,6 +816,7 @@ watch(lightView, () => { if (active.value) sendWatch() })
 const layout = useLayoutStore()
 const projCommands = ref(null)
 const projEnv = ref(null)
+const projPerms = ref(null)
 const projTasks = ref(null)
 const deployBtn = ref(null)
 const phoneView = ref('chat')                         // 'chat' | 'files'

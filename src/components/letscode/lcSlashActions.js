@@ -36,7 +36,7 @@ function rowOf(item, detailKeys = ['description']) {
  *           title (() => string), openTasks (), openPicker (), reloadPicker (), sendLine (text) => Promise,
  *           newChat, openHistory, rewindLast, newBranch, viewChanges, openFile (path), go (path), onRenamed (title),
  *           clipboard (text) => Promise, download (name, text), openReport ({kind, args}),
- *           openForked (fork, prompt) => Promise }
+ *           openForked (fork, prompt) => Promise, openPermissions (), openHooks () (ADM-1484) }
  */
 export function createSlashActions(deps) {
   const panel = ref(null)
@@ -339,6 +339,8 @@ export function createSlashActions(deps) {
     setMode: (m) => deps.chat.setTurnMode(m),
     viewChanges: () => { close(); deps.viewChanges() },
     newBranch: () => deps.newBranch(),
+    openPermissions: () => { close(); deps.openPermissions() },
+    openHooks: () => { close(); deps.openHooks() },
     say, sendLine, sideQuestion, goalStatus, goalClear, outputStyle, model, effort, fast, context, usage, tasks,
     copy, rename, exportChat, memory, skills, mcp, schedules, workflows, agents, status, help, report, fork,
   }

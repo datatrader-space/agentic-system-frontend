@@ -393,7 +393,8 @@ const props = defineProps({
   pillTo: { type: String, default: '#uac-head-slot' },
 })
 // `chat-opened`: the chat on screen changed (opened, or a new one given its id), for the page's address.
-const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file'])
+const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file',
+  'open-permissions'])
 
 const chat = useChatStore()
 // The connection under the message box (ADM-1484), the piece every chat shares: offline said plainly instead of
@@ -749,6 +750,9 @@ const slash = createSlashActions({
     if (m) restoreTo(m)
     else notify.info(t('chat.nothingToRewind'))
   },
+  // ADM-1484: the project's permission rules and hooks (the editor's Permissions panel).
+  openPermissions: () => emit('open-permissions', 'rules'),
+  openHooks: () => emit('open-permissions', 'hooks'),
   newBranch: () => {
     if (chat.conversationId) { notify.info(t('chat.branchOnlyNew')); return }
     ownBranch.value = true

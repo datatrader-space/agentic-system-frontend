@@ -6,7 +6,7 @@ import { slashCommands, runSlash, findCommand, helpRows, copyTarget, conversatio
 const HANDLERS = ['newChat', 'openHistory', 'compact', 'rewindLast', 'setMode', 'viewChanges', 'newBranch', 'say',
   'sendLine', 'sideQuestion', 'goalStatus', 'goalClear', 'outputStyle', 'model', 'effort', 'fast', 'context', 'usage',
   'tasks', 'copy', 'rename', 'exportChat', 'memory', 'skills', 'mcp', 'schedules', 'workflows', 'agents', 'status', 'help',
-  'report', 'fork']
+  'report', 'fork', 'openPermissions', 'openHooks']
 const ctx = () => Object.fromEntries(HANDLERS.map((k) => [k, vi.fn()]))
 
 describe('the / commands', () => {
@@ -20,7 +20,7 @@ describe('the / commands', () => {
     expect(byGroup.Model).toEqual(['model', 'effort', 'chat', 'work', 'plan', 'fast', 'output-style'])
     expect(byGroup['Context and cost']).toEqual(['context', 'usage', 'tasks'])
     expect(byGroup.Project).toEqual(['changes', 'memory', 'init', 'code-review', 'security-review', 'simplify', 'mcp',
-      'skills', 'agents'])
+      'skills', 'agents', 'permissions', 'hooks'])
     expect(byGroup['Account and help']).toEqual(['schedule', 'workflows', 'status', 'bug', 'feedback', 'help'])
     for (const c of list) {
       expect(c.description).not.toMatch(/^slash\./)
@@ -81,6 +81,14 @@ describe('the / commands', () => {
       expect(c[k]).toHaveBeenCalledTimes(1)
     }
     expect(findCommand('ROUTINES').name).toBe('schedule')
+  })
+
+  it("/permissions and /hooks open the project's Permissions panel (ADM-1484)", () => {
+    const c = ctx()
+    expect(runSlash('/permissions', c)).toBe(true)
+    expect(runSlash('/hooks', c)).toBe(true)
+    expect(c.openPermissions).toHaveBeenCalledTimes(1)
+    expect(c.openHooks).toHaveBeenCalledTimes(1)
   })
 
   it('anything else is an ordinary message: a path, an unknown command, text', () => {

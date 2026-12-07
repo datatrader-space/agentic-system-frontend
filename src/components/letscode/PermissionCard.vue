@@ -27,6 +27,11 @@
       >{{ opt }}</button>
     </div>
 
+    <!-- ADM-1484: "Always allow for this project" saves these as allow rules (the Permissions panel lists them). -->
+    <p v-if="!r.expired && r.card.can_always_allow && r.card.suggested_rules && r.card.suggested_rules.length" class="pc-rule">
+      "Always allow" keeps <code v-for="(rule, k) in r.card.suggested_rules" :key="k" translate="no">{{ rule }}</code> for this project.
+    </p>
+
     <p v-if="r.card.safe_alternative && !r.expired" class="pc-alt">
       <Icon icon="lucide:lightbulb" aria-hidden="true" /> {{ r.card.safe_alternative }}
     </p>
@@ -73,6 +78,8 @@ function riskLabel(card) {
 .pc-btn.allow:hover { background: var(--vm-violet-d); border-color: var(--vm-violet-d); }
 .pc-btn.deny { border: 1px solid var(--vm-line-2); background: var(--vm-surface); color: var(--vm-ink-soft); }
 .pc-btn.deny:hover { background: var(--vm-surface-soft); color: var(--vm-ink); }
+.pc-rule { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--vm-ink-soft); }
+.pc-rule code { margin: 0 4px 0 0; padding: 1px 5px; border-radius: 4px; font: 11.5px var(--vm-font-mono); background: var(--vm-surface); border: 1px solid var(--vm-line); overflow-wrap: anywhere; }
 .pc-alt { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--vm-ink-soft); }
 .pc-alt :deep(svg) { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 2px; color: color-mix(in srgb, var(--vm-amber) 70%, var(--vm-ink)); }
 .pc-btn:focus-visible { outline: 2px solid var(--vm-violet); outline-offset: 2px; }
