@@ -7,15 +7,27 @@
   is built here. The panel gives it this workflow's context (`workflow_context`) and takes the `workflow_proposal` frames
   through the store's surface hook.
 
+  CONVERSATION FIRST (ADM-1471, owner 2026-12-07: "not easy to chat and work"). The person's messages and the agent's
+  replies are the panel; everything else is small and sits in the conversation where it happened:
+    • the proposed changes: ONE card under the reply that proposed them ("9 changes: 5 steps, 4 connections" with
+      Review, Reject all, Accept all; WfAiChanges.vue), one line once decided;
+    • the agent's progress: one line under its current reply ("Testing the workflow · 2 of 3"), the list on a click;
+    • the test runs it started (WORKFLOW_TEST_RUN, ADM-1467): a compact card under the reply that ran them, opening
+      the run in the builder's console;
+    • an answer's memories used and tokens and cost: folded under "Details".
+  The composer is the box, the mic and Send. The builder turn always runs the person's Super Agent with this workflow's
+  context, so the panel has no Chat/Work switch and no agent picker; the model is in the header's settings button.
+  The panel is resized by dragging its right edge (or with the arrow keys on it); its width is kept in this browser.
+
   What is the builder's own: a greeting with the person's first name, "Get ideas" (the templates) and "Ask how something
   works", the conversation of THIS workflow (its id remembered in this browser), Explain's answer (from the bottom bar),
   and the proposed changes, each accepted or rejected here or on the canvas. The agent never saves: accepting changes
   the draft (and can be undone), and the person saves.
 
-  The test runs the agent starts (WORKFLOW_TEST_RUN, ADM-1467) are shown as compact cards (status, steps passed and failed,
-  cost), each opening its run in the builder's console (`open-run`, the run's id). The card is drawn from the tool's
-  result frame; a later WORKFLOW_RUN_LOG of the same run updates it. A conversation opened again draws its cards from
-  the results the server recorded for it (GET /conversations/<id>/tool-results/), through the same card builder.
+  A test run card is drawn from the tool's result frame; a later WORKFLOW_RUN_LOG of the same run updates it. A
+  conversation opened again draws its cards from the results the server recorded for it
+  (GET /conversations/<id>/tool-results/), through the same card builder; those carry no reply to sit under, so they
+  close the conversation.
 
     <WfAgentBar v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal" :graph-id="graphId"
                 :explain="{ status, text, error }" @ideas="openTemplates" @explain-retry="explain" @open-run="openRun" />
@@ -24,164 +36,146 @@
   stays mounted while closed, so its conversation survives closing it.
 -->
 <template>
-  <aside v-show="open" :id="panelId" class="wfab" data-test="wf-agent-bar" :aria-labelledby="`${panelId}-title`" @keydown.esc.stop="onEscape">
+  <aside
+    v-show="open"
+    :id="panelId"
+    ref="rootEl"
+    class="wfab"
+    :style="{ width: `${width}px` }"
+    data-test="wf-agent-bar"
+    :aria-labelledby="`${panelId}-title`"
+    @keydown.esc="onEscape"
+  >
     <p class="sr-only" aria-live="polite" aria-atomic="true" data-test="wfab-announce">{{ announcement }}</p>
 
-      <section
-        class="wfab-panel"
-        data-test="wfab-panel"
-      >
-        <header class="wfab-head">
-          <h2 :id="`${panelId}-title`" class="wfab-title">
-            <Icon icon="lucide:sparkles" class="wfab-title-ic" aria-hidden="true" />
-            Build with AI
-          </h2>
-          <span v-if="pendingCount" class="wfab-count" data-test="wfab-pending-count">{{ pendingCount }} waiting</span>
-          <button
-            type="button"
-            class="wfab-icon-btn"
-            aria-label="New conversation"
-            title="New conversation"
-            :disabled="!chat.messages.length || chat.isBusy"
-            data-test="wfab-new"
-            @click="onNewConversation"
-          >
-            <Icon icon="lucide:message-square-plus" aria-hidden="true" />
-          </button>
-          <button type="button" class="wfab-icon-btn" aria-label="Close the AI builder" title="Close (Esc)" data-test="wfab-close" @click="closePanel">
-            <Icon icon="lucide:x" aria-hidden="true" />
-          </button>
-        </header>
-
-        <EmbeddedChat
-          ref="chatRef"
-          class="wfab-chat"
-          super-agent
-          :conversation-id="savedId"
-          :workflow-context="workflowContext"
-          :surface-handler="onBuilderFrame"
-          placeholder="Describe what to build or change…"
-          label="Conversation with the AI builder"
-          @conversation="onConversation"
-          @open-failed="onOpenFailed"
-          @sent="say('Sent to the agent.')"
+    <section class="wfab-panel" data-test="wfab-panel">
+      <header class="wfab-head">
+        <h2 :id="`${panelId}-title`" class="wfab-title">
+          <Icon icon="lucide:sparkles" class="wfab-title-ic" aria-hidden="true" />
+          Build with AI
+        </h2>
+        <span v-if="pendingCount" class="wfab-count" data-test="wfab-pending-count">{{ pendingCount }} waiting</span>
+        <!-- The model this builder runs on: the shared model menu (AgentModelPicker), behind a small settings button. -->
+        <AgentModelPicker v-if="chat.selectedAgentId && chat.isSharedAgent" icon placement="down" :agent-id="chat.selectedAgentId"
+                          data-test="wfab-settings" />
+        <button
+          type="button"
+          class="wfab-icon-btn"
+          aria-label="New conversation"
+          title="New conversation"
+          :disabled="!chat.messages.length || chat.isBusy"
+          data-test="wfab-new"
+          @click="onNewConversation"
         >
-          <template #before>
-            <p v-if="historyError" class="wfab-note" role="status" data-test="wfab-history-error">{{ historyError }}</p>
-            <section v-if="explain && explain.status !== 'idle'" class="wfab-explain" aria-labelledby="wfab-explain-title" data-test="wfab-explain">
-              <h3 id="wfab-explain-title" class="wfab-proposal-title"><Icon icon="lucide:message-square-text" aria-hidden="true" />What this workflow does</h3>
-              <p v-if="explain.status === 'loading'" class="wfab-thinking"><Icon icon="lucide:loader-circle" class="wfab-spin" aria-hidden="true" />Explaining the workflow…</p>
-              <div v-else-if="explain.status === 'error'" class="wfab-error" role="alert">
-                <Icon icon="lucide:circle-alert" class="wfab-error-ic" aria-hidden="true" /><span>{{ explain.error }}</span>
-                <button type="button" class="wfab-link-btn" @click="emit('explain-retry')">Try again</button>
-              </div>
-              <!-- eslint-disable-next-line vue/no-v-html -- renderUntrustedMarkdown sanitises the model's text -->
-              <div v-else class="wfab-md" v-html="render(explain.text)" />
-            </section>
-          </template>
+          <Icon icon="lucide:message-square-plus" aria-hidden="true" />
+        </button>
+        <button type="button" class="wfab-icon-btn" aria-label="Close the AI builder" title="Close (Esc)" data-test="wfab-close" @click="closePanel">
+          <Icon icon="lucide:x" aria-hidden="true" />
+        </button>
+      </header>
 
-          <template #intro>
-            <div v-if="!hunks.length" class="wfab-hello" data-test="wfab-hello">
-              <p class="wfab-greet">{{ firstName ? `Hi ${firstName}, what should this workflow do?` : 'What should this workflow do?' }}</p>
-              <p class="wfab-empty">
-                Describe it, or what to change. The agent reads the draft and proposes changes; nothing is saved until you
-                accept them and save.
-              </p>
-              <div class="wfab-chips">
-                <button type="button" class="wfab-chip" data-test="wfab-ideas" @click="emit('ideas')"><Icon icon="lucide:lightbulb" aria-hidden="true" />Get ideas</button>
-                <button type="button" class="wfab-chip" data-test="wfab-ask" @click="askHow"><Icon icon="lucide:circle-help" aria-hidden="true" />Ask how something works</button>
-              </div>
+      <EmbeddedChat
+        ref="chatRef"
+        class="wfab-chat"
+        super-agent
+        minimal-composer
+        fold-details
+        tasks-inline
+        :conversation-id="savedId"
+        :workflow-context="workflowContext"
+        :surface-handler="onBuilderFrame"
+        placeholder="Describe what to build or change…"
+        label="Conversation with the AI builder"
+        @conversation="onConversation"
+        @open-failed="onOpenFailed"
+        @sent="say('Sent to the agent.')"
+      >
+        <template #before>
+          <p v-if="historyError" class="wfab-note" role="status" data-test="wfab-history-error">{{ historyError }}</p>
+          <section v-if="explain && explain.status !== 'idle'" class="wfab-explain" aria-labelledby="wfab-explain-title" data-test="wfab-explain">
+            <h3 id="wfab-explain-title" class="wfab-explain-title"><Icon icon="lucide:message-square-text" aria-hidden="true" />What this workflow does</h3>
+            <p v-if="explain.status === 'loading'" class="wfab-thinking"><Icon icon="lucide:loader-circle" class="wfab-spin" aria-hidden="true" />Explaining the workflow…</p>
+            <div v-else-if="explain.status === 'error'" class="wfab-error" role="alert">
+              <Icon icon="lucide:circle-alert" class="wfab-error-ic" aria-hidden="true" /><span>{{ explain.error }}</span>
+              <button type="button" class="wfab-link-btn" @click="emit('explain-retry')">Try again</button>
             </div>
-          </template>
-
-          <template #after>
-          <section v-if="testRuns.length" class="wfab-tests" aria-label="Test runs the agent started" data-test="wfab-tests">
-            <article v-for="t in testRuns" :key="t.id" class="wfab-test" :class="`is-${t.tone}`" :data-test="`wfab-test-${t.id}`">
-              <Icon :icon="t.icon" class="wfab-test-ic" :class="{ 'wfab-spin': t.tone === 'running' }" aria-hidden="true" />
-              <span class="wfab-test-body">
-                <span class="wfab-test-title">Test run #{{ t.id }}: {{ t.statusWord }}</span>
-                <span class="wfab-test-meta" data-test="wfab-test-meta">{{ t.meta }}</span>
-              </span>
-              <button type="button" class="wfab-btn" :aria-label="`Open test run ${t.id} in the console`" :data-test="`wfab-test-open-${t.id}`" @click="onOpenRun(t)">
-                Open in console
-              </button>
-            </article>
+            <!-- eslint-disable-next-line vue/no-v-html -- renderUntrustedMarkdown sanitises the model's text -->
+            <div v-else class="wfab-md" v-html="render(explain.text)" />
           </section>
-          <section v-if="hunks.length" class="wfab-proposal" aria-labelledby="wfab-proposal-title" data-test="wfab-proposal">
-            <div class="wfab-proposal-head">
-              <h3 id="wfab-proposal-title" class="wfab-proposal-title">
-                Proposed changes
-                <span class="wfab-proposal-sub">{{ proposalSummary }}</span>
-              </h3>
-              <div class="wfab-proposal-actions">
-                <button type="button" class="wfab-btn" :disabled="!pendingCount" data-test="wfab-reject-all" @click="onRejectAll">
-                  Reject all
-                </button>
-                <button type="button" class="wfab-btn wfab-btn--primary" :disabled="!pendingCount" data-test="wfab-accept-all" @click="onAcceptAll">
-                  Accept all
-                </button>
-              </div>
-            </div>
-            <ul class="wfab-hunks">
-              <li
-                v-for="h in hunks"
-                :key="`${proposalKey}-${h.index}`"
-                class="wfab-hunk"
-                :class="[`is-${h.state}`, `mark-${h.mark}`]"
-                :data-test="`wfab-hunk-${h.index}`"
-              >
-                <span class="wfab-mark" :aria-label="markWord(h.mark)" role="img">
-                  <Icon v-if="h.mark === 'add'" icon="lucide:plus" aria-hidden="true" />
-                  <Icon v-else-if="h.mark === 'remove'" icon="lucide:minus" aria-hidden="true" />
-                  <Icon v-else icon="lucide:pencil" aria-hidden="true" />
-                </span>
-                <span class="wfab-hunk-body">
-                  <span class="wfab-hunk-text">{{ h.summary }}</span>
-                  <span v-if="h.state === 'refused'" class="wfab-hunk-refused" data-test="wfab-refused">
-                    <Icon icon="lucide:ban" aria-hidden="true" /> Refused: {{ h.error?.message || 'This change cannot be applied.' }}
-                  </span>
-                  <span v-else-if="h.state !== 'pending'" class="wfab-hunk-state">{{ h.state === 'accepted' ? 'Accepted' : 'Rejected' }}</span>
-                </span>
-                <span v-if="h.state === 'pending'" class="wfab-hunk-actions">
-                  <button
-                    type="button"
-                    class="wfab-icon-btn wfab-icon-btn--ok"
-                    :aria-label="`Accept: ${h.summary}`"
-                    title="Accept"
-                    :data-test="`wfab-accept-${h.index}`"
-                    @click="onAccept(h)"
-                  >
-                    <Icon icon="lucide:check" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    class="wfab-icon-btn wfab-icon-btn--no"
-                    :aria-label="`Reject: ${h.summary}`"
-                    title="Reject"
-                    :data-test="`wfab-reject-${h.index}`"
-                    @click="onReject(h)"
-                  >
-                    <Icon icon="lucide:x" aria-hidden="true" />
-                  </button>
-                </span>
-              </li>
-            </ul>
-            <p v-if="acceptedUnsaved" class="wfab-saved-note" data-test="wfab-unsaved">
-              Accepted changes are in the draft, not saved yet. Save the workflow to keep them.
-              <button v-if="canUndoAgent" type="button" class="wfab-link-btn" data-test="wfab-undo" @click="onUndo">
-                Undo {{ undoLabel.toLowerCase() }}
-              </button>
+        </template>
+
+        <template #intro>
+          <div v-if="!hunks.length" class="wfab-hello" data-test="wfab-hello">
+            <p class="wfab-greet">{{ firstName ? `Hi ${firstName}, what should this workflow do?` : 'What should this workflow do?' }}</p>
+            <p class="wfab-empty">
+              Describe it, or what to change. The agent reads the draft and proposes changes; nothing is saved until you
+              accept them and save.
             </p>
-            <div v-if="issues.length" class="wfab-issues" data-test="wfab-issues">
-              <p class="wfab-issues-title">The workflow with these changes still has problems:</p>
-              <ul>
-                <li v-for="(x, i) in issues" :key="i">{{ x.node_id ? `${x.node_id}: ` : '' }}{{ x.message || x.code }}</li>
-              </ul>
+            <div class="wfab-chips">
+              <button type="button" class="wfab-chip" data-test="wfab-ideas" @click="emit('ideas')"><Icon icon="lucide:lightbulb" aria-hidden="true" />Get ideas</button>
+              <button type="button" class="wfab-chip" data-test="wfab-ask" @click="askHow"><Icon icon="lucide:circle-help" aria-hidden="true" />Ask how something works</button>
             </div>
-          </section>
-          </template>
-        </EmbeddedChat>
-      </section>
+          </div>
+        </template>
+
+        <!-- Under the reply where they happened: the changes it proposed and the test runs it started. -->
+        <template #after-message="{ message }">
+          <WfAiChanges
+            v-if="hunks.length && proposalAnchor === message.id"
+            :hunks="hunks" :issues="issues" :unsaved="acceptedUnsaved" :undo-label="canUndoAgent ? undoLabel : ''"
+            @accept="onAccept" @reject="onReject" @accept-all="onAcceptAll" @reject-all="onRejectAll" @undo="onUndo"
+          />
+          <article v-for="t in runsUnder(message.id)" :key="t.id" class="wfab-test" :class="`is-${t.tone}`" :data-test="`wfab-test-${t.id}`">
+            <Icon :icon="t.icon" class="wfab-test-ic" :class="{ 'wfab-spin': t.tone === 'running' }" aria-hidden="true" />
+            <span class="wfab-test-body">
+              <span class="wfab-test-title">Test run #{{ t.id }} {{ t.statusWord }}</span>
+              <span class="wfab-test-meta" data-test="wfab-test-meta">{{ t.meta }}</span>
+            </span>
+            <button type="button" class="wfab-btn" :aria-label="`Open test run ${t.id} in the console`" :data-test="`wfab-test-open-${t.id}`" @click="onOpenRun(t)">
+              Open in console
+            </button>
+          </article>
+        </template>
+
+        <!-- With no reply of this conversation to sit under (a proposal kept from an earlier one, runs read again). -->
+        <template #after>
+          <WfAiChanges
+            v-if="hunks.length && !proposalPlaced"
+            :hunks="hunks" :issues="issues" :unsaved="acceptedUnsaved" :undo-label="canUndoAgent ? undoLabel : ''"
+            @accept="onAccept" @reject="onReject" @accept-all="onAcceptAll" @reject-all="onRejectAll" @undo="onUndo"
+          />
+          <article v-for="t in loneRuns" :key="t.id" class="wfab-test" :class="`is-${t.tone}`" :data-test="`wfab-test-${t.id}`">
+            <Icon :icon="t.icon" class="wfab-test-ic" :class="{ 'wfab-spin': t.tone === 'running' }" aria-hidden="true" />
+            <span class="wfab-test-body">
+              <span class="wfab-test-title">Test run #{{ t.id }} {{ t.statusWord }}</span>
+              <span class="wfab-test-meta" data-test="wfab-test-meta">{{ t.meta }}</span>
+            </span>
+            <button type="button" class="wfab-btn" :aria-label="`Open test run ${t.id} in the console`" :data-test="`wfab-test-open-${t.id}`" @click="onOpenRun(t)">
+              Open in console
+            </button>
+          </article>
+        </template>
+      </EmbeddedChat>
+    </section>
+
+    <!-- The right edge: drag it, or focus it and use the arrow keys (Home and End for the smallest and largest);
+         a double click goes back to the usual width. -->
+    <div
+      class="wfab-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the AI builder"
+      :aria-controls="panelId"
+      :aria-valuenow="width"
+      :aria-valuemin="MIN_W"
+      :aria-valuemax="MAX_W"
+      tabindex="0"
+      title="Drag to resize"
+      data-test="wfab-resize"
+      @pointerdown="startResize"
+      @keydown="onResizeKey"
+      @dblclick="resetWidth"
+    />
   </aside>
 </template>
 
@@ -191,6 +185,9 @@ import api from '@/services/api'
 import { Icon } from '@iconify/vue'
 import { useChatStore } from '@/stores/useChatStore'
 import EmbeddedChat from '@/components/chat/EmbeddedChat.vue'
+import AgentModelPicker from '@/components/agent/AgentModelPicker.vue'
+import WfAiChanges from './WfAiChanges.vue'
+import { useEdgeResize } from '@/composables/useEdgeResize'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 
 const props = defineProps({
@@ -207,21 +204,40 @@ const emit = defineEmits(['update:open', 'ideas', 'explain-retry', 'open-run'])
 const chat = useChatStore()
 const uid = useId()
 const panelId = `wfab-panel-${uid}`
+const rootEl = ref(null)
 const chatRef = ref(null)
 const announcement = ref('')
 const workflowContext = computed(() => ({ graph_id: Number(props.graphId) }))
+
+// ── the panel's width: dragged or keyed on its right edge, kept in this browser ──
+const WIDTH_KEY = 'aadml.workflow.builderPanelWidth'
+const DEFAULT_W = 440
+const MIN_W = 340
+const MAX_W = 760
+function readWidth() {
+  try {
+    const n = Number(localStorage.getItem(WIDTH_KEY))
+    return Number.isFinite(n) && n > 0 ? Math.min(MAX_W, Math.max(MIN_W, Math.round(n))) : DEFAULT_W
+  } catch { return DEFAULT_W }
+}
+const width = ref(readWidth())
+function saveWidth() {
+  try { localStorage.setItem(WIDTH_KEY, String(width.value)) } catch { /* storage refused: the width is kept for this visit */ }
+}
+// Never wider than the canvas leaves room for (the page keeps 120 px of canvas beside it).
+function maxWidth() {
+  const room = (rootEl.value?.parentElement?.clientWidth || window.innerWidth) - 120
+  return Math.max(MIN_W, Math.min(MAX_W, room))
+}
+const { start: startResize, onKey: onResizeKey } = useEdgeResize({
+  size: () => width.value, set: (v) => { width.value = v }, min: MIN_W, max: maxWidth, axis: 'x', grow: 1, commit: saveWidth,
+})
+function resetWidth() { width.value = DEFAULT_W; saveWidth() }
 
 // The proposal's refs are read with unref, so the parent may pass useWorkflowProposal()'s object as is or reactive().
 const hunks = computed(() => unref(props.proposal.hunks) || [])
 const issues = computed(() => unref(props.proposal.issues) || [])
 const pendingCount = computed(() => hunks.value.filter((h) => h.state === 'pending').length)
-const proposalKey = computed(() => unref(props.proposal.proposalId) || 'p')
-const proposalSummary = computed(() => {
-  const refused = hunks.value.filter((h) => h.state === 'refused').length
-  const parts = [`${pendingCount.value} waiting`]
-  if (refused) parts.push(`${refused} refused`)
-  return parts.join(', ')
-})
 
 // After an accept: the draft is unsaved (the person saves), and the agent's last change can be undone from here too.
 const acceptedUnsaved = computed(() => !!unref(props.doc.dirty) && hunks.value.some((h) => h.state === 'accepted'))
@@ -239,11 +255,15 @@ function say(text) {
 }
 
 function render(text) { return renderUntrustedMarkdown(text || '') }
-const markWord = (mark) => ({ add: 'Added', remove: 'Removed' }[mark] || 'Changed')
 
 function closePanel() { emit('update:open', false) }
-// Esc closes the panel; the canvas does not also act on it (it would clear the selection).
-function onEscape() { closePanel() }
+// Esc closes the panel; the canvas does not also act on it (it would clear the selection). An Esc meant for the model
+// menu (its button or its list) closes that menu instead.
+function onEscape(e) {
+  if (e.target?.closest?.('.amp')) return
+  e.stopPropagation()
+  closePanel()
+}
 
 // "Ask how something works": the composer gets the start of a question, for the person to finish.
 function askHow() {
@@ -284,6 +304,14 @@ function onNewConversation() {
   say('New conversation started.')
 }
 
+// ── where a card sits: under the agent's reply that was being written when it arrived ──
+function currentReplyId() {
+  const list = chat.messages || []
+  for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].role === 'assistant') return list[i].id
+  return null
+}
+const shownIds = computed(() => new Set((chat.messages || []).map((m) => m && m.id)))
+
 // ── the builder's own frames, through the store's surface hook (the chat draws every other frame) ──
 // The agent may change this workflow's settings, folder or labels itself (WORKFLOW_SETTINGS, WORKFLOW_ORGANIZE): the
 // builder then reads them again, so its Settings panel and header never show the old values.
@@ -300,13 +328,15 @@ function onBuilderFrame(msg) {
     props.doc.refreshSettings?.()
   }
   if (msg?.type === 'tool_result' && msg.success !== false && (tool === TEST_RUN_TOOL || tool === RUN_LOG_TOOL)) {
-    onRunResult(tool, msg.output)
+    onRunResult(tool, msg.output, { anchor: currentReplyId() })
   }
   return false
 }
 
-// ── the test runs the agent started (ADM-1467): one card each, opened in the console ──
+// ── the test runs the agent started (ADM-1467): one card each, under the reply that ran it, opened in the console ──
 const testRuns = ref([])
+const runsUnder = (id) => testRuns.value.filter((t) => t.anchor != null && t.anchor === id)
+const loneRuns = computed(() => testRuns.value.filter((t) => t.anchor == null || !shownIds.value.has(t.anchor)))
 const RUN_LOOK = {
   success: { word: 'passed', tone: 'ok', icon: 'lucide:circle-check' },
   failed: { word: 'failed', tone: 'no', icon: 'lucide:circle-x' },
@@ -338,14 +368,15 @@ function runCard(out) {
   if (run.unsaved_draft) meta.push('with proposed changes')
   return { id: run.id, test: !!run.test, statusWord: look.word, tone: look.tone, icon: look.icon, meta: meta.join(' · ') }
 }
-function onRunResult(tool, raw, { quiet = false } = {}) {
+function onRunResult(tool, raw, { quiet = false, anchor = null } = {}) {
   const out = readOutput(raw)
   if (!out || Number(out.graph_id) !== Number(props.graphId)) return
   const card = runCard(out)
   if (!card) return
   const at = testRuns.value.findIndex((c) => String(c.id) === String(card.id))
-  if (at >= 0) testRuns.value.splice(at, 1, card)
-  else if (tool === TEST_RUN_TOOL && card.test) testRuns.value.push(card)
+  // A later read of the same run updates its card where it is.
+  if (at >= 0) testRuns.value.splice(at, 1, { ...card, anchor: testRuns.value[at].anchor })
+  else if (tool === TEST_RUN_TOOL && card.test) testRuns.value.push({ ...card, anchor })
   else return
   if (!quiet) say(`Test run ${card.id} ${card.statusWord}: ${card.meta}.`)
 }
@@ -369,14 +400,17 @@ watch(() => chat.conversationId, (id, before) => {
 })
 function onOpenRun(t) { emit('open-run', t.id) }
 
+// ── the proposed changes: one card under the reply that proposed them ──
+const proposalAnchor = ref(null)
+const proposalPlaced = computed(() => proposalAnchor.value != null && shownIds.value.has(proposalAnchor.value))
 async function onProposal(frame) {
   emit('update:open', true)
   const shown = await props.proposal.receive(frame)
   if (!shown) return
+  proposalAnchor.value = currentReplyId()
   const all = hunks.value.length
   const refused = hunks.value.filter((h) => h.state === 'refused').length
-  say(`The agent proposed ${all} change${all === 1 ? '' : 's'}${refused ? `, ${refused} refused` : ''}. Accept or reject them, then save the workflow.`)
-  chatRef.value?.scrollDown?.()
+  say(`The agent proposed ${all} change${all === 1 ? '' : 's'}${refused ? `, ${refused} can’t be applied` : ''}. Review them, accept or reject, then save the workflow.`)
 }
 
 function onAccept(h) {
@@ -411,6 +445,7 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   --ab-accent-strong: var(--wf-accent-strong, var(--vm-primary-d));
   --ab-accent-ink: var(--wf-accent-ink, var(--vm-link));
   --ab-accent-soft: var(--wf-accent-soft, var(--vm-primary-soft));
+  --ab-accent-line: var(--wf-accent-line, var(--vm-primary));
   --ab-on-accent: var(--wf-on-accent, #FFFFFF);
   --ab-focus: var(--wf-focus, var(--vm-focus));
   --ab-ok-ink: var(--wf-success-ink, var(--vm-green-ink));
@@ -428,9 +463,8 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  width: min(380px, calc(100% - 24px));
-  padding: 8px;
+  max-width: calc(100% - 24px);
+  padding: 4px 4px 8px;
   border: 1px solid var(--ab-line);
   border-radius: 14px;
   background: var(--ab-surface);
@@ -444,39 +478,38 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
 .wfab-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--ab-line);
   border-radius: 999px; background: var(--ab-soft); color: var(--ab-ink); font: inherit; font-size: 12.5px; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease;
 }
 .wfab-chip:hover { border-color: var(--ab-accent); color: var(--ab-accent-ink); }
 .wfab-chip:focus-visible { outline: 2px solid var(--ab-focus); outline-offset: 2px; }
 .wfab-explain { display: grid; gap: 6px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--ab-line); border-radius: 10px; background: var(--ab-soft); }
+.wfab-explain-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; }
 
 /* ── the panel ─────────────────────────────────────────────────────────────────────────────────── */
-.wfab-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
+.wfab-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .wfab-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 8px 8px 14px;
+  gap: 2px;
+  padding: 4px 4px 4px 12px;
   border-bottom: 1px solid var(--ab-line);
 }
-.wfab-title { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; }
+.wfab-title { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
 .wfab-title-ic { color: var(--ab-accent-ink); }
 .wfab-count {
+  margin-right: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--ab-accent-soft);
   color: var(--ab-accent-ink);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* The embedded main chat fills the panel under its header (chat/EmbeddedChat.vue scrolls and fits itself). */
-.wfab-chat { flex: 1; min-height: 0; padding: 10px 14px 12px; }
+/* The embedded main chat fills the panel under its header; its list scrolls and follows the newest text. */
+.wfab-chat { flex: 1; min-height: 0; padding: 8px 10px 0 14px; }
+.wfab-chat :deep(.composer-shell) { padding: 0 4px 4px 0; }
 .wfab-empty { margin: 4px 0 8px; color: var(--ab-ink-soft); font-size: 13px; line-height: 1.5; }
 
 .wfab-md { color: var(--ab-ink); overflow-wrap: anywhere; }
@@ -487,7 +520,7 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
 .wfab-md :deep(pre) { padding: 8px 10px; border-radius: 8px; background: var(--ab-soft); overflow-x: auto; }
 .wfab-md :deep(a) { color: var(--ab-accent-ink); text-decoration: underline; }
 
-.wfab-thinking, .wfab-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--ab-ink-soft); }
+.wfab-thinking, .wfab-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; color: var(--ab-ink-soft); }
 
 .wfab-error {
   display: flex;
@@ -503,23 +536,25 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
 }
 .wfab-error-ic { flex: none; margin-top: 3px; }
 .wfab-error > span { flex: 1; min-width: 0; }
-.wfab-link, .wfab-link-btn {
+.wfab-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ab-accent-ink);
+  font: inherit;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
-.wfab-link-btn { padding: 0; border: 0; background: none; font: inherit; }
-.wfab-error .wfab-link { color: inherit; }
 
-/* ── the agent's test runs ─────────────────────────────────────────────────────────────────────── */
-.wfab-tests { display: grid; gap: 6px; margin-top: 12px; }
+/* ── a test run the agent started: one row under the reply that ran it ─────────────────────────── */
 .wfab-test {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 8px 8px 10px;
+  margin: 0 0 12px 30px;
+  padding: 6px 6px 6px 10px;
   border: 1px solid var(--ab-line);
   border-radius: 10px;
   background: var(--ab-surface);
@@ -531,52 +566,9 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
 .wfab-test.is-no .wfab-test-ic { color: var(--ab-no-ink); }
 .wfab-test.is-warn .wfab-test-ic { color: var(--ab-warn-ink); }
 .wfab-test.is-running .wfab-test-ic { color: var(--ab-accent-ink); }
-.wfab-test-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.wfab-test-body { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
 .wfab-test-title { font-weight: 600; overflow-wrap: anywhere; }
 .wfab-test-meta { color: var(--ab-ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-
-/* ── proposal ─────────────────────────────────────────────────────────────────────────────────── */
-.wfab-proposal { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ab-line); }
-.wfab-proposal-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.wfab-proposal-title { display: flex; flex-direction: column; margin: 0; font-size: 13px; font-weight: 600; }
-.wfab-proposal-sub { color: var(--ab-ink-soft); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wfab-proposal-actions { display: flex; gap: 6px; }
-.wfab-hunks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.wfab-hunk {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 6px 6px 8px;
-  border: 1px solid var(--ab-line);
-  border-radius: 9px;
-  font-size: 12.5px;
-}
-.wfab-hunk.is-accepted, .wfab-hunk.is-rejected { color: var(--ab-ink-soft); background: var(--ab-soft); }
-.wfab-hunk.is-refused { border-color: color-mix(in srgb, var(--ab-no-ink) 35%, transparent); }
-.wfab-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border-radius: 6px;
-}
-.mark-add .wfab-mark { background: var(--ab-ok-soft); color: var(--ab-ok-ink); }
-.mark-change .wfab-mark { background: var(--ab-warn-soft); color: var(--ab-warn-ink); }
-.mark-remove .wfab-mark { background: var(--ab-no-soft); color: var(--ab-no-ink); }
-.wfab-hunk-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }
-.wfab-hunk-text { overflow-wrap: anywhere; }
-.wfab-hunk.is-rejected .wfab-hunk-text { text-decoration: line-through; }
-.wfab-hunk-state { color: var(--ab-ink-soft); font-size: 12px; }
-.wfab-hunk-refused { display: flex; align-items: flex-start; gap: 4px; color: var(--ab-no-ink); font-size: 12px; overflow-wrap: anywhere; }
-.wfab-hunk-refused :deep(svg) { flex: none; margin-top: 2px; }
-.wfab-hunk-actions { display: flex; flex: none; gap: 2px; }
-.wfab-saved-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--ab-ink-soft); font-size: 12.5px; }
-.wfab-issues { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ab-warn-soft); color: var(--ab-warn-ink); font-size: 12.5px; }
-.wfab-issues-title { margin: 0 0 4px; font-weight: 600; }
-.wfab-issues ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
 
 /* ── buttons ──────────────────────────────────────────────────────────────────────────────────── */
 .wfab-icon-btn, .wfab-btn {
@@ -589,7 +581,6 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
 .wfab-icon-btn {
-  position: relative;
   flex: none;
   width: 32px;
   height: 32px;
@@ -599,11 +590,10 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   font-size: 16px;
 }
 .wfab-icon-btn:hover:not(:disabled) { background: var(--ab-soft); color: var(--ab-ink); }
-.wfab-icon-btn--ok:hover:not(:disabled) { background: var(--ab-ok-soft); color: var(--ab-ok-ink); }
-.wfab-icon-btn--no:hover:not(:disabled) { background: var(--ab-no-soft); color: var(--ab-no-ink); }
 .wfab-btn {
-  min-height: 32px;
-  padding: 0 12px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
   border-color: var(--ab-line);
   border-radius: 8px;
   background: var(--ab-surface);
@@ -611,25 +601,47 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .wfab-btn:hover:not(:disabled) { background: var(--ab-soft); }
-.wfab-btn--primary { border-color: var(--ab-accent); background: var(--ab-accent); color: var(--ab-on-accent); }
-.wfab-btn--primary:hover:not(:disabled) { border-color: var(--ab-accent-strong); background: var(--ab-accent-strong); }
 .wfab-icon-btn:disabled, .wfab-btn:disabled { opacity: .45; cursor: not-allowed; }
-.wfab-icon-btn:focus-visible, .wfab-btn:focus-visible,
-.wfab-link:focus-visible, .wfab-link-btn:focus-visible {
+.wfab-icon-btn:focus-visible, .wfab-btn:focus-visible, .wfab-link-btn:focus-visible {
   outline: 2px solid var(--ab-focus);
   outline-offset: 2px;
 }
 
-/* ── the bar ──────────────────────────────────────────────────────────────────────────────────── */
+/* ── the resize edge: a wide invisible grip on the panel's right border, a line when hovered or focused ── */
+.wfab-resize {
+  position: absolute;
+  top: 12px;
+  right: -5px;
+  bottom: 12px;
+  z-index: 2;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.wfab-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color .15s ease;
+}
+.wfab-resize:hover::after, .wfab-resize:active::after { background: var(--ab-accent-line); }
+.wfab-resize:focus-visible { outline: none; }
+.wfab-resize:focus-visible::after { left: 3px; width: 4px; background: var(--ab-focus); }
 
 /* ── motion ───────────────────────────────────────────────────────────────────────────────────── */
 .wfab-spin { animation: wfab-spin 1s linear infinite; }
 @keyframes wfab-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .wfab-spin { animation: none; }
-  .wfab-icon-btn, .wfab-btn { transition: none; }
+  .wfab-icon-btn, .wfab-btn, .wfab-chip, .wfab-resize::after { transition: none; }
 }
 
 /* Touch: 44px targets. */
@@ -637,7 +649,9 @@ defineExpose({ focus: () => chatRef.value?.focus?.() })
   .wfab-icon-btn { width: 44px; height: 44px; }
   .wfab-btn { min-height: 44px; }
 }
+/* A phone: the panel takes the screen; nothing to resize. */
 @media (max-width: 640px) {
-  .wfab { top: 8px; left: 8px; right: 8px; bottom: 8px; width: auto; z-index: 45; }
+  .wfab { top: 8px; left: 8px; right: 8px; bottom: 8px; width: auto !important; max-width: none; z-index: 45; }
+  .wfab-resize { display: none; }
 }
 </style>

@@ -83,17 +83,26 @@
         <SourcesList v-if="message.status !== 'streaming' && panelCitations.length"
                      :citations="panelCitations" />
 
-        <!-- The memories this answer drew on — where a wrong one is marked outdated or forgotten -->
-        <MemoryChips v-if="message.status !== 'streaming' && message.memories && message.memories.length"
-                     :message="message" />
-
         <!-- What this turn REALLY saved to memory, from the server's ledger (never from the answer's words).
              Shown as each save lands, even mid-answer; nothing saved, no row. -->
         <MemoryChips v-if="message.memoriesSaved && message.memoriesSaved.length"
                      :message="message" field="memoriesSaved" label="Saved to memory" />
 
+        <!-- A narrow panel folds this answer's details (the memories it used, its tokens and cost) under one
+             "Details" line, so they never push the conversation out of view (`foldDetails`). -->
+        <button v-if="foldDetails && hasDetails" type="button" class="details-toggle" :aria-expanded="detailsOpen ? 'true' : 'false'"
+                :aria-controls="detailsId" data-test="msg-details-toggle" @click="detailsOpen = !detailsOpen">
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" :class="{ open: detailsOpen }"><path fill-rule="evenodd" d="M7.3 5.3a1 1 0 0 1 1.4 0l4 4a1 1 0 0 1 0 1.4l-4 4a1 1 0 0 1-1.4-1.4L10.6 10 7.3 6.7a1 1 0 0 1 0-1.4Z" clip-rule="evenodd"/></svg>
+          Details
+        </button>
+        <div v-show="!foldDetails || detailsOpen" :id="detailsId" class="msg-details" data-test="msg-details">
+        <!-- The memories this answer drew on — where a wrong one is marked outdated or forgotten -->
+        <MemoryChips v-if="message.status !== 'streaming' && message.memories && message.memories.length"
+                     :message="message" />
+
         <!-- Per-response token usage -->
         <TokenUsage v-if="message.status !== 'streaming'" :usage="message.usage" />
+        </div>
 
         <!-- The Training Assistant's labels cards (ADM-1419): drawn as it works, and from history. -->
         <LabelsCard v-for="a in labelActions" :key="`labels:${a.target_id || ''}`" :action="a" />
@@ -228,7 +237,7 @@
 </template>
 
 <script setup>
-import { computed, ref, shallowRef, nextTick, watch } from 'vue'
+import { computed, ref, shallowRef, nextTick, watch, useId } from 'vue'
 import { isSafeUrl as _isSafeUrl } from '@/utils/safeMarkdown'
 import { marked } from 'marked'
 import BrandMark from '../common/BrandMark.vue'
@@ -266,9 +275,18 @@ const props = defineProps({
   message: { type: Object, required: true },
   // The person's message a WORK turn answers: a box with its attachment chips, as Claude Code draws it (ADM-1302).
   workBox: { type: Boolean, default: false },
+  // The memories it used and its tokens and cost start folded under "Details" (a narrow panel; ChatMessageList).
+  foldDetails: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['retry', 'regenerate', 'edit', 'feedback'])
+
+// "Details": folded at first; offered only when the finished answer has memories it used or a token count.
+const detailsOpen = ref(false)
+const detailsId = `msg-details-${useId()}`
+const hasDetails = computed(() => props.message.status !== 'streaming'
+  && ((Array.isArray(props.message.memories) && props.message.memories.length > 0)
+    || !!(props.message.usage && Number(props.message.usage.total_tokens) > 0)))
 
 // The chat actions of this answer: the Training labels cards (drawn as they come) and the connector cards (ADM-1419).
 const labelActions = computed(() => (Array.isArray(props.message.chatActions) ? props.message.chatActions : []).filter(isLabelsAction))
@@ -586,6 +604,15 @@ const copy = async () => {
 }
 
 .bubble-wrap { min-width: 0; flex: 1; }
+.details-toggle { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; margin-top: 6px; padding: 0 6px 0 2px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--vm-ink-soft); font: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer; touch-action: manipulation; transition: background-color .15s ease, color .15s ease; }
+.details-toggle:hover { background: var(--vm-surface-soft); color: var(--vm-ink); }
+.details-toggle:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
+.details-toggle svg { width: 14px; height: 14px; transition: transform .15s ease; }
+.details-toggle svg.open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .details-toggle, .details-toggle svg { transition: none; } }
+@media (pointer: coarse) { .details-toggle { min-height: 44px; } }
 .tool-calls { display: flex; flex-direction: column; align-items: flex-start; }
 
 .bubble {

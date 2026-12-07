@@ -3,6 +3,9 @@
 // builds no chat of its own: it draws the shared chat store with the main chat's ChatMessageList, HITLModal (inline),
 // ChatTaskList and ChatComposer, puts this workflow's context on the store while the builder is open, takes the
 // `workflow_proposal` frames through the store's surface hook, and gives the store back when the builder closes.
+// Conversation first (ADM-1471, 2026-12-07): the proposed changes are ONE card under the reply that proposed them, a test
+// run's card sits under the reply that ran it, the composer has no Chat/Work switch and no agent picker (the model is in
+// the header's settings button), and the panel is resized from its right edge, its width kept in this browser.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { reactive, ref, nextTick } from 'vue'
@@ -27,15 +30,34 @@ vi.mock('@/stores/useChatStore', () => ({ useChatStore: () => store.current }))
 
 // The shared pieces are the main chat's own; here they are stand-ins that show they are the ones drawn.
 const restoreDraft = vi.hoisted(() => vi.fn())
+// The list stand-in draws the store's messages in order, each followed by the page's after-message slot, as the real one does.
 vi.mock('@/components/chat/ChatMessageList.vue', async () => {
   const { h, defineComponent } = await import('vue')
-  return { default: defineComponent({ name: 'ChatMessageList', render() { return h('div', { 'data-test': 'shared-list' }, this.$slots['rail-pending']?.()) } }) }
+  return {
+    default: defineComponent({
+      name: 'ChatMessageList', props: ['foldDetails'],
+      setup(_p, { expose }) { expose({ scrollToBottom: () => {} }) },
+      render() {
+        const msgs = store.current.messages || []
+        const latest = [...msgs].reverse().find((m) => m.role === 'assistant')?.id
+        return h('div', { 'data-test': 'shared-list' }, [
+          this.$slots.before?.(),
+          ...msgs.map((m) => h('div', { key: m.id, 'data-test': `msg-${m.id}`, class: 'stub-msg' }, [
+            h('span', { class: 'stub-text' }, m.content || ''),
+            this.$slots['after-message']?.({ message: m, latest: m.id === latest }),
+          ])),
+          this.$slots.after?.(),
+          this.$slots['rail-pending']?.(),
+        ])
+      },
+    }),
+  }
 })
 vi.mock('@/components/chat/ChatComposer.vue', async () => {
   const { h, defineComponent } = await import('vue')
   return {
     default: defineComponent({
-      name: 'ChatComposer', props: ['placeholder', 'streaming', 'agentId', 'isSharedAgent'], emits: ['send', 'stop'],
+      name: 'ChatComposer', props: ['placeholder', 'streaming', 'agentId', 'isSharedAgent', 'minimal', 'allowAttachments'], emits: ['send', 'stop'],
       setup(_p, { expose }) { expose({ restoreDraft }) },
       render() { return h('div', { 'data-test': 'shared-composer', 'data-placeholder': this.placeholder }) },
     }),
@@ -43,7 +65,11 @@ vi.mock('@/components/chat/ChatComposer.vue', async () => {
 })
 vi.mock('@/components/chat/ChatTaskList.vue', async () => {
   const { h } = await import('vue')
-  return { default: { name: 'ChatTaskList', props: ['todos', 'running', 'compact'], render() { return h('div', { 'data-test': 'shared-tasks' }) } } }
+  return { default: { name: 'ChatTaskList', props: { todos: Array, running: Boolean, compact: Boolean, line: Boolean }, render() { return h('div', { 'data-test': 'shared-tasks', 'data-line': String(!!this.line) }) } } }
+})
+vi.mock('@/components/agent/AgentModelPicker.vue', async () => {
+  const { h } = await import('vue')
+  return { default: { name: 'AgentModelPicker', props: { agentId: [String, Number], icon: Boolean, placement: String }, render() { return h('div', { class: 'amp' }, [h('button', { 'data-test': 'model-settings' })]) } } }
 })
 vi.mock('@/components/HITLModal.vue', async () => {
   const { h } = await import('vue')
@@ -199,31 +225,71 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     expect(wrapper.get('[data-test="wfab-history-error"]').text()).toContain('could not be read')
   })
 
-  it('lists hunks with per-hunk accept/reject, refused items with their message, and accept/reject all', async () => {
+  it('the proposed changes are ONE card under the reply that proposed them, with Review, Reject all and Accept all', async () => {
     const proposal = fakeProposal()
-    proposal.hunks.value = [
+    const hunks = [
       { index: 0, op: { op: 'update_node' }, target: { kind: 'node', id: 'a' }, mark: 'change', error: null, state: 'pending', summary: 'Change step “a”: label' },
       { index: 1, op: { op: 'update_node' }, target: { kind: 'node', id: 'b' }, mark: 'change', error: { message: 'contains a redaction marker' }, state: 'refused', summary: 'Change step “b”' },
+      { index: 2, op: { op: 'add_edge' }, target: { kind: 'edge', id: 'e' }, mark: 'add', error: null, state: 'pending', summary: 'Connect “a” to “c”' },
     ]
+    proposal.receive = vi.fn(async () => { proposal.hunks.value = hunks; return true })
     const { wrapper } = mountBar({ proposal })
+    await flushPromises()
+    store.current.messages = [
+      { id: 1, role: 'user', content: 'Add a step' },
+      { id: 2, role: 'assistant', content: 'Here are the changes.' },
+    ]
+    store.current.surfaceHandler({ type: 'workflow_proposal', graph_id: 42, operations: [] })
+    await flushPromises()
+    // The agent goes on with a later reply: the card stays under the one that proposed it.
+    store.current.messages = [...store.current.messages, { id: 3, role: 'user', content: 'Thanks' }, { id: 4, role: 'assistant', content: 'Done.' }]
+    await nextTick()
+
+    const cards = wrapper.findAll('[data-test="wfab-proposal"]')
+    expect(cards).toHaveLength(1)
+    expect(wrapper.find('[data-test="msg-2"] [data-test="wfab-proposal"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="wfac-summary"]').text()).toBe('3 changes: 2 steps, 1 connection')
+    expect(wrapper.get('[data-test="wfab-pending-count"]').text()).toBe('2 waiting')
+    expect(wrapper.get('[data-test="wfab-announce"]').text()).toContain("The agent proposed 3 changes, 1 can’t be applied")
+
+    // Review opens the list: each change with its own accept and reject; a refused one says why.
+    expect(wrapper.get('[data-test="wfac-list"]').isVisible()).toBe(false)
+    await wrapper.get('[data-test="wfac-review"]').trigger('click')
+    expect(wrapper.get('[data-test="wfac-list"]').isVisible()).toBe(true)
     expect(wrapper.get('[data-test="wfab-refused"]').text()).toContain('contains a redaction marker')
     expect(wrapper.find('[data-test="wfab-accept-1"]').exists()).toBe(false)
     await wrapper.get('[data-test="wfab-accept-0"]').trigger('click')
     expect(proposal.accept).toHaveBeenCalledWith(0)
-    await wrapper.get('[data-test="wfab-reject-0"]').trigger('click')
-    expect(proposal.reject).toHaveBeenCalledWith(0)
+    await wrapper.get('[data-test="wfab-reject-2"]').trigger('click')
+    expect(proposal.reject).toHaveBeenCalledWith(2)
     await wrapper.get('[data-test="wfab-accept-all"]').trigger('click')
     await wrapper.get('[data-test="wfab-reject-all"]').trigger('click')
     expect(proposal.acceptAll).toHaveBeenCalled()
     expect(proposal.rejectAll).toHaveBeenCalled()
   })
 
-  it('after an accept, says the draft is unsaved and offers to undo the agent change', async () => {
+  it('a proposal with no reply of this conversation to sit under closes the conversation', async () => {
     const proposal = fakeProposal()
-    proposal.hunks.value = [{ index: 0, op: { op: 'remove_node' }, target: { kind: 'node', id: 'a' }, mark: 'remove', error: null, state: 'accepted', summary: 'Remove step “a”' }]
+    proposal.hunks.value = [{ index: 0, op: { op: 'add_node' }, target: { kind: 'node', id: 'a' }, mark: 'add', error: null, state: 'pending', summary: 'Add step “a”' }]
+    const { wrapper } = mountBar({ proposal })
+    await flushPromises()
+    store.current.messages = [{ id: 1, role: 'user' }, { id: 2, role: 'assistant' }]
+    await nextTick()
+    expect(wrapper.findAll('[data-test="wfab-proposal"]')).toHaveLength(1)
+    expect(wrapper.find('[data-test="msg-2"] [data-test="wfab-proposal"]').exists()).toBe(false)
+  })
+
+  it('once decided, the card is one line: what was accepted, that the draft needs saving, and Undo', async () => {
+    const proposal = fakeProposal()
+    proposal.hunks.value = [
+      { index: 0, op: { op: 'remove_node' }, target: { kind: 'node', id: 'a' }, mark: 'remove', error: null, state: 'accepted', summary: 'Remove step “a”' },
+      { index: 1, op: { op: 'add_edge' }, target: { kind: 'edge', id: 'e' }, mark: 'add', error: null, state: 'accepted', summary: 'Connect “b” to “c”' },
+    ]
     const history = { canUndo: ref(true), undoLabel: ref('Agent change'), undo: vi.fn(() => true) }
     const { wrapper } = mountBar({ proposal, history, doc: { dirty: ref(true) } })
-    expect(wrapper.get('[data-test="wfab-unsaved"]').text()).toContain('Save the workflow to keep them')
+    expect(wrapper.get('[data-test="wfac-result"]').text()).toBe('Accepted 2 changes. Save to keep them.')
+    expect(wrapper.find('[data-test="wfab-accept-all"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="wfab-pending-count"]').exists()).toBe(false)
     await wrapper.get('[data-test="wfab-undo"]').trigger('click')
     expect(history.undo).toHaveBeenCalled()
   })
@@ -239,9 +305,11 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     expect(wrapper.emitted('explain-retry')).toHaveLength(1)
   })
 
-  it('shows a test run the agent started as a card that opens the run in the console (ADM-1467)', async () => {
+  it('shows a test run the agent started as a card under the reply that ran it, opening the run in the console (ADM-1467)', async () => {
     const { wrapper } = mountBar()
     await flushPromises()
+    store.current.messages = [{ id: 1, role: 'user', content: 'Test it' }, { id: 2, role: 'assistant', content: 'Testing.' }]
+    await nextTick()
     const handle = store.current.surfaceHandler
     const result = (tool, out) => ({ type: 'tool_result', tool, success: true, output: JSON.stringify(out) })
     const failed = {
@@ -253,12 +321,16 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     expect(handle(result('WORKFLOW_RUN_LOG', failed))).toBe(false)
     handle({ type: 'tool_result', tool: 'WORKFLOW_TEST_RUN', success: false, output: '' })
     await nextTick()
-    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
 
     expect(handle(result('WORKFLOW_TEST_RUN', failed))).toBe(false)          // the chat still draws the tool row
+    // The agent writes on in a later reply: the card stays where the run happened.
+    store.current.messages = [...store.current.messages, { id: 3, role: 'user', content: 'And?' }, { id: 4, role: 'assistant', content: 'It failed.' }]
     await nextTick()
+    expect(wrapper.find('[data-test="msg-2"] [data-test="wfab-test-901"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="msg-4"] [data-test="wfab-test-901"]').exists()).toBe(false)
     const card = wrapper.get('[data-test="wfab-test-901"]')
-    expect(card.text()).toContain('Test run #901: failed')
+    expect(card.text()).toContain('Test run #901 failed')
     expect(card.get('[data-test="wfab-test-meta"]').text()).toBe('2 passed · 1 failed · cost $0.0123 · up to think · with proposed changes')
     expect(card.classes()).toContain('is-no')
     await wrapper.get('[data-test="wfab-test-open-901"]').trigger('click')
@@ -268,17 +340,15 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     handle(result('WORKFLOW_RUN_LOG', { ...failed, run: { ...failed.run, status: 'success' }, summary: { steps_passed: 3, steps_failed: 0, cost_usd: 0.5 } }))
     await nextTick()
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)
-    expect(wrapper.get('[data-test="wfab-test-901"]').text()).toContain('Test run #901: passed')
+    expect(wrapper.get('[data-test="msg-2"] [data-test="wfab-test-901"]').text()).toContain('Test run #901 passed')
     expect(wrapper.get('[data-test="wfab-test-901"] [data-test="wfab-test-meta"]').text()).toContain('cost $0.50')
 
     // A run still going shows as running; New conversation clears the cards.
     handle(result('WORKFLOW_TEST_RUN', { graph_id: 42, run: { id: 902, status: 'queued', test: true }, summary: {} }))
     await nextTick()
-    expect(wrapper.get('[data-test="wfab-test-902"]').text()).toContain('Test run #902: running')
-    store.current.messages = [{ id: 1, role: 'user' }]
-    await nextTick()
+    expect(wrapper.get('[data-test="msg-4"] [data-test="wfab-test-902"]').text()).toContain('Test run #902 running')
     await wrapper.get('[data-test="wfab-new"]').trigger('click')
-    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
   })
 
   it('draws the cards again from the results recorded in a conversation opened again (ADM-1467)', async () => {
@@ -296,19 +366,95 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     await flushPromises()
     expect(apiMock.getConversationToolResults).toHaveBeenCalledWith('99', ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG'])
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)     // the other workflow's is not drawn
-    expect(wrapper.get('[data-test="wfab-test-905"]').text()).toContain('Test run #905: failed')
+    expect(wrapper.get('[data-test="wfab-test-905"]').text()).toContain('Test run #905 failed')
     expect(wrapper.get('[data-test="wfab-test-905"] [data-test="wfab-test-meta"]').text()).toBe('1 passed · 1 failed · cost $0.002')
 
     // Another conversation: its own results only; one that cannot be read shows none.
     apiMock.getConversationToolResults.mockRejectedValueOnce(new Error('offline'))
     store.current.conversationId = '100'
     await flushPromises()
-    expect(wrapper.find('[data-test="wfab-tests"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
   })
 
   it('Esc asks the page to close the panel', async () => {
     const { wrapper } = mountBar()
     await wrapper.get('[data-test="wf-agent-bar"]').trigger('keydown', { key: 'Escape' })
     expect(wrapper.emitted('update:open')[0]).toEqual([false])
+  })
+})
+
+describe('WfAgentBar, a panel made to chat and work in (ADM-1471)', () => {
+  it('draws the conversation in order: the person\'s message, then the agent\'s reply, newest last', async () => {
+    const { wrapper } = mountBar()
+    await flushPromises()
+    store.current.messages = [
+      { id: 1, role: 'user', content: 'Send me the news every morning' },
+      { id: 2, role: 'assistant', content: 'I proposed a schedule and a Slack step.' },
+      { id: 3, role: 'user', content: 'Use email instead' },
+    ]
+    await nextTick()
+    expect(wrapper.findAll('.stub-msg .stub-text').map((n) => n.text())).toEqual([
+      'Send me the news every morning', 'I proposed a schedule and a Slack step.', 'Use email instead',
+    ])
+  })
+
+  it('the composer is the box and Send only: no Chat/Work switch and no agent picker; the model sits in the header', async () => {
+    const { wrapper } = mountBar()
+    await flushPromises()
+    const composer = wrapper.findComponent({ name: 'ChatComposer' })
+    expect(composer.props('minimal')).toBe(true)
+    expect(wrapper.findComponent({ name: 'EmbeddedChat' }).props()).toMatchObject({ superAgent: true, minimalComposer: true, foldDetails: true, tasksInline: true })
+    const settings = wrapper.findComponent({ name: 'AgentModelPicker' })
+    expect(settings.exists()).toBe(true)
+    expect(settings.props()).toMatchObject({ agentId: '7', icon: true, placement: 'down' })
+    expect(wrapper.find('.wfab-head [data-test="model-settings"]').exists()).toBe(true)
+  })
+
+  it('the agent\'s progress is one line in the conversation, not a card above the box', async () => {
+    const { wrapper } = mountBar()
+    await flushPromises()
+    Object.assign(store.current, { messages: [{ id: 1, role: 'user' }, { id: 2, role: 'assistant' }], todos: [{ content: 'Test the workflow', status: 'in_progress' }] })
+    await nextTick()
+    const line = wrapper.get('[data-test="msg-2"] [data-test="shared-tasks"]')
+    expect(line.attributes('data-line')).toBe('true')
+    expect(wrapper.findAll('[data-test="shared-tasks"]')).toHaveLength(1)
+  })
+
+  it('is resized from its right edge, and keeps the width in this browser', async () => {
+    const { wrapper } = mountBar()
+    const panel = wrapper.get('[data-test="wf-agent-bar"]')
+    expect(panel.attributes('style')).toContain('width: 440px')
+    const edge = wrapper.get('[data-test="wfab-resize"]')
+    expect(edge.attributes('role')).toBe('separator')
+    expect(edge.attributes('aria-orientation')).toBe('vertical')
+    expect(edge.attributes('tabindex')).toBe('0')
+    await edge.trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+    expect(edge.attributes('aria-valuenow')).toBe('504')
+    expect(localStorage.getItem('aadml.workflow.builderPanelWidth')).toBe('504')
+
+    // Dragging the edge: the pointer's way right is the panel's growth.
+    edge.element.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 500, button: 0 }))
+    window.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 440 }))
+    window.dispatchEvent(new Event('pointerup'))
+    await nextTick()
+    expect(edge.attributes('aria-valuenow')).toBe('444')
+    expect(localStorage.getItem('aadml.workflow.builderPanelWidth')).toBe('444')
+
+    // Never narrower than its minimum; opened again, it has the width it was left at.
+    await edge.trigger('keydown', { key: 'Home' })
+    expect(localStorage.getItem('aadml.workflow.builderPanelWidth')).toBe('340')
+    wrapper.unmount()
+    store.current = makeStore()
+    const again = mountBar().wrapper
+    expect(again.get('[data-test="wf-agent-bar"]').attributes('style')).toContain('width: 340px')
+    await again.get('[data-test="wfab-resize"]').trigger('dblclick')
+    expect(localStorage.getItem('aadml.workflow.builderPanelWidth')).toBe('440')
+  })
+
+  it('Esc meant for the model menu leaves the panel open', async () => {
+    const { wrapper } = mountBar()
+    await flushPromises()
+    await wrapper.get('[data-test="model-settings"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 })

@@ -21,7 +21,11 @@ function makeStore() {
 vi.mock('@/stores/useChatStore', () => ({ useChatStore: () => store.current }))
 vi.mock('../../stores/useChatStore', () => ({ useChatStore: () => store.current }))
 const stub = (name) => ({ default: { name, render() { return null } } })
-vi.mock('../chat/ChatMessageList.vue', () => stub('ChatMessageList'))
+// The list is the chat's scroller: the page's greeting and cards are drawn in it (its before and after slots).
+vi.mock('../chat/ChatMessageList.vue', async () => {
+  const { h } = await import('vue')
+  return { default: { name: 'ChatMessageList', render() { return h('div', [this.$slots.before?.(), this.$slots.after?.()]) } } }
+})
 vi.mock('../chat/ChatComposer.vue', () => stub('ChatComposer'))
 vi.mock('../chat/ChatTaskList.vue', () => stub('ChatTaskList'))
 vi.mock('../HITLModal.vue', () => stub('HITLModal'))

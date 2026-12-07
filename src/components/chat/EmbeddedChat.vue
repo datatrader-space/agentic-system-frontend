@@ -14,33 +14,54 @@
                   @conversation="id => …"  @settled="…"  @empty="bool => …"  @open-failed="…">
       <template #before />   above the conversation (always)       <template #intro />  while it is empty
       <template #after />    under the conversation (always)        <template #below />  under the box, while empty
+      <template #after-message="{ message, latest }" />   a page's own cards under one message, where they happened
     </EmbeddedChat>
+
+  The conversation scrolls in the main chat's own list (ChatMessageList): it follows the newest text while the person is
+  at the end, leaves them alone when they scroll up to read, and offers a jump back. The page's slots scroll with it.
+
+  A narrow page panel may also ask for (the Workflow Builder's AI panel):
+    minimal-composer   the box, the mic and Send only (ChatComposer `minimal`): the page runs one agent one way
+    fold-details       each answer's memories used and tokens and cost folded under "Details"
+    tasks-inline       the task list as one line under the agent's current reply (ChatTaskList `line`), not above the box
 
   A slot's content is the page's own (.ec-page): on a page outside AADML the chat's base never reaches it
   (src/styles/embedded-chat.css).
 -->
 <template>
-  <div class="ec" :class="empty ? 'ec--empty' : 'ec--talking'" :aria-label="label || undefined" data-test="embedded-chat">
-    <div ref="scrollEl" class="ec-scroll">
-      <div v-if="$slots.before" class="ec-page ec-flow"><slot name="before" /></div>
-      <div v-if="empty" class="ec-intro ec-page"><slot name="intro" /></div>
-      <div v-else class="ec-thread" data-test="ec-thread">
-        <ChatMessageList>
-          <!-- A WORK turn's approvals and questions go on its rail, under its last row (ADM-1302), as in Chat. -->
-          <template v-if="chat.latestTurnIsWork && chat.hitlRequests.length" #rail-pending>
-            <HITLModal inline :requests="chat.hitlRequests" :show-stop="true" @respond="chat.respondHitl"
-                       @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
-          </template>
-        </ChatMessageList>
-      </div>
-      <!-- Every other question or approval, inline: a modal over the page would hide what it is about. -->
-      <HITLModal v-if="chat.hitlRequests.length && !chat.latestTurnIsWork" inline :requests="chat.hitlRequests"
-                 :show-stop="true" @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl"
-                 @stop="chat.stop" />
-      <p v-if="chat.error" class="ec-error" role="alert" data-test="ec-error">
-        <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ chat.error }}</span>
-      </p>
-      <div v-if="$slots.after" class="ec-page ec-flow"><slot name="after" /></div>
+  <div ref="rootEl" class="ec" :class="empty ? 'ec--empty' : 'ec--talking'" :aria-label="label || undefined" data-test="embedded-chat">
+    <div class="ec-thread" data-test="ec-thread">
+      <ChatMessageList ref="listRef" :fold-details="foldDetails">
+        <template #before>
+          <div v-if="$slots.before" class="ec-page ec-flow"><slot name="before" /></div>
+          <div v-if="empty" class="ec-intro ec-page"><slot name="intro" /></div>
+        </template>
+        <!-- A WORK turn's approvals and questions go on its rail, under its last row (ADM-1302), as in Chat. -->
+        <template v-if="chat.latestTurnIsWork && chat.hitlRequests.length" #rail-pending>
+          <HITLModal inline :requests="chat.hitlRequests" :show-stop="true" @respond="chat.respondHitl"
+                     @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+        </template>
+        <template #after-message="{ message, latest }">
+          <div v-if="tasksInline && latest && hasTasks" class="ec-tasks-line" data-test="ec-tasks-line">
+            <ChatTaskList :todos="chat.todos" :running="chat.isStreaming" line />
+          </div>
+          <div v-if="$slots['after-message']" class="ec-page ec-flow"><slot name="after-message" :message="message" :latest="latest" /></div>
+        </template>
+        <template #after>
+          <!-- No reply yet to put the task list under: it ends the thread. -->
+          <div v-if="tasksInline && hasTasks && !hasReply" class="ec-tasks-line" data-test="ec-tasks-line">
+            <ChatTaskList :todos="chat.todos" :running="chat.isStreaming" line />
+          </div>
+          <!-- Every other question or approval, inline: a modal over the page would hide what it is about. -->
+          <HITLModal v-if="chat.hitlRequests.length && !chat.latestTurnIsWork" inline :requests="chat.hitlRequests"
+                     :show-stop="true" @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl"
+                     @stop="chat.stop" />
+          <p v-if="chat.error" class="ec-error" role="alert" data-test="ec-error">
+            <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ chat.error }}</span>
+          </p>
+          <div v-if="$slots.after" class="ec-page ec-flow"><slot name="after" /></div>
+        </template>
+      </ChatMessageList>
     </div>
 
     <div class="ec-foot">
@@ -51,9 +72,10 @@
       <p v-if="agentError" class="ec-note is-lost" role="alert" data-test="ec-agent-error">
         <Icon icon="lucide:circle-alert" aria-hidden="true" /> {{ agentError }}
       </p>
-      <div v-if="chat.todos && chat.todos.length" class="ec-tasks"><ChatTaskList :todos="chat.todos" :running="chat.isStreaming" compact /></div>
+      <div v-if="hasTasks && !tasksInline" class="ec-tasks"><ChatTaskList :todos="chat.todos" :running="chat.isStreaming" compact /></div>
       <ChatComposer
         ref="composerRef"
+        :minimal="minimalComposer"
         :placeholder="placeholder"
         :streaming="chat.isBusy"
         :attachments="chat.pendingAttachments"
@@ -103,21 +125,29 @@ const props = defineProps({
   // A conversation the page makes itself before the first message (a model's Try: its own agent, bound to the model):
   // async () => ({ conversation_id, agent_id }). Without it the first message makes one, as in Chat.
   startConversation: { type: Function, default: null },
+  // A narrow page panel (see the header): only the box, the mic and Send; each answer's details folded; the task list
+  // as one line under the agent's current reply.
+  minimalComposer: { type: Boolean, default: false },
+  foldDetails: { type: Boolean, default: false },
+  tasksInline: { type: Boolean, default: false },
 })
 // open-failed: the conversation it was given could not be opened (gone, or no longer this person's); it starts fresh.
 // started: a new conversation was made by this chat (the page lists it).
 const emit = defineEmits(['conversation', 'settled', 'empty', 'sent', 'open-failed', 'started'])
 
 const chat = useChatStore()
-const scrollEl = ref(null)
+const rootEl = ref(null)
+const listRef = ref(null)
 const composerRef = ref(null)
 const agentError = ref('')
 const empty = computed(() => !chat.messages.length)
+const hasTasks = computed(() => !!(chat.todos && chat.todos.length))
+const hasReply = computed(() => (chat.messages || []).some((m) => m && m.role === 'assistant'))
 
-function scrollDown() {
-  nextTick(() => { const el = scrollEl.value; if (el) el.scrollTop = el.scrollHeight })
-}
-function focus() { nextTick(() => scrollEl.value?.parentElement?.querySelector('textarea')?.focus()) }
+// To the end of the conversation, whatever the person was reading (they sent, or the agent waits on them). The list
+// follows new text by itself only while they are at the end.
+function scrollDown() { nextTick(() => listRef.value?.scrollToBottom?.()) }
+function focus() { nextTick(() => rootEl.value?.querySelector('textarea')?.focus()) }
 function restoreDraft(text) { composerRef.value?.restoreDraft?.(text) }
 function setDraft(text) { composerRef.value?.setDraft?.(text) }
 
@@ -171,8 +201,9 @@ watch(() => chat.conversationId, (id, before) => {
 })
 watch(empty, (now) => emit('empty', now), { immediate: true })
 watch(() => chat.isBusy, (now, before) => { if (mounted && before && !now) emit('settled') })
-// A new message, or a question or approval card the agent waits on, is scrolled into view.
-watch(() => [chat.messages.length, chat.hitlRequests.length], scrollDown)
+// A question or approval card the agent waits on is scrolled into view. (A new message: the list follows it itself, and
+// leaves a person reading further up alone.)
+watch(() => chat.hitlRequests.length, (n, before) => { if (n > (before || 0)) scrollDown() })
 watch(() => props.workflowContext, (v) => { if (mounted) chat.workflowContext = v || null }, { deep: true })
 watch(() => props.pageContext, (v) => { if (mounted) chat.pageContext = v || null }, { deep: true })
 
@@ -223,8 +254,9 @@ defineExpose({ newChat, openConversation, focus, restoreDraft, setDraft, scrollD
 /* The main chat fitted to the page's column: the same list, timeline, cards and composer, with the chat page's margins
    and widths made for a narrow column (as the Studio fits it). */
 .ec { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; gap: 8px; }
-.ec-scroll { display: flex; flex-direction: column; flex: 1; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.ec-thread { min-width: 0; overflow-wrap: anywhere; }
+/* The list is the scroller (ChatMessageList: follow at the end, jump back when scrolled up); it fills what the box leaves. */
+.ec-thread { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow-wrap: anywhere; }
+.ec-thread > :deep(.msg-list-wrap) { flex: 1; height: auto; min-height: 0; }
 .ec-thread :deep(.msg-list-inner) { padding: 4px 0 8px; }
 .ec-thread :deep(.msg) { max-width: none; margin: 0 0 14px; padding: 0; gap: 8px; }
 .ec-thread :deep(.avatar) { width: 22px; height: 22px; }
@@ -237,6 +269,7 @@ defineExpose({ newChat, openConversation, focus, restoreDraft, setDraft, scrollD
 .ec-note.is-lost, .ec-error { color: var(--vm-red-ink); }
 .ec-link { padding: 0; border: 0; background: none; color: var(--vm-link); font: inherit; text-decoration: underline; cursor: pointer; }
 .ec-tasks { flex-shrink: 0; }
+.ec-tasks-line { min-width: 0; }
 .ec-below { flex-shrink: 0; }
 .ec-flow { display: contents; }
 </style>

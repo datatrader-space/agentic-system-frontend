@@ -14,7 +14,7 @@
     <AttachmentStrip :attachments="attachments" @remove="$emit('remove-attach', $event)" />
 
     <!-- Single unified container: text area on top, action toolbar on the bottom. -->
-    <form class="composer" :class="{ focused, dragging }" @submit.prevent="onSubmit"
+    <form class="composer" :class="{ focused, dragging, minimal }" @submit.prevent="onSubmit"
           @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
       <!-- Accept everything: images (native vision) + documents/PDF/sheets/audio (MarkItDown RAG). -->
       <input v-if="allowAttachments" ref="fileEl" type="file" multiple class="file-hidden"
@@ -46,10 +46,10 @@
                before one does. The choice is most consequential on the empty screen — it decides what
                kind of thing the whole session becomes — and least once messages are flowing, where it is
                a per-turn adjustment like the mode pill beside it and belongs in the same row. -->
-          <TurnModeSwitch compact class="tms-inline" />
+          <TurnModeSwitch v-if="!minimal" compact class="tms-inline" />
 
           <!-- ChatGPT-style "+" menu: add files, or ask about a link / YouTube. -->
-          <div class="plus-wrap">
+          <div v-if="!minimal" class="plus-wrap">
             <button type="button" class="ghost-btn" :class="{ active: menuOpen }" title="Add photos & files"
                     aria-haspopup="menu" :aria-expanded="menuOpen ? 'true' : 'false'" aria-label="Add attachment"
                     data-test="composer-plus" @click.stop="toggleMenu">
@@ -145,9 +145,10 @@
                per-user settings resolved inside this one picker. Own agents keep the mode pill. -->
           <!-- Agent picker: same control as the welcome screen. Mid-thread it opens a NEW chat with the
                chosen agent (a conversation belongs to the agent that ran it). -->
-          <AgentSwitcher v-if="agentId" />
-          <AgentModelPicker v-if="agentId && isSharedAgent" :agent-id="agentId" />
-          <AgentModePicker v-else-if="agentId" :agent-id="agentId" :run-mode="runMode"
+          <!-- A page's own chat (`minimal`) runs one agent one way: no agent, mode or model control here. -->
+          <AgentSwitcher v-if="agentId && !minimal" />
+          <AgentModelPicker v-if="agentId && !minimal && isSharedAgent" :agent-id="agentId" />
+          <AgentModePicker v-else-if="agentId && !minimal" :agent-id="agentId" :run-mode="runMode"
                            placement="up" @change="$emit('mode-change', $event)" />
 
           <!-- Sticky Canvas-mode chip (toggle lives in the "+" menu; × turns it off). The chip also picks
@@ -337,6 +338,10 @@ const props = defineProps({
   // (useComposerAttachments.allowedFiles: { types, max, maxBytes, words }).
   allowAttachments: { type: Boolean, default: true },
   limits: { type: Object, default: null },
+  // A page's own chat that always runs one agent one way (the Workflow Builder's AI panel): only the box, the mic, the
+  // context ring and Send, on one line. No Chat/Work switch, no "+" menu, no agent, mode or model control; the page
+  // offers the model itself where it fits. The turn sent is the same.
+  minimal: { type: Boolean, default: false },
 })
 const emit = defineEmits(['send', 'stop', 'attach', 'remove-attach', 'mode-change', 'voice-note'])
 
@@ -512,6 +517,12 @@ const onKeydown = (e) => {
   max-height: 200px;
 }
 .composer-input::placeholder { color: var(--vm-ink-faint); }
+
+/* minimal: the box, the mic and Send on one line (a chip the person turned on elsewhere still shows, with its ×) */
+.composer.minimal { flex-direction: row; align-items: flex-end; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 14px; }
+.composer.minimal .composer-top { flex: 1; min-width: 0; }
+.composer.minimal .composer-bar { flex: 0 0 auto; padding-bottom: 1px; }
+.composer.minimal .bar-left:empty { display: none; }
 
 /* bottom toolbar */
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

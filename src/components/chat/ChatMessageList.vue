@@ -2,6 +2,8 @@
   <div class="msg-list-wrap">
     <div ref="scrollEl" class="msg-list" @scroll.passive="onScroll">
       <div ref="innerEl" class="msg-list-inner" role="log" aria-live="polite" aria-label="Conversation">
+      <!-- A page's own content above the thread, scrolled with it (an embedded chat's greeting, ADM-1419). -->
+      <slot name="before" />
       <!-- Older history. A long thread opens on its most recent page (the server windows it), so this
            is how the rest is pulled in — on demand, oldest-ward, keeping scroll position. -->
       <div v-if="chat.messagesHasMore" class="load-earlier">
@@ -31,6 +33,7 @@
           v-else-if="!isRunScaffolding(m)"
           :message="presentMessage ? presentMessage(m) : m"
           :work-box="workUserIds.has(m.id)"
+          :fold-details="foldDetails"
           @retry="chat.retryLast()"
           @regenerate="chat.regenerate(m.id)"
           @edit="chat.editAndResend(m.id, prepareEdit ? prepareEdit(m, $event) : $event)"
@@ -41,9 +44,12 @@
             <slot name="rail-pending" />
           </template>
         </ChatMessage>
-        <!-- A surface's own cards for this message (Let's Code: the proposed diff, the running app's preview). -->
-        <slot name="after-message" :message="m" />
+        <!-- A surface's own cards for this message (Let's Code: the proposed diff, the running app's preview; the
+             Workflow Builder: the changes the agent proposed and the test runs it started). `latest`: the newest reply. -->
+        <slot name="after-message" :message="m" :latest="m.id === latestAssistantId" />
       </template>
+      <!-- A page's own content under the thread, scrolled with it (an embedded chat's inline cards, ADM-1419). -->
+      <slot name="after" />
 
       </div>
     </div>
@@ -72,7 +78,9 @@ import { lazyComponent } from '../../utils/lazyComponent'
 const BackgroundEventCard = lazyComponent(() => import('./BackgroundEventCard.vue'), { showLoading: false })
 
 // Optional display-only adapter; store messages and requests are never modified.
-defineProps({ presentMessage: Function, prepareEdit: Function })
+// foldDetails: each answer's details (the memories it used, its tokens and cost) start folded under "Details" (a narrow
+// panel, where they would push the conversation out of view).
+defineProps({ presentMessage: Function, prepareEdit: Function, foldDetails: { type: Boolean, default: false } })
 
 const chat = useChatStore()
 

@@ -237,3 +237,35 @@ it('has no video mode: video is made in Video Studio, reached from the side navi
   expect(studioPush).not.toHaveBeenCalled()
   wrapper.unmount()
 })
+
+// A page's own chat that runs one agent one way (the Workflow Builder's AI panel, ADM-1471): the box, the mic and
+// Send on one line; no Chat/Work switch, no "+" menu, no agent, mode or model control. It still sends the same way.
+describe('ChatComposer — minimal', () => {
+  it('draws the box, the mic and Send only', async () => {
+    const full = mountC({ isSharedAgent: true })
+    expect(full.find('[data-test="turnmode-chat"]').exists()).toBe(true)
+    expect(full.find('[data-test="composer-plus"]').exists()).toBe(true)
+    expect(full.findComponent({ name: 'AgentSwitcher' }).exists()).toBe(true)
+    expect(full.findComponent({ name: 'AgentModelPicker' }).exists()).toBe(true)
+
+    for (const shared of [true, false]) {
+      const w = mountC({ minimal: true, isSharedAgent: shared })
+      expect(w.find('form.composer').classes()).toContain('minimal')
+      expect(w.find('[data-test^="turnmode-"]').exists()).toBe(false)
+      expect(w.find('[data-test="composer-plus"]').exists()).toBe(false)
+      expect(w.findComponent({ name: 'AgentSwitcher' }).exists()).toBe(false)
+      expect(w.findComponent({ name: 'AgentModelPicker' }).exists()).toBe(false)
+      expect(w.find('.mode-stub').exists()).toBe(false)
+      expect(w.find('textarea').exists()).toBe(true)
+      expect(w.find('[data-test="composer-mic"]').exists()).toBe(true)
+      expect(w.find('button[type="submit"]').attributes('aria-label')).toBe('Send message')
+    }
+  })
+
+  it('sends what is typed, as the full composer does', async () => {
+    const w = mountC({ minimal: true })
+    await w.find('textarea').setValue('Add a Slack step')
+    await w.find('form').trigger('submit')
+    expect(w.emitted('send')).toEqual([['Add a Slack step']])
+  })
+})

@@ -2,10 +2,28 @@
   Compact chat model picker for shared/system-owned agents: summary card -> one searchable list of every chat model
   the person may use. There is no provider step and no provider is named anywhere (owner, 2026-10-29): people choose
   a model, never the provider AADML runs it on.
+
+  `icon`: the trigger is a small settings button (a panel's header, the Workflow Builder's AI panel), named by the model it
+  runs on. `placement="down"`: the menu opens under the trigger, aligned to its right edge (a header at the top).
 -->
 <template>
-  <div v-if="agentId" class="amp">
+  <div v-if="agentId" class="amp" :class="{ 'amp--down': placement === 'down' }">
     <button
+      v-if="icon"
+      type="button"
+      class="amp-icon-btn"
+      :class="{ active: open }"
+      :title="current ? `Model settings: ${current.name}` : 'Model settings'"
+      :aria-label="current ? `Model settings. Model: ${current.name}` : 'Model settings'"
+      aria-haspopup="menu"
+      :aria-expanded="open ? 'true' : 'false'"
+      data-test="model-picker-trigger"
+      @click="toggle"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+    </button>
+    <button
+      v-else
       type="button"
       class="amp-btn"
       :class="{ 'amp-on': source === 'override' }"
@@ -171,6 +189,10 @@ import api from '../../services/api'
 
 const props = defineProps({
   agentId: { type: [Number, String], default: null },
+  // A small settings button instead of the model pill (a panel's header).
+  icon: { type: Boolean, default: false },
+  // 'up' (above the trigger, the composer's) or 'down' (under it, right-aligned: a header at the top).
+  placement: { type: String, default: 'up' },
 })
 const emit = defineEmits(['changed'])
 
@@ -395,6 +417,16 @@ watch(() => props.agentId, () => {
 .amp-caret { width: 12px; height: 12px; flex: 0 0 auto; color: var(--vm-ink-faint); transition: transform .16s ease; }
 .amp-caret.open { transform: rotate(180deg); }
 .amp-backdrop { position: fixed; inset: 0; z-index: 40; }
+.amp-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--vm-ink-soft); cursor: pointer;
+  touch-action: manipulation; transition: background-color .15s ease, color .15s ease; }
+.amp-icon-btn svg { width: 16px; height: 16px; }
+.amp-icon-btn:hover, .amp-icon-btn.active { background: var(--vm-surface-soft); color: var(--vm-ink); }
+.amp-icon-btn:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
+@media (pointer: coarse) { .amp-icon-btn { width: 44px; height: 44px; } }
+/* Under the trigger, right-aligned; the model list opens beside the menu from its top. */
+.amp--down .amp-menu { top: calc(100% + 6px); right: 0; bottom: auto; left: auto; }
+.amp--down .amp-model-flyout { top: -5px; bottom: auto; }
 .amp-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 50; width: 272px; max-width: calc(100vw - 24px);
   padding: 5px; background: rgba(255, 255, 255, .98); border: 1px solid rgba(0, 0, 0, .14); border-radius: 14px;
   box-shadow: 0 12px 34px rgba(0, 0, 0, .13), 0 2px 8px rgba(0, 0, 0, .06); backdrop-filter: blur(16px); }
@@ -467,7 +499,7 @@ watch(() => props.agentId, () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .amp-btn, .amp-caret, .amp-more, .amp-model { transition: none; }
+  .amp-btn, .amp-icon-btn, .amp-caret, .amp-more, .amp-model { transition: none; }
 }
 .amp-mode { padding: 4px 0 2px; }
 .amp-mode-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 10px 5px; }

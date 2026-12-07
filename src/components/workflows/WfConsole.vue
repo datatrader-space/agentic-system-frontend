@@ -93,6 +93,7 @@ import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
 import { runStopKind } from '@/utils/workflowRunPolling'
 import { approvalDecider, serverSentence } from '@/utils/workflowAccess'
 import { nodeTitle } from './wfNodeData'
+import { useEdgeResize } from '@/composables/useEdgeResize'
 
 const props = defineProps({
   run: { type: Object, required: true },
@@ -338,31 +339,10 @@ const timelineItems = computed(() => {
 const mediaJobs = computed(() => (shown.value?.node_runs || []).filter((n) => n.output?.awaiting_media_job && n.output.job_id))
 const canRerun = computed(() => props.canRun && shown.value?.status === 'failed' && !props.run.running.value)
 
-// ── resize ──
-let drag = null
-function setHeight(v) { emit('update:height', Math.min(maxHeight.value, Math.max(MIN_H, Math.round(v)))) }
-function startResize(e) {
-  drag = { y: e.clientY, h: props.height }
-  window.addEventListener('pointermove', onDrag)
-  window.addEventListener('pointerup', endDrag)
-  e.preventDefault()
-}
-function onDrag(e) { if (drag) setHeight(drag.h + (drag.y - e.clientY)) }
-function endDrag() {
-  drag = null
-  window.removeEventListener('pointermove', onDrag)
-  window.removeEventListener('pointerup', endDrag)
-}
-onBeforeUnmount(endDrag)
-function onResizeKey(e) {
-  const step = e.shiftKey ? 64 : 16
-  if (e.key === 'ArrowUp') setHeight(props.height + step)
-  else if (e.key === 'ArrowDown') setHeight(props.height - step)
-  else if (e.key === 'Home') setHeight(MIN_H)
-  else if (e.key === 'End') setHeight(maxHeight.value)
-  else return
-  e.preventDefault()
-}
+// ── resize (its top edge: the shared edge resize, useEdgeResize) ──
+const { start: startResize, onKey: onResizeKey } = useEdgeResize({
+  size: () => props.height, set: (v) => emit('update:height', v), min: MIN_H, max: () => maxHeight.value, axis: 'y', grow: -1,
+})
 
 // The body is one render function used in both places (inline and in the sheet), so the two never drift apart.
 const RUN_TABS = [['log', 'Log'], ['runs', 'Runs'], ['timeline', 'Timeline']]

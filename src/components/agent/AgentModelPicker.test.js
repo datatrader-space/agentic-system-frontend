@@ -275,3 +275,34 @@ describe('AgentModelPicker: an AADML hosted model that is not running (ADM-1365)
     expect(api.selectAgentModel).not.toHaveBeenCalled()
   })
 })
+
+// A panel's header (the Workflow Builder's AI panel, ADM-1471): a small settings button named by the model, its menu
+// opening under it.
+describe('AgentModelPicker as a settings button', () => {
+  const mountIcon = () => mount(AgentModelPicker, {
+    props: { agentId: 7, icon: true, placement: 'down' },
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
+
+  it('is an icon button named by the model it runs on, and opens the same model menu under it', async () => {
+    const w = mountIcon()
+    await flushPromises()
+    const btn = w.get('[data-test="model-picker-trigger"]')
+    expect(btn.classes()).toContain('amp-icon-btn')
+    expect(btn.text()).toBe('')                                        // no model pill in the header
+    expect(btn.attributes('aria-label')).toBe('Model settings. Model: Sonnet 4.5')
+    expect(btn.attributes('aria-expanded')).toBe('false')
+    expect(w.classes()).toContain('amp--down')
+    await btn.trigger('click')
+    expect(btn.attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-test="model-picker-menu"]').exists()).toBe(true)
+    expect(w.get('[data-test="model-picker-menu"]').text()).toContain('Sonnet 4.5')
+  })
+
+  it('without `icon` it is the model pill, opening upward as in the composer', async () => {
+    const w = mountPicker()
+    await flushPromises()
+    expect(w.get('[data-test="model-picker-trigger"]').classes()).toContain('amp-btn')
+    expect(w.classes()).not.toContain('amp--down')
+  })
+})

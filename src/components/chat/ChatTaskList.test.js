@@ -116,3 +116,39 @@ describe('ChatTaskList closed at first (start-closed)', () => {
     expect(w.find('.ctl-head').attributes('aria-expanded')).toBe('true')
   })
 })
+
+// As one line under the agent's current reply (the Workflow Builder's AI panel, ADM-1471): "Testing the workflow · 2 of
+// 3", no box and no rail, the whole list on a click.
+describe('ChatTaskList as one line', () => {
+  const STEPS = [
+    { content: 'Build the steps', status: 'completed', activeForm: 'Building the steps' },
+    { content: 'Test the workflow', status: 'in_progress', activeForm: 'Testing the workflow' },
+    { content: 'Explain the result', status: 'pending', activeForm: '' },
+  ]
+
+  it('says the step the agent is on and where it is, closed, with no rail', () => {
+    const w = mountList(STEPS, { line: true })
+    expect(w.get('[data-test="task-list"]').classes()).toContain('line')
+    expect(w.get('.ctl-now').text()).toBe('Testing the workflow')
+    expect(w.get('[data-test="task-count"]').text()).toBe('· 2 of 3')
+    expect(w.find('.ctl-rail').exists()).toBe(false)
+    expect(w.get('.ctl-head').attributes('aria-expanded')).toBe('false')
+    expect(w.get('.ctl-list').attributes('style')).toContain('display: none')
+  })
+
+  it('opens the whole list on a click, and closes it again', async () => {
+    const w = mountList(STEPS, { line: true })
+    await w.get('.ctl-head').trigger('click')
+    expect(w.get('.ctl-head').attributes('aria-expanded')).toBe('true')
+    expect(w.get('.ctl-list').isVisible()).toBe(true)
+    expect(w.findAll('.ctl-item')).toHaveLength(3)
+    await w.get('.ctl-head').trigger('click')
+    expect(w.get('.ctl-head').attributes('aria-expanded')).toBe('false')
+  })
+
+  it('with nothing in progress, counts the steps done', () => {
+    const w = mountList(STEPS.map((t) => ({ ...t, status: 'completed' })), { line: true, running: false })
+    expect(w.get('.ctl-now').text()).toBe('All tasks done')
+    expect(w.get('[data-test="task-count"]').text()).toBe('· 3 of 3')
+  })
+})

@@ -5,12 +5,15 @@
   one line with the step the agent is on and "2 of 5 done", a rail with one segment per task, and the whole list
   when opened. Hidden when the agent has written no list.
 
+  AS ONE LINE (`line`, the Workflow Builder's AI panel): under the agent's current reply, the step it is on and where it
+  is ("Testing the workflow · 2 of 3"), no box and no rail; a click opens the whole list under it.
+
   ONLY A LIVE TURN SPINS (ADM-1296). An item in progress spins while the host's turn is running (`running`); otherwise
   it is drawn still. When its run settles, the server marks such an item `stopped` with a reason ("Paused — balance ran
   out", "Stopped by you", "Not done — the turn ended before this was finished"), drawn still, with that reason.
 -->
 <template>
-  <section v-if="items.length" class="ctl" :class="{ open, compact }" aria-label="Task list" data-test="task-list">
+  <section v-if="items.length" class="ctl" :class="{ open, compact, line }" aria-label="Task list" data-test="task-list">
     <button
       type="button" class="ctl-head" :aria-expanded="open ? 'true' : 'false'" :aria-controls="listId"
       :title="open ? 'Hide the tasks' : 'Show the tasks'" @click="open = !open"
@@ -18,11 +21,12 @@
       <Icon :icon="allDone ? 'lucide:list-checks' : 'lucide:list-todo'" class="ctl-ic" aria-hidden="true" />
       <span class="ctl-now" :class="{ done: allDone }">{{ headline }}</span>
       <span v-if="!current && stopped && stopped.reason" class="ctl-why" data-test="task-stopped-why">{{ stopped.reason }}</span>
-      <span class="ctl-count" data-test="task-count">{{ done }} of {{ items.length }} done</span>
-      <Icon :icon="open ? 'lucide:chevron-down' : 'lucide:chevron-up'" class="ctl-chev" aria-hidden="true" />
+      <span v-if="line" class="ctl-count" data-test="task-count">· {{ position }} of {{ items.length }}</span>
+      <span v-else class="ctl-count" data-test="task-count">{{ done }} of {{ items.length }} done</span>
+      <Icon :icon="chevron" class="ctl-chev" aria-hidden="true" />
     </button>
     <!-- One segment per task, in the list's order: the shape of the whole job at a glance. -->
-    <div class="ctl-rail" aria-hidden="true">
+    <div v-if="!line" class="ctl-rail" aria-hidden="true">
       <span v-for="(t, i) in items" :key="i" class="ctl-seg" :class="[t.status, { live: running }]"></span>
     </div>
     <!-- Live updates are read out as one short line, not the whole list each time. -->
@@ -61,12 +65,14 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
   // Shown closed to its one-line summary at first (a phone: the conversation keeps the room); a tap opens it.
   startClosed: { type: Boolean, default: false },
+  // One line under the agent's reply (no box, no rail), closed at first: "Testing the workflow · 2 of 3".
+  line: { type: Boolean, default: false },
 })
 
 const STATUS_WORDS = { completed: '(done)', in_progress: '(in progress)', pending: '(not started)', stopped: '(stopped)' }
 const listId = `ctl-list-${useId()}`
 
-const open = ref(!props.startClosed)
+const open = ref(!props.startClosed && !props.line)
 const items = computed(() => (props.todos || []).filter((t) => t && t.content))
 const done = computed(() => items.value.filter((t) => t.status === 'completed').length)
 const allDone = computed(() => items.value.length > 0 && done.value === items.value.length)
@@ -79,6 +85,14 @@ const headline = computed(() => {
   const next = items.value.find((t) => t.status === 'pending')
   return next ? `Next: ${next.content}` : 'Tasks'
 })
+// Where the agent is, as a person counts it: the step in progress (or stopped) is "2 of 3"; with none, the steps done.
+const position = computed(() => {
+  const at = items.value.findIndex((t) => t.status === 'in_progress' || t.status === 'stopped')
+  return at >= 0 ? at + 1 : done.value
+})
+// A box opens upward from above the composer; a line opens downward under the reply.
+const chevron = computed(() => (props.line ? (open.value ? 'lucide:chevron-down' : 'lucide:chevron-right')
+  : (open.value ? 'lucide:chevron-down' : 'lucide:chevron-up')))
 const spoken = computed(() => {
   const now = current.value ? (current.value.activeForm || current.value.content)
     : (stopped.value ? `${stopped.value.content}: ${stopped.value.reason || 'stopped'}` : '')
@@ -130,6 +144,16 @@ const spoken = computed(() => {
 .ctl-spin { animation: ctl-spin 1.1s linear infinite; }
 
 .ctl.compact .ctl-head { padding: 7px 10px; }
+
+/* One line under the reply: text, not a box. */
+.ctl.line { max-width: none; margin: 2px 0 10px; border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.ctl.line .ctl-head { display: inline-flex; width: auto; max-width: 100%; min-height: 28px; gap: 6px; padding: 2px 8px 2px 4px; border-radius: 8px;
+  color: var(--vm-ink-soft); }
+.ctl.line .ctl-now { flex: 0 1 auto; font-size: 12.5px; font-weight: 500; color: var(--vm-ink); }
+.ctl.line .ctl-count { font-size: 12.5px; }
+.ctl.line .ctl-ic { width: 15px; height: 15px; }
+.ctl.line .ctl-list { max-height: none; margin: 4px 0 0 4px; padding: 2px 0 2px 10px; border-top: 0; border-left: 2px solid var(--vm-line); }
+.ctl.line .ctl-item { padding: 3px 4px; font-size: 12.5px; }
 .ctl.compact .ctl-rail { padding: 0 10px 7px; }
 
 @keyframes ctl-spin { to { transform: rotate(360deg); } }
