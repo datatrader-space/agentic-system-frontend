@@ -8,6 +8,27 @@ import { confirm as askConfirm } from '@/composables/useConfirm'
  *  pixels, so the margin is a percentage string.) */
 export const FIT_VIEW = Object.freeze({ padding: '10%', maxZoom: 1 })
 
+/**
+ * How many pixels of the canvas (`canvas`, its screen rectangle) a panel drawn over it (`panel`, its rectangle) covers
+ * from the canvas's left edge: 0 when the panel is hidden (no size) or not on the left half.
+ */
+export function coveredLeft(canvas, panel) {
+  if (!canvas || !panel || !(panel.width > 0) || !(panel.height > 0)) return 0
+  if (panel.left > canvas.left + canvas.width / 2) return 0
+  return Math.max(0, Math.min(canvas.width, panel.right - canvas.left))
+}
+
+/**
+ * The fitView options that bring the nodes `ids` into view in the part of a canvas `width` px wide that a panel does
+ * not cover (`covered` px from its left, coveredLeft): FIT_VIEW's 10 % margins, the left one measured from the panel's
+ * edge. A panel that leaves less than 40 % of the canvas (a phone, where it covers all of it) is not allowed for.
+ */
+export function fitBeside(ids, covered = 0, width = 0) {
+  const c = covered > 0 && width > 0 && covered <= width * 0.6 ? Math.round(covered) : 0
+  const padding = c ? { top: '10%', right: '10%', bottom: '10%', left: `${c + Math.round((width - c) * 0.1)}px` } : FIT_VIEW.padding
+  return { ...FIT_VIEW, padding, nodes: (ids || []).map((id) => ({ id })) }
+}
+
 /** The zoom under which a step card's title and badge can no longer be read (ADM-1399 live test). */
 export const READABLE_ZOOM = 0.55
 

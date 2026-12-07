@@ -15,6 +15,7 @@ import { wfDefaultData } from '@/config/wfNodeDefinitions'
 import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
 import { firstOutputHandle } from '@/utils/wfRouter'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
+import { NOT_A_STEP_CONNECTION, isAttachEdge } from './aiAttach'
 
 export const RECENT_KEY = 'wfb_recent_nodes_v1'
 export const RECENT_SIZE = 6
@@ -83,7 +84,8 @@ export function placeFor(ctx, nodes, edges) {
 
 /**
  * The operations that add `node` and wire it as `ctx` says. Throws when the connection the picker was opened for
- * no longer exists (it was deleted meanwhile) or would make a trigger a target.
+ * no longer exists (it was deleted meanwhile), would make a trigger a target, or would join a step to an AI Agent's
+ * port or an attached node's handle (ADM-1471: those take only Model, Memory and Tool nodes, aiAttach.js).
  */
 export function connectOps(ctx, node, edges) {
   const ops = [{ op: 'add_node', node }]
@@ -102,6 +104,7 @@ export function connectOps(ctx, node, edges) {
     ops.unshift({ op: 'remove_edge', id: old.id })
     ops.push({ op: 'add_edge', edge: first }, { op: 'add_edge', edge: second })
   }
+  if (ops.some((o) => o.op === 'add_edge' && isAttachEdge(o.edge))) throw new Error(NOT_A_STEP_CONNECTION)
   return ops
 }
 

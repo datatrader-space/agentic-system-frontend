@@ -51,14 +51,18 @@ export function findTool(tools, name) {
 
 // A parameter in a wrapper (ADM-1470: a connected service's tool takes { path: {...}, query: {...}, body: {...} }) has
 // `wrapper` ("path") and `field` (its own name); its value is stored NESTED, params[wrapper][field]. Any other
-// parameter is params[name].
+// parameter is params[name]. A wrapper that is not an object (a body that is a list or text) is ONE input named as the
+// wrapper itself ("body"): its value is params[wrapper], as the server reads it (tool_inputs._value_at).
 export const WRAPPERS = Object.freeze(['path', 'query', 'headers', 'body'])
 export const WRAPPER_TITLES = Object.freeze({ path: 'Path', query: 'Query', headers: 'Headers', body: 'Body' })
 const own = (o, k) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, k)
 
+// Whether a parameter's value is stored inside its wrapper (params[wrapper][field]) rather than at params[name].
+const nestedIn = (p) => (p?.wrapper && p.name !== p.wrapper ? p.wrapper : null)
+
 /** A parameter's value as the person set it, or undefined when it is not in the params (the tool's default applies). */
 export function paramValue(params, p) {
-  const w = p?.wrapper
+  const w = nestedIn(p)
   if (w) return own(params, w) && own(params[w], p.field) ? params[w][p.field] : undefined
   return own(params, p?.name) ? params[p.name] : undefined
 }
@@ -66,7 +70,7 @@ export function paramValue(params, p) {
 /** New params with the parameter set to `value` (undefined removes it; a wrapper left empty is removed). */
 export function withParam(params, p, value) {
   const next = { ...(params || {}) }
-  const w = p?.wrapper
+  const w = nestedIn(p)
   if (!w) {
     if (value === undefined) delete next[p.name]
     else next[p.name] = value

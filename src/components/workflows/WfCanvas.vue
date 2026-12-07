@@ -71,7 +71,7 @@ import WfNode from './WfNode.vue'
 import WfNote from './WfNote.vue'
 import WfEdge from './WfEdge.vue'
 import WfAttachedNode from './WfAttachedNode.vue'
-import { AI_PORTS, attachConnectionValid, isAttachEdge } from './aiAttach'
+import { AI_PORTS, ATTACH_HANDLE, attachConnectionValid, isAttachEdge, portById } from './aiAttach'
 import { aiCanvasContext } from './wfAiCanvas'
 import { WF_CANVAS } from './wfCanvasContext'
 import { GRID, tidyOps } from './wfLayout'
@@ -250,6 +250,7 @@ watch([flowNodes, flowEdges], ([nextNodes, nextEdges]) => {
 }, { immediate: true })
 
 // ── the context the cards read ──
+const ai = aiCanvasContext({ nodes: () => docNodes.value, edges: () => docEdges.value, readOnly: () => props.readOnly, history: props.history, emit })
 provide(WF_CANVAS, {
   nodeView: (id) => nodeViews.value[id] || EMPTY_VIEW,
   edgeView: (id) => edgeViews.value[id] || { ghost: false, readOnly: true, ran: false, items: null, mark: null, hunk: null },
@@ -268,7 +269,7 @@ provide(WF_CANVAS, {
   reject: (i) => props.proposal?.reject(i),
   noteChange: (id, patch, label = 'Edit note') => { if (!props.readOnly) runNote(label, [{ op: 'update_note', id, patch }]) },
   noteRemove: (id) => { if (!props.readOnly && runNote('Delete note', [{ op: 'remove_note', id }])) emit('announce', 'Note deleted.') },
-  ...aiCanvasContext({ nodes: () => docNodes.value, edges: () => docEdges.value, readOnly: () => props.readOnly, history: props.history, emit }),
+  ...ai,
 })
 function runNote(label, ops) {
   try {
@@ -331,6 +332,10 @@ function onConnectEnd({ event, connectionState } = {}) {
   // The picker opens beside the point the connection was dropped on.
   const anchor = { left: pt.clientX, top: pt.clientY, width: 0, height: 0 }
   const handle = from.id || null
+  // An AI Agent's port dropped on the canvas does what its + does; an attached node's handle plugs only into a port, so
+  // it adds no step (ADM-1471: a step is never connected to or from an attached node).
+  if (portById(handle)) { ai.attach(from.nodeId, handle); return }
+  if (handle === ATTACH_HANDLE) return
   if (from.type === 'source') {
     emit('pick', { mode: 'from', source: { nodeId: from.nodeId, handle }, position: { x: p.x, y: p.y - 32 }, anchor })
   } else {
@@ -465,8 +470,23 @@ function tidy() {
   return ops.length
 }
 
+/**
+ * Bring the pending proposal into view: its proposed steps and the steps it changes, clear of `panel` (the AI builder
+ * panel drawn over the canvas's left side). False when the proposal shows nothing on the canvas.
+ */
+async function showProposal({ panel = null } = {}) {
+  const ids = [...ghostNodes.value.map((n) => n.id), ...Object.keys(nodeMarks.value)]
+  if (!ids.length || !wrap.value) return false
+  await nextTick()   // the proposed steps reach the canvas; fitView waits until they are measured
+  const box = wrap.value.getBoundingClientRect()
+  const covered = panel instanceof Element ? wf.coveredLeft(box, panel.getBoundingClientRect()) : 0
+  await flow.fitView(wf.fitBeside(ids, covered, box.width))
+  return true
+}
+
 defineExpose({
   flow,
+  showProposal,
   fit: () => flow.fitView(wf.FIT_VIEW),
   zoomIn: () => flow.zoomIn({ duration: 150 }),
   zoomOut: () => flow.zoomOut({ duration: 150 }),

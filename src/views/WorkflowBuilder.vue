@@ -174,7 +174,7 @@
         </div>
       </div>
       <!-- An empty workflow (ADM-1413, plan §2): one large + in the middle; it opens the picker on the triggers. -->
-      <div v-else-if="!doc.nodes.value.length" class="wfb-overlay is-passive">
+      <div v-else-if="!doc.nodes.value.length && !proposal.ghostNodes.value.length" class="wfb-overlay is-passive">
         <div class="wfb-start">
           <button type="button" class="wfb-start__plus" aria-describedby="wfb-start-hint" @click="openPicker({ mode: 'free', firstStep: true })">
             <Icon icon="lucide:plus" aria-hidden="true" /><span class="wf-sr">Add a trigger</span>
@@ -185,7 +185,7 @@
       </div>
 
       <WfAgentBar
-        v-if="doc.meta.id != null && can.edit" v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal"
+        v-if="doc.meta.id != null && can.edit" ref="agentBar" v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal"
         :graph-id="doc.meta.id" :explain="explainState" @ideas="openIdeas" @explain-retry="explain"
         @open-run="openRunInConsole"
       />
@@ -381,7 +381,7 @@ import { WorkflowInputError } from '@/utils/workflowInput'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
-import { attachToolOps } from '@/components/workflows/aiAttach'
+import { attachToolOps, stepToFollow } from '@/components/workflows/aiAttach'
 import { withInputPrefill } from '@/components/workflows/settings/stepInput'
 import { issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
 import { useStepConnections } from '@/components/workflows/wfConnections'
@@ -411,6 +411,10 @@ const run = useWorkflowRun(graphId, {
 })
 const catalog = useWorkflowCatalog()
 const proposal = useWorkflowProposal(doc, history)
+// A new proposal is brought into view, clear of the AI builder panel it came from (ADM-1471 live test: proposed steps
+// on an empty canvas sat off-screen and under the panel).
+const agentBar = ref(null)
+watch(() => proposal.proposalId.value, (id) => { if (id) canvas.value?.showProposal({ panel: agentBar.value?.$el }) })
 // Publish asks the server what uses the workflow first (ADM-1351 phase 4): WfPublishDialog asks when a live stream does.
 const publishFlow = useWorkflowPublish(graphId, doc)
 const { openAssistant } = useHelpAssistant()
@@ -550,9 +554,10 @@ function openPicker(ctx) {
   if (editLocked.value) return
   let next = ctx
   if (!next) {
-    // With one step selected, a step added from the keyboard or the toolbar follows it (and is connected).
+    // With one step selected, a step added from the keyboard or the toolbar follows it (and is connected). An AI
+    // Agent's Model, Memory or Tool node never runs: the new step follows its agent (ADM-1471, aiAttach.stepToFollow).
     const ids = canvas.value?.selectedIds().nodeIds || []
-    const only = ids.length === 1 && doc.nodes.value.find((n) => n.id === ids[0])
+    const only = ids.length === 1 && stepToFollow(ids[0], doc.nodes.value, doc.edges.value)
     // An empty workflow's first step is its trigger, so the picker opens on the triggers.
     next = only ? { mode: 'from', source: { nodeId: only.id, handle: firstOutputHandle(only.type, only.data) } } : { mode: 'free', firstStep: !doc.nodes.value.length }
   }

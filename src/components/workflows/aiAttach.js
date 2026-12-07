@@ -61,6 +61,21 @@ export const attachEdgeOf = (nodeId, edges) => (edges || []).find((e) => e.sourc
 /** The AI Agent an attached node is attached to (its id), or null. */
 export function agentOf(nodeId, edges) { return attachEdgeOf(nodeId, edges)?.target ?? null }
 
+/**
+ * The step a new step added AFTER `nodeId` follows (the toolbar's +, N or Ctrl/⌘+K with one node selected): the node
+ * itself; for an attached node, which never runs and has no output, the AI Agent it is plugged into, so the new step
+ * reads the agent's output. Null when there is no such node, or an attached node is on no agent.
+ */
+export function stepToFollow(nodeId, nodes, edges) {
+  const node = (nodes || []).find((n) => n.id === nodeId)
+  if (!node || !isAttachedType(node.type)) return node || null
+  const agentId = agentOf(node.id, edges)
+  return (nodes || []).find((n) => n.id === agentId) || null
+}
+
+/** Why a step connection to or from an attached node or an AI port is refused. */
+export const NOT_A_STEP_CONNECTION = "An AI Agent's Model, Memory and Tool nodes plug into its ports and never run on their own, so a step is never connected to them. Connect the step to the AI Agent instead."
+
 /** The nodes attached to an agent, by port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes] } in edge order. */
 export function attachmentsOf(agentId, nodes, edges) {
   const out = Object.fromEntries(AI_PORTS.map((p) => [p.id, []]))

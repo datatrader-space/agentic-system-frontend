@@ -7,8 +7,11 @@
   - The connection it calls with: the person's own, in the workflow's workspace (AiToolConnectionField: part C's status
     and Connect button).
   - Its inputs, from the one source of a tool's inputs (GET /api/workflow-graphs/tool-inputs/, settings/toolInputs.js),
-    each with "Let the agent decide": on, the agent fills it when it calls the tool; off, the value set here is sent
-    (a fixed value or a {{ }} reference to an earlier step), and the agent never sees that input. A required input the
+    each with a "Set here" switch: on, the value set here is sent (a fixed value or a {{ }} reference to an earlier
+    step) and the agent never sees that input; off, the agent fills it when it calls the tool. Which inputs are set
+    here follows the server's rule (aiAttach.agentDecides): every input not in `agent_decides`, or, with no list, every
+    input that has a value. Wrapped inputs (path / query / headers / body) are read and written nested, with
+    toolParams.paramValue / withParam, as a Tool step's are. A required input the
     person fixes must have a value (tool.missing_input). Values are written where a Tool step keeps them, `data.params`
     (ParamFields); the agent's inputs in `data.agent_decides`.
 -->
@@ -48,20 +51,21 @@
 
       <fieldset v-if="parameters.length" class="at-inputs">
         <legend class="at-label">Inputs</legend>
-        <p class="at-help">The agent fills an input it decides when it calls the tool. Turn it off to set the value here: the agent never sees it.</p>
+        <p class="at-help">Set here: the value you give below is sent, and the agent never sees the input. Off: the agent fills it when it calls the tool.</p>
         <ul class="at-list">
           <li v-for="p in parameters" :key="p.name" class="at-row">
             <span class="at-name">
               <span translate="no">{{ p.field || p.name }}</span>
               <span v-if="p.wrapper" class="at-tag">{{ WRAPPER_TITLES[p.wrapper] || p.wrapper }}</span>
               <span v-if="p.required" class="at-req">required</span>
+              <span v-if="decides.has(p.name)" class="at-tag at-tag--agent">The agent decides</span>
             </span>
             <label class="at-switch">
               <input
-                type="checkbox" role="switch" :checked="decides.has(p.name)" :disabled="ro"
-                :aria-label="`Let the agent decide ${p.field || p.name}`" @change="setDecides(p, $event.target.checked)"
+                type="checkbox" role="switch" :checked="!decides.has(p.name)" :disabled="ro"
+                :aria-label="`Set ${p.field || p.name} here`" @change="setDecides(p, !$event.target.checked)"
               >
-              <span>{{ decides.has(p.name) ? 'The agent decides' : 'Set here' }}</span>
+              <span>Set here</span>
             </label>
           </li>
         </ul>
@@ -150,6 +154,7 @@ function setDecides(p, on) {
 .at-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-family: var(--vm-font-mono, ui-monospace, monospace); font-size: 12px; color: var(--vm-ink); overflow-wrap: anywhere; }
 .at-tag, .at-req { padding: 0 6px; border-radius: 999px; font-family: inherit; font-size: 11px; line-height: 16px; }
 .at-tag { border: 1px solid var(--vm-line-2); color: var(--vm-ink-soft); }
+.at-tag--agent { border-color: transparent; background: var(--vm-primary-soft); color: var(--vm-ink); }
 .at-req { background: var(--vm-red-soft); color: var(--vm-red-ink); font-weight: 600; }
 .at-switch { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 28px; font-size: 12px; color: var(--vm-ink-soft); cursor: pointer; }
 .at-switch input { width: 15px; height: 15px; accent-color: var(--vm-primary); }

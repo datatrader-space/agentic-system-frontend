@@ -101,6 +101,13 @@ describe('connectOps', () => {
     expect(() => connectOps({ mode: 'insert', edgeId: 'nope' }, added('logic.delay', 'wait'), edges)).toThrow(/gone/)
   })
 
+  it("never joins a step to an AI Agent's port or an attached node's handle (ADM-1471)", () => {
+    expect(() => connectOps({ mode: 'from', source: { nodeId: 'tool', handle: 'attach' } }, added('agent.run', 'next'), edges)).toThrow(/Connect the step to the AI Agent/)
+    expect(() => connectOps({ mode: 'into', target: { nodeId: 'agent', handle: 'ai_tool' } }, added('action.http', 'fetch'), edges)).toThrow(/never run on their own/)
+    const plugged = [{ id: 'p', source: 'tool', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' }]
+    expect(() => connectOps({ mode: 'insert', edgeId: 'p' }, added('logic.delay', 'wait'), plugged)).toThrow(/Model, Memory and Tool/)
+  })
+
   it('a free step is only added', () => {
     expect(connectOps({ mode: 'free' }, added('logic.delay', 'wait'), edges)).toHaveLength(1)
   })

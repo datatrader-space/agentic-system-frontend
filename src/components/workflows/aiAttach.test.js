@@ -7,7 +7,7 @@ vi.mock('@/services/api', () => ({ default: api }))
 
 const {
   AI_PORTS, agentDecides, agentDecidesPatch, agentOf, attachConnectionValid, attachOps, attachToolOps, attachedBadge,
-  attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isToolItem, missingFixed, portIsFree, toolDataFromItem, toolRef,
+  attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isToolItem, missingFixed, portIsFree, stepToFollow, toolDataFromItem, toolRef,
 } = await import('./aiAttach')
 const { loadToolInputs, resetToolInputs, toolInputsState } = await import('./settings/toolInputs')
 const { applyWorkflowOps } = await import('@/composables/useWorkflowDoc')
@@ -60,6 +60,9 @@ describe('attachConnectionValid: a port takes only its own kind of node', () => 
   it('refuses the wrong port, a step that is not an AI Agent, and a step connection onto a port', () => {
     expect(attachConnectionValid(c('m', 'agent', 'ai_tool'), nodes, [])).toBe(false)
     expect(attachConnectionValid(c('t', 'step', null), nodes, [])).toBe(false)
+    // A normal connection out of an attached node (no attach handle) into a step, or into an agent's own input.
+    expect(attachConnectionValid(c('t', 'step', null, null), nodes, [])).toBe(false)
+    expect(attachConnectionValid(c('t', 'agent', null, null), nodes, [plug('t', 'agent', 'ai_tool')])).toBe(false)
     expect(attachConnectionValid(c('step', 'agent', 'ai_tool', null), nodes, [])).toBe(false)
   })
   it('a one-node port takes one; an attached node is on one agent at a time', () => {
@@ -70,6 +73,22 @@ describe('attachConnectionValid: a port takes only its own kind of node', () => 
   })
   it('leaves an ordinary step connection to the canvas (null)', () => {
     expect(attachConnectionValid({ source: 'step', target: 'agent', sourceHandle: null, targetHandle: null }, nodes, [])).toBeNull()
+  })
+})
+
+describe('stepToFollow: a step added after an attached node follows its agent', () => {
+  const step = { id: 'step', type: 'action.http', position: { x: 0, y: 0 }, data: {} }
+  const nodes = [agent(), step, att('t', 'ai.tool'), att('m', 'ai.model'), att('loose', 'ai.memory')]
+  const edges = [plug('t', 'agent', 'ai_tool'), plug('m', 'agent', 'ai_model'), { id: 'x', source: 'agent', target: 'step' }]
+  it('a step is followed itself; a Tool or Model node by the AI Agent it is plugged into', () => {
+    expect(stepToFollow('step', nodes, edges)).toBe(step)
+    expect(stepToFollow('agent', nodes, edges).id).toBe('agent')
+    expect(stepToFollow('t', nodes, edges).id).toBe('agent')
+    expect(stepToFollow('m', nodes, edges).id).toBe('agent')
+  })
+  it('an attached node on no agent, or a node that is gone, is followed by nothing', () => {
+    expect(stepToFollow('loose', nodes, edges)).toBeNull()
+    expect(stepToFollow('nope', nodes, edges)).toBeNull()
   })
 })
 

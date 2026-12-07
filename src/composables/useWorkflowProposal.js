@@ -28,7 +28,8 @@ import { applyWorkflowOps, cleanNote } from '@/composables/useWorkflowDoc'
 import { confirm as askConfirm } from '@/composables/useConfirm'
 import { notify as defaultNotify } from '@/composables/useNotify'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
-import { tidyOps, NODE_HEIGHT } from '@/components/workflows/wfLayout'
+import { tidyOps, GRID, NODE_HEIGHT } from '@/components/workflows/wfLayout'
+import { ATTACHED_HEIGHT, ATTACHED_WIDTH, attachPosition, isAttachEdge, isAttachedType, portById } from '@/components/workflows/aiAttach'
 
 export const REDACTED = '__redacted__'
 // The operations a proposal may carry (the backend's workflow_builder_tools.OPERATIONS).
@@ -42,6 +43,7 @@ const GROUP_FROM = 3
 // Room between the person's steps and a proposed group placed under them.
 const GROUP_GAP_Y = 140
 
+const snap = (v) => Math.round(v / GRID) * GRID
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -356,13 +358,32 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
   // never lands on one already on the canvas (live 2026-11-20: a delay put "between" two steps 300 px apart covered
   // both, the cards being 200 px wide). Without a position: after the step that connects to it, else right of the
   // graph. The person's existing steps are never moved.
+  //
+  // An AI Agent's Model, Memory or Tool node (ADM-1471, aiAttach.js) goes where Tidy up would put it, whatever position
+  // the agent gave (live 2026-12-07: they landed in odd places with crossing lines until Tidy up): plugged into a step
+  // already on the canvas, in the row under that step; otherwise the whole proposal is laid out as one group, which puts
+  // each under its agent's ports. A proposal on an empty canvas is laid out as one group too.
   function placeNewSteps(ops, list) {
     const adding = list.filter((h) => h.op.op === 'add_node' && h.state === 'pending')
-    if (adding.length >= GROUP_FROM) return placeAsGroup(ops, adding)
+    const plugs = ops.filter((o) => o?.op === 'add_edge' && isAttachEdge(o.edge)).map((o) => o.edge)
+    const nodesNow = [...doc.nodes.value]
+    const edgesNow = [...doc.edges.value]
+    const rest = []
+    for (const hunk of adding) {
+      const node = hunk.op.node
+      const plug = isAttachedType(node.type) && plugs.find((e) => e.source === node.id && portById(e.targetHandle))
+      const agent = plug && doc.nodes.value.find((n) => n.id === plug.target)
+      if (!agent) { rest.push(hunk); continue }
+      hunk.position = attachPosition(agent, plug.targetHandle, nodesNow, edgesNow)
+      nodesNow.push({ id: node.id, type: node.type, position: hunk.position })
+      edgesNow.push(plug)
+    }
+    if (rest.length >= GROUP_FROM || (rest.length && !doc.nodes.value.length) || rest.some((h) => isAttachedType(h.op.node.type))) {
+      return placeAsGroup(ops, rest)
+    }
     const placed = []
     const positionOf = (id) => doc.nodes.value.find((n) => n.id === id)?.position || placed.find((n) => n.id === id)?.position
-    for (const hunk of list) {
-      if (hunk.op.op !== 'add_node' || hunk.state !== 'pending') continue
+    for (const hunk of rest) {
       const node = hunk.op.node
       const from = ops.find((o) => o?.op === 'add_edge' && o.edge?.target === node.id && positionOf(o.edge.source))
       let preferred
@@ -387,9 +408,15 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
   // every error branch crossed the canvas. The person's existing steps are never moved.
   function placeAsGroup(ops, adding) {
     const ids = new Set(adding.map((h) => h.op.node.id))
-    const nodes = adding.map((h) => ({ id: h.op.node.id, position: { x: 0, y: 0 } }))
+    const nodes = adding.map((h) => ({ id: h.op.node.id, type: h.op.node.type, position: { x: 0, y: 0 } }))
     const edges = ops.filter((o) => o?.op === 'add_edge' && ids.has(o.edge?.source) && ids.has(o.edge?.target)).map((o) => o.edge)
-    const laid = Object.fromEntries(tidyOps(nodes, edges).filter((m) => m.op === 'move_node').map((m) => [m.id, m.position]))
+    // Attached nodes (their type given) go in the row under their agent, at their own card size.
+    const sizeOf = (n) => (isAttachedType(n.type) ? { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT } : null)
+    const laid = Object.fromEntries(tidyOps(nodes, edges, sizeOf).filter((m) => m.op === 'move_node').map((m) => [m.id, m.position]))
+    // An attached node plugged into nothing (the server will say so) is not laid out: it goes in a row under the group.
+    const loose = nodes.filter((n) => isAttachedType(n.type) && !edges.some((e) => e.source === n.id && isAttachEdge(e)))
+    const below = Math.max(0, ...Object.values(laid).map((p) => p.y)) + NODE_HEIGHT + GROUP_GAP_Y / 2
+    loose.forEach((n, i) => { laid[n.id] = { x: i * (ATTACHED_WIDTH + 16), y: below } })
     const existing = doc.nodes.value
     const at = (id, left, top) => { const p = laid[id] || { x: 0, y: 0 }; return { x: left + p.x, y: top + p.y } }
     // As n8n draws it: the group continues to the RIGHT of the existing step that feeds it, on that step's row
@@ -414,7 +441,8 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
       }
     }
     const left = existing.length ? Math.min(...existing.map((n) => n.position?.x ?? 0)) : 0
-    const top = existing.length ? Math.max(...existing.map((n) => (n.position?.y ?? 0) + NODE_HEIGHT)) + GROUP_GAP_Y : 120
+    // On the grid, as Tidy up places steps, so a group accepted as it is is already tidy.
+    const top = snap(existing.length ? Math.max(...existing.map((n) => (n.position?.y ?? 0) + NODE_HEIGHT)) + GROUP_GAP_Y : 120)
     for (const hunk of adding) hunk.position = at(hunk.op.node.id, left, top)
   }
 

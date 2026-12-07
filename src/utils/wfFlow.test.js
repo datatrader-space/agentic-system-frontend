@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
-import { FIT_VIEW, centerOf, nodeSize, openView, centerOn, selectNodes, READABLE_ZOOM, selectedIds, deletionSet, deleteSelection } from './wfFlow'
+import { FIT_VIEW, centerOf, coveredLeft, fitBeside, nodeSize, openView, centerOn, selectNodes, READABLE_ZOOM, selectedIds, deletionSet, deleteSelection } from './wfFlow'
 
 // A stand-in for the @xyflow/vue 2.x instance (setupVueFlow): actions are functions, getters are computed refs.
 function fakeFlow({ nodes = [], edges = [], measured = {} } = {}) {
@@ -121,5 +121,25 @@ describe('openView', () => {
     flow.viewport.value = { x: 0, y: 0, zoom: 0.25 }
     await openView(flow, chain, wide)
     expect(flow.setViewport).toHaveBeenCalledWith({ x: 48, y: 400 - 152 * READABLE_ZOOM, zoom: READABLE_ZOOM })
+  })
+})
+
+// ADM-1471 live test: a proposal on an empty canvas sat off-screen and under the AI builder panel on the left.
+describe('a view clear of a panel over the canvas', () => {
+  const canvas = { left: 100, top: 60, width: 1200, height: 800, right: 1300 }
+  it('measures how much of the canvas a panel covers from its left edge; a hidden or right-hand panel covers none', () => {
+    expect(coveredLeft(canvas, { left: 112, right: 512, width: 400, height: 700 })).toBe(412)
+    expect(coveredLeft(canvas, { left: 0, right: 0, width: 0, height: 0 })).toBe(0)
+    expect(coveredLeft(canvas, { left: 900, right: 1290, width: 390, height: 700 })).toBe(0)
+    expect(coveredLeft(canvas, null)).toBe(0)
+  })
+  it('fits the nodes with the left margin starting at the panel, else the usual margins', () => {
+    expect(fitBeside(['a', 'b'], 412, 1200)).toEqual({
+      ...FIT_VIEW, nodes: [{ id: 'a' }, { id: 'b' }],
+      padding: { top: '10%', right: '10%', bottom: '10%', left: `${412 + Math.round((1200 - 412) * 0.1)}px` },
+    })
+    expect(fitBeside(['a'], 0, 1200)).toEqual({ ...FIT_VIEW, nodes: [{ id: 'a' }] })
+    // A panel over most of the canvas (a phone) is not allowed for: there is nothing beside it.
+    expect(fitBeside(['a'], 1100, 1200).padding).toBe(FIT_VIEW.padding)
   })
 })

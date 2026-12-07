@@ -5,6 +5,8 @@ import { ref, shallowRef } from 'vue'
 import { applyWorkflowOps } from './useWorkflowDoc'
 import { useWorkflowHistory } from './useWorkflowHistory'
 import { useWorkflowProposal, REDACTED } from './useWorkflowProposal'
+import { tidyOps } from '@/components/workflows/wfLayout'
+import { ATTACHED_HEIGHT, ATTACHED_WIDTH, isAttachedType } from '@/components/workflows/aiAttach'
 
 const clone = (v) => JSON.parse(JSON.stringify(v))
 
@@ -145,6 +147,53 @@ describe('useWorkflowProposal', () => {
     expect(at.s2.x).toBeGreaterThan(at.s1.x)
     expect(at.fail.y).toBeGreaterThan(120)
     expect(doc.nodes.value[0].position).toEqual({ x: 0, y: 120 })
+  })
+
+  // Live 2026-12-07 (ADM-1471): on an empty canvas the AI proposed Manual trigger -> AI Agent -> Model call with the
+  // agent's Tool and Model nodes; the attached nodes landed in odd places with crossing lines until Tidy up.
+  describe("an AI Agent's attached nodes and an empty canvas", () => {
+    const cardSize = (n) => (isAttachedType(n.type) ? { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT } : null)
+    const add = (id, type, position, data = {}) => ({ op: 'add_node', node: { id, type, ...(position ? { position } : {}), data } })
+    const link = (source, target) => ({ op: 'add_edge', edge: { id: `e_${source}_${target}`, source, target } })
+    const plug = (source, target, port) => ({ op: 'add_edge', edge: { id: `p_${source}`, source, target, sourceHandle: 'attach', targetHandle: port } })
+
+    it("a proposal with attached nodes is laid out as Tidy up lays it out: each under its agent's ports", async () => {
+      const { doc, proposal } = setup({ state: { nodes: [], edges: [] } })
+      await proposal.receive(frame([
+        add('start', 'trigger.manual', { x: 0, y: 0 }),
+        add('agent', 'agent.run', { x: 320, y: 0 }, { agent_source: 'here', prompt: 'p' }),
+        add('summary', 'llm.call', { x: 640, y: 0 }, { prompt: 'p' }),
+        add('jira_search_tool', 'ai.tool', { x: 900, y: -400 }, { tool: 'JIRA_SEARCHISSUESUSINGJQLENHANCED', tool_type: 'action.tool' }),
+        add('model', 'ai.model', { x: -300, y: 700 }, { model_id: null }),
+        link('start', 'agent'), link('agent', 'summary'),
+        plug('jira_search_tool', 'agent', 'ai_tool'), plug('model', 'agent', 'ai_model'),
+      ]))
+      const at = Object.fromEntries(proposal.ghostNodes.value.map((g) => [g.id, g.position]))
+      expect(at.model.y).toBe(at.jira_search_tool.y)
+      expect(at.model.y).toBeGreaterThan(at.agent.y + 64)
+      expect(at.model.x).toBeLessThan(at.jira_search_tool.x)                 // Model, then Tools, left to right
+      expect(at.start.y).toBe(at.agent.y)
+      expect(at.summary.y).toBe(at.agent.y)
+      // Accepted, it is already tidy: Tidy up would move nothing.
+      expect(proposal.acceptAll()).toBe(9)
+      expect(tidyOps(doc.nodes.value, doc.edges.value, cardSize)).toEqual([])
+    })
+
+    it('on an empty canvas even two steps are laid out together, whatever positions the agent gave', async () => {
+      const { proposal } = setup({ state: { nodes: [], edges: [] } })
+      await proposal.receive(frame([add('start', 'trigger.manual', { x: 0, y: 0 }), add('next', 'logic.delay', { x: -900, y: 900 }, { seconds: 1 }), link('start', 'next')]))
+      const at = Object.fromEntries(proposal.ghostNodes.value.map((g) => [g.id, g.position]))
+      expect(at.next.y).toBe(at.start.y)
+      expect(at.next.x).toBeGreaterThan(at.start.x + 200)
+    })
+
+    it('a Tool node plugged into an agent already on the canvas goes in the row under it, after what is there', async () => {
+      const agentNode = { id: 'agent', type: 'agent.run', position: { x: 400, y: 200 }, data: { prompt: 'p' } }
+      const model = { id: 'model', type: 'ai.model', position: { x: 312, y: 336 }, data: {} }
+      const { proposal } = setup({ state: { nodes: [agentNode, model], edges: [{ id: 'pm', source: 'model', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_model' }] } })
+      await proposal.receive(frame([add('tool', 'ai.tool', { x: -800, y: -800 }, { tool: 'X' }), plug('tool', 'agent', 'ai_tool')]))
+      expect(proposal.ghostNodes.value[0].position).toEqual({ x: 312 + ATTACHED_WIDTH + 16, y: 336 })
+    })
   })
 
   it('a position the agent gives in free space is kept exactly', async () => {

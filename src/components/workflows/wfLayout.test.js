@@ -100,4 +100,13 @@ describe('tidyOps: an AI Agent\'s attached nodes (ADM-1471)', () => {
     expect(pos.loose).toEqual({ x: 777, y: 777 })
     expect(ops.some((o) => o.id === 'loose')).toBe(false)
   })
+
+  it('a tidy graph with an AI Agent stays put: a second Tidy up moves nothing (it moved everything down each time)', () => {
+    const nodes = [n('t', 0, 0), at('agent', 'agent.run', 300, 0), n('after', 600, 0), at('tool', 'ai.tool', 0, 500), at('model', 'ai.model', 40, 500)]
+    const edges = [{ id: '1', source: 't', target: 'agent' }, { id: '2', source: 'agent', target: 'after' },
+      plug('tool', 'agent', 'ai_tool'), plug('model', 'agent', 'ai_model')]
+    const { state } = applyWorkflowOps({ name: 'W', nodes, edges, vars: {} }, tidyOps(nodes, edges))
+    expect(state.nodes.find((x) => x.id === 't').position).toEqual({ x: 0, y: 0 })   // the old top-left corner
+    expect(tidyOps(state.nodes, edges)).toEqual([])
+  })
 })

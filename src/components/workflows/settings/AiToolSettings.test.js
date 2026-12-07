@@ -14,6 +14,20 @@ const INPUTS = [
   { name: 'path.issueIdOrKey', type: 'string', required: true, description: 'The issue', wrapper: 'path', enum: null, default: null },
   { name: 'query.fields', type: 'string', required: false, description: 'Fields to read', wrapper: 'query', enum: null, default: null },
 ]
+// JIRA_SEARCHISSUESUSINGJQLENHANCED as the server lists it (tool_inputs.inputs_of_schema flattens its body).
+const JQL_INPUTS = [
+  { name: 'body.jql', type: 'string', required: false, description: 'A JQL expression', wrapper: 'body', enum: null, default: null },
+  { name: 'body.fields', type: 'array', required: false, description: 'The fields to return', wrapper: 'body', enum: null, default: null },
+  { name: 'body.maxResults', type: 'integer', required: false, description: 'The most issues to return', wrapper: 'body', enum: null, default: null },
+]
+// The Tool node of workflow 205 on production (live test 2026-12-07), as stored.
+const JIRA_NODE = Object.freeze({
+  id: 'jira_search_tool', type: 'ai.tool',
+  data: Object.freeze({
+    tool: 'JIRA_SEARCHISSUESUSINGJQLENHANCED', tool_type: 'action.tool', agent_decides: [],
+    params: { body: { jql: 'project = ADM AND updated >= -1d ORDER BY updated DESC', fields: ['summary', 'status', 'assignee'] } },
+  }),
+})
 const api = vi.hoisted(() => ({
   get: vi.fn(async () => ({ data: [] })), getWorkflowToolInputs: vi.fn(), getWorkflowConnections: vi.fn(),
 }))
@@ -23,7 +37,7 @@ let wrapper
 beforeEach(() => {
   resetToolInputs()
   api.getWorkflowToolInputs.mockReset()
-  api.getWorkflowToolInputs.mockImplementation(async (tool) => ({ data: { tool, inputs: INPUTS } }))
+  api.getWorkflowToolInputs.mockImplementation(async (tool) => ({ data: { tool, inputs: tool === JIRA_NODE.data.tool ? JQL_INPUTS : INPUTS } }))
   // Part C's status of the node's app, judged by the server in the workflow's workspace (wfConnections.js).
   resetConnectionStatuses()
   setConnectionsGraph('7')
@@ -55,11 +69,11 @@ const switches = () => wrapper.findAll('.at-row')
 const rowFor = (name) => switches().find((r) => r.find('.at-name').text().startsWith(name))
 
 describe('a Tool node', () => {
-  it('lists every input with "Let the agent decide"; with none set here, the agent decides them all', async () => {
+  it('lists every input with "Set here"; with none set here, the agent decides them all', async () => {
     await mountNode({ id: 'tool', type: 'ai.tool', data: { tool_type: 'action.tool', tool: 'JIRA_GET_ISSUE', params: {} } })
     expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('JIRA_GET_ISSUE')
-    expect(switches().map((r) => r.find('.at-name').text())).toEqual(['issueIdOrKeyPathrequired', 'fieldsQuery'])
-    expect(switches().every((r) => r.find('input[role="switch"]').element.checked)).toBe(true)
+    expect(switches().map((r) => r.find('.at-name').text())).toEqual(['issueIdOrKeyPathrequiredThe agent decides', 'fieldsQueryThe agent decides'])
+    expect(switches().every((r) => !r.find('input[role="switch"]').element.checked)).toBe(true)
     expect(wrapper.find('.at-fixed-set').exists()).toBe(false)
     // Its connection: part C's status for the node's tool, with Connect (nothing stored on the node).
     expect(api.getWorkflowConnections).toHaveBeenCalledWith('7', ['JIRA_GET_ISSUE'])
@@ -69,7 +83,7 @@ describe('a Tool node', () => {
 
   it('setting an input here writes the explicit list and shows its field; the agent taking it back clears the value', async () => {
     const ctx = await mountNode({ id: 'tool', type: 'ai.tool', data: { tool_type: 'action.tool', tool: 'JIRA_GET_ISSUE', params: {} } })
-    await rowFor('issueIdOrKey').find('input[role="switch"]').setValue(false)
+    await rowFor('issueIdOrKey').find('input[role="switch"]').setValue(true)
     expect(ctx.editor.data.value.agent_decides).toEqual(['query.fields'])
     expect(wrapper.find('.at-fixed-set').exists()).toBe(true)
     const field = wrapper.find('.at-fixed-set input, .at-fixed-set textarea, .at-fixed-set [contenteditable]')
@@ -77,11 +91,46 @@ describe('a Tool node', () => {
     // a value given here, then handed back to the agent: the value goes, the list grows
     ctx.editor.patch({ params: { path: { issueIdOrKey: 'ADM-1' } } })
     await flushPromises()
-    await rowFor('issueIdOrKey').find('input[role="switch"]').setValue(true)
+    await rowFor('issueIdOrKey').find('input[role="switch"]').setValue(false)
     expect(ctx.editor.data.value.agent_decides).toEqual(['path.issueIdOrKey', 'query.fields'])
     expect(ctx.editor.data.value.params).toEqual({})
     ctx.save()
     expect(ctx.doc.nodes.value.find((n) => n.id === 'tool').data).toMatchObject({ agent_decides: ['path.issueIdOrKey', 'query.fields'], params: {} })
+  })
+
+  describe('with values in a wrapper (the live node: params.body.jql and .fields fixed, agent_decides [])', () => {
+    const live = () => JSON.parse(JSON.stringify(JIRA_NODE))
+    const nodeData = (ctx) => ctx.doc.nodes.value.find((n) => n.id === JIRA_NODE.id).data
+
+    it('shows every input as set here, and the jql and fields with their values', async () => {
+      await mountNode(live())
+      expect(switches().map((r) => r.find('.at-name').text())).toEqual(['jqlBody', 'fieldsBody', 'maxResultsBody'])
+      expect(switches().every((r) => r.find('input[role="switch"]').element.checked)).toBe(true)
+      expect(wrapper.findAll('.at-tag--agent')).toHaveLength(0)
+      const fixed = wrapper.find('.at-fixed-set')
+      expect(fixed.html()).toContain('project = ADM AND updated &gt;= -1d ORDER BY updated DESC')
+      for (const f of ['summary', 'status', 'assignee']) expect(fixed.html()).toContain(f)
+    })
+
+    it('Save without an edit keeps the node exactly as it was', async () => {
+      const ctx = await mountNode(live())
+      ctx.save()
+      expect(nodeData(ctx)).toEqual(JIRA_NODE.data)
+    })
+
+    it('handing an input to the agent and back keeps the other values nested in body', async () => {
+      const ctx = await mountNode(live())
+      await rowFor('maxResults').find('input[role="switch"]').setValue(false)
+      expect(ctx.editor.data.value.agent_decides).toEqual(['body.maxResults'])
+      expect(ctx.editor.data.value.params).toEqual(JIRA_NODE.data.params)
+      await rowFor('jql').find('input[role="switch"]').setValue(false)
+      expect(ctx.editor.data.value.agent_decides).toEqual(['body.jql', 'body.maxResults'])
+      expect(ctx.editor.data.value.params).toEqual({ body: { fields: ['summary', 'status', 'assignee'] } })
+      await rowFor('jql').find('input[role="switch"]').setValue(true)
+      await rowFor('maxResults').find('input[role="switch"]').setValue(true)
+      ctx.save()
+      expect(nodeData(ctx)).toEqual({ ...JIRA_NODE.data, agent_decides: [], params: { body: { fields: ['summary', 'status', 'assignee'] } } })
+    })
   })
 
   it('a required input set here with no value shows the server\'s missing-input finding under its field', async () => {

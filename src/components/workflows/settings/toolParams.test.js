@@ -1,7 +1,7 @@
 // A Run tool step's parameters as fields (ADM-1413 plan §4.3): types to controls, and where the values are stored.
 import { describe, expect, it } from 'vitest'
 import { serializeNode } from '../wfNodeData'
-import { findMcpTool, findTool, paramControl, paramsFromSchema, paramsOf, paramsPatch, parseJsonParam, rowValue } from './toolParams'
+import { findMcpTool, findTool, paramControl, paramValue, paramsFromSchema, paramsOf, paramsPatch, parseJsonParam, rowValue, withParam } from './toolParams'
 import { mergeDraft } from './nodeEditor'
 
 describe('toolParams', () => {
@@ -46,6 +46,20 @@ describe('toolParams', () => {
     expect(parseJsonParam('{"a":1}', 'list').problem).toContain('JSON list')
     expect(parseJsonParam('{ bad', 'object').problem).toBe('This is not valid JSON.')
     expect(parseJsonParam('', 'object')).toEqual({ value: undefined })
+  })
+
+  it('a wrapped input is read and written nested; a wrapper that is one input ("body", a list) at the wrapper itself', () => {
+    const jql = { name: 'body.jql', wrapper: 'body', field: 'jql' }
+    const params = { body: { jql: 'project = ADM', fields: ['summary'] } }
+    expect(paramValue(params, jql)).toBe('project = ADM')
+    expect(withParam(params, jql, 'project = X')).toEqual({ body: { jql: 'project = X', fields: ['summary'] } })
+    expect(withParam({ body: { jql: 'a' } }, jql, undefined)).toEqual({})
+    // The server's rule (tool_inputs._value_at): an input named as its wrapper is the whole slot, params.body.
+    const whole = { name: 'body', wrapper: 'body', field: 'body' }
+    expect(paramValue({ body: [1, 2] }, whole)).toEqual([1, 2])
+    expect(withParam({}, whole, [3])).toEqual({ body: [3] })
+    // A field that happens to share its wrapper's name is still nested.
+    expect(paramValue({ body: { body: 'x' } }, { name: 'body.body', wrapper: 'body', field: 'body' })).toBe('x')
   })
 
   it('finds a tool by name without case', () => {

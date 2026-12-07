@@ -59,4 +59,11 @@ describe('an AI Agent\'s attachment is not an earlier step (ADM-1471)', () => {
     const ops = [{ op: 'add_edge', edge: { id: 'p', source: 'tool', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' } }]
     expect(withInputPrefill(ops, nodes)).toEqual(ops)
   })
+  it('a step connected from an attached node by any connection never reads it: it never runs, so it has no output', () => {
+    const withTool = [...nodes, { id: 'jira_search_tool', type: 'ai.tool', data: { tool: 'JIRA_SEARCHISSUESUSINGJQLENHANCED' } }]
+    const added = { op: 'add_node', node: { id: 'video', type: 'agent.run', data: { input: '' } } }
+    const ops = withInputPrefill([added, edge('jira_search_tool', 'video')], withTool)
+    expect(ops[0].node.data.input).toBe('')
+    expect(withInputPrefill([edge('jira_search_tool', 'agent')], withTool)).toEqual([edge('jira_search_tool', 'agent')])
+  })
 })

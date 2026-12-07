@@ -133,6 +133,11 @@ export function tidyOps(allNodes, allEdges, sizeOf = () => null, { notes = [] } 
     }
     top += height + FLOW_GAP
   }
+  // The steps' own top-left corner is the old one: the room kept above an agent's attached row (and beside a row wider
+  // than its agent) is not a step, so without this every Tidy up moved a graph with an AI Agent down by that room.
+  const shiftX = snap(minX) - Math.min(...nodes.map((n) => placed[n.id].x))
+  const shiftY = snap(minY) - Math.min(...nodes.map((n) => placed[n.id].y))
+  for (const n of nodes) placed[n.id] = { x: placed[n.id].x + shiftX, y: placed[n.id].y + shiftY }
   for (const [id, p] of Object.entries(attachedPlaces(allNodes, allEdges, placed, sizes))) placed[id] = { x: snap(p.x), y: snap(p.y) }
   const ops = []
   for (const n of allNodes) {

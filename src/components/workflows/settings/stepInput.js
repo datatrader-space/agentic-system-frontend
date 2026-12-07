@@ -5,7 +5,7 @@
 // yet, it is filled with the previous step's main output: `{{nodes.<prev>.output.result}}` after a Tool step, else
 // `{{nodes.<prev>.output.text}}`. The person sees it in the step's settings and may change or clear it; a cleared
 // input is saved as "" and is never filled again.
-import { isAttachEdge } from '../aiAttach'
+import { isAttachEdge, isAttachedType } from '../aiAttach'
 
 export const STEP_INPUT_TYPES = Object.freeze(['agent.run', 'llm.call'])
 
@@ -33,7 +33,8 @@ const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k)
  * `ops` (one history entry: add_node / add_edge ...) with each connected Model call or Run agent step's `input` filled
  * from the step it now follows, when it has none: a step added in the same entry takes it in its own data (its empty
  * default counts as none), a step already on the canvas an update_node in the same entry, so one undo takes both back.
- * A connection from a step's "on error" output, and an AI Agent's attachment, fill nothing.
+ * A connection from a step's "on error" output, an AI Agent's attachment, and anything from an attached node (a Model,
+ * Memory or Tool node: it never runs, so it has no output) fill nothing.
  */
 export function withInputPrefill(ops, nodes) {
   const added = new Map()
@@ -51,7 +52,8 @@ export function withInputPrefill(ops, nodes) {
     if (op?.op !== 'add_edge' || !op.edge || op.edge.sourceHandle === 'error' || isAttachEdge(op.edge)) continue
     const target = find(op.edge.target)
     const source = find(op.edge.source)
-    if (!target || !source || !STEP_INPUT_TYPES.includes(target.type) || filled.has(target.id)) continue
+    // An attached node never runs and has no output, so no step reads it, whatever connects it.
+    if (!target || !source || isAttachedType(source.type) || !STEP_INPUT_TYPES.includes(target.type) || filled.has(target.id)) continue
     const fresh = added.has(target.id)
     const absent = fresh ? !has(target.data, 'input') || target.data.input === '' || target.data.input == null : !has(target.data, 'input')
     if (!absent) continue
