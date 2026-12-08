@@ -10,15 +10,21 @@ vi.mock('../composables/useNotify', () => ({ useNotify: () => ({ success: vi.fn(
 vi.mock('../composables/useConfirm', () => ({ useConfirm: () => confirmAsk }))
 import BudgetsPage from './BudgetsPage.vue'
 import { useBudgetStore } from '../stores/useBudgetStore'
+const ORG = '00000000-0000-4000-8000-000000000007'
+const OTHER_ORG = '00000000-0000-4000-8000-000000000008'
+const BUDGET = '00000000-0000-4000-8000-000000000001'
+const OTHER_BUDGET = '00000000-0000-4000-8000-000000000002'
+const APPROVAL = '00000000-0000-4000-8000-000000000004'
+const WORKSPACE = '00000000-0000-4000-8000-000000000012'
 let wrapper
 const RouterLink = { props: ['to'], template: '<a :href="to"><slot /></a>' }
 async function render(canManage, provide = {}) {
   const pinia = createPinia(); setActivePinia(pinia)
   const store = useBudgetStore()
-  store.$patch({ loaded: true, canManage, hasBudget: true, organization: { id: 7, name: 'Synthetic team' }, selectedOrgId: 7,
-    scopes: [{ budget_id: 1, scope_type: 'org', name: 'Team budget', monthly_limit_usd: 100, daily_limit_usd: 20, percent: 10, remaining: 90 }],
-    budgets: [{ id: 1, scope_type: 'org', name: 'Team budget' }],
-    approvals: [{ id: 4, scope_type: 'org', rule_type: 'monthly_cap', current_spend: 10, projected_spend: 12, limit_value: 100, requested_amount: 2 }],
+  store.$patch({ loaded: true, canManage, hasBudget: true, organization: { id: ORG, name: 'Synthetic team' }, selectedOrgId: ORG,
+    scopes: [{ budget_id: BUDGET, scope_type: 'org', name: 'Team budget', monthly_limit_usd: 100, daily_limit_usd: 20, percent: 10, remaining: 90 }],
+    budgets: [{ id: BUDGET, scope_type: 'org', name: 'Team budget' }],
+    approvals: [{ id: APPROVAL, scope_type: 'org', rule_type: 'monthly_cap', current_spend: 10, projected_spend: 12, limit_value: 100, requested_amount: 2 }],
   })
   for (const action of ['load', 'saveBudget', 'removeBudget', 'decideApproval']) vi.spyOn(store, action).mockResolvedValue(undefined)
   wrapper = mount(BudgetsPage, { props: { compact: true }, attachTo: document.body, global: { plugins: [pinia], provide, stubs: { Icon: { template: '<span />' }, RouterLink } } })
@@ -70,13 +76,13 @@ describe('compact budgets', () => {
     confirmAsk.mockResolvedValueOnce(true)
     await w.get('button[aria-label="Delete budget for Team budget"]').trigger('click')
     await flushPromises()
-    expect(store.removeBudget).toHaveBeenCalledWith(1)
+    expect(store.removeBudget).toHaveBeenCalledWith(BUDGET)
   })
 
   it('keeps the editor in the settings dialog host and uses the selected organization for scope targets', async () => {
     const host = document.createElement('div'); document.body.append(host)
     const active = vi.fn()
-    api.getBudgetTargets.mockResolvedValue({ data: { targets: [{ id: 12, label: 'Synthetic workspace' }] } })
+    api.getBudgetTargets.mockResolvedValue({ data: { targets: [{ id: WORKSPACE, label: 'Synthetic workspace' }] } })
     const { w, store } = await render(true, { settingsDialogHost: ref(host), settingsOverlayActive: active })
     await w.get('.head-actions .primary').trigger('click')
     await flushPromises()
@@ -85,11 +91,34 @@ describe('compact budgets', () => {
     expect(active).toHaveBeenCalledWith(true)
     await editor.get('select').setValue('workspace')
     await flushPromises()
-    expect(api.getBudgetTargets).toHaveBeenCalledWith(7, 'workspace')
+    expect(api.getBudgetTargets).toHaveBeenCalledWith(ORG, 'workspace')
     expect(editor.text()).toContain('Organization caps')
     expect(store.saveBudget).not.toHaveBeenCalled()
     await editor.get('.bm-x').trigger('click')
     await flushPromises()
     expect(active).toHaveBeenLastCalledWith(false)
+  })
+
+  it('passes the chosen organization on as its UUID string (ADM-1452)', async () => {
+    const { w, store } = await render(true)
+    vi.spyOn(store, 'setOrg').mockResolvedValue(undefined)
+    store.organizations = [{ id: ORG, name: 'Synthetic team' }, { id: OTHER_ORG, name: 'Other team' }]
+    await flushPromises()
+    await w.get('select[title="Organization"]').setValue(OTHER_ORG)
+    expect(store.setOrg).toHaveBeenCalledWith(OTHER_ORG)
+  })
+
+  it('a new rule names the budget picked by its UUID string, never a number (ADM-1452)', async () => {
+    const { w, store } = await render(true)
+    vi.spyOn(store, 'saveRule').mockResolvedValue(undefined)
+    store.budgets = [{ id: BUDGET, scope_type: 'org', name: 'Team budget' }, { id: OTHER_BUDGET, scope_type: 'org', name: 'Second budget' }]
+    await flushPromises()
+    await w.findAll('button').find(b => b.text().includes('Add rule')).trigger('click')
+    await flushPromises()
+    const modal = new DOMWrapper(document.querySelector('.bm-modal'))
+    await modal.get('select').setValue(OTHER_BUDGET)
+    await modal.findAll('button').find(b => b.text().includes('Create rule')).trigger('click')
+    await flushPromises()
+    expect(store.saveRule).toHaveBeenCalledWith(expect.objectContaining({ budget: OTHER_BUDGET }))
   })
 })

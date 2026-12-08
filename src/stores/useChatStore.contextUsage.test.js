@@ -4,6 +4,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
+const CONV = '00000000-0000-4000-8000-000000000041'
+const OTHER_CONV = '00000000-0000-4000-8000-000000000099'
+const MESSAGE_5 = '00000000-0000-4000-8000-000000000005'
+const MESSAGE_7 = '00000000-0000-4000-8000-000000000007'
+
 const getConversation = vi.fn()
 const compactConversation = vi.fn()
 vi.mock('../services/api', () => ({
@@ -41,32 +46,32 @@ beforeEach(() => {
 describe('the context measurement in the shared chat store', () => {
   it('takes the open conversation\'s context_usage frame', () => {
     const s = useChatStore()
-    s.conversationId = '41'
-    s._onEvent({ type: 'context_usage', conversation_id: 41, used_tokens: 50000, window_tokens: 200000,
+    s.conversationId = CONV
+    s._onEvent({ type: 'context_usage', conversation_id: CONV, used_tokens: 50000, window_tokens: 200000,
       compact_at_percent: 85 })
     expect(s.contextUsage).toEqual({ used: 50000, window: 200000, percent: 25, compactAt: 85 })
   })
 
   it('never takes another conversation\'s frame', () => {
     const s = useChatStore()
-    s.conversationId = '41'
-    s._onEvent({ type: 'context_usage', conversation_id: 99, used_tokens: 50000, window_tokens: 200000 })
+    s.conversationId = CONV
+    s._onEvent({ type: 'context_usage', conversation_id: OTHER_CONV, used_tokens: 50000, window_tokens: 200000 })
     expect(s.contextUsage).toBeNull()
   })
 
   it('a summary drops the ring to what is left', () => {
     const s = useChatStore()
-    s.conversationId = '41'
-    s._onEvent({ type: 'run_compacted', conversation_id: 41, tokens_before: 172000,
+    s.conversationId = CONV
+    s._onEvent({ type: 'run_compacted', conversation_id: CONV, tokens_before: 172000,
       tokens_after: 30000, window_tokens: 200000, compact_at_percent: 79 })
     expect(s.contextUsage).toEqual({ used: 30000, window: 200000, percent: 15, compactAt: 79 })
   })
 
   it('a reopened chat shows its last measurement, and a new chat clears it', async () => {
-    getConversation.mockResolvedValue({ data: { id: 41, messages: [],
+    getConversation.mockResolvedValue({ data: { id: CONV, messages: [],
       context_usage: { used_tokens: 124000, window_tokens: 200000, compact_at_percent: 85 } } })
     const s = useChatStore()
-    await s.openConversation('41')
+    await s.openConversation(CONV)
     expect(s.contextUsage.percent).toBe(62)
     s.reset()
     expect(s.contextUsage).toBeNull()
@@ -105,11 +110,11 @@ describe('a reload keeps every compaction the server saved on the answer', () =>
   })
 
   it('the loaded answer carries it', async () => {
-    getConversation.mockResolvedValue({ data: { id: 41, messages: [
-      { id: 7, role: 'assistant', content: 'done', model_info: { compactions: saved } }] } })
+    getConversation.mockResolvedValue({ data: { id: CONV, messages: [
+      { id: MESSAGE_7, role: 'assistant', content: 'done', model_info: { compactions: saved } }] } })
     const s = useChatStore()
-    await s.openConversation('41')
-    const answer = s.messages.find((m) => m.serverId === 7)
+    await s.openConversation(CONV)
+    const answer = s.messages.find((m) => m.serverId === MESSAGE_7)
     expect(answer.timeline.steps.filter((st) => st.isCompaction)).toHaveLength(1)
   })
 })
@@ -120,20 +125,20 @@ describe("Compact now (the ring's menu)", () => {
 
   it('asks the server for the open chat, and a refusal is shown in its words', async () => {
     const s = useChatStore()
-    s.conversationId = '41'
+    s.conversationId = CONV
     compactConversation.mockRejectedValueOnce({ response: { status: 400,
       data: { error: 'There is too little to compact.', code: 'too_little' } } })
     await s.compactNow()
-    expect(compactConversation).toHaveBeenCalledWith('41', '')
+    expect(compactConversation).toHaveBeenCalledWith(CONV, '')
     expect(s.compaction).toEqual({ status: 'failed', message: 'There is too little to compact.' })
   })
 
   it('sends what the summary should focus on, trimmed, and shows the refusal of one that is too long', async () => {
     const s = useChatStore()
-    s.conversationId = '41'
+    s.conversationId = CONV
     compactConversation.mockResolvedValueOnce({ status: 202, data: { status: 'compacting' } })
     await s.compactNow('  the auth fix  ')
-    expect(compactConversation).toHaveBeenLastCalledWith('41', 'the auth fix')
+    expect(compactConversation).toHaveBeenLastCalledWith(CONV, 'the auth fix')
     s.compaction = { status: '', message: '' }
     compactConversation.mockRejectedValueOnce({ response: { status: 400, data: {
       error: 'What to focus on can be at most 2,000 characters; this is 2,001.', code: 'instructions_too_long' } } })
@@ -144,7 +149,7 @@ describe("Compact now (the ring's menu)", () => {
 
   it('stays running until the chat is told, and is never asked twice at once or during a reply', async () => {
     const s = useChatStore()
-    s.conversationId = '41'
+    s.conversationId = CONV
     compactConversation.mockResolvedValue({ status: 202, data: { status: 'compacting' } })
     await s.compactNow()
     expect(s.compaction.status).toBe('running')
@@ -158,11 +163,11 @@ describe("Compact now (the ring's menu)", () => {
 
   it('its row goes at the END of the last answer, the ring drops, and it says it is done', () => {
     const s = useChatStore()
-    s.conversationId = '41'
+    s.conversationId = CONV
     s.compaction = { status: 'running', message: '' }
-    s.messages = [answer(5), { id: 'u6', role: 'user', content: 'next' },
-      answer(7, [{ stepId: 'a', label: 'Reading files', status: 'ok' }])]
-    s._onEvent({ type: 'run_compacted', conversation_id: 41, scope: 'manual', tokens_before: 120000,
+    s.messages = [answer(MESSAGE_5), { id: 'u6', role: 'user', content: 'next' },
+      answer(MESSAGE_7, [{ stepId: 'a', label: 'Reading files', status: 'ok' }])]
+    s._onEvent({ type: 'run_compacted', conversation_id: CONV, scope: 'manual', tokens_before: 120000,
       tokens_after: 30000, window_tokens: 200000, compact_at_percent: 80, messages_summarized: 12 })
     const steps = s.messages[2].timeline.steps
     expect(steps.map((x) => x.stepId)[0]).toBe('a')
@@ -175,10 +180,10 @@ describe("Compact now (the ring's menu)", () => {
 
   it("a failure is said in words; another chat's failure never lands here", () => {
     const s = useChatStore()
-    s.conversationId = '41'
-    s._onEvent({ type: 'compaction_failed', conversation_id: 99, message: 'other' })
+    s.conversationId = CONV
+    s._onEvent({ type: 'compaction_failed', conversation_id: OTHER_CONV, message: 'other' })
     expect(s.compaction.status).toBe('')
-    s._onEvent({ type: 'compaction_failed', conversation_id: 41,
+    s._onEvent({ type: 'compaction_failed', conversation_id: CONV,
       message: 'Could not summarize the earlier conversation: no summary model is set.' })
     expect(s.compaction).toEqual({ status: 'failed',
       message: 'Could not summarize the earlier conversation: no summary model is set.' })

@@ -24,6 +24,12 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 import api from '../services/api'
 import { confirm } from '@/composables/useConfirm'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT = '00000000-0000-4000-8000-000000000031'
+const MSG_77 = '00000000-0000-4000-8000-000000000077'
+const MSG_78 = '00000000-0000-4000-8000-000000000078'
+const MSG_90 = '00000000-0000-4000-8000-000000000090'
 
 const SHA = '1'.repeat(64)
 const REVIEW = { message_id: 77, files: [
@@ -34,7 +40,7 @@ const REVIEW = { message_id: 77, files: [
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, RouterLink: true, SourceControlPanel: { template: '<div />', emits: ['open-diff', 'count'] } } },
   })
   await flushPromises()
@@ -60,10 +66,10 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
     const w = await browser()
     let answer
     api.getLetsCodeMessageReview.mockImplementationOnce(() => new Promise((r) => { answer = r }))
-    w.vm.openReview({ messageId: 90, conversationId: 31 })
+    w.vm.openReview({ messageId: MSG_90, conversationId: CHAT })
     await flushPromises()
     expect(tabNames(w)).toEqual(['Review'])
-    answer({ data: { message_id: 90, checkpoint: 'c', files: [] } })
+    answer({ data: { message_id: MSG_90, checkpoint: 'c', files: [] } })
     await flushPromises()
     expect(tabNames(w)).toEqual(['Review: 0 files'])
     w.unmount()
@@ -72,9 +78,9 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
   it('opens one Review tab per message, named by its files; asked again, that tab comes in front', async () => {
     const w = await browser()
     const st = w.vm.$.setupState
-    w.vm.openReview({ messageId: 77, conversationId: 31, count: 1 })
+    w.vm.openReview({ messageId: MSG_77, conversationId: CHAT, count: 1 })
     await flushPromises()
-    expect(api.getLetsCodeMessageReview).toHaveBeenCalledWith(4, 77)
+    expect(api.getLetsCodeMessageReview).toHaveBeenCalledWith(REPO, MSG_77)
     expect(tabNames(w)).toEqual(['Review: 2 files'])                     // the count the review answers
     expect(w.find('[data-test="review"]').exists()).toBe(true)
     const first = st.activeTabId
@@ -82,15 +88,15 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
     await st.openFile('README.md')
     await flushPromises()
     expect(w.find('[data-test="review"]').isVisible()).toBe(false)          // kept, hidden while the file is in front
-    w.vm.openReview({ messageId: 77, conversationId: 31, count: 1 })
+    w.vm.openReview({ messageId: MSG_77, conversationId: CHAT, count: 1 })
     await flushPromises()
     expect(st.activeTabId).toBe(first)
     expect(st.openTabs.filter((t) => t.type === 'review')).toHaveLength(1)
     expect(api.getLetsCodeMessageReview).toHaveBeenCalledTimes(1)          // the same tab, not loaded again
 
-    w.vm.openReview({ messageId: 78, conversationId: 31, count: 3 })
+    w.vm.openReview({ messageId: MSG_78, conversationId: CHAT, count: 3 })
     await flushPromises()
-    expect(st.openTabs.filter((t) => t.type === 'review').map((t) => t.messageId)).toEqual([77, 78])
+    expect(st.openTabs.filter((t) => t.type === 'review').map((t) => t.messageId)).toEqual([MSG_77, MSG_78])
     w.unmount()
   })
 
@@ -101,7 +107,7 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
     await st.openFile('README.md')
     await flushPromises()
     st.onEditorChange('mine')
-    w.vm.openReview({ messageId: 77, conversationId: 31, count: 2 })
+    w.vm.openReview({ messageId: MSG_77, conversationId: CHAT, count: 2 })
     await flushPromises()
     confirm.mockResolvedValueOnce(false)
     await w.find('[data-test="review-undo"]').trigger('click')
@@ -119,7 +125,7 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
     await w.find('[data-test="review-undo"]').trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(api.saveFileContent).toHaveBeenCalledWith(5, 4, 'README.md', 'a\nb\n', SHA)
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'README.md', 'a\nb\n', SHA)
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
     const tab = st.openTabs.find((t) => t.type === 'file' && t.path === 'README.md')
@@ -132,7 +138,7 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
   it("sends the tab's comments up as one message for that chat, and asks before closing a tab with comments", async () => {
     const w = await browser()
     const st = w.vm.$.setupState
-    w.vm.openReview({ messageId: 77, conversationId: 31, count: 2 })
+    w.vm.openReview({ messageId: MSG_77, conversationId: CHAT, count: 2 })
     await flushPromises()
     await w.find('[data-test="review-comment"]').trigger('click')
     await w.find('[data-test="review-draft"] textarea').setValue('Why upper case?')
@@ -148,7 +154,7 @@ describe('CodeBrowser: the Review tab (ADM-1314)', () => {
     await flushPromises()
     const sent = w.emitted('send-review')
     expect(sent).toHaveLength(1)
-    expect(sent[0][0]).toMatchObject({ conversationId: 31, text: expect.stringContaining('README.md:2\nWhy upper case?') })
+    expect(sent[0][0]).toMatchObject({ conversationId: CHAT, text: expect.stringContaining('README.md:2\nWhy upper case?') })
     sent[0][0].done(true)
     await flushPromises()
     expect(w.find('[data-test="review-tray"]').exists()).toBe(false)

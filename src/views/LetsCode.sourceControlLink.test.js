@@ -17,7 +17,7 @@ vi.mock('../services/api', () => {
   const api = new Proxy(calls, {
     get(t, k) {
       if (k === 'listProjects') {
-        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: 14, system_id: 5, name: 'shop', phase: 'ready', clone_ready: true }] } })))
+        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: REPO, system_id: SYSTEM, name: 'shop', phase: 'ready', clone_ready: true }] } })))
       }
       return (t[k] ||= vi.fn(() => Promise.resolve({ data: {} })))
     },
@@ -27,6 +27,8 @@ vi.mock('../services/api', () => {
 
 import LetsCode from './LetsCode.vue'
 import { setActivePinia, createPinia } from 'pinia'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const showSourceControl = vi.fn()
 beforeEach(() => {
@@ -47,17 +49,17 @@ function mountPage() {
 
 describe("a workflow step's Source control link", () => {
   it('opens the project on its Source control list, then drops panel from the address', async () => {
-    route.query = { project: '14', panel: 'scm', view: 'editor' }
+    route.query = { project: REPO, panel: 'scm', view: 'editor' }
     const w = mountPage()
     await flushPromises()
     expect(showSourceControl).toHaveBeenCalledTimes(1)
-    expect(route.query.project).toBe('14')
+    expect(route.query.project).toBe(REPO)
     expect('panel' in route.query).toBe(false)
     w.unmount()
   })
 
   it('a project link without panel opens the project as before', async () => {
-    route.query = { project: '14', view: 'editor' }
+    route.query = { project: REPO, view: 'editor' }
     const w = mountPage()
     await flushPromises()
     expect(w.find('.cb-stub').exists()).toBe(true)

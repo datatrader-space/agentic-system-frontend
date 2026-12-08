@@ -16,12 +16,19 @@ vi.mock('../services/api', () => ({
   },
 }))
 
+const MY_AGENT = '00000000-0000-4000-8000-000000000007'
+const SUPER_AGENT = '00000000-0000-4000-8000-000000003052'
+const VIDEO_AGENT = '00000000-0000-4000-8000-000000004100'
+const TEAM_AGENT = '00000000-0000-4000-8000-000000000055'
+const HIDDEN_AGENT = '00000000-0000-4000-8000-000000000999'
+const CONV = '00000000-0000-4000-8000-000000002879'
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  api.getAgents.mockResolvedValue({ data: [{ id: 7, name: 'Mine' }] })
-  api.getSuperAgentCard.mockResolvedValue({ data: { id: 3052, name: 'Platform Super Agent', is_platform_super_agent: true } })
-  api.listBuiltinAgents.mockResolvedValue({ data: [{ id: 4100, name: 'Video Studio' }] })
+  api.getAgents.mockResolvedValue({ data: [{ id: MY_AGENT, name: 'Mine' }] })
+  api.getSuperAgentCard.mockResolvedValue({ data: { id: SUPER_AGENT, name: 'Platform Super Agent', is_platform_super_agent: true } })
+  api.listBuiltinAgents.mockResolvedValue({ data: [{ id: VIDEO_AGENT, name: 'Video Studio' }] })
   api.getAgent.mockRejectedValue(new Error('404'))
 })
 
@@ -31,34 +38,34 @@ describe('a reloaded shared-agent conversation keeps its agent', () => {
   it('resolves the Platform Super Agent so the composer and header show it', async () => {
     const chat = useChatStore()
     chat._connect = vi.fn()
-    api.getConversation.mockResolvedValue({ data: { agent_profile: 3052, messages: [] } })
-    await chat.openConversation(2879)
+    api.getConversation.mockResolvedValue({ data: { agent_profile: SUPER_AGENT, messages: [] } })
+    await chat.openConversation(CONV)
     await flush()
-    expect(chat.selectedAgentId).toBe('3052')
+    expect(chat.selectedAgentId).toBe(SUPER_AGENT)
     expect(chat.currentAgent && chat.currentAgent.name).toBe('Platform Super Agent')
     expect(chat.isSharedAgent).toBe(true)
   })
 
   it('resolves a built-in agent the same way', async () => {
     const chat = useChatStore()
-    expect((await chat.ensureAgent(4100)).name).toBe('Video Studio')
-    expect(chat.selectedAgentId).not.toBe('4100')   // resolving does not select it
+    expect((await chat.ensureAgent(VIDEO_AGENT)).name).toBe('Video Studio')
+    expect(chat.selectedAgentId).not.toBe(VIDEO_AGENT)   // resolving does not select it
   })
 
   it('falls back to the agent by id, and returns null for one the person cannot see', async () => {
     const chat = useChatStore()
     api.getAgent.mockImplementation(async (id) => {
-      if (String(id) === '55') return { data: { id: 55, name: 'Team agent' } }
+      if (String(id) === TEAM_AGENT) return { data: { id: TEAM_AGENT, name: 'Team agent' } }
       throw new Error('404')
     })
-    expect((await chat.ensureAgent(55)).name).toBe('Team agent')
-    expect(await chat.ensureAgent(999)).toBe(null)
+    expect((await chat.ensureAgent(TEAM_AGENT)).name).toBe('Team agent')
+    expect(await chat.ensureAgent(HIDDEN_AGENT)).toBe(null)
   })
 
   it('does not fetch anything when the agent is already known', async () => {
     const chat = useChatStore()
-    chat.agents = [{ id: 7, name: 'Mine' }]
-    expect((await chat.ensureAgent('7')).name).toBe('Mine')
+    chat.agents = [{ id: MY_AGENT, name: 'Mine' }]
+    expect((await chat.ensureAgent(MY_AGENT)).name).toBe('Mine')
     expect(api.getSuperAgentCard).not.toHaveBeenCalled()
     expect(api.getAgent).not.toHaveBeenCalled()
   })

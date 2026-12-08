@@ -7,7 +7,8 @@ import MachineCleanup from '../../../training-data/src/components/MachineCleanup
 import { machinesApi } from '../../../training-data/src/api/machines.js';
 
 const GB = 1024 ** 3;
-const machine = { id: 9, name: 'machine 9', state: 'online', agent_version: '1.9.12', maintenance: true, maintenance_agent: '1.9.12' };
+const MACHINE = '00000000-0000-4000-8000-000000000009';
+const machine = { id: MACHINE, name: 'machine 9', state: 'online', agent_version: '1.9.12', maintenance: true, maintenance_agent: '1.9.12' };
 const listing = {
   namespace: 'ghcr.io/o/',
   images: [
@@ -39,7 +40,7 @@ test('the fold lists the AADML images with what uses them and the leftovers', as
   const w = render({ machine });
   await w.get('button.clean-toggle').trigger('click');
   await flushPromises();
-  expect(machinesApi.diagnose).toHaveBeenCalledWith(9, 'images', {});
+  expect(machinesApi.diagnose).toHaveBeenCalledWith(MACHINE, 'images', {});
   const text = w.text();
   expect(text).toContain('2 AADML images, 17 GB.');
   expect(text).toContain('1 unused (up to 9 GB), 1 leftover container.');
@@ -69,8 +70,8 @@ test('remove asks in the app dialog with what goes, then removes through maintai
   await go.trigger('click');
   await vi.advanceTimersByTimeAsync(2000);
   await flushPromises();
-  expect(machinesApi.maintain).toHaveBeenCalledWith(9, 'remove_unused', { images: ['sha256:' + '2'.repeat(64)], containers: ['b'.repeat(64)] });
-  expect(machinesApi.diagnosis).toHaveBeenCalledWith(9, 'r2');
+  expect(machinesApi.maintain).toHaveBeenCalledWith(MACHINE, 'remove_unused', { images: ['sha256:' + '2'.repeat(64)], containers: ['b'.repeat(64)] });
+  expect(machinesApi.diagnosis).toHaveBeenCalledWith(MACHINE, 'r2');
   expect(w.text()).toContain('Removed 1 image and 1 leftover container, 9 GB freed.');
   expect(w.text()).toContain('Kept (1) and why');
   expect(window.confirm).not.toHaveBeenCalled();

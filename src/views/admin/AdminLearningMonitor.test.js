@@ -33,18 +33,23 @@ function day (d, extra = {}) {
   return { day: d, runs: 4, success: 3, partial: 1, failed: 0, stopped: 0, own_mistakes: 1, environment_failures: 1, repeated: 0,
     warnings: 1, warnings_scored: 1, memories_saved: 2, memories_corrected: 0, success_rate: 0.75, mistakes_per_run: 0.25, repeat_rate: 0, ...extra }
 }
+const STORE_AGENT = '00000000-0000-4000-8000-000000003163'
+const BROKEN_AGENT = '00000000-0000-4000-8000-000000002992'
+const EPISODE = '00000000-0000-4000-8000-000000002902'
+const PRACTICE = '00000000-0000-4000-8000-000000000112'
+
 function totals (extra = {}) {
   return { runs: 20, success: 16, partial: 2, failed: 2, stopped: 1, own_mistakes: 4, environment_failures: 6, warnings: 9,
     warnings_scored: 6, repeated: 2, memories_saved: 12, memories_corrected: 3, success_rate: 0.8, mistakes_per_run: 0.2, repeat_rate: 0.3333, ...extra }
 }
 const STORE = {
-  agent: { id: 3163, name: 'kurumera mcp agent', builtin: false, owner: 'sajid@example.com' },
+  agent: { id: STORE_AGENT, name: 'kurumera mcp agent', builtin: false, owner: 'sajid@example.com' },
   current: totals(), previous: totals({ success_rate: 0.6, mistakes_per_run: 0.5, runs: 10 }),
   trend: { status: 'improving', reasons: ['success up 20 points', 'fewer of its own mistakes per run'] },
   practices: { active: 3, candidate: 20, retired: 40 }, spark: [0.5, null, 0.75, 1],
 }
 const BROKEN = {
-  agent: { id: 2992, name: 'waqar store agent', builtin: false, owner: 'waqar@example.com' },
+  agent: { id: BROKEN_AGENT, name: 'waqar store agent', builtin: false, owner: 'waqar@example.com' },
   current: totals({ success_rate: 0.4, repeated: 4, warnings_scored: 6, repeat_rate: 0.6667 }), previous: totals(),
   trend: { status: 'needs_attention', reasons: ['success down 40 points', 'repeated 67% of the mistakes it was warned about'] },
   practices: { active: 1, candidate: 2, retired: 0 }, spark: [0.4],
@@ -58,9 +63,9 @@ function board () {
 function detail () {
   return { ...board(), agents: [STORE], detail: {
     tools: [{ tool: 'READ_FILE', own: 2, environment: 0 }, { tool: 'MCP_KURUMERA_GET_STORE_CONTEXT', own: 0, environment: 5 }],
-    recent_mistakes: [{ episode: 2902, goal: 'Count the lines in /tmp/acc-alpha.md', at: '2026-09-28T10:00:00Z', tool: 'READ_FILE',
+    recent_mistakes: [{ episode: EPISODE, goal: 'Count the lines in /tmp/acc-alpha.md', at: '2026-09-28T10:00:00Z', tool: 'READ_FILE',
       error: 'ABSOLUTE_PATH_NOT_ALLOWED', args: '{"path": "/tmp/acc-alpha.md"}', recovered: true, recovery_args: '{"path": "acc-alpha.md"}' }],
-    practices: [{ id: 112, trigger: 'asked for the number of products', action: 'Use the total count the tool reports.', status: 'active', confidence: 0.71, runs: 3 }],
+    practices: [{ id: PRACTICE, trigger: 'asked for the number of products', action: 'Use the total count the tool reports.', status: 'active', confidence: 0.71, runs: 3 }],
     practice_counts: { active: 3, candidate: 20, retired: 40 },
   } }
 }
@@ -69,7 +74,7 @@ function snapshot (overrides = {}) {
     window_days: 7,
     runs: { source: 'agent.MemoryAutopilotRun', total: 3, by_status: { reviewed: 3 }, pending_review: 0, recent: [], errors: [], by_agent: [] },
     memory: { available: true, facts_added: 1, facts_invalidated: 0, topics_total: 0, topics: [], corrections: [],
-      added: [{ id: 1, statement: 'We deploy on Tuesday mornings.', topic: { scope: 'agent', title: 'Deploys' }, source: 'distilled', current: true, at: '2026-09-29T10:00:00Z', agent: { name: 'kurumera mcp agent' } }] },
+      added: [{ id: '00000000-0000-4000-8000-000000000001', statement: 'We deploy on Tuesday mornings.', topic: { scope: 'agent', title: 'Deploys' }, source: 'distilled', current: true, at: '2026-09-29T10:00:00Z', agent: { name: 'kurumera mcp agent' } }] },
     instincts: {
       available: true, total: 2, multi_run_evidence: 2, recent: [],
       holdout: { percent: 10, conclusive: [HELPFUL, HARMFUL], accumulating: 5, harmful: [HARMFUL] },
@@ -126,7 +131,7 @@ describe('AdminLearningMonitor — overview', () => {
     expect(list.text()).not.toContain('kurumera mcp agent')
     await list.find('button').trigger('click')
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('/admin/observability/learning/agents/', { params: { days: 7, agent_id: 2992 }, noCache: true })
+    expect(get).toHaveBeenCalledWith('/admin/observability/learning/agents/', { params: { days: 7, agent_id: BROKEN_AGENT }, noCache: true })
     expect(w.find('[data-tab="agents"]').classes()).toContain('active')
   })
 })

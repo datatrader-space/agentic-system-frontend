@@ -964,7 +964,10 @@ export const useChatStore = defineStore('chat', {
         // agent_profile below; reading `.id` of that number lost it, so a reopened project chat went to the plain
         // agent socket and the agent said its "Code Mode" was off (prod conv 3200, 2026-11-09, ADM-1188).
         const repo = data.repository
-        this.repoId = Number((repo && typeof repo === 'object' ? repo.id : repo) || data.repository_id || 0)
+        // The repository is named by its UUID (ADM-1452): kept as the string it is.
+        const repoRef = (repo && typeof repo === 'object' ? repo.id : repo) || data.repository_id
+        this.repoId = repoRef ? String(repoRef) : 0
+
         // Backend serializes agent_profile as a bare PK (integer), with the human name
         // exposed separately as agent_profile_name — so read the id directly (older code
         // expected a nested object, which left selectedAgentId unset and hid the mode pill).

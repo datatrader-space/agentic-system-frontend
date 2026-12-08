@@ -26,7 +26,7 @@ const PREVIEW = { format: 'n8n', format_label: 'n8n', name: 'Support triage', gr
 function fakeApi(over = {}) {
   return {
     importWorkflowGraph: vi.fn(async (fd) => (fd.get('confirm') === 'true'
-      ? { data: { id: 42, name: fd.get('name'), import_report: REPORT } }
+      ? { data: { id: '00000000-0000-4000-8000-000000000042', name: fd.get('name'), import_report: REPORT } }
       : { data: PREVIEW })),
     ...over,
   }
@@ -93,7 +93,7 @@ describe('WfImportDialog', () => {
     const fd = api.importWorkflowGraph.mock.calls[1][0]
     expect(fd.get('confirm')).toBe('true')
     expect(fd.get('name')).toBe('Triage copy')
-    expect(wrapper.emitted('created')[0][0]).toMatchObject({ id: 42, name: 'Triage copy' })
+    expect(wrapper.emitted('created')[0][0]).toMatchObject({ id: '00000000-0000-4000-8000-000000000042', name: 'Triage copy' })
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 

@@ -10,7 +10,8 @@
         <div class="bm-body">
           <label class="bm-field" v-if="!form.id">
             <span>Budget</span>
-            <select v-model.number="form.budget">
+            <select v-model="form.budget">
+
               <option v-for="b in budgets" :key="b.id" :value="b.id">
                 {{ b.name || b.scope_type }} ({{ b.scope_type }})
               </option>

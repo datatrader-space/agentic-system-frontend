@@ -23,9 +23,12 @@ import AdminReadyModels from './AdminReadyModels.vue'
 // The admin API shapes (backend FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md section 10.5).
 const sam = (over = {}) => ({ key: 'sam3', name: 'SAM 3', state: 'off', host: '', machine: null, usd_per_image: null,
   price_text: '', started_by: null, started_at: null, stopped_at: null, failure_reason: '', free_per_day: 20, ...over })
+// A machine is named by its UUID (ADM-1452).
+const STUDIO_PC = '00000000-0000-4000-8000-000000000004'
+const OLD_BOX = '00000000-0000-4000-8000-000000000005'
 const machines = [
-  { id: 4, name: 'Studio PC', workspace: 'Northrays', gpu: 'RTX 4090 24 GB', online: true, licence: 'accepted', unavailable: '' },
-  { id: 5, name: 'Old box', workspace: 'Lab', gpu: 'GTX 1060 6 GB', online: true, licence: 'needed', unavailable: 'The SAM License is not accepted for Lab.' },
+  { id: STUDIO_PC, name: 'Studio PC', workspace: 'Northrays', gpu: 'RTX 4090 24 GB', online: true, licence: 'accepted', unavailable: '' },
+  { id: OLD_BOX, name: 'Old box', workspace: 'Lab', gpu: 'GTX 1060 6 GB', online: true, licence: 'needed', unavailable: 'The SAM License is not accepted for Lab.' },
 ]
 const payload = (model = sam()) => ({ models: [model], machines })
 
@@ -47,7 +50,7 @@ async function render() { w = mount(AdminReadyModels, { attachTo: document.body 
 describe('AdminReadyModels', () => {
   it('lists each model from the API with its state, place, price words and free tries', async () => {
     api.readyModelsAdmin.mockResolvedValue({ data: { machines, models: [
-      sam({ state: 'on', host: 'machine', machine: { id: 4, name: 'Studio PC', gpu: 'RTX 4090 24 GB' },
+      sam({ state: 'on', host: 'machine', machine: { id: STUDIO_PC, name: 'Studio PC', gpu: 'RTX 4090 24 GB' },
         usd_per_image: '0.002', price_text: '$0.002 an image', started_by: 'sajid', started_at: '2026-11-19T10:00:00Z' }),
       sam({ key: 'other', name: 'Other model', state: 'failed', failure_reason: 'RunPod has no GPU free.' }),
     ] } })
@@ -77,12 +80,12 @@ describe('AdminReadyModels', () => {
 
   // ADM-1365 phase 3: the platform machine is the default place; when it cannot take the model, nothing is picked.
   it('picks the platform machine by default, and nothing (never RunPod) when it cannot run the model', async () => {
-    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: 4, name: 'Studio PC' } })],
+    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: STUDIO_PC, name: 'Studio PC' } })],
       machines, kinds } })
     await render()
-    expect(w.get('[data-test="rm-host"]').element.value).toBe('machine:4')
+    expect(w.get('[data-test="rm-host"]').element.value).toBe(`machine:${STUDIO_PC}`)
     w.unmount()
-    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: 5, name: 'Old box' } })],
+    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: OLD_BOX, name: 'Old box' } })],
       machines, kinds } })
     await render()
     expect(w.get('[data-test="rm-host"]').element.value).toBe('')
@@ -117,18 +120,18 @@ describe('AdminReadyModels', () => {
   })
 
   it('starts on a machine with its id', async () => {
-    api.readyModelStart.mockResolvedValue({ data: sam({ state: 'starting', host: 'machine', machine: { id: 4, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } }) })
+    api.readyModelStart.mockResolvedValue({ data: sam({ state: 'starting', host: 'machine', machine: { id: STUDIO_PC, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } }) })
     await render()
-    await w.get('[data-test="rm-host"]').setValue('machine:4')
+    await w.get('[data-test="rm-host"]').setValue(`machine:${STUDIO_PC}`)
     await w.get('[data-test="rm-start"]').trigger('click')
     await flushPromises()
-    expect(api.readyModelStart).toHaveBeenCalledExactlyOnceWith('sam3', { host: 'machine', machine: 4 })
+    expect(api.readyModelStart).toHaveBeenCalledExactlyOnceWith('sam3', { host: 'machine', machine: STUDIO_PC })
   })
 
   it('shows an idle model as Idle with why, and still offers Stop', async () => {
     // Owner, 2026-11-30: a model on a machine nobody called for 30 minutes is idle; the next call starts it again.
     api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ state: 'idle', host: 'machine', idle_minutes: 30,
-      machine: { id: 4, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } })) })
+      machine: { id: STUDIO_PC, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } })) })
     await render()
     const card = await showModel('sam3')
     expect(card.get('[data-test="rm-state"]').text()).toBe('Idle')
@@ -188,12 +191,12 @@ describe('AdminReadyModels', () => {
   it('accepts the SAM License for a workspace only after the in-page confirmation', async () => {
     api.readyModelAcceptLicence.mockResolvedValue({ data: { ...machines[1], licence: 'accepted', unavailable: '' } })
     await render()
-    await w.get('[data-test="rm-licence-5"]').trigger('click')
+    await w.get(`[data-test="rm-licence-${OLD_BOX}"]`).trigger('click')
     expect(w.get('[data-test="rm-licence-confirm"]').text()).toContain('Accept the SAM License for Lab?')
     expect(api.readyModelAcceptLicence).not.toHaveBeenCalled()
     await w.get('[data-test="rm-licence-yes"]').trigger('click')
     await flushPromises()
-    expect(api.readyModelAcceptLicence).toHaveBeenCalledExactlyOnceWith(5)
+    expect(api.readyModelAcceptLicence).toHaveBeenCalledExactlyOnceWith(OLD_BOX)
     expect(api.readyModelsAdmin).toHaveBeenCalledTimes(2)
   })
 
@@ -304,7 +307,7 @@ describe('AdminReadyModels', () => {
 
   it('shows the machine\'s own progress while a model starts there, and updates it as it polls', async () => {
     vi.useFakeTimers()
-    const starting = (label, percent) => qwen({ state: 'starting', host: 'machine', machine: { id: 4, name: 'Studio PC' },
+    const starting = (label, percent) => qwen({ state: 'starting', host: 'machine', machine: { id: STUDIO_PC, name: 'Studio PC' },
       progress: { label, percent } })
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [starting('Downloading the model: model files, 1 GB of 4.3 GB (23%)', 23)],
       machines: fitted, kinds } })
@@ -431,7 +434,7 @@ describe('AdminReadyModels', () => {
   const shownRows = () => w.get('[data-test="rm-table"]').findAll('button[data-test^="rm-row-"]').map(r => r.attributes('data-test'))
 
   it('shows one panel for the model chosen, a running one first, and a list of every model that opens a model', async () => {
-    const on = qwen({ state: 'on', host: 'machine', machine: { id: 4, name: 'Studio PC' }, price_text: '$0.002 an image' })
+    const on = qwen({ state: 'on', host: 'machine', machine: { id: STUDIO_PC, name: 'Studio PC' }, price_text: '$0.002 an image' })
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam(), on], machines: fitted, kinds } })
     await render()
     expect(w.findAll('[data-test^="rm-model-"]').length).toBe(1)
@@ -543,7 +546,7 @@ describe('AdminReadyModels', () => {
   })
 
   it('says why Start cannot be pressed', async () => {
-    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: 5, name: 'Old box' } })], machines, kinds } })
+    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: OLD_BOX, name: 'Old box' } })], machines, kinds } })
     await render()
     expect(w.get('[data-test="rm-start"]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-test="rm-host-help"]').text()).toBe('Choose where it runs to start it.')

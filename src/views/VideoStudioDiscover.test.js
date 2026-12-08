@@ -7,6 +7,8 @@ import Discover from './VideoStudioDiscover.vue'
 import api from '../services/api'
 import { defineComponent, h, ref } from 'vue'
 import { provideStudioTemplates } from '../composables/useStudioTemplates'
+const TEAPOT = '00000000-0000-4000-8000-000000000007'
+const CALM = '00000000-0000-4000-8000-000000000003'
 // The Image and Video looks come from the Recipe API (F-D4): three each, as the catalogue serves them.
 const servedLook = (page, i, title) => ({ id: `${page}-look-${i}`, feature: page, title, purpose: `A ${page} look.`, category: page === 'image' ? 'Images' : 'Videos', slots: [], settings: {}, promptTemplate: 'Make it.', variants: ['Keep the prepared direction.'], clientOnly: true, variables: [] })
 vi.mock('../services/api', () => ({ default: { post: vi.fn(), getStudioFeatures: vi.fn(), get: vi.fn(), patch: vi.fn(), delete: vi.fn(),
@@ -91,8 +93,8 @@ describe('Discover is the goal-first Studio landing', () => {
 // My templates, next to the saved (favourite) looks: Use fills the template's page; Rename and Delete act on the account.
 describe('My templates in Discover', () => {
   const rows = () => [
-    { id: 7, page: 'image', base_look: 'image-look-1', title: 'Teapot portrait', prompt: 'Create a refined image of My teapot. '.repeat(8), variables: { Subject: 'My teapot' }, settings: { aspect_ratio: '3:4' } },
-    { id: 3, page: 'music', base_look: '', title: 'Calm loop', prompt: 'A calm piano loop', variables: {}, settings: {} },
+    { id: TEAPOT, page: 'image', base_look: 'image-look-1', title: 'Teapot portrait', prompt: 'Create a refined image of My teapot. '.repeat(8), variables: { Subject: 'My teapot' }, settings: { aspect_ratio: '3:4' } },
+    { id: CALM, page: 'music', base_look: '', title: 'Calm loop', prompt: 'A calm piano loop', variables: {}, settings: {} },
   ]
   const refused = (status, code, message) => Object.assign(new Error(message), { response: { status, data: { error: { code, message, field: '' } } } })
   async function openSaved() {
@@ -107,49 +109,49 @@ describe('My templates in Discover', () => {
   it('lists each template with its title, its page and the start of its prompt, and Use opens that page filled in', async () => {
     await openSaved()
     expect(api.get).toHaveBeenCalledWith('/video/templates/')
-    const card = wrapper.get('[data-test="my-template-7"]')
+    const card = wrapper.get(`[data-test="my-template-${TEAPOT}"]`)
     expect(card.text()).toContain('Teapot portrait'); expect(card.text()).toContain('Image')
     expect(card.get('p').text().length).toBeLessThanOrEqual(141); expect(card.get('p').text()).toMatch(/…$/)
     const use = card.get('[data-test="my-template-use"]').attributes('href')
-    expect(use).toContain('/dashboard/video-studio/image?'); expect(use).toContain('template=7'); expect(use).toMatch(/mode=(agent|manual)/)
-    expect(wrapper.get('[data-test="my-template-3"] [data-test="my-template-use"]').attributes('href')).toContain('template=3')
+    expect(use).toContain('/dashboard/video-studio/image?'); expect(use).toContain(`template=${TEAPOT}`); expect(use).toMatch(/mode=(agent|manual)/)
+    expect(wrapper.get(`[data-test="my-template-${CALM}"] [data-test="my-template-use"]`).attributes('href')).toContain(`template=${CALM}`)
     expect(wrapper.text()).toContain('Saved templates')
     expect(api.post).not.toHaveBeenCalled()
   })
   it('renames a template in its card', async () => {
     api.patch.mockImplementation((url, body) => Promise.resolve({ data: { ...rows()[0], ...body } }))
     await openSaved()
-    await wrapper.get('[data-test="my-template-7"] [data-test="my-template-rename"]').trigger('click')
+    await wrapper.get(`[data-test="my-template-${TEAPOT}"] [data-test="my-template-rename"]`).trigger('click')
     const input = wrapper.get('[data-test="my-template-rename-input"]')
     expect(input.element.value).toBe('Teapot portrait')
-    await input.setValue('Blue teapot'); await wrapper.get('[data-test="my-template-7"] form').trigger('submit'); await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/video/templates/7/', { title: 'Blue teapot' })
-    expect(wrapper.get('[data-test="my-template-7"] h3').text()).toBe('Blue teapot')
+    await input.setValue('Blue teapot'); await wrapper.get(`[data-test="my-template-${TEAPOT}"] form`).trigger('submit'); await flushPromises()
+    expect(api.patch).toHaveBeenCalledWith(`/video/templates/${TEAPOT}/`, { title: 'Blue teapot' })
+    expect(wrapper.get(`[data-test="my-template-${TEAPOT}"] h3`).text()).toBe('Blue teapot')
   })
   it('shows the server\'s message when a rename is refused', async () => {
     api.patch.mockRejectedValue(refused(400, 'bad_value', 'The name must be 1 to 80 characters.'))
     await openSaved()
-    await wrapper.get('[data-test="my-template-7"] [data-test="my-template-rename"]').trigger('click')
-    await wrapper.get('[data-test="my-template-7"] form').trigger('submit'); await flushPromises()
+    await wrapper.get(`[data-test="my-template-${TEAPOT}"] [data-test="my-template-rename"]`).trigger('click')
+    await wrapper.get(`[data-test="my-template-${TEAPOT}"] form`).trigger('submit'); await flushPromises()
     expect(wrapper.get('[data-test="my-template-error"]').text()).toBe('The name must be 1 to 80 characters.')
   })
   it('deletes only after the confirm dialog says yes', async () => {
     api.delete.mockResolvedValue({ status: 204 })
     await openSaved()
     confirmMock.mockResolvedValueOnce(false)
-    await wrapper.get('[data-test="my-template-7"] [data-test="my-template-delete"]').trigger('click'); await flushPromises()
+    await wrapper.get(`[data-test="my-template-${TEAPOT}"] [data-test="my-template-delete"]`).trigger('click'); await flushPromises()
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ danger: true, confirmText: 'Delete' })); expect(api.delete).not.toHaveBeenCalled()
     confirmMock.mockResolvedValueOnce(true)
-    await wrapper.get('[data-test="my-template-7"] [data-test="my-template-delete"]').trigger('click'); await flushPromises()
-    expect(api.delete).toHaveBeenCalledWith('/video/templates/7/')
-    expect(wrapper.find('[data-test="my-template-7"]').exists()).toBe(false)
+    await wrapper.get(`[data-test="my-template-${TEAPOT}"] [data-test="my-template-delete"]`).trigger('click'); await flushPromises()
+    expect(api.delete).toHaveBeenCalledWith(`/video/templates/${TEAPOT}/`)
+    expect(wrapper.find(`[data-test="my-template-${TEAPOT}"]`).exists()).toBe(false)
   })
   it('a template that is no longer this person\'s (404) leaves the list with a message', async () => {
     api.patch.mockRejectedValue(refused(404, 'not_found', 'Not found.'))
     await openSaved()
-    await wrapper.get('[data-test="my-template-3"] [data-test="my-template-rename"]').trigger('click')
-    await wrapper.get('[data-test="my-template-3"] form').trigger('submit'); await flushPromises()
-    expect(wrapper.find('[data-test="my-template-3"]').exists()).toBe(false)
+    await wrapper.get(`[data-test="my-template-${CALM}"] [data-test="my-template-rename"]`).trigger('click')
+    await wrapper.get(`[data-test="my-template-${CALM}"] form`).trigger('submit'); await flushPromises()
+    expect(wrapper.find(`[data-test="my-template-${CALM}"]`).exists()).toBe(false)
     expect(wrapper.get('[data-test="my-template-list-error"]').text()).toBe('This template is no longer on your account.')
   })
   it('says how to make one when there are none, and shows a load failure with Try again', async () => {

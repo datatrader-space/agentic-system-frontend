@@ -385,6 +385,7 @@ import { useFileSearch } from '@/composables/useFileSearch'
 import { mentionedPaths } from '@/utils/codeMentions'
 import { t, tn } from './messages'
 import { lazyComponent } from '@/utils/lazyComponent'
+import { isPublicId } from '@/utils/publicId'
 import { BACKGROUND_TASKS, createBackgroundTasks, counts as bgCountsOf, startCardsByMessage } from '@/stores/useBackgroundTasks'
 // The share sheet is its own chunk, fetched when a share is first opened.
 const ShareModal = lazyComponent(() => import('@/components/chat/ShareModal.vue'), { showLoading: false })
@@ -712,7 +713,7 @@ let lastCodeContext = null
 const mentionQuery = computed(() => mentionText.value || '')
 const {
   items: mentionItems, found: mentionFound, busy: mentionBusy, error: mentionError, reset: resetMentionSearch,
-} = useFileSearch({ systemId: () => Number(props.systemId), repoId: () => Number(props.repoId), text: mentionQuery })
+} = useFileSearch({ systemId: () => String(props.systemId), repoId: () => String(props.repoId), text: mentionQuery })
 const mentionOpen = computed(() => mentionText.value !== null)
 const mentionSuggestions = computed(() => mentionItems.value.map((f) => {
   const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''
@@ -1022,8 +1023,13 @@ function saveTabs() {
                                                        active: chat.conversationId || null }))
   } catch { /* private window: the tabs are not remembered */ }
 }
+// A chat kept from before ADM-1452 is named by a number, which names nothing now: it is dropped, never opened.
 function readSavedTabs() {
-  try { return JSON.parse(localStorage.getItem(TABS_KEY()) || 'null') } catch { return null }
+  let saved = null
+  try { saved = JSON.parse(localStorage.getItem(TABS_KEY()) || 'null') } catch { return null }
+  if (!saved || typeof saved !== 'object') return null
+  return { ...saved, ids: (Array.isArray(saved.ids) ? saved.ids : []).filter(isPublicId),
+           active: isPublicId(saved.active) ? saved.active : null }
 }
 // The first message of a new tab gives it its conversation id.
 watch(() => chat.conversationId, (id) => {
@@ -1131,7 +1137,7 @@ async function openConversation(c) {
   if (c.title || c.last_message) rememberTitles([c])
   if (String(c.id) === String(chat.conversationId)) return
   await chat.openConversation(c.id)
-  chat.repoId = Number(props.repoId)                     // a chat of this project stays on this project's socket
+  chat.repoId = String(props.repoId)                     // a chat of this project stays on this project's socket
   if (agentId.value) chat.selectedAgentId = String(agentId.value)
   scrollDown()
 }
@@ -1304,8 +1310,9 @@ async function loadAgent() {
 onMounted(() => {
   previous = { repoId: chat.repoId, agentId: chat.selectedAgentId }
   chat.reset()
-  chat.repoId = Number(props.repoId)
-  chat.newChatRepoId = Number(props.repoId)
+  chat.repoId = String(props.repoId)
+  chat.newChatRepoId = String(props.repoId)
+
   chat.setTurnMode('work')                 // the Coding Agent's project chats work by default; the person may pick Chat
   chat.surfaceHandler = onProjectFrame
   chat.parkedFrameHandler = onParkedFrame

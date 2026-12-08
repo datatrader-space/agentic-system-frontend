@@ -9,6 +9,7 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(), confirmState: { o
 vi.mock('@/composables/useNotify', () => ({ notify: { info: vi.fn(), error: vi.fn() } }))
 import BottomPanel from './BottomPanel.vue'
 import { BACKGROUND_TASKS, createBackgroundTasks } from '@/stores/useBackgroundTasks'
+const REPO = '00000000-0000-4000-8000-000000000016'
 
 const stubs = { TerminalPanel: true, PreviewPanel: true, ProblemsPanel: true, DebugConsole: true }
 const tasks = [
@@ -20,7 +21,7 @@ const tasks = [
 
 describe('the Background tab', () => {
   it('is not there when the page gives no background tasks', () => {
-    const w = mount(BottomPanel, { props: { repoId: 16, ready: true }, global: { stubs } })
+    const w = mount(BottomPanel, { props: { repoId: REPO, ready: true }, global: { stubs } })
     expect(w.findAll('.bp-tab-t').map((t) => t.text()).some((x) => x.startsWith('Background'))).toBe(false)
     w.unmount()
   })
@@ -29,7 +30,7 @@ describe('the Background tab', () => {
     const ctl = createBackgroundTasks({ api: { list: () => Promise.resolve({ data: { tasks } }), stop: vi.fn() } })
     ctl.setConversation('77')
     await flushPromises()
-    const w = mount(BottomPanel, { props: { repoId: 16, ready: true }, global: { stubs, provide: { [BACKGROUND_TASKS]: ctl } } })
+    const w = mount(BottomPanel, { props: { repoId: REPO, ready: true }, global: { stubs, provide: { [BACKGROUND_TASKS]: ctl } } })
     const tab = w.findAll('.bp-tab').find((t) => t.find('.bp-tab-t').text().startsWith('Background'))
     expect(tab.find('.bp-tab-t').text()).toBe('Background (2 running)')
     expect(w.findAll('.bp-tab-t').map((t) => t.text())).not.toContain('Tasks')

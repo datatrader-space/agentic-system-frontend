@@ -8,8 +8,10 @@ vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), p
 import api from '../../services/api'
 import OrgSsoSettings from './OrgSsoSettings.vue'
 
-const domain = { id: 4, domain: 'acme.com', verified: false, verified_at: null, txt_name: '_aadml-verification.acme.com', txt_value: 'aadml-verification=abc', last_error: '' }
-const conn = { id: 5, protocol: 'oidc', name: 'Acme Okta', slug: 'acme-okta', enabled: true, enforced: false, default_role: 'member', issuer_url: 'https://acme.okta.com', client_id: 'cid', has_client_secret: true, redirect_uri: 'https://aadml.com/api/auth/sso/oidc/acme-okta/login/callback/' }
+const DOMAIN = '00000000-0000-4000-8000-000000000004'
+const CONN = '00000000-0000-4000-8000-000000000005'
+const domain = { id: DOMAIN, domain: 'acme.com', verified: false, verified_at: null, txt_name: '_aadml-verification.acme.com', txt_value: 'aadml-verification=abc', last_error: '' }
+const conn = { id: CONN, protocol: 'oidc', name: 'Acme Okta', slug: 'acme-okta', enabled: true, enforced: false, default_role: 'member', issuer_url: 'https://acme.okta.com', client_id: 'cid', has_client_secret: true, redirect_uri: 'https://aadml.com/api/auth/sso/oidc/acme-okta/login/callback/' }
 function route(url) {
   if (url.endsWith('/domains/')) return Promise.resolve({ data: { domains: [domain] } })
   if (url.endsWith('/sso/')) return Promise.resolve({ data: { connections: [conn] } })
@@ -24,7 +26,7 @@ describe('OrgSsoSettings', () => {
     const w = mount(OrgSsoSettings, { props: { orgSlug: 'acme' } }); await flushPromises()
     expect(w.text()).toContain('_aadml-verification.acme.com'); expect(w.text()).toContain('aadml-verification=abc')
     await w.get('[data-test="sso-verify"]').trigger('click'); await flushPromises()
-    expect(api.post.mock.calls[0][0]).toBe('/v2/orgs/acme/domains/4/verify/')
+    expect(api.post.mock.calls[0][0]).toBe(`/v2/orgs/acme/domains/${DOMAIN}/verify/`)
     expect(w.text()).toContain('acme.com is verified.')
   })
 
@@ -36,7 +38,7 @@ describe('OrgSsoSettings', () => {
     expect(w.get('input[type="password"]').attributes('placeholder')).toContain('Leave blank to keep it')
     await w.get('[data-test="sso-form"]').trigger('submit'); await flushPromises()
     const body = api.patch.mock.calls[0][1]
-    expect(api.patch.mock.calls[0][0]).toBe('/v2/orgs/acme/sso/5/')
+    expect(api.patch.mock.calls[0][0]).toBe(`/v2/orgs/acme/sso/${CONN}/`)
     expect(body).not.toHaveProperty('client_secret')
     expect(body.issuer_url).toBe('https://acme.okta.com')
   })

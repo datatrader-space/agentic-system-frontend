@@ -18,16 +18,20 @@ import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import ChatBranchesSection from './ChatBranchesSection.vue'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT_77 = '00000000-0000-4000-8000-000000000077'
+const CHAT_78 = '00000000-0000-4000-8000-000000000078'
 
 const wt = (over = {}) => ({
-  chat_id: 77, chat_title: 'Add the cart', chat_exists: true, branch: 'aadml/chat-77', base: 'main', sha: 'abc',
+  chat_id: CHAT_77, chat_title: 'Add the cart', chat_exists: true, branch: 'aadml/chat-77', base: 'main', sha: 'abc',
   ahead: 2, behind: 0, present: true, changes: 0, active: true, working: false, has_work: true, ...over,
 })
 const list = (items) => ({ data: { worktrees: items, count: items.length, into: 'main' } })
 const refusal = (data) => ({ response: { status: 409, data } })
 
 async function mountSection() {
-  const w = mount(ChatBranchesSection, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+  const w = mount(ChatBranchesSection, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -45,10 +49,10 @@ describe('Chats’ branches', () => {
   })
 
   it('lists each chat with its branch and what it holds, and hands the list to the chat tabs', async () => {
-    api.getChatWorktrees.mockResolvedValue(list([wt(), wt({ chat_id: 78, chat_title: '', chat_exists: false, branch: 'aadml/chat-78',
+    api.getChatWorktrees.mockResolvedValue(list([wt(), wt({ chat_id: CHAT_78, chat_title: '', chat_exists: false, branch: 'aadml/chat-78',
       ahead: 0, behind: 3, changes: 1, working: true })]))
     const w = await mountSection()
-    expect(api.getChatWorktrees).toHaveBeenCalledWith(5, 4)
+    expect(api.getChatWorktrees).toHaveBeenCalledWith(SYSTEM, REPO)
     const rows = w.findAll('.cbs-item')
     expect(rows[0].text()).toContain('Add the cart')
     expect(rows[0].text()).toContain('aadml/chat-77')
@@ -56,27 +60,27 @@ describe('Chats’ branches', () => {
     expect(rows[1].text()).toContain('A deleted chat')
     expect(rows[1].text()).toContain('3 behind main · 1 change not committed')
     expect(rows[1].find('[data-test="cbs-working"]').exists()).toBe(true)
-    expect(w.find('[data-test="cbs-merge-78"]').attributes('disabled')).toBeDefined()
-    expect(w.find('[data-test="cbs-discard-78"]').attributes('disabled')).toBeDefined()
+    expect(w.find(`[data-test="cbs-merge-${CHAT_78}"]`).attributes('disabled')).toBeDefined()
+    expect(w.find(`[data-test="cbs-discard-${CHAT_78}"]`).attributes('disabled')).toBeDefined()
     expect(w.emitted('branches')[0][0]).toHaveLength(2)
   })
 
   it('opens a chat’s changes from its own copy (chat=), and a file as that chat’s diff', async () => {
-    api.getSourceControlStatus.mockResolvedValue({ data: { chat_id: 77, changes: [{ path: 'cart.ts', status: 'modified' }], untracked: [] } })
+    api.getSourceControlStatus.mockResolvedValue({ data: { chat_id: CHAT_77, changes: [{ path: 'cart.ts', status: 'modified' }], untracked: [] } })
     const w = await mountSection()
     await w.find('.cbs-open').trigger('click')
     await flushPromises()
-    expect(api.getSourceControlStatus).toHaveBeenCalledWith(5, 4, { chat: 77 })
+    expect(api.getSourceControlStatus).toHaveBeenCalledWith(SYSTEM, REPO, { chat: CHAT_77 })
     await w.find('.cbs-file').trigger('click')
-    expect(w.emitted('open-diff')[0][0]).toEqual({ path: 'cart.ts', status: 'modified', chat: '77', chatLabel: 'aadml/chat-77' })
+    expect(w.emitted('open-diff')[0][0]).toEqual({ path: 'cart.ts', status: 'modified', chat: CHAT_77, chatLabel: 'aadml/chat-77' })
   })
 
   it('merges a chat’s branch and reads the shared copy again', async () => {
     api.mergeChatWorktree.mockResolvedValue({ data: { merged: true } })
     const w = await mountSection()
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT_77}"]`).trigger('click')
     await flushPromises()
-    expect(api.mergeChatWorktree).toHaveBeenCalledWith(5, 4, 77, undefined)
+    expect(api.mergeChatWorktree).toHaveBeenCalledWith(SYSTEM, REPO, CHAT_77, undefined)
     expect(notify.success).toHaveBeenCalledWith('Merged aadml/chat-77 into main')
     expect(w.emitted('changed')).toBeTruthy()
   })
@@ -85,7 +89,7 @@ describe('Chats’ branches', () => {
     api.getChatWorktrees.mockResolvedValue(list([wt({ changes: 3 })]))
     api.mergeChatWorktree.mockResolvedValue({ data: { merged: true } })
     const w = await mountSection()
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT_77}"]`).trigger('click')
     expect(api.mergeChatWorktree).not.toHaveBeenCalled()
     await w.find('form').trigger('submit')                     // empty: refused in words, nothing sent
     expect(api.mergeChatWorktree).not.toHaveBeenCalled()
@@ -93,13 +97,13 @@ describe('Chats’ branches', () => {
     await w.find('[data-test="cbs-message"]').setValue('Add the cart')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(api.mergeChatWorktree).toHaveBeenCalledWith(5, 4, 77, 'Add the cart')
+    expect(api.mergeChatWorktree).toHaveBeenCalledWith(SYSTEM, REPO, CHAT_77, 'Add the cart')
   })
 
   it('CHAT_HAS_CHANGES from the server opens the message box', async () => {
     api.mergeChatWorktree.mockRejectedValue(refusal({ code: 'CHAT_HAS_CHANGES', error: 'x' }))
     const w = await mountSection()
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT_77}"]`).trigger('click')
     await flushPromises()
     expect(w.find('[data-test="cbs-message"]').exists()).toBe(true)
   })
@@ -107,22 +111,22 @@ describe('Chats’ branches', () => {
   it.each([
     [{ code: 'CHAT_WORKING' }, 'The chat is working. Try when it stops.'],
     [{ code: 'NOTHING_TO_MERGE' }, 'Nothing to merge: main already has everything on this branch.'],
-    [{ code: 'BUSY', held_by: { chat_id: 78, chat_title: 'Fix the footer', person: 'Sam', step: 'merged', since: '' } },
+    [{ code: 'BUSY', held_by: { chat_id: CHAT_78, chat_title: 'Fix the footer', person: 'Sam', step: 'merged', since: '' } },
       'Another chat\'s branch is being merged ("Fix the footer", Sam). Try when it ends.'],
   ])('a merge refused (%o) says why in words', async (data, words) => {
     api.mergeChatWorktree.mockRejectedValue(refusal(data))
     const w = await mountSection()
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT_77}"]`).trigger('click')
     await flushPromises()
-    expect(w.find('[data-test="cbs-note-77"]').text()).toBe(words)
+    expect(w.find(`[data-test="cbs-note-${CHAT_77}"]`).text()).toBe(words)
   })
 
   it('MERGE_CONFLICT names the files and points to the shared copy’s Mark resolved / Commit / Abort merge', async () => {
     api.mergeChatWorktree.mockRejectedValue(refusal({ code: 'MERGE_CONFLICT', conflicts: ['cart.ts', { path: 'app.ts' }] }))
     const w = await mountSection()
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT_77}"]`).trigger('click')
     await flushPromises()
-    const note = w.find('[data-test="cbs-note-77"]').text()
+    const note = w.find(`[data-test="cbs-note-${CHAT_77}"]`).text()
     expect(note).toContain('2 files changed on both sides: cart.ts, app.ts')
     expect(note).toContain('Mark resolved and Commit, or Abort merge')
     expect(w.emitted('merge-conflict')[0][0]).toEqual({ branch: 'aadml/chat-77', conflicts: ['cart.ts', 'app.ts'] })
@@ -133,7 +137,7 @@ describe('Chats’ branches', () => {
     api.getChatWorktrees.mockResolvedValue(list([wt({ changes: 1, ahead: 2 })]))
     confirm.mockResolvedValueOnce(false)
     const w = await mountSection()
-    await w.find('[data-test="cbs-discard-77"]').trigger('click')
+    await w.find(`[data-test="cbs-discard-${CHAT_77}"]`).trigger('click')
     await flushPromises()
     const asked = confirm.mock.calls[0][0]
     expect(asked.danger).toBe(true)
@@ -144,18 +148,18 @@ describe('Chats’ branches', () => {
   it('Discard confirmed deletes the chat’s copy; its refusals are said in words', async () => {
     api.discardChatWorktree.mockResolvedValueOnce({ data: {} })
     const w = await mountSection()
-    await w.find('[data-test="cbs-discard-77"]').trigger('click')
+    await w.find(`[data-test="cbs-discard-${CHAT_77}"]`).trigger('click')
     await flushPromises()
-    expect(api.discardChatWorktree).toHaveBeenCalledWith(5, 4, 77)
+    expect(api.discardChatWorktree).toHaveBeenCalledWith(SYSTEM, REPO, CHAT_77)
     expect(notify.success).toHaveBeenCalledWith('Discarded aadml/chat-77')
 
     api.discardChatWorktree.mockRejectedValueOnce(refusal({ code: 'CHAT_WORKING' }))
-    await w.find('[data-test="cbs-discard-77"]').trigger('click')
+    await w.find(`[data-test="cbs-discard-${CHAT_77}"]`).trigger('click')
     await flushPromises()
-    expect(w.find('[data-test="cbs-note-77"]').text()).toBe('The chat is working. Try when it stops.')
+    expect(w.find(`[data-test="cbs-note-${CHAT_77}"]`).text()).toBe('The chat is working. Try when it stops.')
 
     api.discardChatWorktree.mockRejectedValueOnce(refusal({ code: 'NO_WORKTREE' }))
-    await w.find('[data-test="cbs-discard-77"]').trigger('click')
+    await w.find(`[data-test="cbs-discard-${CHAT_77}"]`).trigger('click')
     await flushPromises()
     expect(notify.success).toHaveBeenCalledWith('This chat has no copy of its own any more.')
   })
@@ -167,19 +171,19 @@ describe('Chats’ branches: a pull request from a chat’s branch (ADM-1327)', 
       .mockResolvedValueOnce({ status: 200, data: { url: 'https://github.com/a/b/pull/8', existing: false } })
     api.getChatWorktrees.mockResolvedValue(list([wt({ branch: 'lets-code/77', own_branch: true, on_remote: false, unpushed: 2 })]))
     const w = await mountSection()
-    await w.find('[data-test="cbs-open-pr-77"]').trigger('click')
+    await w.find(`[data-test="cbs-open-pr-${CHAT_77}"]`).trigger('click')
     await flushPromises()
     expect(api.post.mock.calls.map((c) => [c[0], c[2]])).toEqual([
-      ['/systems/5/repositories/4/source-control/push/', { params: { chat: 77 } }],
-      ['/systems/5/repositories/4/source-control/pull-request/', { params: { chat: 77 } }]])
+      [`/systems/${SYSTEM}/repositories/${REPO}/source-control/push/`, { params: { chat: CHAT_77 } }],
+      [`/systems/${SYSTEM}/repositories/${REPO}/source-control/pull-request/`, { params: { chat: CHAT_77 } }]])
     expect(notify.success).toHaveBeenCalledWith('Opened a pull request from lets-code/77')
 
     api.getChatWorktrees.mockResolvedValue(list([wt({ branch: 'lets-code/77', pull_request_url: 'https://github.com/a/b/pull/8',
       preview: { state: 'READY', url: 'https://w-git.vercel.app' } })]))
     await w.vm.refresh()
     await flushPromises()
-    expect(w.find('[data-test="cbs-open-pr-77"]').exists()).toBe(false)
-    expect(w.find('[data-test="cbs-pr-link-77"]').attributes('href')).toBe('https://github.com/a/b/pull/8')
-    expect(w.find('[data-test="cbs-preview-link-77"]').attributes('href')).toBe('https://w-git.vercel.app')
+    expect(w.find(`[data-test="cbs-open-pr-${CHAT_77}"]`).exists()).toBe(false)
+    expect(w.find(`[data-test="cbs-pr-link-${CHAT_77}"]`).attributes('href')).toBe('https://github.com/a/b/pull/8')
+    expect(w.find(`[data-test="cbs-preview-link-${CHAT_77}"]`).attributes('href')).toBe('https://w-git.vercel.app')
   })
 })

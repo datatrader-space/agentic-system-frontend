@@ -113,7 +113,8 @@ export function nodeBadge(type, data, { modelLabel = null } = {}) {
   if (type === 'agent.run') {
     // The workflows the step gives its agent (ADM-1399), counted on the chip.
     const n = Array.isArray(d.workflows) ? d.workflows.length : 0
-    const who = d.agent_source === 'here' ? 'Built here' : (d.agent_name || `Agent #${d.agent_id}`)
+    const who = d.agent_source === 'here' ? 'Built here' : (d.agent_name || 'Unnamed agent')
+
     return { text: n ? `${who} · ${n} workflow${n === 1 ? '' : 's'}` : who, needsSetup: false }
   }
   if (type === 'logic.condition') return { text: 'true / false', needsSetup: false }

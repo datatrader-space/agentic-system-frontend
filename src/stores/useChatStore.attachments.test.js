@@ -5,11 +5,13 @@ import api from '../services/api'
 
 vi.mock('../services/api', () => ({
   default: {
-    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: 1 } })),
+    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: '00000000-0000-4000-8000-000000000001' } })),
     startAgentChat: vi.fn(),
     getAgents: vi.fn(() => Promise.resolve({ data: [] })),
   },
 }))
+
+const AGENT = '00000000-0000-4000-8000-000000000007'
 
 // node test env has no object-URL impl
 beforeEach(() => {
@@ -44,14 +46,14 @@ describe('useChatStore — attachments', () => {
     const sendMessage = vi.fn()
     chat._conn = { sendMessage }
     chat.conversationId = 'c1'
-    chat.selectedAgentId = 7
+    chat.selectedAgentId = AGENT
     chat.addAttachments([imgFile('a.png'), imgFile('b.png')])
 
     await chat.sendMessage('look at these')
 
     expect(api.uploadConversationFile).toHaveBeenCalledTimes(2)
     expect(api.uploadConversationFile).toHaveBeenNthCalledWith(1, 'c1', expect.objectContaining({ name: 'a.png' }))
-    expect(sendMessage).toHaveBeenCalledWith('look at these', 7, null,
+    expect(sendMessage).toHaveBeenCalledWith('look at these', AGENT, null,
       expect.objectContaining({ attachmentIds: expect.any(Array), clientMessageId: expect.any(String) }))
     expect(chat.pendingAttachments).toHaveLength(0)
     // the user bubble keeps the attachment previews
@@ -64,13 +66,13 @@ describe('useChatStore — attachments', () => {
     const sendMessage = vi.fn()
     chat._conn = { sendMessage }
     chat.conversationId = 'c1'
-    chat.selectedAgentId = 7
+    chat.selectedAgentId = AGENT
     chat.addAttachments([imgFile('a.png')])
 
     await chat.sendMessage('')
 
     expect(api.uploadConversationFile).toHaveBeenCalledTimes(1)
-    expect(sendMessage).toHaveBeenCalledWith('', 7, null,
+    expect(sendMessage).toHaveBeenCalledWith('', AGENT, null,
       expect.objectContaining({ attachmentIds: expect.any(Array), clientMessageId: expect.any(String) }))
   })
 

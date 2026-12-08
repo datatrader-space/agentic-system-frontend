@@ -111,10 +111,7 @@ const agent = defineModel('agent', { type: Object, required: true })
 // (ADM-1418, AgentProfileSerializer: "the active workspace only"), so the field only shows it, as a label, never a
 // picker (frontend CLAUDE.md: no workspace picker outside the switcher).
 const workspaces = ref([])
-const activeWorkspaceId = (() => {
-  const raw = getActiveWorkspaceId()
-  return raw && /^\d+$/.test(raw) ? Number(raw) : null
-})()
+const activeWorkspaceId = getActiveWorkspaceId() || null   // the workspace's UUID (ADM-1452), or none
 if (props.isNew && agent.value.workspace == null && activeWorkspaceId !== null) agent.value.workspace = activeWorkspaceId
 const selectedWorkspace = ref(agent.value.workspace ?? null)
 const workspaceChoices = computed(() => workspaces.value.filter((w) => w.id === selectedWorkspace.value))

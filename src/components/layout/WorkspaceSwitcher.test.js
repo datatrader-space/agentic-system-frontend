@@ -12,6 +12,9 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: actions.push }) }))
 vi.mock('../../services/tenancyApi', () => ({ default: actions }))
 vi.mock('../../composables/useNotify', () => ({ notify: { error: vi.fn() } }))
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
+const ORG = '00000000-0000-4000-8000-000000000001'
+const WS_DEFAULT = '00000000-0000-4000-8000-000000000010'
+const WS_SUPPORT = '00000000-0000-4000-8000-000000000011'
 let wrapper
 const popup = () => document.querySelector('.ws-dropdown')
 const button = label => [...popup().querySelectorAll('button')].find(el => el.textContent.trim().includes(label))
@@ -25,7 +28,7 @@ async function render(rect = { left: 16, right: 212, top: 72, bottom: 118, width
 beforeEach(() => {
   vi.stubGlobal('requestIdleCallback', vi.fn(() => 1))
   state.loading.value = false; state.error.value = null
-  state.myOrgs.value = [{ id: 1, slug: 'example-team', name: 'team-administrator@example.test', is_personal: true, my_role: 'owner', workspaces: [{ id: 10, name: 'Default', member_count: 1 }, { id: 11, name: 'Customer support workspace', member_count: 12 }] }]
+  state.myOrgs.value = [{ id: ORG, slug: 'example-team', name: 'team-administrator@example.test', is_personal: true, my_role: 'owner', workspaces: [{ id: WS_DEFAULT, name: 'Default', member_count: 1 }, { id: WS_SUPPORT, name: 'Customer support workspace', member_count: 12 }] }]
   // There is always an active workspace (ADM-1418): the personal org's Default here.
   state.activeWorkspace.value = state.myOrgs.value[0].workspaces[0]; state.activeOrg.value = state.myOrgs.value[0]
 })
@@ -66,7 +69,7 @@ describe('workspace switcher popover', () => {
     button('Customer support workspace').click()
     await flushPromises()
     // The switch itself reloads into the new workspace (useWorkspace); the router is not used for it.
-    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: '/workspace/11' })
+    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/workspace/${WS_SUPPORT}` })
     expect(actions.push).not.toHaveBeenCalled()
     expect(popup()).toBeNull()
     expect(state.myOrgs.value[0].workspaces).toHaveLength(2)
@@ -126,7 +129,7 @@ describe('workspace switcher popover', () => {
     expect(popup().classList.contains('ws-dropdown--dark')).toBe(false)
     button('Customer support workspace').click(); await flushPromises()
     // The switch reloads into the workspace's page through switchWorkspace's `to`, never router.push.
-    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: '/workspace/11' })
+    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/workspace/${WS_SUPPORT}` })
     expect(actions.push).not.toHaveBeenCalled()
   })
 

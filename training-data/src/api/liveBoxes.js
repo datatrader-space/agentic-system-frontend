@@ -116,7 +116,7 @@ export function openLiveResults(streamId, { onFrame, onState = () => {}, fetchTo
       return;
     }
     if (closed) return;
-    if (!/^\/ws\/training\/stream\/[1-9][0-9]{0,11}\/$/.test(String(first?.socket || ''))) { onState('refused'); return; }
+    if (!/^\/ws\/training\/stream\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/$/i.test(String(first?.socket || ''))) { onState('refused'); return; }   // the stream's UUID (ADM-1452)
     socket = new Socket(socketUrl(first.socket));        // in the active workspace (ADM-1418): the server checks it
     socket.onopen = () => { socket.send(JSON.stringify({ token: first.token })); };
     socket.onmessage = (event) => {

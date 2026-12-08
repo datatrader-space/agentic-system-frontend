@@ -2,10 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-const { notify, addDocumentUrl, getDocumentSource } = vi.hoisted(() => ({
+const { notify, addDocumentUrl, getDocumentSource, SOURCE, AGENT } = vi.hoisted(() => ({
+  SOURCE: '00000000-0000-4000-8000-000000000001',
+  AGENT: '00000000-0000-4000-8000-000000000042',
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
-  addDocumentUrl: vi.fn(() => Promise.resolve({ data: { id: 1, source_name: 'x', source_type: 'url', status: 'queued' } })),
-  getDocumentSource: vi.fn(() => Promise.resolve({ data: { id: 1, status: 'ready', source_name: 'x' } })),
+  addDocumentUrl: vi.fn(() => Promise.resolve({ data: { id: SOURCE, source_name: 'x', source_type: 'url', status: 'queued' } })),
+  getDocumentSource: vi.fn(() => Promise.resolve({ data: { id: SOURCE, status: 'ready', source_name: 'x' } })),
 }))
 vi.mock('@/composables/useNotify', () => ({ notify }))
 vi.mock('../../services/api', () => ({ default: { addDocumentUrl, getDocumentSource } }))
@@ -24,11 +26,11 @@ describe('AddDocumentUrl', () => {
   })
 
   it('submits a valid URL with scope + agent id', async () => {
-    const w = mount(AddDocumentUrl, { props: { agentId: 42, scope: 'agent_knowledge' }, global: { stubs } })
+    const w = mount(AddDocumentUrl, { props: { agentId: AGENT, scope: 'agent_knowledge' }, global: { stubs } })
     await w.find('[data-test="adu-input"]').setValue('https://example.com/doc.pdf')
     await w.find('[data-test="adu-submit"]').trigger('click')
     await flushPromises()
-    expect(addDocumentUrl).toHaveBeenCalledWith({ url: 'https://example.com/doc.pdf', scope: 'agent_knowledge', agent_id: 42 })
+    expect(addDocumentUrl).toHaveBeenCalledWith({ url: 'https://example.com/doc.pdf', scope: 'agent_knowledge', agent_id: AGENT })
     expect(w.emitted('added')).toBeTruthy()
   })
 

@@ -5,9 +5,12 @@ import { describe, expect, it } from 'vitest'
 import {
   ENCRYPTION_NOTE, buildPayload, connectionErrorText, defaultPort, emptyForm, formFromProjection, formProblems, lastTestState, normalizeOptions,
 } from './databaseConnectionForm'
+const CONNECTION = '00000000-0000-4000-8000-000000000007'
+const MONGO_CONNECTION = '00000000-0000-4000-8000-000000000002'
+const WORKSPACE = '00000000-0000-4000-8000-000000000004'
 
 const ownerProjection = {
-  id: 7, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', encryption: 'verified',
+  id: CONNECTION, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', encryption: 'verified',
   host: 'db.example.com', port: 5432, database: 'shop', username: 'reader', has_password: true, has_uri: false,
   ssh: { enabled: true, host: 'bastion.example.com', port: 22, username: 'ops', has_private_key: true, has_key_passphrase: false, has_password: false,
     host_key_fingerprint: 'SHA256:abc', host_key_type: 'ssh-ed25519', host_key_pinned_at: '2026-11-25T08:00:00Z' },
@@ -24,8 +27,8 @@ describe('a new connection', () => {
 
   it('sends the engine, the workspace and a typed password', () => {
     const f = { ...emptyForm('postgres'), name: ' Orders ', host: 'db.example.com', database: 'shop', username: 'reader', password: 's3cret' }
-    expect(buildPayload(f, { workspace: 4 })).toEqual({
-      name: 'Orders', engine: 'postgres', workspace: 4, ca_certificate: '', access: 'read_only',
+    expect(buildPayload(f, { workspace: WORKSPACE })).toEqual({
+      name: 'Orders', engine: 'postgres', workspace: WORKSPACE, ca_certificate: '', access: 'read_only',
       host: 'db.example.com', port: 5432, database: 'shop', username: 'reader', password: 's3cret',
     })
   })
@@ -77,7 +80,7 @@ describe('an existing connection', () => {
   it('a MongoDB connection string is a secret too', () => {
     const f = { ...emptyForm('mongodb'), name: 'M', uri: 'mongodb+srv://u:p@c.example.net/' }
     expect(buildPayload(f)).toMatchObject({ engine: 'mongodb', uri: 'mongodb+srv://u:p@c.example.net/' })
-    const saved = formFromProjection({ id: 2, name: 'M', engine: 'mongodb', has_uri: true })
+    const saved = formFromProjection({ id: MONGO_CONNECTION, name: 'M', engine: 'mongodb', has_uri: true })
     expect(saved.uri).toBe('')
     expect(formProblems(saved, { editing: true })).toEqual({})
     expect(buildPayload(saved, { editing: true })).not.toHaveProperty('uri')

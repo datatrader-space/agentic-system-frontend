@@ -25,6 +25,7 @@ vi.mock('../../composables/useVoiceInput', () => ({
 
 import ChatComposer from './ChatComposer.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT = '00000000-0000-4000-8000-000000000007'
 
 const stubs = {
   AgentModePicker: { template: '<div class="mode-stub" />' },
@@ -35,7 +36,7 @@ const stubs = {
 }
 
 const mountC = (props = {}) =>
-  mount(ChatComposer, { props: { agentId: 7, conversationId: 'c1', ...props }, global: { stubs } })
+  mount(ChatComposer, { props: { agentId: AGENT, conversationId: 'c1', ...props }, global: { stubs } })
 
 const openMenu = async (w) => {
   await w.find('[data-test="composer-plus"]').trigger('click')

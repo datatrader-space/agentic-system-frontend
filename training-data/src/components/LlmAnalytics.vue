@@ -80,7 +80,7 @@ async function start() {
 async function setUpJudge() {
   busy.value = true; error.value = ''; told.value = '';
   try {
-    await llmApi.setUpJudge(props.project.ref, { llm_model: Number(judgeForm.value.model), rubric: judgeForm.value.rubric });
+    await llmApi.setUpJudge(props.project.ref, { llm_model: judgeForm.value.model, rubric: judgeForm.value.rubric });
     judgeForm.value.open = false;
     told.value = 'The judge is set up. It is calibrated at the start of the first evaluation it marks.';
     await load();

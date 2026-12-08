@@ -7,11 +7,13 @@ import { useChatStore } from './useChatStore'
 
 vi.mock('../services/api', () => ({
   default: {
-    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: 1 } })),
+    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: '00000000-0000-4000-8000-000000000001' } })),
     startAgentChat: vi.fn(),
     getAgents: vi.fn(() => Promise.resolve({ data: [] })),
   },
 }))
+
+const AGENT = '00000000-0000-4000-8000-000000000007'
 
 beforeEach(() => {
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} })
@@ -23,8 +25,8 @@ const armed = () => {
   const chat = useChatStore()
   const sendMessage = vi.fn()
   chat.conversationId = 'c1'
-  chat.selectedAgentId = 7
-  chat.agents = [{ id: 7, name: 'Researcher' }]
+  chat.selectedAgentId = AGENT
+  chat.agents = [{ id: AGENT, name: 'Researcher' }]
   chat._conn = { sendMessage, isOpen: true, setConversation: vi.fn() }
   return { chat, sendMessage }
 }
@@ -69,7 +71,7 @@ describe('chatService — the payload keys the backend reads', () => {
     const sent = []
     svc._send = (p) => sent.push(p)
     svc.conversationId = 'c1'
-    svc.sendMessage('go', 7, null, { researchMode: true, researchDepth: 'quick' })
+    svc.sendMessage('go', AGENT, null, { researchMode: true, researchDepth: 'quick' })
     expect(sent[0]).toMatchObject({ research_mode: true, research_depth: 'quick' })
   })
 
@@ -79,7 +81,7 @@ describe('chatService — the payload keys the backend reads', () => {
     const sent = []
     svc._send = (p) => sent.push(p)
     svc.conversationId = 'c1'
-    svc.sendMessage('go', 7, null, {})
+    svc.sendMessage('go', AGENT, null, {})
     expect('research_mode' in sent[0] && sent[0].research_mode !== undefined).toBe(false)
     expect(sent[0].research_depth).toBeUndefined()
   })

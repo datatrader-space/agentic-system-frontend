@@ -6,6 +6,8 @@
 // AADML and charged per image; every other model runs where it runs (agentic-docs/FIND_OBJECTS_AND_OWN_CLASSES_PLAN.md
 // section 10).
 
+import { isUuid } from './ids.js';
+
 //: The order the makers are shown in. A maker not named here comes after these, by name.
 const MAKER_ORDER = ['OpenAI', 'Google', 'Meta', 'AADML', 'My Models'];
 
@@ -22,16 +24,17 @@ export function reasonOnly(text) {
     .trim();
 }
 
-// A published frame workflow (ADM-1448 Phase 5, backend workflow_label.sources: id ``wf<id>``, tab ``workflows``,
+// A published frame workflow (ADM-1448 Phase 5, backend workflow_label.sources: id ``wf<the workflow's UUID>``, tab ``workflows``,
 // ``workflow: {id, name, version}``, ``price_usd``). Each workflow is its own row: its ``family`` ("Workflows") names the
 // group, so it is not the row's name (two workflows would otherwise be one row).
 export function isWorkflowSource(source) {
-  return !!source?.workflow && /^wf\d+$/.test(String(source?.id || ''));
+  const id = String(source?.id || '');
+  return !!source?.workflow && id.startsWith('wf') && isUuid(id.slice(2));
 }
 
 export function familyOf(source) {
   if (!source) return '';
-  if (isWorkflowSource(source)) return source.name || `Workflow ${source.workflow.id}`;
+  if (isWorkflowSource(source)) return source.name || 'A workflow';
   if (source.family) return source.family;
   return `${source.mode ? `${source.mode}: ` : ''}${source.name}`;
 }

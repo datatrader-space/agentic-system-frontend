@@ -20,6 +20,9 @@ vi.mock('@iconify/vue', () => ({ Icon: { name: 'Icon', props: ['icon'], render()
 
 const { default: WfNode } = await import('./WfNode.vue')
 const { WF_CANVAS } = await import('./wfCanvasContext')
+// The people an Alert names are named by their user UUIDs (ADM-1452).
+const PERSON_A = '00000000-0000-4000-8000-000000000005'
+const PERSON_B = '00000000-0000-4000-8000-000000000006'
 
 function ctxWith() {
   return {
@@ -96,7 +99,7 @@ describe('the camera steps in the builder', () => {
     expect(nodeIsConfigured('vision.event', { name: '' })).toBe(false)
     expect(nodeIsConfigured('vision.event', { name: 'intrusion' })).toBe(true)
     expect(nodeIsConfigured('action.alert', { who: 'members', members: '' })).toBe(false)
-    expect(nodeIsConfigured('action.alert', { who: 'members', members: '5' })).toBe(true)
+    expect(nodeIsConfigured('action.alert', { who: 'members', members: PERSON_A })).toBe(true)
     expect(nodeIsConfigured('action.alert', { who: 'managers' })).toBe(true)
     expect(nodeIsConfigured('vision.motion', { image: '{{trigger.image}}', zone: null })).toBe(true)
     expect(nodeIsConfigured('vision.motion', { image: '{{trigger.image}}', zone: { name: 'Door', points: [[0, 0], [1, 1]] } })).toBe(false)
@@ -112,7 +115,7 @@ describe('the camera steps in the builder', () => {
     expect(nodeConfigPreview('logic.only_every', { seconds: 5, per_track: true })).toBe('once every 5s per object')
     expect(nodeConfigPreview('logic.schedule_window', { start: '09:00', end: '18:00', tz: 'UTC' })).toBe('09:00–18:00 UTC')
     expect(nodeConfigPreview('vision.event', { name: 'intrusion' })).toBe('"intrusion"')
-    expect(nodeConfigPreview('action.alert', { who: 'members', members: '5, 6', critical: true })).toBe('2 people · critical')
+    expect(nodeConfigPreview('action.alert', { who: 'members', members: `${PERSON_A}, ${PERSON_B}`, critical: true })).toBe('2 people · critical')
     expect(nodeConfigPreview('vision.motion', { sensitivity: 'high', zone: null })).toBe('High (small movement too) · whole picture')
     expect(nodeConfigPreview('action.alert', { who: 'managers' })).toBe('The camera managers')
   })

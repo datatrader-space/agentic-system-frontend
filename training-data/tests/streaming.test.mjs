@@ -14,6 +14,7 @@ import {
   streamWhat, formFromScan, pairingApi, isPairingLink, PAIRING_SCANNED, NO_STREAM_WORKFLOW,
 } from '../src/api/streaming.js';
 import { timeAgo } from '../src/api/workspace.js';
+import { U } from './uuid.mjs';
 
 test('a camera on a machine: a private rtsp address, its machine, no live view', () => {
   assert.equal(connectorAddressProblem('rtsp://192.168.1.20:554/stream1'), '');
@@ -22,9 +23,9 @@ test('a camera on a machine: a private rtsp address, its machine, no live view',
   assert.equal(connectorAddressProblem(''), 'Enter the camera address.');
   const form = { name: 'Loading bay', address: 'rtsp://192.168.1.20/s1', username: '', password: '', project: '', consent: true, machine: '' };
   assert.equal(sourceFormProblems(form, { connector: true }).machine, 'Choose the machine the camera is on.');
-  assert.deepEqual(sourceFormProblems({ ...form, machine: '3' }, { connector: true }), {});
-  assert.equal(sourceFormProblems({ ...form, machine: '3' }).address !== undefined, true);   // as a camera URL it is private
-  assert.deepEqual(sourceBody({ ...form, machine: '3' }), { name: 'Loading bay', kind: 'connector', address: 'rtsp://192.168.1.20/s1', machine: '3', consent: true });
+  assert.deepEqual(sourceFormProblems({ ...form, machine: U(3) }, { connector: true }), {});
+  assert.equal(sourceFormProblems({ ...form, machine: U(3) }).address !== undefined, true);   // as a camera URL it is private
+  assert.deepEqual(sourceBody({ ...form, machine: U(3) }), { name: 'Loading bay', kind: 'connector', address: 'rtsp://192.168.1.20/s1', machine: U(3), consent: true });
   assert.equal(canWatch({ kind: 'connector', shown_address: 'rtsp://192.168.1.20:554' }), true);   // its machine sends it (§12)
   assert.equal(canWatch({ kind: 'url', shown_address: 'rtsp://cam.example.com' }), true);
 });
@@ -145,25 +146,25 @@ test('a start sends an address as JSON and a video as multipart, with the worksp
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 201, headers: { 'content-type': 'application/json' } }); };
   try {
-    await streamingApi.start({ project: 'leads', workflow: '12', fps: 2, address: 'rtsp://cam.example.com/live' });
+    await streamingApi.start({ project: 'leads', workflow: U(12), fps: 2, address: 'rtsp://cam.example.com/live' });
     const file = new File([new Uint8Array([0, 0, 0, 24])], 'walk.mp4', { type: 'video/mp4' });
-    await streamingApi.start({ project: 'leads', workflow: '12', fps: 1, file });
+    await streamingApi.start({ project: 'leads', workflow: U(12), fps: 1, file });
   } finally { globalThis.fetch = realFetch; }
   assert.equal(calls[0].url, '/api/training-data/app/workspace/streams/');
-  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: 12, fps: 2, address: 'rtsp://cam.example.com/live' });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: U(12), fps: 2, address: 'rtsp://cam.example.com/live' });
   assert.ok(calls[1].init.body instanceof FormData);
   assert.equal(calls[1].init.body.get('fps'), '1');
   assert.equal(calls[1].init.body.get('file').name, 'walk.mp4');
 });
 
 test('the results are fetched with the selected workspace and a refusal says the server\'s words', async () => {
-  const store = { getItem: key => ({ activeWorkspaceId: '7', activeWorkspace: '{"id":7,"name":"Lab"}' })[key] ?? null };
+  const store = { getItem: key => ({ activeWorkspaceId: U(7), activeWorkspace: JSON.stringify({ id: U(7), name: 'Lab' }) })[key] ?? null };
   let asked;
   const refused = async (url, init) => { asked = { url, init }; return new Response('{"error":"Not found.","code":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } }); };
-  await assert.rejects(downloadResults(12, { fetchImpl: refused, store }), { message: 'Not found.', status: 404 });
-  assert.equal(asked.url, '/api/training-data/app/workspace/streams/12/results/');
-  assert.equal(asked.init.headers['X-Workspace-ID'], '7');
-  await assert.rejects(downloadResults(12, { fetchImpl: async () => { throw new TypeError('offline'); }, store }), { code: 'network' });
+  await assert.rejects(downloadResults(U(12), { fetchImpl: refused, store }), { message: 'Not found.', status: 404 });
+  assert.equal(asked.url, `/api/training-data/app/workspace/streams/${U(12)}/results/`);
+  assert.equal(asked.init.headers['X-Workspace-ID'], U(7));
+  await assert.rejects(downloadResults(U(12), { fetchImpl: async () => { throw new TypeError('offline'); }, store }), { code: 'network' });
 });
 
 // ── any model's answers ──────────────────────────────────────────────────────────────────────────
@@ -221,17 +222,17 @@ test('a source\'s state is said in words, and each chip counts its sources', () 
   assert.deepEqual(sourceState({}), ['neutral', 'Offline']);
   assert.equal(sourceStateKey({ state: 'ONLINE' }), 'online');
   assert.deepEqual(SOURCE_FILTERS.map(f => f.label), ['All', 'Online', 'Offline', 'No connector', 'Public']);
-  const list = [{ id: 1, name: 'Door', state: 'online', shown_address: 'rtsp://door.example.com' }, { id: 2, name: 'Yard', state: 'offline' },
-    { id: 3, name: 'Gate', state: 'attention', project: { ref: 'p', name: 'Parcels' } }, { id: 4, name: 'Dock', state: 'online', public: true, shared: true },
-    { id: 5, name: 'Lobby', state: 'new' }, { id: 6, name: 'Shed', state: 'no_connector', public: 'yes' }];
+  const list = [{ id: U(1), name: 'Door', state: 'online', shown_address: 'rtsp://door.example.com' }, { id: U(2), name: 'Yard', state: 'offline' },
+    { id: U(3), name: 'Gate', state: 'attention', project: { ref: 'p', name: 'Parcels' } }, { id: U(4), name: 'Dock', state: 'online', public: true, shared: true },
+    { id: U(5), name: 'Lobby', state: 'new' }, { id: U(6), name: 'Shed', state: 'no_connector', public: 'yes' }];
   // Public is counted beside the state; only an explicit `true` makes a source public.
   assert.deepEqual(sourceCounts(list), { '': 6, online: 2, offline: 1, no_connector: 1, public: 1, needs_attention: 1, new: 1 });
   assert.deepEqual(sourceCounts(null), { '': 0, online: 0, offline: 0, no_connector: 0, public: 0, needs_attention: 0, new: 0 });
-  assert.deepEqual(filterSources(list, { state: 'online' }).map(s => s.id), [1, 4]);
-  assert.deepEqual(filterSources(list, { state: 'public' }).map(s => s.id), [4]);
-  assert.deepEqual(filterSources(list, { state: 'no_connector' }).map(s => s.id), [6]);
-  assert.deepEqual(filterSources(list, { q: 'parcels' }).map(s => s.id), [3]);
-  assert.deepEqual(filterSources(list, { q: 'door.example' }).map(s => s.id), [1]);
+  assert.deepEqual(filterSources(list, { state: 'online' }).map(s => s.id), [U(1), U(4)]);
+  assert.deepEqual(filterSources(list, { state: 'public' }).map(s => s.id), [U(4)]);
+  assert.deepEqual(filterSources(list, { state: 'no_connector' }).map(s => s.id), [U(6)]);
+  assert.deepEqual(filterSources(list, { q: 'parcels' }).map(s => s.id), [U(3)]);
+  assert.deepEqual(filterSources(list, { q: 'door.example' }).map(s => s.id), [U(1)]);
   assert.equal(filterSources(list).length, 6);
 });
 
@@ -318,7 +319,7 @@ test('the add body carries what was filled and the consent; the edit body only w
   assert.deepEqual(sourceBody({ name: 'Door', address: 'rtsp://cam.example.com/live', username: 'admin', password: ' p w ', project: 'leads', consent: true }),
     { name: 'Door', kind: 'url', address: 'rtsp://cam.example.com/live', username: 'admin', password: ' p w ', project: 'leads', consent: true });
 
-  const original = { id: 4, name: 'Door', project: { ref: 'leads', name: 'Leads' }, username: 'admin' };
+  const original = { id: U(4), name: 'Door', project: { ref: 'leads', name: 'Leads' }, username: 'admin' };
   const form = sourceForm(original);
   assert.deepEqual(form, { name: 'Door', address: '', username: 'admin', password: '', project: 'leads', consent: false, machine: '' });
   assert.deepEqual(sourceBody(form, { editing: true, original }), {});
@@ -335,33 +336,33 @@ test('the video sources calls use the contract\'s paths and bodies, with the wor
   const calls = [];
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } }); };
   try {
     await videoSources.list();
     await videoSources.list({ state: 'online', q: ' door ' });
     await videoSources.add({ name: 'Door', kind: 'url', address: 'rtsp://cam.example.com/live', consent: true });
-    await videoSources.get(4);
-    await videoSources.update(4, { password: 'new' });
-    await videoSources.check(4);
-    await videoSources.remove(4);
-    await streamingApi.start({ project: 'leads', workflow: 2, fps: 1, source: 4, continuous: true });
-    await streamingApi.start({ project: 'leads', workflow: 2, fps: 2, source: 4 });
+    await videoSources.get(U(4));
+    await videoSources.update(U(4), { password: 'new' });
+    await videoSources.check(U(4));
+    await videoSources.remove(U(4));
+    await streamingApi.start({ project: 'leads', workflow: U(2), fps: 1, source: U(4), continuous: true });
+    await streamingApi.start({ project: 'leads', workflow: U(2), fps: 2, source: U(4) });
   } finally {
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
   }
   const base = '/api/training-data/app/workspace/video-sources/';
   assert.deepEqual(calls.map(c => [c.init.method, c.url]), [
-    ['GET', base], ['GET', `${base}?state=online&q=door`], ['POST', base], ['GET', `${base}4/`], ['PATCH', `${base}4/`],
-    ['POST', `${base}4/check/`], ['DELETE', `${base}4/`],
+    ['GET', base], ['GET', `${base}?state=online&q=door`], ['POST', base], ['GET', `${base}${U(4)}/`], ['PATCH', `${base}${U(4)}/`],
+    ['POST', `${base}${U(4)}/check/`], ['DELETE', `${base}${U(4)}/`],
     ['POST', '/api/training-data/app/workspace/streams/'], ['POST', '/api/training-data/app/workspace/streams/'],
   ]);
-  for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], '7');
+  for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], U(7));
   assert.deepEqual(JSON.parse(calls[2].init.body), { name: 'Door', kind: 'url', address: 'rtsp://cam.example.com/live', consent: true });
   assert.deepEqual(JSON.parse(calls[4].init.body), { password: 'new' });
-  assert.deepEqual(JSON.parse(calls[7].init.body), { project: 'leads', workflow: 2, fps: 1, source: 4, continuous: true });
-  assert.deepEqual(JSON.parse(calls[8].init.body), { project: 'leads', workflow: 2, fps: 2, source: 4, continuous: false });
+  assert.deepEqual(JSON.parse(calls[7].init.body), { project: 'leads', workflow: U(2), fps: 1, source: U(4), continuous: true });
+  assert.deepEqual(JSON.parse(calls[8].init.body), { project: 'leads', workflow: U(2), fps: 2, source: U(4), continuous: false });
 });
 
 // ── live view ────────────────────────────────────────────────────────────────────────────────────
@@ -375,30 +376,31 @@ test('only an rtsp:// or rtsps:// camera can be watched live', () => {
 });
 
 test('a connector camera is not played until its machine is sending it, and its live job is followed', () => {
-  const waiting = liveAnswer({ playlist: '/live/src9/index.m3u8', token: 'abc', ready: false, job: 37, said: 'Asked 235e to send the camera live.' });
-  assert.deepEqual([waiting.ready, waiting.job, waiting.said], [false, 37, 'Asked 235e to send the camera live.']);
-  assert.equal(liveAnswer({ playlist: '/live/src9/index.m3u8', token: 'abc', ready: true, job: 37 }).ready, true);
-  assert.equal(liveAnswer({ playlist: '/live/src9/index.m3u8', token: 'abc', job: '37; drop' }).job, null);
+  const waiting = liveAnswer({ playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', token: 'abc', ready: false, job: U(37), said: 'Asked 235e to send the camera live.' });
+  assert.deepEqual([waiting.ready, waiting.job, waiting.said], [false, U(37), 'Asked 235e to send the camera live.']);
+  assert.equal(liveAnswer({ playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', token: 'abc', ready: true, job: U(37) }).ready, true);
+  assert.equal(liveAnswer({ playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', token: 'abc', job: '37; drop' }).job, null);
+  assert.equal(liveAnswer({ playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', token: 'abc', job: 37 }).job, null);     // a whole number names no job (ADM-1452)
 });
 
 test('the live answer gives the playlist, the token and when to renew it', () => {
-  assert.deepEqual(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 300, renew_after: 240 }),
-    { playlist: '/live/src4/index.m3u8', whep: '', token: 'abc', renewInMs: 240000, ready: true, job: null, said: '', video: '', videoNote: '' });
+  assert.deepEqual(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 'abc', expires_in: 300, renew_after: 240 }),
+    { playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', whep: '', token: 'abc', renewInMs: 240000, ready: true, job: null, said: '', video: '', videoNote: '' });
   // WebRTC first where the server offers it, only at the relay's own /live-watch/ address (ADM-843).
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', whep: '/live-watch/src4/whep', token: 'abc' }).whep, '/live-watch/src4/whep');
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', whep: 'https://evil.example/x', token: 'abc' }).whep, '');
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', whep: '/live-watch/src4e4e4e4e000040008000000000000004/whep', token: 'abc' }).whep, '/live-watch/src4e4e4e4e000040008000000000000004/whep');
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', whep: 'https://evil.example/x', token: 'abc' }).whep, '');
   // No renew_after: four fifths of the token's life; never at or past its end, never sooner than 5 seconds.
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 100 }).renewInMs, 80000);
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 60, renew_after: 600 }).renewInMs, 55000);
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 300, renew_after: 1 }).renewInMs, 5000);
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc' }).renewInMs, 240000);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 'abc', expires_in: 100 }).renewInMs, 80000);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 'abc', expires_in: 60, renew_after: 600 }).renewInMs, 55000);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 'abc', expires_in: 300, renew_after: 1 }).renewInMs, 5000);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 'abc' }).renewInMs, 240000);
   // The token is only ever sent to this site: a playlist on another server, or no token, is not used.
   for (const playlist of ['https://evil.example.com/x.m3u8', '//evil.example.com/x.m3u8', '/\\evil.example.com/x.m3u8',
     'live/src4/index.m3u8', 'javascript:alert(1)', '/live/a b.m3u8', '', null]) {
     assert.equal(liveAnswer({ playlist, token: 'abc', renew_after: 240 }), null, String(playlist));
   }
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: '' }), null);
-  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8' }), null);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: '' }), null);
+  assert.equal(liveAnswer({ playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8' }), null);
   assert.equal(liveAnswer(null), null);
 });
 
@@ -416,10 +418,10 @@ test('the live token is asked for on the source\'s live path, with the workspace
   let asked;
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { asked = { url, init }; return new Response('{"code":"not_live","error":"Live view needs an rtsp:// camera."}', { status: 409, headers: { 'content-type': 'application/json' } }); };
   try {
-    await assert.rejects(videoSources.live(4), error => {
+    await assert.rejects(videoSources.live(U(4)), error => {
       assert.equal(error.status, 409);
       assert.equal(error.serverCode, 'not_live');
       assert.equal(liveErrorText(error), 'Live view needs an rtsp:// camera.');
@@ -429,9 +431,9 @@ test('the live token is asked for on the source\'s live path, with the workspace
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
   }
-  assert.equal(asked.url, '/api/training-data/app/workspace/video-sources/4/live/');
+  assert.equal(asked.url, `/api/training-data/app/workspace/video-sources/${U(4)}/live/`);
   assert.equal(asked.init.method, 'GET');
-  assert.equal(asked.init.headers['X-Workspace-ID'], '7');
+  assert.equal(asked.init.headers['X-Workspace-ID'], U(7));
 });
 
 test('a camera that answered but whose video could not be played is not said to have not answered', () => {
@@ -444,7 +446,7 @@ test('a camera that answered but whose video could not be played is not said to 
 
 test('"could not be played" is said only when AADML could not re-encode the camera', () => {
   // 2026-11-18: a camera whose video the relay cannot carry as it is (H.264 with B-frames) is re-encoded for live view.
-  const base = { playlist: '/live/src4/index.m3u8', token: 't' };
+  const base = { playlist: '/live/src4e4e4e4e000040008000000000000004/index.m3u8', token: 't' };
   const read = video => liveAnswer({ ...base, ...video });
   assert.equal(notPlayableText(read({ video: 'reencoded' })), LIVE_STOPPED);
   assert.equal(notPlayableText(read({ video: 'as_is' })), LIVE_STOPPED);
@@ -495,18 +497,18 @@ test('this month\'s spend on a camera is its frames, its recording storage and t
 
 test('the Machines card lists every machine, with its state, agent and cameras (one with none too, so it can be removed)', () => {
   const machines = [
-    { id: 3, name: 'Shop PC', state: 'online', agent_version: '1.5.0' },
-    { id: 4, name: 'Spare', state: 'online', agent_version: '1.5.0' },                     // no camera yet: listed, 0
-    { id: 11, name: 'Gone', state: 'removed', agent_version: '1.5.0' },                    // removed, no camera: not listed
-    { id: 5, name: 'Back office', state: 'offline', agent_version: '1.4.0' },
+    { id: U(3), name: 'Shop PC', state: 'online', agent_version: '1.5.0' },
+    { id: U(4), name: 'Spare', state: 'online', agent_version: '1.5.0' },                     // no camera yet: listed, 0
+    { id: U(11), name: 'Gone', state: 'removed', agent_version: '1.5.0' },                    // removed, no camera: not listed
+    { id: U(5), name: 'Back office', state: 'offline', agent_version: '1.4.0' },
   ];
   const sources = [
-    { id: 1, kind: 'connector', machine: { id: 3, name: 'Shop PC', state: 'online' } },
-    { id: 2, kind: 'connector', machine: { id: 3, name: 'Shop PC', state: 'online' } },
-    { id: 6, kind: 'connector', machine: { id: 5, name: 'Back office', state: 'offline' } },
-    { id: 7, kind: 'connector', machine: { id: 9, name: 'Old laptop', state: 'removed' } },   // not in the machines list
-    { id: 8, kind: 'url', machine: null },
-    { id: 10, kind: 'connector', public: true, machine: { id: 3 } },                          // a public camera: not ours
+    { id: U(1), kind: 'connector', machine: { id: U(3), name: 'Shop PC', state: 'online' } },
+    { id: U(2), kind: 'connector', machine: { id: U(3), name: 'Shop PC', state: 'online' } },
+    { id: U(6), kind: 'connector', machine: { id: U(5), name: 'Back office', state: 'offline' } },
+    { id: U(7), kind: 'connector', machine: { id: U(9), name: 'Old laptop', state: 'removed' } },   // not in the machines list
+    { id: U(8), kind: 'url', machine: null },
+    { id: U(10), kind: 'connector', public: true, machine: { id: U(3) } },                          // a public camera: not ours
   ];
   const rows = connectorRows(machines, sources);
   assert.deepEqual(rows.map(r => [r.name, r.badge[1], r.agent, r.cameras]), [
@@ -516,25 +518,25 @@ test('the Machines card lists every machine, with its state, agent and cameras (
   assert.equal(connectorLine(rows[3]), '0 cameras · agent 1.5.0');
   assert.equal(connectorLine(rows[1]), '1 camera');
   assert.deepEqual(connectorRows([], []), []);
-  assert.deepEqual(connectorRows(undefined, [{ kind: 'connector', machine: { id: 3, name: 'Shop PC', state: 'online' } }]).map(r => r.badge), [['green', 'Online']]);
+  assert.deepEqual(connectorRows(undefined, [{ kind: 'connector', machine: { id: U(3), name: 'Shop PC', state: 'online' } }]).map(r => r.badge), [['green', 'Online']]);
 });
 
 test('removing a camera keeps its recordings unless the person chose to delete them now', async () => {
   const calls = [];
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } }); };
   try {
-    await videoSources.remove(4);
-    await videoSources.remove(4, { recordings: 'keep' });
-    await videoSources.remove(4, { recordings: 'delete' });
-    await videoSources.remove(4, { recordings: 'anything else' });
+    await videoSources.remove(U(4));
+    await videoSources.remove(U(4), { recordings: 'keep' });
+    await videoSources.remove(U(4), { recordings: 'delete' });
+    await videoSources.remove(U(4), { recordings: 'anything else' });
   } finally {
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
   }
-  const base = '/api/training-data/app/workspace/video-sources/4/';
+  const base = `/api/training-data/app/workspace/video-sources/${U(4)}/`;
   assert.deepEqual(calls.map(c => [c.init.method, c.url]), [
     ['DELETE', base], ['DELETE', base], ['DELETE', `${base}?recordings=delete`], ['DELETE', base],
   ]);
@@ -542,9 +544,9 @@ test('removing a camera keeps its recordings unless the person chose to delete t
 
 // ── what a stream shows (ADM-1448 D4: a workflow, never a model or the barcode reader) and scan to add ─────────
 test('what runs on a stream is its workflow and version; a stream from before workflows says so', () => {
-  assert.equal(streamWhat({ workflow: { id: 12, name: 'Desk watch', version: 3 } }), 'Workflow: Desk watch v3');
+  assert.equal(streamWhat({ workflow: { id: U(12), name: 'Desk watch', version: 3 } }), 'Workflow: Desk watch v3');
   // A row without a model, a detector or barcodes (the server sends none of them now) still says its workflow.
-  assert.equal(streamWhat({ id: 1, workflow: { id: 4, name: 'Gate', version: 1 }, inputs: { classes: ['car'] }, on_machine: false }), 'Workflow: Gate v1');
+  assert.equal(streamWhat({ id: U(1), workflow: { id: U(4), name: 'Gate', version: 1 }, inputs: { classes: ['car'] }, on_machine: false }), 'Workflow: Gate v1');
   assert.equal(streamWhat({ workflow: null }), NO_STREAM_WORKFLOW);
   assert.equal(streamWhat(null), NO_STREAM_WORKFLOW);
   // The retired fields, should an old page still hold them, are not read.
@@ -580,19 +582,19 @@ test('the pairing calls use the contract\'s paths, with the workspace', async ()
   const calls = [];
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"state":"waiting"}', { status: 200, headers: { 'content-type': 'application/json' } }); };
   try {
     await pairingApi.make();
-    await pairingApi.get(12);
+    await pairingApi.get(U(12));
   } finally {
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
   }
   assert.deepEqual(calls.map(c => [c.init.method, c.url]), [
-    ['POST', '/api/training-data/app/workspace/camera-pairing/'], ['GET', '/api/training-data/app/workspace/camera-pairing/12/'],
+    ['POST', '/api/training-data/app/workspace/camera-pairing/'], ['GET', `/api/training-data/app/workspace/camera-pairing/${U(12)}/`],
   ]);
-  for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], '7');
+  for (const call of calls) assert.equal(call.init.headers['X-Workspace-ID'], U(7));
 });
 
 // ── a camera's events, and a recording used in a project (CLOUD_STREAMING_PLAN.md §3.5, phase 6; ADM-1448) ──────────
@@ -606,7 +608,7 @@ async function asked(call) {
   let seen;
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { seen = { url, init }; return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };
   try { await call(); } finally {
     globalThis.fetch = realFetch;
@@ -623,16 +625,18 @@ test('camera rules are gone: the page has no rules API, rule form, kinds or read
 });
 
 test('an event is named by its Raise event step and names the workflow that raised it; an old one keeps the words of its rule', () => {
-  const event = { name: 'intrusion', workflow: { id: 12, name: 'Restricted area' } };
+  const event = { name: 'intrusion', workflow: { id: U(12), name: 'Restricted area' } };
   assert.equal(eventName(event), 'intrusion');
-  assert.deepEqual(eventWorkflow(event), { id: 12, name: 'Restricted area' });
-  assert.equal(workflowLinkOf(eventWorkflow(event)), '/dashboard/workflow-builder/12');
+  assert.deepEqual(eventWorkflow(event), { id: U(12), name: 'Restricted area' });
+  assert.equal(workflowLinkOf(eventWorkflow(event)), `/dashboard/workflow-builder/${U(12)}`);
+  assert.equal(workflowLinkOf({ id: 12 }), '');                    // a whole number names no workflow (ADM-1452)
+  assert.equal(workflowLinkOf({ id: '12' }), '');
   assert.equal(eventName({ rule_text: 'person seen' }), 'person seen');
-  assert.equal(eventName({ rule: { id: 2, text: 'person at least 3' } }), 'person at least 3');
+  assert.equal(eventName({ rule: { id: U(2), text: 'person at least 3' } }), 'person at least 3');
   assert.equal(eventName({ rule: 'person seen' }), 'person seen');                 // the timeline's word
   assert.equal(eventName({ name: '  ' }), 'Camera event');
-  assert.equal(eventWorkflow({ rule: { id: 2 } }), null);
-  assert.deepEqual(eventWorkflow({ workflow: { id: 5 } }), { id: 5, name: 'Workflow 5' });
+  assert.equal(eventWorkflow({ rule: { id: U(2) } }), null);
+  assert.deepEqual(eventWorkflow({ workflow: { id: U(5) } }), { id: U(5), name: 'A workflow' });    // never a raw id
   assert.equal(workflowLinkOf({ id: '5/../x' }), '');
   assert.equal(workflowLinkOf(null), '');
 });
@@ -647,13 +651,14 @@ test('an event says what matched and when, in UTC', () => {
 test('Build a workflow opens the builder with this camera\'s event trigger', () => {
   assert.equal(CAMERA_TRIGGER, 'training.stream_event');
   // The camera's own workspace goes with it, so the workflow is made there (the owner's decision, 2026-11-18).
-  const gate = { id: 12, name: 'Gate camera', workspace: { id: 7, name: 'Site' } };
-  assert.equal(workflowFromCamera(gate), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate+camera&workspace=7');
+  const gate = { id: U(12), name: 'Gate camera', workspace: { id: U(7), name: 'Site' } };
+  assert.equal(workflowFromCamera(gate), `/dashboard/workflow-builder?trigger=training.stream_event&source=${U(12)}&camera=Gate+camera&workspace=${U(7)}`);
   // Rules are gone (ADM-1448): no rule is named, even when one is passed.
-  assert.equal(workflowFromCamera({ ...gate, name: 'Gate' }, { id: 3 }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate&workspace=7');
+  assert.equal(workflowFromCamera({ ...gate, name: 'Gate' }, { id: U(3) }), `/dashboard/workflow-builder?trigger=training.stream_event&source=${U(12)}&camera=Gate&workspace=${U(7)}`);
   // A camera the server names no workspace for (another workspace's), or a workspace id that is not one: none is sent.
-  assert.equal(workflowFromCamera({ id: 12, name: 'Gate', workspace: null }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate');
-  assert.equal(workflowFromCamera({ id: 12, name: 'Gate', workspace: { id: '7&x=1' } }), '/dashboard/workflow-builder?trigger=training.stream_event&source=12&camera=Gate');
+  assert.equal(workflowFromCamera({ id: U(12), name: 'Gate', workspace: null }), `/dashboard/workflow-builder?trigger=training.stream_event&source=${U(12)}&camera=Gate`);
+  assert.equal(workflowFromCamera({ id: U(12), name: 'Gate', workspace: { id: '7&x=1' } }), `/dashboard/workflow-builder?trigger=training.stream_event&source=${U(12)}&camera=Gate`);
+  assert.equal(workflowFromCamera({ id: U(12), name: 'Gate', workspace: { id: 7 } }), `/dashboard/workflow-builder?trigger=training.stream_event&source=${U(12)}&camera=Gate`);
 });
 
 test('a continuous stream says what an hour of it is: frames charged by the workflow\'s paid steps', () => {
@@ -663,38 +668,45 @@ test('a continuous stream says what an hour of it is: frames charged by the work
 });
 
 test('events are asked for on the camera own path, with the workspace', async () => {
-  const seen = await asked(() => streamEvents.list(4, { page: 2 }));
-  assert.equal(seen.init.headers['X-Workspace-ID'], '7');
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/4/events/?page=2&limit=20');
+  const seen = await asked(() => streamEvents.list(U(4), { page: 2 }));
+  assert.equal(seen.init.headers['X-Workspace-ID'], U(7));
+  assert.equal(seen.url, `/api/training-data/app/workspace/video-sources/${U(4)}/events/?page=2&limit=20`);
 });
 
 test('a recording used in a project is started by its id, never as a continuous stream', async () => {
-  const seen = await asked(() => streamingApi.start({ project: 'leads', workflow: '3', fps: 1, recording: 5, continuous: true }));
+  const seen = await asked(() => streamingApi.start({ project: 'leads', workflow: U(3), fps: 1, recording: U(5), continuous: true }));
   assert.equal(seen.url, '/api/training-data/app/workspace/streams/');
-  assert.deepEqual(JSON.parse(seen.init.body), { project: 'leads', workflow: 3, fps: 1, recording: 5 });
+  assert.deepEqual(JSON.parse(seen.init.body), { project: 'leads', workflow: U(3), fps: 1, recording: U(5) });
 });
 
 // ── RTMP streams (CLOUD_STREAMING_PLAN.md §14) ──
 import { pushDetails, PUSH_KEY_WARNING } from '../src/api/streaming.js';
 
-const PUSHED = { server: 'rtmps://ingest.aadml.com:1936/', path: 'src12', available: true, key_set_at: '2026-11-18T09:00:00+00:00',
-  stream_key: 'src12?user=src12&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST',
-  url: 'rtmps://ingest.aadml.com:1936/src12?user=src12&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST' };
+const PUSHED = { server: 'rtmps://ingest.aadml.com:1936/', path: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c', available: true, key_set_at: '2026-11-18T09:00:00+00:00',
+  stream_key: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST',
+  url: 'rtmps://ingest.aadml.com:1936/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST' };
 
 test('an RTMP stream shows its rtmps server, and its key only from the answer that made it', () => {
   const made = pushDetails(PUSHED);
   assert.equal(made.server, 'rtmps://ingest.aadml.com:1936/');
   assert.equal(made.streamKey, PUSHED.stream_key);
   assert.equal(made.url, PUSHED.url);
-  const later = pushDetails({ server: PUSHED.server, path: 'src12', key_set_at: PUSHED.key_set_at });
+  const later = pushDetails({ server: PUSHED.server, path: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c', key_set_at: PUSHED.key_set_at });
   assert.equal(later.streamKey, '');
   assert.equal(later.url, '');
   // never a plain rtmp:// server, never another server's address for the key, nothing from a broken answer
   assert.equal(pushDetails({ ...PUSHED, server: 'rtmp://ingest.aadml.com:1935/' }), null);
   assert.equal(pushDetails({ ...PUSHED, server: 'javascript:alert(1)' }), null);
-  assert.equal(pushDetails({ ...PUSHED, url: 'rtmps://evil.example.com/src12?user=src12&pass=x' }).url, '');
-  assert.equal(pushDetails({ ...PUSHED, stream_key: 'src12?user=src12&pass=<script>' }).streamKey, '');
+  assert.equal(pushDetails({ ...PUSHED, url: 'rtmps://evil.example.com/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c&pass=x' }).url, '');
+  assert.equal(pushDetails({ ...PUSHED, stream_key: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c&pass=<script>' }).streamKey, '');
   for (const broken of [null, undefined, 'x', 7, {}]) assert.equal(pushDetails(broken), null);
+  // ADM-1452 phase 13d: the path of the form before (the camera's integer key), a key whose user is another camera's
+  // path, and the UUID with hyphens are not shown
+  const before = pushDetails({ ...PUSHED, path: 'src12', stream_key: 'src12?user=src12&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST' });
+  assert.deepEqual([before.path, before.streamKey, before.url], ['', '', '']);
+  assert.equal(pushDetails({ ...PUSHED, stream_key: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src8b8b8b8b000040008000000000000008&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST' }).streamKey, '');
+  assert.equal(pushDetails({ ...PUSHED, path: 'src0f1e2d3c-4b5a-4987-8a1b-2c3d4e5f6a7c' }).path, '');
+  assert.equal(made.path, 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c');
   assert.match(PUSH_KEY_WARNING, /secret/);
   assert.match(PUSH_KEY_WARNING, /rotate/);
 });
@@ -713,16 +725,16 @@ test('an RTMP stream is added by its name and consent alone, and edited by its n
 });
 
 test('a stream key is rotated on the camera\'s own path, and a live view asked again is said so', async () => {
-  let seen = await asked(() => videoSources.rotateKey(12));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/12/rotate-key/');
+  let seen = await asked(() => videoSources.rotateKey(U(12)));
+  assert.equal(seen.url, `/api/training-data/app/workspace/video-sources/${U(12)}/rotate-key/`);
   assert.equal(seen.init.method, 'POST');
-  assert.equal(seen.init.headers['X-Workspace-ID'], '7');
-  seen = await asked(() => videoSources.live(12, null, { again: true }));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/12/live/?again=1');
-  seen = await asked(() => videoSources.live(12));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/12/live/');
-  seen = await asked(() => videoSources.live(12, 5, { again: true }));
-  assert.equal(seen.url, '/api/training-data/app/workspace/video-sources/12/live/?job=5');
+  assert.equal(seen.init.headers['X-Workspace-ID'], U(7));
+  seen = await asked(() => videoSources.live(U(12), null, { again: true }));
+  assert.equal(seen.url, `/api/training-data/app/workspace/video-sources/${U(12)}/live/?again=1`);
+  seen = await asked(() => videoSources.live(U(12)));
+  assert.equal(seen.url, `/api/training-data/app/workspace/video-sources/${U(12)}/live/`);
+  seen = await asked(() => videoSources.live(U(12), U(5), { again: true }));
+  assert.equal(seen.url, `/api/training-data/app/workspace/video-sources/${U(12)}/live/?job=${U(5)}`);
 });
 
 test('spend under a cent is said as it is, not as $0.00', () => {
@@ -742,14 +754,14 @@ test('the Recordings tab: fresh links, when, kept until, the camera filter and t
   assert.equal(keptUntilText('2026-11-25T14:10:00+00:00'), 'Kept until 25 Nov 2026');
   assert.equal(keptUntilText(''), '');
   const choices = cameraChoices([
-    { id: 9, name: 'Dock', removed: false, recordings: 3 },
-    { id: 4, name: 'Gate', removed: true, recordings: 1 },
+    { id: U(9), name: 'Dock', removed: false, recordings: 3 },
+    { id: U(4), name: 'Gate', removed: true, recordings: 1 },
     { id: null, name: 'Old', removed: true, recordings: 2 },
   ]);
   assert.deepEqual(choices, [
     { value: '', label: 'All cameras' },
-    { value: '9', label: 'Dock: 3 recordings' },
-    { value: '4', label: 'Gate (removed): 1 recording' },
+    { value: U(9), label: 'Dock: 3 recordings' },
+    { value: U(4), label: 'Gate (removed): 1 recording' },
   ]);
   assert.deepEqual(cameraChoices(null), [{ value: '', label: 'All cameras' }]);
   assert.equal(storageText(1.5 * 1024 ** 3, 50 * 1024 ** 3), '1.5 GB of 50.0 GB kept');
@@ -779,29 +791,29 @@ test('a start sends the workflow, the project and its inputs, and never a retire
   const inputs = { classes: ['person', 'car'], threshold: 0.4, alarm: true };
   try {
     // Retired choices handed in by an older caller are not sent: the server refuses them by name.
-    await streamingApi.start({ project: 'leads', model: 1, fps: 1, source: 4, continuous: true, workflow: '12', detector: 'd', find: 'x',
+    await streamingApi.start({ project: 'leads', model: 1, fps: 1, source: U(4), continuous: true, workflow: U(12), detector: 'd', find: 'x',
       readCodes: true, listen: true, soundModel: 'yamnet', inputs, skipStill: true });
-    await streamingApi.start({ project: 'leads', fps: 1, address: 'rtsp://cam.example.com/live', workflow: 12, listenConsent: true, inputs: {} });
-    await streamingApi.start({ project: 'leads', fps: 2, file: new File(['x'], 'walk.mp4', { type: 'video/mp4' }), workflow: '12', inputs, listenConsent: true });
-    await streamingApi.start({ project: 'leads', fps: 1, recording: 9, workflow: '12', inputs });
+    await streamingApi.start({ project: 'leads', fps: 1, address: 'rtsp://cam.example.com/live', workflow: U(12), listenConsent: true, inputs: {} });
+    await streamingApi.start({ project: 'leads', fps: 2, file: new File(['x'], 'walk.mp4', { type: 'video/mp4' }), workflow: U(12), inputs, listenConsent: true });
+    await streamingApi.start({ project: 'leads', fps: 1, recording: U(9), workflow: U(12), inputs });
   } finally { globalThis.fetch = realFetch; }
-  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: 12, fps: 1, source: 4, continuous: true, skip_still: true, inputs });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { project: 'leads', workflow: U(12), fps: 1, source: U(4), continuous: true, skip_still: true, inputs });
   // No inputs set: none sent (the server's defaults).
-  assert.deepEqual(JSON.parse(calls[1].init.body), { project: 'leads', workflow: 12, fps: 1, address: 'rtsp://cam.example.com/live', listen_consent: true });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { project: 'leads', workflow: U(12), fps: 1, address: 'rtsp://cam.example.com/live', listen_consent: true });
   const form = calls[2].init.body;
   assert.ok(form instanceof FormData);
-  assert.equal(form.get('workflow'), '12');
+  assert.equal(form.get('workflow'), U(12));
   assert.equal(form.get('project'), 'leads');
   assert.equal(form.get('listen_consent'), 'true');
   // The multipart upload carries the inputs as JSON text.
   assert.deepEqual(JSON.parse(form.get('inputs')), inputs);
-  assert.deepEqual(JSON.parse(calls[3].init.body), { project: 'leads', workflow: 12, fps: 1, recording: 9, inputs });
+  assert.deepEqual(JSON.parse(calls[3].init.body), { project: 'leads', workflow: U(12), fps: 1, recording: U(9), inputs });
   for (const call of [calls[0], calls[1], calls[3]]) for (const name of RETIRED) assert.equal(name in JSON.parse(call.init.body), false, name);
   for (const name of RETIRED) assert.equal(form.get(name), null, name);
 });
 
 test('a workflow stream says its workflow and version, and its counts are shown', () => {
-  const stream = { workflow: { id: 12, name: 'Desk watch', version: 3 }, inputs: {} };
+  const stream = { workflow: { id: U(12), name: 'Desk watch', version: 3 }, inputs: {} };
   assert.equal(streamWhat(stream), 'Workflow: Desk watch v3');
   assert.equal(answersFrames(stream), true);
   // A stream from before workflows counts when its newest answer has classes.
@@ -817,10 +829,10 @@ test('the dialog lists the published frame workflows with their Inputs, and says
   // `listens` (ADM-1448 Phase 2): a workflow with a Sounds heard step, whose stream asks the listening consent.
   // `inputs` (Phase 4): the trigger's Inputs, cleaned; null when the row does not list them (a batch's rows).
   assert.deepEqual(workflowChoices({ workflows: [
-    { id: 12, name: 'Desk watch', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'bad name', type: 'text' }, { name: 'min', type: 'number', default: '0.5' }] },
-    null, { id: 13, name: '', version: 1, listens: true }] }),
-  [{ id: '12', label: 'Desk watch v3', listens: false, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'min', type: 'number', default: 0.5 }] },
-    { id: '13', label: 'Workflow 13 v1', listens: true, inputs: null }]);
+    { id: U(12), name: 'Desk watch', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'bad name', type: 'text' }, { name: 'min', type: 'number', default: '0.5' }] },
+    null, { id: U(13), name: '', version: 1, listens: true }] }),
+  [{ id: U(12), label: 'Desk watch v3', listens: false, inputs: [{ name: 'classes', type: 'list', default: ['person'] }, { name: 'min', type: 'number', default: 0.5 }] },
+    { id: U(13), label: 'A workflow v1', listens: true, inputs: null }]);
   assert.deepEqual(workflowChoices({}), []);
   assert.deepEqual(workflowChoices(null), []);
   assert.equal(WORKFLOW_BUILDER_PATH, '/dashboard/workflow-builder');
@@ -858,7 +870,7 @@ test('a video link is kept until a minute before it is over, and only a web addr
 });
 
 test('a kept recording offers Use in project to a person who may start a stream (runbook P5)', () => {
-  const kept = { id: 30, source: { name: 'sajidphone' } };
+  const kept = { id: U(30), source: { name: 'sajidphone' } };
   assert.equal(canUseRecording(kept, true), true);
   assert.equal(canUseRecording(kept, false), false);                              // may not start a stream
   assert.equal(canUseRecording({ ...kept, live: true }, true), false);            // still being recorded

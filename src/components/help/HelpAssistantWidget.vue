@@ -67,6 +67,7 @@ import { applyAssistantWsEvent, turnsFromMessages } from '../../utils/assistantS
 import { reconnectingSocket } from '../../utils/reconnectingSocket'
 import { socketUrl } from '../../services/activeWorkspace'
 import { chatAuthProtocols } from '../../utils/wsAuth'
+import { isPublicId } from '../../utils/publicId'
 
 // Render the (possibly still-streaming) markdown answer to HTML. Same engine + markdown as New Chat.
 function renderMd(text) {
@@ -101,7 +102,16 @@ let slotAgentId = null           // the agent in the AI Assistant slot (from /ap
 // and an empty panel reads its messages back. Another agent in the slot, or a conversation the server no longer
 // has for this person, starts afresh.
 const SAVED_KEY = 'aadml.helpWidget.conversation'
-function readSaved() { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') } catch (e) { return null } }
+// Kept from before ADM-1452, the agent and the conversation are numbers, which name nothing now: dropped, never sent.
+function readSaved() {
+  let saved = null
+  try { saved = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') } catch (e) { return null }
+  if (!saved) return null
+  if (isPublicId(saved.convId) && isPublicId(saved.agentId)) return saved
+  forget()
+  return null
+}
+
 function remember(convId) {
   try { localStorage.setItem(SAVED_KEY, JSON.stringify({ agentId: slotAgentId, convId })) } catch (e) { /* storage off */ }
 }

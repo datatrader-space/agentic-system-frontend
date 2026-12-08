@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { turnsOf, fixableOf, withFixes, reviewColumn, csvHeader, csvColumns, query, pathName, findingText, NOT_FOR_LLM, LATER_FOR_LLM, trainingOverrides, lossPoints, configSummary, lossInWords, percent, tallyParts, tallyInWords, questionRows, questionCases, verdictLabel, verdictTone, chatSnippet, chatLiveTag, downloadUrl, cardFacts, settingsUnsaved, trainingMachinesQuery, llmApi } from '../src/api/llm.js';
 
 const CHAT = { kind: 'chat', system: 'You are the support agent.', weight_on: 'last_assistant',
@@ -53,17 +54,17 @@ test('a language-model project hides the vision-only pages and has no page left 
   assert.deepEqual(LATER_FOR_LLM, {});
 });
 
-const CHAT_URL = 'https://aadml.example/api/training-data/v1/projects/7/environments/{environment}/v1/chat/completions';
+const CHAT_URL = `https://aadml.example/api/training-data/v1/projects/${U(7)}/environments/{environment}/v1/chat/completions`;
 
 test('the chat call names the real address for the chosen environment, and never a key', () => {
   for (const language of ['Python', 'JavaScript', 'HTTP / cURL']) {
     const code = chatSnippet(language, CHAT_URL, 'production');
-    assert.ok(code.includes('/projects/7/environments/production/v1'), language);
+    assert.ok(code.includes(`/projects/${U(7)}/environments/production/v1`), language);
     assert.ok(!code.includes('{environment}') && !code.includes('/staging/'), language);
     assert.ok(code.includes("<the app's key>"), language);
   }
   // The OpenAI client is given the base address: it adds /chat/completions itself.
-  assert.ok(chatSnippet('Python', CHAT_URL, 'staging').includes('base_url="https://aadml.example/api/training-data/v1/projects/7/environments/staging/v1"'));
+  assert.ok(chatSnippet('Python', CHAT_URL, 'staging').includes(`base_url="https://aadml.example/api/training-data/v1/projects/${U(7)}/environments/staging/v1"`));
   assert.ok(chatSnippet('HTTP / cURL', CHAT_URL, 'staging').includes('"stream": true'));
 });
 
@@ -75,7 +76,7 @@ test('a chat deployment says whether it answers, and that it is starting', () =>
 });
 
 test('a download is a plain address the session cookie reaches', () => {
-  assert.equal(downloadUrl('~7', 2, 'merged'), '/api/training-data/app/projects/~7/llm/models/2/download/merged/');
+  assert.equal(downloadUrl(U(7), 2, 'merged'), `/api/training-data/app/projects/${U(7)}/llm/models/2/download/merged/`);
 });
 
 test('a training configuration reads as words, not JSON', () => {
@@ -151,9 +152,9 @@ function fakeFetch(reply = {}, status = 200) {
 
 test('only waiting examples preparation did not flag are approved together; flagged ones are left out', async () => {
   const { approvable, leftOut } = await import('../src/api/llm.js');
-  const items = [{ id: 1, decision: 'waiting', why: 'sample' }, { id: 2, decision: 'waiting', why: 'flagged' }, { id: 3, decision: 'approved', why: 'sample' }, { id: 4, decision: 'waiting', why: 'sample' }];
-  assert.deepEqual(approvable(items).map(i => i.id), [1, 4]);
-  assert.deepEqual(leftOut(items).map(i => i.id), [2]);
+  const items = [{ id: U(1), decision: 'waiting', why: 'sample' }, { id: U(2), decision: 'waiting', why: 'flagged' }, { id: U(3), decision: 'approved', why: 'sample' }, { id: U(4), decision: 'waiting', why: 'sample' }];
+  assert.deepEqual(approvable(items).map(i => i.id), [U(1), U(4)]);
+  assert.deepEqual(leftOut(items).map(i => i.id), [U(2)]);
   assert.deepEqual(approvable(undefined), []);
 });
 
@@ -174,22 +175,22 @@ test('a review\'s send-back names only the examples chosen (their positions), or
 test('approve several, take back and the deletions list ask their addresses; writes carry the CSRF token', async () => {
   const { llmApi } = await import('../src/api/llm.js');
   const { asked, opts } = fakeFetch({});
-  await llmApi.decideMany('chat', 2, [11, 12], opts);
-  await llmApi.takeBack('chat', 2, 11, opts);
+  await llmApi.decideMany('chat', 2, [U(11), U(12)], opts);
+  await llmApi.takeBack('chat', 2, U(11), opts);
   await llmApi.deletions('chat', null, opts);
-  await llmApi.deletions('chat', { before: '2026-11-10T09:00:00Z', before_id: 9 }, opts);
+  await llmApi.deletions('chat', { before: '2026-11-10T09:00:00Z', before_id: U(9) }, opts);
   assert.deepEqual(asked, [
-    { url: '/api/training-data/app/projects/chat/llm/reviews/2/items/decide/', method: 'POST', body: { items: [11, 12], decision: 'approved' }, csrf: 'tok' },
-    { url: '/api/training-data/app/projects/chat/llm/reviews/2/items/11/take-back/', method: 'POST', body: {}, csrf: 'tok' },
+    { url: '/api/training-data/app/projects/chat/llm/reviews/2/items/decide/', method: 'POST', body: { items: [U(11), U(12)], decision: 'approved' }, csrf: 'tok' },
+    { url: `/api/training-data/app/projects/chat/llm/reviews/2/items/${U(11)}/take-back/`, method: 'POST', body: {}, csrf: 'tok' },
     { url: '/api/training-data/app/projects/chat/llm/deletions/', method: 'GET', body: undefined, csrf: undefined },
-    { url: '/api/training-data/app/projects/chat/llm/deletions/?before=2026-11-10T09%3A00%3A00Z&before_id=9', method: 'GET', body: undefined, csrf: undefined },
+    { url: `/api/training-data/app/projects/chat/llm/deletions/?before=2026-11-10T09%3A00%3A00Z&before_id=${U(9)}`, method: 'GET', body: undefined, csrf: undefined },
   ]);
 });
 
 test('more than 500 examples at once is refused with the server\'s sentence (400 too_many)', async () => {
   const { llmApi } = await import('../src/api/llm.js');
   const { opts } = fakeFetch({ error: 'At most 500 examples are approved at once, and 501 were chosen. Approve them in parts.', code: 'too_many', field: 'items' }, 400);
-  await assert.rejects(llmApi.decideMany('chat', 2, Array.from({ length: 501 }, (_, i) => i + 1), opts),
+  await assert.rejects(llmApi.decideMany('chat', 2, Array.from({ length: 501 }, (_, i) => U(i + 1)), opts),
     e => e.status === 400 && e.serverCode === 'too_many' && e.message === 'At most 500 examples are approved at once, and 501 were chosen. Approve them in parts.');
 });
 

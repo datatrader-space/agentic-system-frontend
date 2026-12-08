@@ -43,7 +43,8 @@
           </select>
           <button class="btn btn-primary" type="button" data-test="pw-machine-save"
                   :disabled="!machinePick || machinePick === String(settings.machine?.id || '') || saving === 'machine'"
-                  @click="save('machine', Number(machinePick))">
+                  @click="save('machine', String(machinePick))">
+
             <Save :size="15" aria-hidden="true" />{{ saving === 'machine' ? 'Saving…' : 'Save' }}
           </button>
         </div>

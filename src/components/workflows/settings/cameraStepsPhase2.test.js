@@ -24,10 +24,16 @@ const { resetVisionModels } = await import('./visionModels')
 const { resetCameraEvents } = await import('./cameraEvents')
 const { resetCameraLists } = await import('./cameraLists')
 const { wfDefaultData, wfDef } = await import('@/config/wfNodeDefinitions')
+const { HARNESS_WORKFLOW_ID } = await import('../wfNodeModal.testHarness')
+
+// The ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const WS = '00000000-0000-4000-8000-000000000007'
+const WS_OTHER = '00000000-0000-4000-8000-000000000009'
+const BOTTLES_MODEL = 'project:00000000-0000-4000-8000-000000000004:2'   // a training project's UUID and its version number
 
 const MODELS = {
   models: [{ value: 'ready:sam3', label: 'SAM 3', kind: 'ready' }],
-  classifyModels: [{ value: 'project:4:2', label: 'Bottles: model 2', kind: 'project' }, { value: 'llm:qwen-vl', label: 'Qwen VL', kind: 'llm' }],
+  classifyModels: [{ value: BOTTLES_MODEL, label: 'Bottles: model 2', kind: 'project' }, { value: 'llm:qwen-vl', label: 'Qwen VL', kind: 'llm' }],
   askModels: [{ value: 'llm:qwen-vl', label: 'Qwen VL', kind: 'llm' }, { value: 'camera:florence', label: 'Florence ($0.001)', kind: 'camera' }],
   readModels: [{ value: 'llm:qwen-vl', label: 'Qwen VL', kind: 'llm' }],
   soundModels: [{ value: 'yamnet', label: 'YAMNet ($0.0001)', kind: 'camera' }],
@@ -43,7 +49,7 @@ const EVENTS = [
 let wrapper
 beforeEach(() => {
   resetVisionModels(); resetCameraEvents(); resetCameraLists()
-  localStorage.setItem('activeWorkspaceId', '7')
+  localStorage.setItem('activeWorkspaceId', WS)
   api.getWorkflowVisionModels.mockReset().mockResolvedValue({ data: MODELS })
   api.getWorkflowCameraEvents.mockReset().mockResolvedValue({ data: { events: EVENTS } })
   api.addCameraEventType.mockReset()
@@ -84,11 +90,11 @@ describe('the model pickers read their own list of GET …/vision-models/', () =
   it('Classify offers the classification models and the models that see images, and saves the value', async () => {
     const ctx = mountStep('vision.classify')
     await flushPromises()
-    expect(api.getWorkflowVisionModels).toHaveBeenCalledWith(1)
+    expect(api.getWorkflowVisionModels).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID)
     const select = selectFor('Model')
     expect(select.findAll('option').map((o) => o.text())).toEqual(['Select a model…', 'Bottles: model 2', 'Qwen VL'])
     await select.setValue('0')
-    expect(saved(ctx).model).toBe('project:4:2')
+    expect(saved(ctx).model).toBe(BOTTLES_MODEL)
   })
 
   it.each([
@@ -177,7 +183,7 @@ describe('the camera event list: pick, type, or save a new name', () => {
   it('Raise event picks a name from the list, each with what it is', async () => {
     const ctx = mountStep('vision.event')
     await flushPromises()
-    expect(api.getWorkflowCameraEvents).toHaveBeenCalledWith(1)
+    expect(api.getWorkflowCameraEvents).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID)
     await input().trigger('focus')
     expect(input().attributes('aria-expanded')).toBe('true')
     expect(options().map((o) => o.find('.wcb-opt-name').text())).toEqual(['intrusion', 'left behind', 'forklift in aisleThis workspace'])
@@ -231,7 +237,7 @@ describe('the camera event list: pick, type, or save a new name', () => {
   })
 
   it('a workflow of another workspace never saves to the active workspace\'s list', async () => {
-    mountStep('vision.event', { workspace: 9 })
+    mountStep('vision.event', { workspace: WS_OTHER })
     await flushPromises()
     await input().setValue('bag at the gate')
     expect(wrapper.findAll('button').some((b) => b.text() === 'Save to the event list')).toBe(false)

@@ -201,8 +201,10 @@ const _CACHE_TTL = [
   [/^\/tools\/?$/, 60_000],
   // The service list and one service's detail. NOT its sub-resources (repair-schemas, auth, shares,
   // drafts, enrichment status), which are live.
-  [/^\/services\/?$/, 60_000], [/^\/services\/\d+\/?$/, 60_000],
-  [/^\/mcp\/servers\/?$/, 60_000], [/^\/mcp\/servers\/\d+\/?$/, 60_000],
+  // (A service and a server are named by their UUID, ADM-1452.)
+  [/^\/services\/?$/, 60_000], [/^\/services\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, 60_000],
+  [/^\/mcp\/servers\/?$/, 60_000], [/^\/mcp\/servers\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, 60_000],
+
   // Connector lists only. Never '/connectors/svc/{key}/status' or '/connectors/{kind}/{id}/tools/'.
   [/^\/connectors\/?$/, 30_000], [/^\/connectors\/(bundle|services|catalog)\/?$/, 30_000],
   [/^\/credentials\/builtin-scopes\/?$/, 300_000],

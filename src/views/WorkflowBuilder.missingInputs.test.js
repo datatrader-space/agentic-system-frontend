@@ -8,8 +8,8 @@ import { defineComponent, h, nextTick } from 'vue'
 import { resetToolInputs } from '@/components/workflows/settings/toolInputs'
 
 const GRAPH = {
-  id: 9, public_id: 'wf_9', name: 'Video', version: 2, etag: 'e1', status: 'draft', published_version_id: null, my_role: 'owner',
-  triggers: [], workspace: 5,
+  id: '00000000-0000-4000-8000-000000000009', name: 'Video', version: 2, etag: 'e1', status: 'draft', published_version_id: null, my_role: 'owner',
+  triggers: [], workspace: '00000000-0000-4000-8000-000000000005',
   graph: {
     nodes: [
       { id: 'start', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} },
@@ -31,7 +31,7 @@ const REFUSAL = {
 
 const apiMock = vi.hoisted(() => ({}))
 vi.mock('@/services/api', () => ({ default: apiMock }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '9' }, query: {} }), useRouter: () => ({ push: vi.fn() }), onBeforeRouteLeave: vi.fn() }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '00000000-0000-4000-8000-000000000009' }, query: {} }), useRouter: () => ({ push: vi.fn() }), onBeforeRouteLeave: vi.fn() }))
 vi.mock('@/composables/useHelpAssistant', () => ({ useHelpAssistant: () => ({ openAssistant: vi.fn() }) }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/composables/useNotify', () => ({ notify }))
@@ -54,7 +54,7 @@ beforeEach(() => {
     getWorkflowGraphBundle: vi.fn(async () => ({ data: { graph: JSON.parse(JSON.stringify(GRAPH)), all_graphs: [], scripts: [], agents: [] } })),
     saveWorkflowGraph: vi.fn(async (_id, body) => ({ data: { status: body.status || 'draft', etag: 'e2', version: 2 } })),
     getWorkflowToolInputs: vi.fn(async (tool) => ({ data: { tool, inputs: INPUTS } })),
-    runWorkflowGraph: vi.fn(async () => ({ data: { run_id: 31, status: 'queued' } })),
+    runWorkflowGraph: vi.fn(async () => ({ data: { run_id: '00000000-0000-4000-8000-000000000031', status: 'queued' } })),
     getWorkflowGraphImpact: vi.fn(async () => ({ data: { confirm: false, total: 0 } })),
   })
 })

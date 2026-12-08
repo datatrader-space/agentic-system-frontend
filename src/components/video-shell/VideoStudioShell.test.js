@@ -7,13 +7,15 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
+const { TEMPLATE_ONE, TEMPLATE_TWO } = vi.hoisted(() => ({ TEMPLATE_ONE: '00000000-0000-4000-8000-000000000001', TEMPLATE_TWO: '00000000-0000-4000-8000-000000000002' }))
 vi.mock('../../services/api', () => ({ default: { checkAuth: vi.fn(() => Promise.resolve({ data: { user: { email: 'maker@example.com' } } })), getStudioFeatures: vi.fn(() => Promise.resolve({ data: { features: [] } })),
-  get: vi.fn(path => Promise.resolve({ data: path === '/video/templates/' ? { templates: [{ id: 1, page: 'image', title: 'One', prompt: 'p' }, { id: 2, page: 'music', title: 'Two', prompt: 'q' }] } : { favorite_looks: ['image-look-1'] } })) } }))
+  get: vi.fn(path => Promise.resolve({ data: path === '/video/templates/' ? { templates: [{ id: TEMPLATE_ONE, page: 'image', title: 'One', prompt: 'p' }, { id: TEMPLATE_TWO, page: 'music', title: 'Two', prompt: 'q' }] } : { favorite_looks: ['image-look-1'] } })) } }))
 import api from '../../services/api'
 
 import VideoStudioShell from './VideoStudioShell.vue'
 import { STUDIO_GROUPS, studioFeatures, featureLink } from '../../services/studioFeatures'
 import { useChatStore } from '../../stores/useChatStore'
+const MAKER = '00000000-0000-4000-8000-000000000041'
 
 const Blank = { template: '<div />' }
 async function mountAt(path) {
@@ -159,7 +161,7 @@ it('shows no count for Saved templates or My templates until they are read, neve
   const usual = api.get.getMockImplementation(), close = HTMLDialogElement.prototype.close
   HTMLDialogElement.prototype.close = function () {}
   // The signed-in person is known, but their saved looks and templates have not been read yet.
-  api.checkAuth.mockResolvedValueOnce({ data: { user: { id: 41, email: 'maker@example.com' } } })
+  api.checkAuth.mockResolvedValueOnce({ data: { user: { id: MAKER, email: 'maker@example.com' } } })
   api.get.mockImplementation(path => ['/video/templates/', '/video/preferences/'].includes(path) ? new Promise(() => {}) : usual(path))
   try {
     const { w } = await mountAt('/dashboard/video-studio')
@@ -188,7 +190,7 @@ it('counts My templates in the sidebar and links to them next to Saved templates
   // jsdom has no dialog methods; a signed-in person makes the workspace bar close its dialogs.
   const close = HTMLDialogElement.prototype.close
   HTMLDialogElement.prototype.close = function () {}
-  api.checkAuth.mockResolvedValueOnce({ data: { user: { id: 41, email: 'maker@example.com' } } })
+  api.checkAuth.mockResolvedValueOnce({ data: { user: { id: MAKER, email: 'maker@example.com' } } })
   const { w } = await mountAt('/dashboard/video-studio?view=looks&saved=1#my-templates')
   expect(api.get).toHaveBeenCalledWith('/video/templates/')
   const mine = w.get('[data-test="vs-nav-my-templates"]')

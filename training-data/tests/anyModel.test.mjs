@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   defaultTask, startingSettings, settingsForm, settingsBody, gpuLine, needsLine, machinesQuery, generationForm,
   generationBody, stepsLine, figureRows, primaryFigure, runKindWords, cleanCaption, CAPTION_MAX, captionApi, isLoraModel,
@@ -74,8 +75,8 @@ test('the GPU numbers are said, never hidden', () => {
 test('where it trains is asked with the task, or as a generation run', async () => {
   assert.deepEqual(machinesQuery({ version: 'v2', model: 'k1', task: 'object-detection', epochs: 30 }), { version: 'v2', model: 'k1', task: 'object-detection', epochs: 30 });
   assert.deepEqual(machinesQuery({ generation: true, version: 'v1', model: 'sdxl', task: '' }), { generation: 1, version: 'v1', model: 'sdxl' });
-  const sent = await sentBy(() => trainApi.machines('~3', machinesQuery({ generation: true, version: 'v1', model: 'sdxl', task: 'text-to-image' })));
-  assert.equal(sent.url, '/api/training-data/app/projects/~3/runs/machines/?generation=1&version=v1&model=sdxl&task=text-to-image');
+  const sent = await sentBy(() => trainApi.machines(U(3), machinesQuery({ generation: true, version: 'v1', model: 'sdxl', task: 'text-to-image' })));
+  assert.equal(sent.url, `/api/training-data/app/projects/${U(3)}/runs/machines/?generation=1&version=v1&model=sdxl&task=text-to-image`);
 });
 
 test('where an open model trains is asked with the settings the person set, so a batch of 4 is sized as 4', async () => {
@@ -138,8 +139,8 @@ test('a caption is saved with its spaces made single, at most 1000 characters', 
   assert.deepEqual(cleanCaption('  a  photo\n of  sks mug '), { caption: 'a photo of sks mug' });
   assert.equal(cleanCaption('x'.repeat(CAPTION_MAX + 1)).error, 'A caption is at most 1000 characters.');
   const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
-  const sent = await sentBy(() => captionApi.save('~3', id, 'a mug'));
-  assert.equal(sent.url, `/api/training-data/app/projects/~3/photos/${id}/caption/`);
+  const sent = await sentBy(() => captionApi.save(U(3), id, 'a mug'));
+  assert.equal(sent.url, `/api/training-data/app/projects/${U(3)}/photos/${id}/caption/`);
   assert.equal(sent.options.method, 'POST');
   assert.deepEqual(JSON.parse(sent.options.body), { caption: 'a mug' });
 });
@@ -157,8 +158,8 @@ test('a LoRA is tried with a prompt and a strength from 0 to 2; what it makes is
   const video = loraMedia({ output: { video: { mp4: 'AAAAGGZ0eXA=', seconds: 4, fps: 16, width: 768, height: 512 } } }).video;
   assert.equal(video.url, 'data:video/mp4;base64,AAAAGGZ0eXA='); assert.equal(video.fps, 16);
   assert.equal(loraMedia({ images: [{ url: 'https://x.example/a.png' }] }).images[0].url, 'https://x.example/a.png');   // a later, kept answer
-  const sent = await sentBy(() => tryGenerateApi.generate('~3', 4, { prompt: 'a mug', lora_scale: 1 }));
-  assert.equal(sent.url, '/api/training-data/app/projects/~3/models/4/try/generate/');
+  const sent = await sentBy(() => tryGenerateApi.generate(U(3), 4, { prompt: 'a mug', lora_scale: 1 }));
+  assert.equal(sent.url, `/api/training-data/app/projects/${U(3)}/models/4/try/generate/`);
 });
 
 test('the Train tab starts an open photo model’s run with its task and settings, and a generation LoRA with generation', () => {

@@ -55,7 +55,8 @@ const projectOptions = computed(() => {
     id: String(p.id), label: p.task_label ? `${p.name} · ${p.task_label}` : p.name,
   }))
   // A saved project that is no longer listed stays shown, marked, so it can be changed; the server refuses it.
-  if (projectId.value && !out.some((p) => p.id === projectId.value)) out.push({ id: projectId.value, label: `Project #${projectId.value} (not found in this workspace)` })
+  if (projectId.value && !out.some((p) => p.id === projectId.value)) out.push({ id: projectId.value, label: 'A project not found in this workspace' })
+
   return out
 })
 const projectHelp = computed(() => {
@@ -74,7 +75,8 @@ const versionOptions = computed(() => {
 const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
 
 function chooseProject(value) {
-  editor.set('training_project', value === '' ? null : Number(value), 'Project')
+  editor.set('training_project', value === '' ? null : String(value), 'Project')   // the project's UUID (ADM-1452)
+
   editor.set('dataset', null, 'Dataset version')       // a dataset version belongs to one project
 }
 watch(projectId, (id) => { if (id && !foreign.value) loadDatasetVersions(id) }, { immediate: true })

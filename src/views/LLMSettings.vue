@@ -967,7 +967,8 @@ const loadPartnerAccounts = async () => {
   }
 }
 const setAvailableTo = async (provider, value) => {
-  const partner = value ? Number(value) : null
+  const partner = value ? String(value) : null   // the partner account's UUID (ADM-1452)
+
   try {
     await api.updateLlmProvider(provider.id, { ...provider, partner_account: partner })
     notify(partner ? 'Now only that partner can use this provider' : 'Now a platform API for everyone', 'success')

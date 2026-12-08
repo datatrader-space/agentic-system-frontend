@@ -10,6 +10,7 @@ import { withPageContext } from "../utils/pageContext.js";
 // Training Data's chats are AADML's shared chat, embedded (ADM-1419): its socket, sends, approval cards and
 // "settled" are the chat store's, tested with it (src/stores/useChatStore.hitl.test.js: an approval is answered only
 // by the person's own click). Here: what the PAGE gives that chat, and that the page itself sends nothing.
+const AGENT = "00000000-0000-4000-8000-000000000002";
 const chatStub = vi.hoisted(() => ({ setDraft: vi.fn(), props: null, emit: null }));
 vi.mock("../../training-data/src/components/embeddedChat.js", async () => {
   const { h } = await import("vue");
@@ -32,7 +33,7 @@ const button = (wrapper, text) => wrapper.findAll("button").find(b => b.text().t
 const settle = async () => { for (let i = 0; i < 5; i++) { await flushPromises(); await new Promise(r => setTimeout(r, 0)); } };
 beforeEach(() => {
   vi.clearAllMocks(); chatStub.props = null; chatStub.emit = null;
-  workspaceApi.assistant.mockResolvedValue({ agent_id: 2 });
+  workspaceApi.assistant.mockResolvedValue({ agent_id: AGENT });
   labelingWorkflows.list.mockResolvedValue({ workflows: [] });
 });
 afterEach(() => wrappers.splice(0).forEach(w => w.unmount()));
@@ -41,7 +42,7 @@ test("chat opens without sending, suggestions only fill the composer, and the pa
   const context = "{\"project\":\"~901\",\"configuration\":{\"classes\":[{\"name\":\"helmet\"}]}}";
   const wrapper = render(AutoLabelAgent, { context }); await settle();
   expect(wrapper.find(".ec-stub").exists()).toBe(true);
-  expect(chatStub.props.agentId).toBe(2);
+  expect(chatStub.props.agentId).toBe(AGENT);
   expect(chatStub.props.pageContext).toEqual({ label: "Auto Label", text: context });
   expect(chatStub.setDraft).not.toHaveBeenCalled();
   await button(wrapper, "Save a reusable labeling workflow").trigger("click"); await settle();
@@ -54,8 +55,8 @@ test("chat opens without sending, suggestions only fill the composer, and the pa
 });
 
 test("the Training Assistant chat is the shared chat with no page context, and a settled turn is passed on", async () => {
-  const wrapper = render(AssistantChat, { agentId: 2 }); await settle();
-  expect(chatStub.props.agentId).toBe(2);
+  const wrapper = render(AssistantChat, { agentId: AGENT }); await settle();
+  expect(chatStub.props.agentId).toBe(AGENT);
   expect(chatStub.props.pageContext).toBeNull();
   expect(chatStub.props.allowAttachments).toBe(true);
   chatStub.emit("settled"); await settle();

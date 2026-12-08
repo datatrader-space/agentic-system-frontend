@@ -19,7 +19,7 @@ vi.mock('../services/api', () => {
       if (k === 'githubListRepos') {
         return (t[k] ||= vi.fn(() => Promise.resolve({ data: { success: true, repositories: [repo], account: 'ana' } })))
       }
-      if (k === 'createProject') return (t[k] ||= vi.fn(() => Promise.resolve({ data: { repo_id: 7, name: 'empty' } })))
+      if (k === 'createProject') return (t[k] ||= vi.fn(() => Promise.resolve({ data: { repo_id: NEW_REPO, name: 'empty' } })))
       return (t[k] ||= vi.fn(() => Promise.resolve({ data: {} })))
     },
   })
@@ -29,6 +29,7 @@ vi.mock('../services/api', () => {
 import api from '../services/api'
 import LetsCode from './LetsCode.vue'
 import { setActivePinia, createPinia } from 'pinia'
+const NEW_REPO = '00000000-0000-4000-8000-000000000007'
 
 // The page reads the chat store (the plan under review opens in its editor), as it does in the app.
 beforeEach(() => { setActivePinia(createPinia()) })

@@ -10,6 +10,11 @@ vi.mock('../../services/api', () => ({
 import api from '../../services/api'
 import ChatHistoryDrawer from './ChatHistoryDrawer.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const WEB_BUILDER = '00000000-0000-4000-8000-000000000007'
+const RESEARCH_BOT = '00000000-0000-4000-8000-000000000009'
+const CHAT_1 = '00000000-0000-4000-8000-000000000001'
+const CHAT_2 = '00000000-0000-4000-8000-000000000002'
+const NEW_CHAT = '00000000-0000-4000-8000-000000000042'
 
 const now = new Date().toISOString()
 const conv = (id, agentId, agentName, text) => ({
@@ -28,8 +33,8 @@ beforeEach(() => {
 
 async function openDrawer(props = {}) {
   const chat = useChatStore()
-  chat.agents = [{ id: 7, name: 'Web Builder' }, { id: 9, name: 'Research Bot' }]
-  chat.selectedAgentId = '7'
+  chat.agents = [{ id: WEB_BUILDER, name: 'Web Builder' }, { id: RESEARCH_BOT, name: 'Research Bot' }]
+  chat.selectedAgentId = WEB_BUILDER
   const wrapper = mount(ChatHistoryDrawer, {
     props: { open: true, ...props },
     attachTo: document.body,
@@ -41,12 +46,12 @@ async function openDrawer(props = {}) {
 describe('ChatHistoryDrawer — scoping', () => {
   it('defaults to the selected agent and requests only that agent’s chats', async () => {
     api.getConversations.mockResolvedValue({
-      data: { results: [conv(1, 7, 'Web Builder', 'build me a landing page')] },
+      data: { results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'build me a landing page')] },
     })
     const { wrapper } = await openDrawer()
 
     expect(api.getConversations).toHaveBeenCalledWith(
-      expect.objectContaining({ agent_profile_id: '7' })
+      expect.objectContaining({ agent_profile_id: WEB_BUILDER })
     )
     expect(wrapper.find('.chd-chip').text()).toBe('Web Builder')
     expect(wrapper.findAll('.chd-row')).toHaveLength(1)
@@ -57,18 +62,18 @@ describe('ChatHistoryDrawer — scoping', () => {
     const { chat } = await openDrawer()
     api.getConversations.mockClear()
 
-    chat.selectedAgentId = '9'
+    chat.selectedAgentId = RESEARCH_BOT
     await flushPromises()
 
     expect(api.getConversations).toHaveBeenCalledWith(
-      expect.objectContaining({ agent_profile_id: '9' })
+      expect.objectContaining({ agent_profile_id: RESEARCH_BOT })
     )
   })
 
   it('widening to "All agents" drops the filter, shows agent names, and is remembered', async () => {
     const { wrapper } = await openDrawer()
     api.getConversations.mockResolvedValue({
-      data: { results: [conv(2, 9, 'Research Bot', 'summarize this paper')] },
+      data: { results: [conv(CHAT_2, RESEARCH_BOT, 'Research Bot', 'summarize this paper')] },
     })
 
     await wrapper.findAll('.chd-seg button')[1].trigger('click')
@@ -92,7 +97,7 @@ describe('ChatHistoryDrawer — scoping', () => {
 describe('ChatHistoryDrawer — paging', () => {
   it('shows a Load-more button with the remaining count when older pages exist', async () => {
     api.getConversations.mockResolvedValue({
-      data: { count: 40, results: [conv(1, 7, 'Web Builder', 'hi')] },
+      data: { count: 40, results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'hi')] },
     })
     const { wrapper } = await openDrawer()
 
@@ -103,7 +108,7 @@ describe('ChatHistoryDrawer — paging', () => {
 
   it('hides the button once everything is loaded', async () => {
     api.getConversations.mockResolvedValue({
-      data: { count: 1, results: [conv(1, 7, 'Web Builder', 'hi')] },
+      data: { count: 1, results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'hi')] },
     })
     const { wrapper } = await openDrawer()
     expect(wrapper.find('.chd-more').exists()).toBe(false)
@@ -111,7 +116,7 @@ describe('ChatHistoryDrawer — paging', () => {
 
   it('clicking it appends the next page and disables while in flight', async () => {
     api.getConversations.mockResolvedValueOnce({
-      data: { count: 3, results: [conv(1, 7, 'Web Builder', 'one')] },
+      data: { count: 3, results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'one')] },
     })
     const { wrapper } = await openDrawer()
     expect(wrapper.findAll('.chd-row')).toHaveLength(1)
@@ -121,7 +126,7 @@ describe('ChatHistoryDrawer — paging', () => {
     await wrapper.find('.chd-more').trigger('click')
     expect(wrapper.find('.chd-more').attributes('disabled')).toBeDefined()
 
-    resolve({ data: { count: 3, results: [conv(2, 7, 'Web Builder', 'two')] } })
+    resolve({ data: { count: 3, results: [conv(CHAT_2, WEB_BUILDER, 'Web Builder', 'two')] } })
     await flushPromises()
     expect(wrapper.findAll('.chd-row')).toHaveLength(2)
     expect(api.getConversations.mock.calls.at(-1)[0].page).toBe(2)
@@ -129,7 +134,7 @@ describe('ChatHistoryDrawer — paging', () => {
 
   it('while searching, says so instead of implying the whole archive was searched', async () => {
     api.getConversations.mockResolvedValue({
-      data: { count: 40, results: [conv(1, 7, 'Web Builder', 'landing page')] },
+      data: { count: 40, results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'landing page')] },
     })
     const { wrapper } = await openDrawer()
 
@@ -185,17 +190,17 @@ describe('ChatHistoryDrawer — collapse behaviour', () => {
 
   it('collapses when a new conversation starts', async () => {
     const { wrapper, chat } = await openDrawer()
-    chat.conversationId = '42'
+    chat.conversationId = NEW_CHAT
     await flushPromises()
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
   it('emits select with the conversation id and new-chat from the drawer button', async () => {
-    api.getConversations.mockResolvedValue({ data: { results: [conv(1, 7, 'Web Builder', 'hi')] } })
+    api.getConversations.mockResolvedValue({ data: { results: [conv(CHAT_1, WEB_BUILDER, 'Web Builder', 'hi')] } })
     const { wrapper } = await openDrawer()
 
     await wrapper.find('.chd-row').trigger('click')
-    expect(wrapper.emitted('select')[0]).toEqual([1])
+    expect(wrapper.emitted('select')[0]).toEqual([CHAT_1])
 
     await wrapper.find('.chd-new').trigger('click')
     expect(wrapper.emitted('new-chat')).toHaveLength(1)

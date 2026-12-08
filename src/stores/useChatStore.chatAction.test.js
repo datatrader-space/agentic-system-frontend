@@ -5,7 +5,13 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useChatStore } from './useChatStore'
 
-const act = (extra = {}) => ({ id: 'x1', kind: 'connect', service: 'GitHub', target_kind: 'svc', target_id: 7,
+const SERVICE = '00000000-0000-4000-8000-000000000007'
+const AGENT = '00000000-0000-4000-8000-000000000008'
+const MESSAGE_5 = '00000000-0000-4000-8000-000000000005'
+const MESSAGE_6 = '00000000-0000-4000-8000-000000000006'
+const CONV = '00000000-0000-4000-8000-000000000042'
+
+const act = (extra = {}) => ({ id: 'x1', kind: 'connect', service: 'GitHub', target_kind: 'svc', target_id: SERVICE,
   label: 'Connect GitHub', ...extra })
 
 describe('chat_action', () => {
@@ -18,7 +24,7 @@ describe('chat_action', () => {
     s._beginAssistant()
     s._onEvent({ type: 'chat_action', action: act() })
     s._onEvent({ type: 'chat_action', action: act({ id: 'x2' }) })          // same connector + kind → replaces
-    s._onEvent({ type: 'chat_action', action: act({ id: 'x3', kind: 'assign', target_id: 8 }) })
+    s._onEvent({ type: 'chat_action', action: act({ id: 'x3', kind: 'assign', target_id: AGENT }) })
     expect(lastAssistant(s).chatActions.map((a) => a.id)).toEqual(['x2', 'x3'])
   })
 
@@ -39,10 +45,10 @@ describe('chat_action', () => {
 
   it('is restored from model_info on reload', () => {
     const s = useChatStore()
-    const m = s._mapServerMessage({ id: 5, role: 'assistant', content: 'x',
-      model_info: { chat_actions: [act()] } }, 42)
+    const m = s._mapServerMessage({ id: MESSAGE_5, role: 'assistant', content: 'x',
+      model_info: { chat_actions: [act()] } }, CONV)
     expect(m.chatActions).toEqual([act()])
-    expect(s._mapServerMessage({ id: 6, role: 'assistant', content: 'y', model_info: {} }, 42).chatActions)
+    expect(s._mapServerMessage({ id: MESSAGE_6, role: 'assistant', content: 'y', model_info: {} }, CONV).chatActions)
       .toEqual([])
   })
 })

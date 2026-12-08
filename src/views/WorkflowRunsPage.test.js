@@ -23,8 +23,10 @@ import WorkflowRunsPage from './WorkflowRunsPage.vue'
 
 const tick = async () => { await flushPromises(); await nextTick() }
 
-const run = (id, status = 'running', over = {}) => ({
-  id, workflow_name: `Flow ${id}`, status, trigger_kind: 'manual', version: 1, started_at: null, recovery_count: 0, ...over,
+// A run is named by its UUID (ADM-1452); `n` is the old number, kept as the UUID's last digits and in the run's name.
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const run = (n, status = 'running', over = {}) => ({
+  id: uuid(n), workflow_name: `Flow ${n}`, status, trigger_kind: 'manual', version: 1, started_at: null, recovery_count: 0, ...over,
 })
 
 // The list answers from `lists` in order; the timeline answers with the run's status from `statuses`.
@@ -36,7 +38,7 @@ function wire() {
       const next = lists.length > 1 ? lists.shift() : lists[0]
       return Promise.resolve({ data: typeof next === 'function' ? next(config.params) : next })
     }
-    const m = url.match(/^\/workflow-graph-runs\/(\d+)\/timeline\/$/)
+    const m = url.match(/^\/workflow-graph-runs\/([^/]+)\/timeline\/$/)
     if (m) return Promise.resolve({ data: { status: statuses[m[1]], timeline: [], failed_node: null } })
     return Promise.reject(new Error(`unexpected ${url}`))
   })
@@ -71,7 +73,7 @@ describe('WorkflowRunsPage — controls by state (F17)', () => {
   for (const [status, pause, resume] of cases) {
     it(`a ${status} run shows Pause: ${pause}, Resume: ${resume}`, async () => {
       lists = [{ results: [run(1, status)], next_cursor: null, has_more: false }]
-      statuses = { 1: status }
+      statuses = { [uuid(1)]: status }
       const w = mountPage()
       await tick()
       await w.find('.wf-table__open').trigger('click')
@@ -87,7 +89,7 @@ describe('WorkflowRunsPage — controls by state (F17)', () => {
 
   it('follows the run detail, not the stale list row', async () => {
     lists = [{ results: [run(1, 'running')], next_cursor: null, has_more: false }]
-    statuses = { 1: 'paused' }
+    statuses = { [uuid(1)]: 'paused' }
     const w = mountPage()
     await tick()
     await w.find('.wf-table__open').trigger('click')
@@ -100,7 +102,7 @@ describe('WorkflowRunsPage — controls by state (F17)', () => {
 describe('WorkflowRunsPage — toasts (F17)', () => {
   it('says "Run paused." / "Run resumed." / "Replay started.", never "Run replayd."', async () => {
     lists = [{ results: [run(1, 'waiting')], next_cursor: null, has_more: false }]
-    statuses = { 1: 'waiting' }
+    statuses = { [uuid(1)]: 'waiting' }
     const w = mountPage()
     await tick()
     await w.find('.wf-table__open').trigger('click')
@@ -113,7 +115,7 @@ describe('WorkflowRunsPage — toasts (F17)', () => {
     await click('Resume')
     await click('Replay (same input)')
     expect(notify.success.mock.calls.map((c) => c[0])).toEqual(['Run paused.', 'Run resumed.', 'Replay started.'])
-    expect(api.controlWorkflowRun).toHaveBeenLastCalledWith(1, 'replay', { reuse_input: true })
+    expect(api.controlWorkflowRun).toHaveBeenLastCalledWith(uuid(1), 'replay', { reuse_input: true })
     expect(source).not.toMatch(/\$\{action\}d\./)
   })
 })
@@ -130,7 +132,7 @@ describe('WorkflowRunsPage — keyboard and labels (F17 / F15)', () => {
     expect(document.activeElement).toBe(btn.element)
     await btn.trigger('click')
     await tick()
-    expect(api.get).toHaveBeenCalledWith('/workflow-graph-runs/1/timeline/', expect.anything())
+    expect(api.get).toHaveBeenCalledWith(`/workflow-graph-runs/${uuid(1)}/timeline/`, expect.anything())
     expect(btn.attributes('aria-current')).toBe('true')
     // Opened once, not twice (the button's click does not also bubble into the row's).
     expect(api.get.mock.calls.filter((c) => String(c[0]).includes('/timeline/'))).toHaveLength(1)
@@ -211,25 +213,35 @@ describe('WorkflowRunsPage — cursor pagination (contract C5)', () => {
 
 describe('a link to one run (?run=<id>)', () => {
   it('opens the run named in the link on load', async () => {
-    route.query = { run: '1' }
-    statuses = { 1: 'running' }
+    route.query = { run: uuid(1) }
+    statuses = { [uuid(1)]: 'running' }
     const w = mountPage()
     await tick()
-    expect(api.get).toHaveBeenCalledWith('/workflow-graph-runs/1/timeline/', expect.anything())
+    expect(api.get).toHaveBeenCalledWith(`/workflow-graph-runs/${uuid(1)}/timeline/`, expect.anything())
     expect(w.find('.wf-detail__title').text()).toBe('Flow 1')
   })
   it('opens a run that is not on the first page by its id', async () => {
-    route.query = { run: '77' }
-    statuses = { 77: 'waiting' }
+    route.query = { run: uuid(77) }
+    statuses = { [uuid(77)]: 'waiting' }
     const w = mountPage()
     await tick()
-    expect(api.get).toHaveBeenCalledWith('/workflow-graph-runs/77/timeline/', expect.anything())
-    expect(w.find('.wf-detail__title').text()).toBe('Run #77')
+    expect(api.get).toHaveBeenCalledWith(`/workflow-graph-runs/${uuid(77)}/timeline/`, expect.anything())
+    expect(w.find('.wf-detail__title').text()).toBe('Workflow run')
   })
   it('ignores a link that is not a run id', async () => {
     route.query = { run: 'abc' }
     mountPage()
     await tick()
     expect(api.get.mock.calls.some(([u]) => u.includes('/timeline/'))).toBe(false)
+  })
+  it('ignores a link that names the run by a number (from before ADM-1452): it names no run', async () => {
+    for (const n of ['1', '77', '0', '-4']) {
+      route.query = { run: n }
+      mountPage()
+      await tick()
+      expect(api.get.mock.calls.some(([u]) => u.includes('/timeline/'))).toBe(false)
+      expect(wrapper.find('.wf-detail__title').exists()).toBe(false)
+      wrapper.unmount(); wrapper = null
+    }
   })
 })

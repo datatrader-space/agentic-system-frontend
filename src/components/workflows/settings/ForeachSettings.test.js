@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
 import ForeachSettings from './ForeachSettings.vue'
-import { editorHarness } from '../wfNodeModal.testHarness'
+import { editorHarness, HARNESS_WORKFLOW_ID } from '../wfNodeModal.testHarness'
 
 const visionApi = vi.hoisted(() => vi.fn(async () => ({ data: { models: [{ value: 'sam3', label: 'SAM 3' }] } })))
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(), getWorkflowVisionModels: visionApi } }))
@@ -76,7 +76,7 @@ describe('ForeachSettings (F6)', () => {
     const labels = wrapper.findAll('.fs-title').map((l) => l.text().replace(' (required)', '').replace(/\*$/, ''))
     expect(labels).toEqual(expect.arrayContaining(['Image', 'Model', 'What to find', 'Least confidence (optional)']))
     // The model list the workflow offers is loaded for the inner step too.
-    expect(visionApi).toHaveBeenCalledWith(1)
+    expect(visionApi).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID)
     const model = wrapper.findAll('select').find((sel) => sel.findAll('option').some((o) => o.text() === 'SAM 3'))
     await model.setValue(model.findAll('option').find((o) => o.text() === 'SAM 3').element.value)
     expect(data(ctx).do).toEqual({ type: 'vision.model', data: { image: '', model: 'sam3', classes: '', threshold: null } })

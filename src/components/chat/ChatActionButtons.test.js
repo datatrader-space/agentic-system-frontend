@@ -24,10 +24,15 @@ import api from '../../services/api'
 enableAutoUnmount(afterEach)
 import ChatActionButtons from './ChatActionButtons.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const CHAT = '00000000-0000-4000-8000-000000000042'
+const STORE_AGENT = '00000000-0000-4000-8000-000000003163'
+const GITHUB_SERVICE = '00000000-0000-4000-8000-000000000007'
+const JIRA_SERVICE = '00000000-0000-4000-8000-000000000008'
+const MCP_SERVER = '00000000-0000-4000-8000-000000000091'
 
 const action = (extra = {}) => ({
-  id: 'a1', kind: 'connect', service: 'GitHub', target_kind: 'svc', target_id: 7, agent_id: 3163,
-  agent_name: 'Store Agent', conversation_id: '42', auto_assign: false, reconnect: false, can_edit: true,
+  id: 'a1', kind: 'connect', service: 'GitHub', target_kind: 'svc', target_id: GITHUB_SERVICE, agent_id: STORE_AGENT,
+  agent_name: 'Store Agent', conversation_id: CHAT, auto_assign: false, reconnect: false, can_edit: true,
   label: 'Connect GitHub', connectors_url: '/dashboard/connectors', ...extra,
 })
 
@@ -37,7 +42,7 @@ function reply (actions) {
 
 function mountIt (message) {
   const chat = useChatStore()
-  chat.conversationId = '42'
+  chat.conversationId = CHAT
   chat.messages = [{ id: 'm1', role: 'user', content: 'connect github' }, message]
   chat.sendMessage = vi.fn()
   return {
@@ -60,7 +65,7 @@ describe('ChatActionButtons', () => {
 
   it('renders the label the backend chose, one button per action', async () => {
     const { w } = mountIt(reply([action(), action({ id: 'a2', kind: 'assign', service: 'Jira',
-      target_id: 8, label: 'Assign Jira to this agent' })]))
+      target_id: JIRA_SERVICE, label: 'Assign Jira to this agent' })]))
     await flushPromises()
     const labels = w.findAll('button.ca-btn').map((b) => b.text())
     // The card names the connector; the button says what it does, and the full label is its accessible name.
@@ -74,7 +79,7 @@ describe('ChatActionButtons', () => {
     await w.find('button.ca-btn').trigger('click')
     await flushPromises()
     expect(api.connectorAction).toHaveBeenCalledWith(expect.objectContaining({
-      action: 'assign', agent_id: 3163, target_kind: 'svc', target_id: 7, conversation_id: '42' }))
+      action: 'assign', agent_id: STORE_AGENT, target_kind: 'svc', target_id: GITHUB_SERVICE, conversation_id: CHAT }))
     expect(w.find('.ca-done').text()).toContain('GitHub is assigned to Store Agent')
     expect(chat.sendMessage).toHaveBeenCalledWith("I've assigned GitHub to this agent. Please continue.")
   })
@@ -158,7 +163,7 @@ describe('ChatActionButtons', () => {
     const popup = { closed: false, close: vi.fn(), location: { href: '' } }
     vi.spyOn(window, 'open').mockReturnValue(popup)
     api.connectorAction.mockResolvedValue({ data: { status: 'authorize', authorize_url: 'https://mcp.acme.io/authorize?x=1',
-      auto_assign: true, target_kind: 'mcp', target_id: 91, since: '2026-09-25T10:00:00+00:00' } })
+      auto_assign: true, target_kind: 'mcp', target_id: MCP_SERVER, since: '2026-09-25T10:00:00+00:00' } })
     const { w, chat } = mountIt(reply([action({ target_kind: 'mcp_url', target_id: null, url: 'https://mcp.acme.io/mcp',
       service: 'mcp.acme.io', label: 'Connect mcp.acme.io', auto_assign: true })]))
     await flushPromises()
@@ -170,7 +175,7 @@ describe('ChatActionButtons', () => {
     api.connectorActionStatus.mockResolvedValueOnce({ data: { connected: true, assigned: true } })
     await vi.advanceTimersByTimeAsync(2000)
     expect(api.connectorActionStatus).toHaveBeenLastCalledWith(expect.objectContaining({
-      target_kind: 'mcp', target_id: 91 }))
+      target_kind: 'mcp', target_id: MCP_SERVER }))
     expect(w.find('.ca-done').text()).toContain('mcp.acme.io is connected and assigned')
     expect(chat.sendMessage).toHaveBeenCalledWith("I've connected mcp.acme.io. Please continue.")
   })

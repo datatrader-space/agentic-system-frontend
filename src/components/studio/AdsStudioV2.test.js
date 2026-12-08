@@ -9,6 +9,7 @@ import InputSlot from './InputSlot.vue'
 import api from '../../services/api'
 import { useChatStore } from '../../stores/useChatStore'
 import { useVideoStore } from '../../stores/useVideoStore'
+const KLING_ROUTE = '00000000-0000-4000-8000-000000000007'
 const push = vi.hoisted(() => vi.fn())
 const routeQuery = vi.hoisted(() => ({}))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: routeQuery }), useRouter: () => ({ push }) }))
@@ -30,7 +31,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   for (const k of Object.keys(routeQuery)) delete routeQuery[k]
   api.get.mockImplementation(async path => ({ data: path === '/video/ads/options/' ? OPTIONS : path === '/video/brands/' ? { brands: [{ brand_id: 'br', name: 'Peak' }] } : path === '/video/ingredients/' ? { ingredients: [] } : path === '/video/products/' ? { products: PRODUCTS } : path === '/video/ads/batches/b1/' ? { ...BATCH, waiting_job_ids: [] } : {} }))
-  api.getStudioRoutes.mockResolvedValue({ data: { routes: [{ route_id: 7, name: 'Kling' }] } })
+  api.getStudioRoutes.mockResolvedValue({ data: { routes: [{ route_id: KLING_ROUTE, name: 'Kling' }] } })
   api.getStudioRecipes.mockResolvedValue({ data: { recipes: [{ id: 'ugc', title: 'UGC video', ready: true, slots: [{ name: 'product', media_type: 'image', required: true }], options: {} }, { id: 'try-on', title: 'Try-on', ready: false, slots: [], options: {} }, { id: 'relight', title: 'Relight', ready: true, slots: [], options: {} }] } })
 })
 
@@ -123,7 +124,7 @@ describe('Ads Studio v2', () => {
     api.post.mockResolvedValueOnce({ data: { ...BATCH, kind: 'multiplier', items: [] } })
     expect(w.get('[data-test="mult-make"]').text()).toBe('Review estimates for 2 variants')
     await click(w, 'mult-make')
-    expect(api.post).toHaveBeenCalledWith('/video/ads/multiply/', { attachment_id: 'ad-1', section: 'cta', seconds: 3, mode: 'recreate', variants: ['A runner opens the bottle', 'Ice falling'], route_id: '7', ...inChat })
+    expect(api.post).toHaveBeenCalledWith('/video/ads/multiply/', { attachment_id: 'ad-1', section: 'cta', seconds: 3, mode: 'recreate', variants: ['A runner opens the bottle', 'Ice falling'], route_id: KLING_ROUTE, ...inChat })
     w.unmount()
   })
 

@@ -102,7 +102,7 @@ import ExplorerMenu from './ExplorerMenu.vue'
 import { notify } from '@/composables/useNotify'
 
 const props = defineProps({
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   ready: { type: Boolean, default: false },
   agentCommands: { type: Array, default: () => [] },
   maximized: { type: Boolean, default: false },

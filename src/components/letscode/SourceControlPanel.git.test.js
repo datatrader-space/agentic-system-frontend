@@ -29,9 +29,11 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import SourceControlPanel from './SourceControlPanel.vue'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const mountPanel = async () => {
-  const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+  const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -57,7 +59,7 @@ describe('staging', () => {
     expect(w.find('.scm-commit button[type="submit"]').text()).toContain('Commit 1 staged file on main')
     await w.find('.scm-commit').trigger('submit')
     await flushPromises()
-    expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'Only the staged part', staged: true })
+    expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'Only the staged part', staged: true })
   })
 
   it('stages and unstages a whole file', async () => {
@@ -65,10 +67,10 @@ describe('staging', () => {
     const w = await mountPanel()
     await btn(w, 'Stage lib.py').trigger('click')
     await flushPromises()
-    expect(api.stageSourceControlChange).toHaveBeenCalledWith(5, 4, { path: 'lib.py', unstage: false })
+    expect(api.stageSourceControlChange).toHaveBeenCalledWith(SYSTEM, REPO, { path: 'lib.py', unstage: false })
     await btn(w, 'Unstage app.py').trigger('click')
     await flushPromises()
-    expect(api.stageSourceControlChange).toHaveBeenLastCalledWith(5, 4, { path: 'app.py', unstage: true })
+    expect(api.stageSourceControlChange).toHaveBeenLastCalledWith(SYSTEM, REPO, { path: 'app.py', unstage: true })
     expect(notify.success).toHaveBeenLastCalledWith('Unstaged app.py')
   })
 })
@@ -85,12 +87,12 @@ describe('stash', () => {
     await w.find('#scm-stashnew').setValue(true)
     await w.find('.scm-section form').trigger('submit')
     await flushPromises()
-    expect(api.stashSourceControl).toHaveBeenCalledWith(5, 4, { op: 'push', include_untracked: true, message: 'half done' })
+    expect(api.stashSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { op: 'push', include_untracked: true, message: 'half done' })
     expect(w.find('.scm-item-name').text()).toBe('half done')
 
     await btn(w, 'Apply the stash half done').trigger('click')
     await flushPromises()
-    expect(api.stashSourceControl).toHaveBeenLastCalledWith(5, 4, { op: 'apply', index: 0, sha: 'a'.repeat(40) })
+    expect(api.stashSourceControl).toHaveBeenLastCalledWith(SYSTEM, REPO, { op: 'apply', index: 0, sha: 'a'.repeat(40) })
 
     confirm.mockResolvedValueOnce(false)
     await btn(w, 'Drop the stash half done').trigger('click')
@@ -99,7 +101,7 @@ describe('stash', () => {
     api.stashSourceControl.mockResolvedValue({ data: { ...state().data, stashes: [], dropped: true } })
     await btn(w, 'Drop the stash half done').trigger('click')
     await flushPromises()
-    expect(api.stashSourceControl).toHaveBeenLastCalledWith(5, 4, { op: 'drop', index: 0, sha: 'a'.repeat(40) })
+    expect(api.stashSourceControl).toHaveBeenLastCalledWith(SYSTEM, REPO, { op: 'drop', index: 0, sha: 'a'.repeat(40) })
     expect(w.text()).toContain('No stashes.')
   })
 
@@ -130,12 +132,12 @@ describe('tags', () => {
     await w.find('#scm-tagmsg').setValue('First release')
     await w.findAll('.scm-section form')[0].trigger('submit')
     await flushPromises()
-    expect(api.changeTag).toHaveBeenCalledWith(5, 4, { op: 'create', name: 'v1.0.0', message: 'First release' })
+    expect(api.changeTag).toHaveBeenCalledWith(SYSTEM, REPO, { op: 'create', name: 'v1.0.0', message: 'First release' })
     expect(w.find('.scm-item-meta').text()).toContain('First release')
 
     await btn(w, 'Push the tag v1.0.0 to GitHub').trigger('click')
     await flushPromises()
-    expect(api.pushTag).toHaveBeenCalledWith(5, 4, 'v1.0.0')
+    expect(api.pushTag).toHaveBeenCalledWith(SYSTEM, REPO, 'v1.0.0')
     expect(notify.success).toHaveBeenLastCalledWith('Pushed the tag v1.0.0 to GitHub')
 
     confirm.mockResolvedValueOnce(false)
@@ -145,7 +147,7 @@ describe('tags', () => {
     api.changeTag.mockResolvedValue({ data: { tags: [], deleted: 'v1.0.0' } })
     await btn(w, 'Delete the tag v1.0.0').trigger('click')
     await flushPromises()
-    expect(api.changeTag).toHaveBeenLastCalledWith(5, 4, { op: 'delete', name: 'v1.0.0' })
+    expect(api.changeTag).toHaveBeenLastCalledWith(SYSTEM, REPO, { op: 'delete', name: 'v1.0.0' })
     expect(w.text()).toContain('No tags.')
   })
 
@@ -175,7 +177,7 @@ describe('the commit graph', () => {
     const w = await mountPanel()
     await btn(w, 'History').trigger('click')
     await flushPromises()
-    expect(api.getSourceControlLog).toHaveBeenCalledWith(5, 4, 0)
+    expect(api.getSourceControlLog).toHaveBeenCalledWith(SYSTEM, REPO, 0)
     const rows = w.findAll('.scm-commitrow')
     expect(rows[0].find('.scm-dot').classes()).toContain('merge')
     expect(rows[0].findAll('path')).toHaveLength(2)                    // a merge opens a second lane
@@ -185,7 +187,7 @@ describe('the commit graph', () => {
     expect(w.findAll('.scm-subject').map((s) => s.text())).toEqual(['Merge feature', 'Main work', 'Feature work', 'init'])
     await w.find('#scm-graph').setValue(true)
     await flushPromises()
-    expect(api.getSourceControlLog).toHaveBeenLastCalledWith(5, 4, 0, { graph: true })
+    expect(api.getSourceControlLog).toHaveBeenLastCalledWith(SYSTEM, REPO, 0, { graph: true })
   })
 
   it('tags a commit from the history', async () => {
@@ -205,7 +207,7 @@ describe('the commit graph', () => {
     await w.find('#scm-tagname').setValue('v0')
     await w.findAll('.scm-section form')[0].trigger('submit')
     await flushPromises()
-    expect(api.changeTag).toHaveBeenCalledWith(5, 4, { op: 'create', name: 'v0', sha: 'b'.repeat(40) })
+    expect(api.changeTag).toHaveBeenCalledWith(SYSTEM, REPO, { op: 'create', name: 'v0', sha: 'b'.repeat(40) })
   })
 })
 

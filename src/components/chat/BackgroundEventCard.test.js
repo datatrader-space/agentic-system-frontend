@@ -16,10 +16,17 @@ import { BACKGROUND_TASKS, createBackgroundTasks } from '@/stores/useBackgroundT
 class FakeResizeObserver { observe() {} disconnect() {} }
 const ID = '9a1e5c7d-1111-4aaa-8bbb-000000000001'
 const ID2 = '9a1e5c7d-1111-4aaa-8bbb-000000000002'
+const CHAT = '00000000-0000-4000-8000-000000000077'
+const SUBAGENT_CHAT = '00000000-0000-4000-8000-000000000901'
+const RUN = '00000000-0000-4000-8000-000000000041'
+const MSG_5 = '00000000-0000-4000-8000-000000000005'
+const MSG_6 = '00000000-0000-4000-8000-000000000006'
+const MSG_7 = '00000000-0000-4000-8000-000000000007'
+const MSG_900 = '00000000-0000-4000-8000-000000000900'
 const failedCmd = { id: ID, kind: 'command', name: 'npm test', state: 'finished', status: 'failed', exit_code: 1, elapsed_s: 12,
   output_tail: 'Tests: 3 passed, 1 failed\nFAIL src/a.test.js\n', open: { type: 'output', handle: 'h1' } }
 const doneAgent = { id: ID2, kind: 'subagent', name: 'Explore', state: 'finished', status: 'succeeded',
-  output_tail: '', open: { type: 'conversation', conversation_id: '901' } }
+  output_tail: '', open: { type: 'conversation', conversation_id: SUBAGENT_CHAT } }
 
 beforeEach(() => { setActivePinia(createPinia()); vi.stubGlobal('ResizeObserver', FakeResizeObserver) })
 
@@ -46,28 +53,28 @@ describe('the background event card', () => {
 
   it('Open on the Let\'s Code page opens the task in the drawer (its newest copy); a workflow run is a link', async () => {
     const ctl = createBackgroundTasks({ api: { list: () => Promise.resolve({ data: { tasks: [{ ...failedCmd, output_tail: 'newer' }] } }), stop: vi.fn() } })
-    ctl.setConversation('77')
+    ctl.setConversation(CHAT)
     await flushPromises()
     const w = mount(BackgroundEventCard, { props: { task: failedCmd }, global: { provide: { [BACKGROUND_TASKS]: ctl } } })
     await w.find('[data-test="bg-event-open"]').trigger('click')
     expect(ctl.opened.output_tail).toBe('newer')
     const wf = mount(BackgroundEventCard, {
-      props: { task: { id: 'x', kind: 'workflow', name: 'Nightly', state: 'finished', status: 'succeeded', open: { type: 'workflow_run', workflow_run_id: 41 } } },
+      props: { task: { id: 'x', kind: 'workflow', name: 'Nightly', state: 'finished', status: 'succeeded', open: { type: 'workflow_run', workflow_run_id: RUN } } },
       global: { provide: { [BACKGROUND_TASKS]: ctl } } })
-    expect(wf.find('a[data-test="bg-event-open"]').attributes('href')).toBe('/dashboard/workflow-runs?run=41')
+    expect(wf.find('a[data-test="bg-event-open"]').attributes('href')).toBe(`/dashboard/workflow-runs?run=${RUN}`)
   })
 })
 
 describe('the chat draws a system_event as event cards, in history and live', () => {
   it('maps metadata.background_tasks (every task of one wake) from a saved message', () => {
     const chat = useChatStore()
-    const m = chat._mapServerMessage({ id: 5, role: 'user', kind: 'system_event', content: 'Background command finished',
-      model_info: { authored_by: 'system' }, metadata: { background_task: failedCmd, background_tasks: [failedCmd, doneAgent] } }, 77)
+    const m = chat._mapServerMessage({ id: MSG_5, role: 'user', kind: 'system_event', content: 'Background command finished',
+      model_info: { authored_by: 'system' }, metadata: { background_task: failedCmd, background_tasks: [failedCmd, doneAgent] } }, CHAT)
     expect(m.kind).toBe('system_event')
     expect(m.backgroundTasks.map((t) => t.id)).toEqual([ID, ID2])
-    const single = chat._mapServerMessage({ id: 6, role: 'user', kind: 'system_event', metadata: { background_task: failedCmd } }, 77)
+    const single = chat._mapServerMessage({ id: MSG_6, role: 'user', kind: 'system_event', metadata: { background_task: failedCmd } }, CHAT)
     expect(single.backgroundTasks.map((t) => t.id)).toEqual([ID])
-    expect(chat._mapServerMessage({ id: 7, role: 'user', content: 'hi' }, 77).backgroundTasks).toEqual([])
+    expect(chat._mapServerMessage({ id: MSG_7, role: 'user', content: 'hi' }, CHAT).backgroundTasks).toEqual([])
   })
 
   it('one card per task, never the person\'s bubble, although the server wrote the row', async () => {
@@ -90,11 +97,11 @@ describe('the chat draws a system_event as event cards, in history and live', ()
 
   it('a woken turn\'s turn_started frame shows its event at once', () => {
     const chat = useChatStore()
-    chat.conversationId = '77'
-    chat._onEvent({ type: 'turn_started', conversation_id: 77, kind: 'system_event', message: 'Background command finished',
-      message_id: 900, metadata: { background_tasks: [failedCmd] } })
+    chat.conversationId = CHAT
+    chat._onEvent({ type: 'turn_started', conversation_id: CHAT, kind: 'system_event', message: 'Background command finished',
+      message_id: MSG_900, metadata: { background_tasks: [failedCmd] } })
     const ev = chat.messages.find((m) => m.kind === 'system_event')
-    expect(ev).toMatchObject({ role: 'user', authoredBy: 'system', serverId: 900 })
+    expect(ev).toMatchObject({ role: 'user', authoredBy: 'system', serverId: MSG_900 })
     expect(ev.backgroundTasks.map((t) => t.id)).toEqual([ID])
     expect(chat.messages.filter((m) => m.role === 'user' && m.kind !== 'system_event')).toHaveLength(0)
   })

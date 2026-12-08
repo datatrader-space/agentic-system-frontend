@@ -91,7 +91,7 @@ import { useIdeTheme } from '@/composables/useIdeTheme'
 const { theme: ideTheme } = useIdeTheme()
 
 const props = defineProps({
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   ready: { type: Boolean, default: true },
 })
 

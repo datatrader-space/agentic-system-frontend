@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { readFileSync } from 'node:fs';
 import {
   MOST_AT_ONCE, tooMany, toggled, refusalRows, RECORD_FILTERS, searchText, searchRefusal, recordsQuery, filtered,
@@ -73,7 +74,7 @@ test('the selection bar toggles one id, and every refused row is kept with its n
   const rows = refusalRows([{ record: 'r1', why: 'No such record in this project.' }, { record: 'r2', why: 'It was deleted already.' }], 'record', id => (id === 'r1' ? 'The first' : undefined));
   assert.deepEqual(rows, [{ id: 'r1', name: 'The first', why: 'No such record in this project.' }, { id: 'r2', name: 'r2', why: 'It was deleted already.' }]);
   assert.deepEqual(refusalRows(undefined, 'record'), []);
-  assert.deepEqual(refusalRows([{ item: 7, why: 'x' }], 'item').map(r => r.id), ['7']);
+  assert.deepEqual(refusalRows([{ item: U(7), why: 'x' }], 'item').map(r => r.id), [U(7)]);
 });
 
 test('a deletion is said with what went with the records', () => {
@@ -86,8 +87,8 @@ test('the records list is asked at the project\'s address with its filters', asy
   const { asked, opts } = fake({ records: [], total: 0, matching: 0, next: null, may: {} });
   await recordsApi.list('walls', { ...RECORD_FILTERS, q: 'kitchen' }, { cursor: 'c1' }, opts);
   assert.deepEqual(asked, [{ url: '/api/training-data/app/projects/walls/records/?q=kitchen&cursor=c1', method: 'GET', body: undefined, csrf: undefined }]);
-  await recordsApi.get('~12', '0b7e3c1a-0000-4000-8000-000000000001', opts);
-  assert.equal(asked[1].url, '/api/training-data/app/projects/~12/records/0b7e3c1a-0000-4000-8000-000000000001/');
+  await recordsApi.get(U(12), '0b7e3c1a-0000-4000-8000-000000000001', opts);
+  assert.equal(asked[1].url, `/api/training-data/app/projects/${U(12)}/records/0b7e3c1a-0000-4000-8000-000000000001/`);
 });
 
 test('deleting records posts the ids and the reason, with the CSRF token', async () => {
@@ -129,7 +130,7 @@ test('record fields: the body the server reads, its refusals said first, and wha
 
 test('the export is a plain download link of the project', () => {
   assert.equal(exportUrl('walls'), '/api/training-data/app/projects/walls/records/export/');
-  assert.equal(exportUrl('~7'), '/api/training-data/app/projects/~7/records/export/');
+  assert.equal(exportUrl(U(7)), `/api/training-data/app/projects/${U(7)}/records/export/`);
 });
 
 test('a page that links to Settings names its section once', () => {

@@ -161,7 +161,7 @@ import { useIdeTheme } from '@/composables/useIdeTheme'
 import { usePoller } from '@/composables/usePoller'
 
 const { theme: ideTheme } = useIdeTheme()
-const props = defineProps({ repoId: { type: Number, required: true } })
+const props = defineProps({ repoId: { type: String, required: true } })
 const emit = defineEmits(['open-chat'])
 
 // A task in one of these has nothing left to stop.

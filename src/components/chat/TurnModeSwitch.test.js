@@ -29,6 +29,7 @@ vi.mock('../../composables/useVoiceInput', () => ({
 import TurnModeSwitch from './TurnModeSwitch.vue'
 import ChatComposer from './ChatComposer.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT = '00000000-0000-4000-8000-000000000007'
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf-8')
 const styleBlock = (text) => text.slice(text.lastIndexOf('<style'))
@@ -71,7 +72,7 @@ describe('TurnModeSwitch', () => {
 describe('where the switch appears', () => {
   it('sits in the thread composer exactly once', () => {
     const w = mount(ChatComposer, {
-      props: { agentId: 7, conversationId: 'c1' },
+      props: { agentId: AGENT, conversationId: 'c1' },
       global: { stubs: { AgentModePicker: { template: '<div />' }, AddDocumentUrl: { template: '<div />' } } },
     })
     expect(w.findAllComponents(TurnModeSwitch)).toHaveLength(1)

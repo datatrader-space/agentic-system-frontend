@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 const SECRET = 'Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRSTUV';
 const LINK = `https://aadml.com/dashboard/training-data/#phonecam=${SECRET}`;
 const added = [];
+const PHONE_CAMERA = '00000000-0000-4000-8000-000000000014';
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   const actual = await real();
   return {
@@ -18,7 +19,7 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
       add: vi.fn(async body => {
         added.push(body);
         return { said: 'Dock phone is saved. Open its phone link on the phone now: the link is not shown again.',
-          source: { id: 14, name: 'Dock phone', kind: 'phone', phone: { url: LINK, available: true, expired: false,
+          source: { id: PHONE_CAMERA, name: 'Dock phone', kind: 'phone', phone: { url: LINK, available: true, expired: false,
             expires_at: '2026-11-25T12:00:00+00:00', link_set_at: '2026-11-18T12:00:00+00:00', lifetime_days: 7 } } };
       }),
     },

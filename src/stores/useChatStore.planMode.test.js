@@ -10,14 +10,17 @@ import { usePlanReviewStore } from './usePlanReviewStore'
 
 vi.mock('../services/api', () => ({
   default: {
-    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: 1 } })),
+    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: '00000000-0000-4000-8000-000000000001' } })),
     startAgentChat: vi.fn(),
     getAgents: vi.fn(() => Promise.resolve({ data: [] })),
   },
 }))
 
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const MESSAGE = '00000000-0000-4000-8000-000000000091'
+
 const planReady = (over = {}) => ({
-  type: 'plan_ready', message_id: 91, conversation_id: 'c1',
+  type: 'plan_ready', message_id: MESSAGE, conversation_id: 'c1',
   plan_file: { path: 'docs/plans/2026-11-19-add-a-login-page-1a2b3c4d.md', surface: 'lets_code',
                content: '# Plan\n\n1. Read', run_id: 'run-9', plan_version_id: 'pv-3' },
   ...over,
@@ -26,7 +29,7 @@ const planReady = (over = {}) => ({
 function withAnswer(chat) {
   chat.conversationId = 'c1'
   chat.messages = [{ id: 'u1', role: 'user', content: 'plan it', status: 'done' },
-                   { id: 'a1', serverId: 91, role: 'assistant', content: 'Two steps.', status: 'done' }]
+                   { id: 'a1', serverId: MESSAGE, role: 'assistant', content: 'Two steps.', status: 'done' }]
 }
 
 beforeEach(() => {
@@ -40,10 +43,10 @@ describe('plan mode: sending', () => {
     const sendMessage = vi.fn()
     chat._conn = { sendMessage }
     chat.conversationId = 'c1'
-    chat.selectedAgentId = 7
+    chat.selectedAgentId = AGENT
     chat.setTurnMode('plan')
     await chat.sendMessage('add a login page')
-    expect(sendMessage).toHaveBeenCalledWith('add a login page', 7, null, expect.objectContaining({ turnMode: 'plan' }))
+    expect(sendMessage).toHaveBeenCalledWith('add a login page', AGENT, null, expect.objectContaining({ turnMode: 'plan' }))
     expect(chat._planModeTurn).toBe(true)
   })
 
@@ -94,7 +97,7 @@ describe('plan mode: the plan as a message', () => {
 
   it('a reloaded answer keeps its plan file (model_info.plan_file)', () => {
     const chat = useChatStore()
-    const m = chat._mapServerMessage({ id: 91, role: 'assistant', content: 'Two steps.',
+    const m = chat._mapServerMessage({ id: MESSAGE, role: 'assistant', content: 'Two steps.',
                                        model_info: { plan_file: { path: 'plans/r.md', content: '# P' } } }, 'c1')
     expect(m.planFile).toEqual({ path: 'plans/r.md', content: '# P' })
   })
@@ -125,7 +128,7 @@ describe('plan mode: the plan as a message', () => {
     const chat = useChatStore()
     chat._conn = { sendMessage: vi.fn() }
     chat.conversationId = 'c1'
-    chat.selectedAgentId = 7
+    chat.selectedAgentId = AGENT
     chat.setTurnMode('plan')
     await chat.sendMessage('plan it')
     chat._onEvent({ type: 'plan_approval_required', plan: { run_id: 'run-9' } })

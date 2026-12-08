@@ -16,20 +16,28 @@ vi.mock('../composables/useNotify', () => ({
 import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { useVideoStore } from './useVideoStore'
+const AGENT = '00000000-0000-4000-8000-000000000005'
+const CONNECTION = '00000000-0000-4000-8000-000000000001'
+const ROUTE_KLING = '00000000-0000-4000-8000-000000000007'
+const ROUTE_VEO = '00000000-0000-4000-8000-000000000008'
+const ROUTE_OMNI = '00000000-0000-4000-8000-000000000009'
+const ROUTE_SEEDANCE = '00000000-0000-4000-8001-000000000009'
+const IMAGE_NANO = '00000000-0000-4000-8000-000000000021'
+const IMAGE_GPT = '00000000-0000-4000-8000-000000000022'
 
 const KLING = {
-  route_id: 7, model_id: 'kwaivgi/kling-v3.0-pro', name: 'Kling Pro', via: 'openrouter', state: 'active',
-  connections: [{ route_id: 7, connection_id: 1, connection: 'or' }], offered: ['text_to_video', 'image_to_video'],
+  route_id: ROUTE_KLING, model_id: 'kwaivgi/kling-v3.0-pro', name: 'Kling Pro', via: 'openrouter', state: 'active',
+  connections: [{ route_id: ROUTE_KLING, connection_id: CONNECTION, connection: 'or' }], offered: ['text_to_video', 'image_to_video'],
   outputs: { durations: [3, 4, 5, 10], resolutions: ['720p'], aspect_ratios: ['16:9', '9:16'], audio: false },
 }
 // Takes references and makes 8 s clips only, with sound.
 const VEO = {
-  route_id: 8, model_id: 'google/veo-3.1-lite', name: 'Veo 3.1 Lite', via: 'openrouter', state: 'active',
-  connections: [{ route_id: 8 }], offered: ['text_to_video', 'reference_to_video'],
+  route_id: ROUTE_VEO, model_id: 'google/veo-3.1-lite', name: 'Veo 3.1 Lite', via: 'openrouter', state: 'active',
+  connections: [{ route_id: ROUTE_VEO }], offered: ['text_to_video', 'reference_to_video'],
   outputs: { durations: [8], resolutions: ['720p'], aspect_ratios: ['16:9'], audio: true },
 }
 const chatStub = (over = {}) => ({
-  selectedAgentId: 5, conversationId: 'c1', ensureConversation: vi.fn(() => Promise.resolve('c1')),
+  selectedAgentId: AGENT, conversationId: 'c1', ensureConversation: vi.fn(() => Promise.resolve('c1')),
   sendMessage: vi.fn(() => Promise.resolve(true)), ...over,
 })
 const job = (over = {}) => ({ job_id: 'j1', state: 'awaiting_authorization', operation: 'generate',
@@ -45,11 +53,11 @@ describe('useVideoStore', () => {
   })
 
   it('offers only what the chosen model declares and fixes incompatible settings', async () => {
-    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: 7 } })
+    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: ROUTE_KLING } })
     video.settings.duration = 12
     video.settings.aspect_ratio = '1:1'
     video.settings.sound = true
-    await video.loadCapabilities(5)
+    await video.loadCapabilities(AGENT)
     expect(video.options.durations).toEqual([3, 4, 5, 10])
     expect(video.settings.duration).toBe(5)
     expect(video.settings.aspect_ratio).toBe('16:9')
@@ -58,13 +66,13 @@ describe('useVideoStore', () => {
 
   it('sends sound on for a model that always makes it, whatever the switch says', async () => {
     // ADM-1395: "no sound" was sent to Gemini Omni, whose provider refuses it.
-    const OMNI = { ...VEO, route_id: 9, model_id: 'google/gemini-omni-1.1-flash', connections: [{ route_id: 9 }],
+    const OMNI = { ...VEO, route_id: ROUTE_OMNI, model_id: 'google/gemini-omni-1.1-flash', connections: [{ route_id: ROUTE_OMNI }],
                    outputs: { ...VEO.outputs, audio: true, audio_always: true } }
-    api.get.mockResolvedValue({ data: { routes: [VEO, OMNI], default_route_id: 8 } })
-    await video.loadCapabilities(5)
+    api.get.mockResolvedValue({ data: { routes: [VEO, OMNI], default_route_id: ROUTE_VEO } })
+    await video.loadCapabilities(AGENT)
     video.settings.sound = false
     expect(video.soundParam).toBe(false)                           // Veo: the person's choice
-    video.pickRoute('9')
+    video.pickRoute(ROUTE_OMNI)
     if (video.pendingSwitch) video.applySwitch()
     video.settings.sound = false
     expect(video.options.audioAlways).toBe(true)
@@ -73,10 +81,10 @@ describe('useVideoStore', () => {
 
   it('a request goes to the agent as the person\'s message, with the panel\'s choices beside it', async () => {
     // Like Create-Image: the agent writes the video prompt; the request and its result stay in the thread.
-    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: 7 } })
-    await video.loadCapabilities(5)
+    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: ROUTE_KLING } })
+    await video.loadCapabilities(AGENT)
     api.uploadConversationFile.mockResolvedValue({ data: { attachment_id: 'att-1' } })
-    video.pickRoute('7')
+    video.pickRoute(ROUTE_KLING)
     video.settings.duration = 4
     video.settings.resolution = '720p'
     video.addRef(new File(['x'], 'shoe.png', { type: 'image/png' }), 'first_frame')
@@ -85,7 +93,7 @@ describe('useVideoStore', () => {
     expect(sent).toBe(true)
     expect(api.post).not.toHaveBeenCalled()            // no direct estimate: the agent makes the call
     expect(chat.sendMessage).toHaveBeenCalledWith('a shoe on a rock', { videoRequest: {
-      task: 'quick', route_id: '7', duration: 4, aspect_ratio: '16:9', resolution: '720p', sound: undefined,
+      task: 'quick', route_id: ROUTE_KLING, duration: 4, aspect_ratio: '16:9', resolution: '720p', sound: undefined,
       references: [{ attachment_id: 'att-1', role: 'first_frame' }], base_attachment_id: undefined,
       scene_id: undefined } })
     expect(video.refs).toEqual([])
@@ -117,12 +125,12 @@ describe('useVideoStore', () => {
   it('the panel offers only the features the chosen model has', async () => {
     api.get.mockResolvedValue({ data: { routes: [
       { ...KLING, offered: ['text_to_video', 'image_to_video'] },
-      { ...KLING, route_id: 9, model_id: 'seedance', connections: [{ route_id: 9 }],
+      { ...KLING, route_id: ROUTE_SEEDANCE, model_id: 'seedance', connections: [{ route_id: ROUTE_SEEDANCE }],
         offered: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'edit_uploaded'] },
-    ], default_route_id: 7 } })
-    await video.loadCapabilities(5)
+    ], default_route_id: ROUTE_KLING } })
+    await video.loadCapabilities(AGENT)
     expect(video.can).toEqual({ references: false, startFrame: true, endFrame: false, edit: false, extend: true })
-    video.pickRoute('9')
+    video.pickRoute(ROUTE_SEEDANCE)
     expect(video.can).toEqual({ references: true, startFrame: true, endFrame: true, edit: true, extend: true })
   })
 
@@ -192,11 +200,11 @@ describe('useVideoStore', () => {
 
   it('switching model never changes settings or drops references without asking', async () => {
     // Owner review 2026-10-19: the spec requires explaining required changes, not silently dropping inputs.
-    api.get.mockResolvedValue({ data: { routes: [VEO, KLING], default_route_id: 8 } })
-    await video.loadCapabilities(5)
+    api.get.mockResolvedValue({ data: { routes: [VEO, KLING], default_route_id: ROUTE_VEO } })
+    await video.loadCapabilities(AGENT)
     video.settings.duration = 8
     video.addRef(new File(['x'], 'shoe.png', { type: 'image/png' }), 'subject')
-    video.pickRoute('7')
+    video.pickRoute(ROUTE_KLING)
     expect(video.routeId).toBe('')                       // not switched yet
     expect(video.settings.duration).toBe(8)
     expect(video.refs).toHaveLength(1)
@@ -209,25 +217,25 @@ describe('useVideoStore', () => {
     video.keepCurrentModel()
     expect(video.pendingSwitch).toBe(null)
     expect(video.refs).toHaveLength(1)
-    video.pickRoute('7')
+    video.pickRoute(ROUTE_KLING)
     video.applySwitch()
-    expect(video.routeId).toBe('7')
+    expect(video.routeId).toBe(ROUTE_KLING)
     expect(video.settings.duration).toBe(5)
     expect(video.refs).toEqual([])
   })
 
   it('a compatible model is switched to at once', async () => {
-    api.get.mockResolvedValue({ data: { routes: [VEO, KLING], default_route_id: 8 } })
-    await video.loadCapabilities(5)
+    api.get.mockResolvedValue({ data: { routes: [VEO, KLING], default_route_id: ROUTE_VEO } })
+    await video.loadCapabilities(AGENT)
     video.settings.duration = 5
-    video.pickRoute('7')
+    video.pickRoute(ROUTE_KLING)
     expect(video.pendingSwitch).toBe(null)
-    expect(video.routeId).toBe('7')
+    expect(video.routeId).toBe(ROUTE_KLING)
   })
 
   it('a reference the current model cannot use is flagged and blocks the request, never removed', async () => {
-    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: 7 } })
-    await video.loadCapabilities(5)
+    api.get.mockResolvedValue({ data: { routes: [KLING], default_route_id: ROUTE_KLING } })
+    await video.loadCapabilities(AGENT)
     video.addRef(new File(['x'], 'style.png', { type: 'image/png' }), 'style')
     expect(video.unusableRefs.map((r) => r.name)).toEqual(['style.png'])
     const chat = chatStub()
@@ -301,8 +309,8 @@ describe('useVideoStore', () => {
 
   it('clip lengths are offered shortest first', async () => {
     api.get.mockResolvedValue({ data: { routes: [{ ...KLING, outputs: { ...KLING.outputs, durations: [8, 4, 6] } }],
-                                        default_route_id: 7 } })
-    await video.loadCapabilities(5)
+                                        default_route_id: ROUTE_KLING } })
+    await video.loadCapabilities(AGENT)
     expect(video.options.durations).toEqual([4, 6, 8])
   })
 })
@@ -320,8 +328,8 @@ it('keeps a selected version when studio polling sees an already completed job a
 
 // Image mode (VIDEO_STUDIO_AGENT_FLOW_PLAN.md D14).
 describe('useVideoStore image mode', () => {
-  const NANO = { model_id: 21, name: 'Gemini 2.5 Flash Image', shapes: ['1:1', '9:16', '16:9'], max_references: 4 }
-  const GPT = { model_id: 22, name: 'GPT Image 1', shapes: ['1:1', '2:3', '3:2'], max_references: 0 }
+  const NANO = { model_id: IMAGE_NANO, name: 'Gemini 2.5 Flash Image', shapes: ['1:1', '9:16', '16:9'], max_references: 4 }
+  const GPT = { model_id: IMAGE_GPT, name: 'GPT Image 1', shapes: ['1:1', '2:3', '3:2'], max_references: 0 }
   let video
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -331,10 +339,10 @@ describe('useVideoStore image mode', () => {
   })
 
   it('loads the image models and keeps the shape one the default model makes', async () => {
-    api.get.mockResolvedValue({ data: { models: [GPT, NANO], default_model_id: 22 } })
+    api.get.mockResolvedValue({ data: { models: [GPT, NANO], default_model_id: IMAGE_GPT } })
     video.image.aspect_ratio = '16:9'
-    await video.loadImageCapabilities(5)
-    expect(api.get).toHaveBeenCalledWith('/video/image-capabilities/', { params: { agent_id: 5 } })
+    await video.loadImageCapabilities(AGENT)
+    expect(api.get).toHaveBeenCalledWith('/video/image-capabilities/', { params: { agent_id: AGENT } })
     expect(video.imageModel.name).toBe('GPT Image 1')
     expect(video.image.aspect_ratio).toBe('1:1')
   })
@@ -346,20 +354,32 @@ describe('useVideoStore image mode', () => {
   })
 
   it('sends the image request through the agent, with uploads named by id', async () => {
-    Object.assign(video.image, { models: [NANO], defaultModelId: 21, modelId: '21', aspect_ratio: '9:16', n: 4 })
+    Object.assign(video.image, { models: [NANO], defaultModelId: IMAGE_NANO, modelId: IMAGE_NANO, aspect_ratio: '9:16', n: 4 })
     video.setKind('image')
     video.addRef(new File(['x'], 'candle.png', { type: 'image/png' }))
     api.uploadConversationFile.mockResolvedValue({ data: { attachment_id: 'att-9' } })
     const chat = chatStub()
     expect(await video.requestImage({ prompt: 'my candle', chat })).toBe(true)
     expect(chat.sendMessage).toHaveBeenCalledWith('my candle', {
-      imageRequest: { model_id: 21, aspect_ratio: '9:16', n: 4, references: [{ attachment_id: 'att-9', role: 'subject' }] },
+      imageRequest: { model_id: IMAGE_NANO, aspect_ratio: '9:16', n: 4, references: [{ attachment_id: 'att-9', role: 'subject' }] },
       imageMode: true })
     expect(video.refs).toEqual([])
   })
 
+  it('names the chosen image model by its UUID string, never a number (ADM-1452)', async () => {
+    Object.assign(video.image, { models: [GPT, NANO], defaultModelId: IMAGE_GPT, aspect_ratio: '1:1', n: 1 })
+    video.setKind('image')
+    video.pickImageModel(IMAGE_NANO)
+    expect(video.pendingSwitch).toBe(null)
+    const chat = chatStub()
+    expect(await video.requestImage({ prompt: 'my candle', chat })).toBe(true)
+    const [, opts] = chat.sendMessage.mock.calls[0]
+    expect(opts.imageRequest.model_id).toBe(IMAGE_NANO)
+    expect(typeof opts.imageRequest.model_id).toBe('string')
+  })
+
   it('a file the model cannot use stops the request with a reason', async () => {
-    Object.assign(video.image, { models: [GPT], defaultModelId: 22 })
+    Object.assign(video.image, { models: [GPT], defaultModelId: IMAGE_GPT })
     video.setKind('image')
     video.addRef(new File(['x'], 'candle.png', { type: 'image/png' }))
     const chat = chatStub()

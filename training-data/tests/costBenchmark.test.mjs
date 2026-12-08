@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   costBenchmarkApi, modelOptions, parseCallsPerDay, roundDecimal, usd, count, modelTimeText, measuredSummary, wayName,
   trafficText, METRICS, defaultMetric, barRows, barsSummary, MAX_CALLS_PER_DAY,
@@ -19,11 +20,11 @@ test('the requests go to the cost-benchmark address with only the values that ar
   const seen = [];
   globalThis.fetch = async (url, init) => { seen.push([url, init.method]); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
   await costBenchmarkApi.models();
-  await costBenchmarkApi.compare({ project: '~5', model: 2, calls_per_day: '' });
+  await costBenchmarkApi.compare({ project: U(5), model: 2, calls_per_day: '' });
   await costBenchmarkApi.compare({ project: 'walls', model: 1, calls_per_day: 5000 });
   assert.deepEqual(seen, [
     ['/api/training-data/app/workspace/cost-benchmark/', 'GET'],
-    ['/api/training-data/app/workspace/cost-benchmark/?project=%7E5&model=2', 'GET'],
+    [`/api/training-data/app/workspace/cost-benchmark/?project=${U(5)}&model=2`, 'GET'],
     ['/api/training-data/app/workspace/cost-benchmark/?project=walls&model=1&calls_per_day=5000', 'GET'],
   ]);
 });
@@ -31,7 +32,7 @@ test('the requests go to the cost-benchmark address with only the values that ar
 test('every model of every project is one option, a smoke model says so', () => {
   const listing = { projects: [
     { ref: 'walls', name: 'Walls', models: [{ number: 2, name: 'walls', version: '2.0.0', smoke: false }, { number: 1, name: 'walls', version: '1.0.0', smoke: true }] },
-    { ref: '~9', name: 'Doors', models: [] },
+    { ref: U(9), name: 'Doors', models: [] },
   ] };
   assert.deepEqual(modelOptions(listing), [
     { key: 'walls#2', ref: 'walls', number: 2, label: 'Walls: walls 2.0.0' },

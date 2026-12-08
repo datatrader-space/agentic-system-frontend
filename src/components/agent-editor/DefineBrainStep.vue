@@ -602,7 +602,8 @@ const capCount = computed(() =>
 
 // The model's own name (which may name its maker), never the provider it runs on.
 function modelLabel(m) {
-  return m.name || m.display_name || m.model_id || `Model ${m.id}`
+  return m.name || m.display_name || m.model_id || 'Unnamed model'
+
 }
 const currentModelLabel = computed(() => {
   const id = agent.value.default_model

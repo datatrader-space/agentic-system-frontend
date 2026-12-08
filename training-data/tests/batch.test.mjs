@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   photoChoices, sourceOf, photosText, limitProblem, startProblem, batchSummary, batchState, isActive, anyActive,
   progressParts, progressText, changeNotes, fileNameFrom, resultsPath, downloadResults, modelLabel, DEFAULT_LIMIT, POLL_MS,
@@ -56,7 +57,7 @@ test('model batches off on the server leave workflow batches open (ADM-1351 phas
   const choice = photoChoices(project)[0];
   const may = { start: true, models: false, models_reason: 'Model batches are off here.' };
   assert.equal(startProblem({ may, project, by: 'model', model: project.models[0], choice }), 'Model batches are off here.');
-  assert.equal(startProblem({ may, project, by: 'workflow', workflow: { id: 12 }, workflows: [{ id: 12 }], choice }), '');
+  assert.equal(startProblem({ may, project, by: 'workflow', workflow: { id: U(12) }, workflows: [{ id: U(12) }], choice }), '');
 });
 
 test('the summary says what will happen in one sentence', () => {
@@ -99,9 +100,9 @@ test('the counts read as words', () => {
 });
 
 test('a change of state is said once, and an unchanged list says nothing', () => {
-  const before = [{ id: 1, state: 'running', project: { name: 'Leads' } }, { id: 2, state: 'running', project: { name: 'Doors' } }];
-  const after = [{ id: 1, state: 'done', total: 5, done: 5, failed: 0, project: { name: 'Leads' } },
-    { id: 2, state: 'failed', error: 'The model was rejected.', project: { name: 'Doors' } }];
+  const before = [{ id: U(1), state: 'running', project: { name: 'Leads' } }, { id: U(2), state: 'running', project: { name: 'Doors' } }];
+  const after = [{ id: U(1), state: 'done', total: 5, done: 5, failed: 0, project: { name: 'Leads' } },
+    { id: U(2), state: 'failed', error: 'The model was rejected.', project: { name: 'Doors' } }];
   assert.equal(changeNotes(before, after), 'The batch of Leads is done: 5 of 5 photos. The batch of Doors failed. The model was rejected.');
   assert.equal(changeNotes(after, after), '');
   assert.equal(changeNotes(undefined, after), '');
@@ -111,49 +112,49 @@ test('the results file name comes from the server, with unsafe characters droppe
   assert.equal(fileNameFrom('attachment; filename="batch-7-model-2-results.jsonl"'), 'batch-7-model-2-results.jsonl');
   assert.equal(fileNameFrom("attachment; filename*=UTF-8''batch-7%2F..%2Fx.jsonl"), 'batch-7..x.jsonl');
   assert.equal(fileNameFrom(null), '');
-  assert.equal(resultsPath(7), '/api/training-data/app/workspace/batches/7/results/');
+  assert.equal(resultsPath(U(7)), `/api/training-data/app/workspace/batches/${U(7)}/results/`);
 });
 
 test('downloading sends the selected workspace and saves the file the server named', async () => {
   const asked = [];
   const clicked = [];
-  const store = { getItem: key => ({ activeWorkspaceId: '42', activeWorkspace: JSON.stringify({ id: 42, name: 'Main' }) })[key] ?? null };
+  const store = { getItem: key => ({ activeWorkspaceId: U(42), activeWorkspace: JSON.stringify({ id: U(42), name: 'Main' }) })[key] ?? null };
   const doc = { body: { appendChild() {} }, createElement: () => ({ click() { clicked.push(this.download); }, remove() {} }) };
   const fetchImpl = async (url, options) => {
     asked.push([url, options.headers['X-Workspace-ID'], options.credentials]);
     return { ok: true, status: 200, blob: async () => new Blob(['{}\n']), headers: { get: () => 'attachment; filename="batch-7-model-2-results.jsonl"' } };
   };
-  const name = await downloadResults(7, { fetchImpl, doc, store });
+  const name = await downloadResults(U(7), { fetchImpl, doc, store });
   assert.equal(name, 'batch-7-model-2-results.jsonl');
-  assert.deepEqual(asked, [['/api/training-data/app/workspace/batches/7/results/', '42', 'same-origin']]);
+  assert.deepEqual(asked, [[`/api/training-data/app/workspace/batches/${U(7)}/results/`, U(42), 'same-origin']]);
   assert.deepEqual(clicked, ['batch-7-model-2-results.jsonl']);
 });
 
 test('a refused download shows only the server\'s short message', async () => {
   const fetchImpl = async () => ({ ok: false, status: 404, json: async () => ({ error: 'This batch has no results yet.', code: 'not_ready' }), headers: { get: () => '' } });
-  await assert.rejects(downloadResults(7, { fetchImpl, store: null }), { message: 'This batch has no results yet.', status: 404 });
+  await assert.rejects(downloadResults(U(7), { fetchImpl, store: null }), { message: 'This batch has no results yet.', status: 404 });
   const broken = async () => ({ ok: false, status: 500, json: async () => { throw new Error('html'); }, headers: { get: () => '' } });
-  await assert.rejects(downloadResults(7, { fetchImpl: broken, store: null }), { message: 'The results could not be downloaded.' });
+  await assert.rejects(downloadResults(U(7), { fetchImpl: broken, store: null }), { message: 'The results could not be downloaded.' });
   const offline = async () => { throw new TypeError('failed'); };
-  await assert.rejects(downloadResults(7, { fetchImpl: offline, store: null }), { code: 'network' });
+  await assert.rejects(downloadResults(U(7), { fetchImpl: offline, store: null }), { code: 'network' });
 });
 
 // ── a batch answered by a workflow (VISION_WORKFLOWS_PLAN.md 5.3, ADM-1351 phase 3) ──────────────────────────────
 test('a workflow batch is sent with the workflow id and no model; a model batch as before', () => {
-  assert.deepEqual(startBody({ project: 'leads', workflow: '12', model: 2, source: 'all', version: '' }), { project: 'leads', workflow: 12, source: 'all' });
-  assert.deepEqual(startBody({ project: 'leads', workflow: 12, source: 'version', version: 'test-v1' }), { project: 'leads', workflow: 12, source: 'version', version: 'test-v1' });
+  assert.deepEqual(startBody({ project: 'leads', workflow: U(12), model: 2, source: 'all', version: '' }), { project: 'leads', workflow: U(12), source: 'all' });
+  assert.deepEqual(startBody({ project: 'leads', workflow: U(12), source: 'version', version: 'test-v1' }), { project: 'leads', workflow: U(12), source: 'version', version: 'test-v1' });
   assert.deepEqual(startBody({ project: 'leads', model: 2, workflow: '', source: 'all' }), { project: 'leads', model: 2, source: 'all' });
   // A workflow's Inputs are sent with it, and never with a model or when none is set.
-  assert.deepEqual(startBody({ project: 'leads', workflow: '12', source: 'all', inputs: { classes: ['car'], min: 0.5 } }),
-    { project: 'leads', workflow: 12, source: 'all', inputs: { classes: ['car'], min: 0.5 } });
-  assert.deepEqual(startBody({ project: 'leads', workflow: '12', source: 'all', inputs: {} }), { project: 'leads', workflow: 12, source: 'all' });
+  assert.deepEqual(startBody({ project: 'leads', workflow: U(12), source: 'all', inputs: { classes: ['car'], min: 0.5 } }),
+    { project: 'leads', workflow: U(12), source: 'all', inputs: { classes: ['car'], min: 0.5 } });
+  assert.deepEqual(startBody({ project: 'leads', workflow: U(12), source: 'all', inputs: {} }), { project: 'leads', workflow: U(12), source: 'all' });
   assert.deepEqual(startBody({ project: 'leads', model: 2, source: 'all', inputs: { min: 1 } }), { project: 'leads', model: 2, source: 'all' });
 });
 
 test('the workflows a batch may use are listed as "name vN"', () => {
   // A batch's rows carry no `inputs` (backend frames.frame_workflows): null, so no field is shown and the defaults run.
-  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3 }, null] }), [{ id: '12', label: 'Desk check v3', listens: false, inputs: null }]);
-  assert.deepEqual(batchWorkflows({ workflows: [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'on', type: 'boolean', default: 'yes' }] }] })[0].inputs,
+  assert.deepEqual(batchWorkflows({ workflows: [{ id: U(12), name: 'Desk check', version: 3 }, null] }), [{ id: U(12), label: 'Desk check v3', listens: false, inputs: null }]);
+  assert.deepEqual(batchWorkflows({ workflows: [{ id: U(12), name: 'Desk check', version: 3, inputs: [{ name: 'on', type: 'boolean', default: 'yes' }] }] })[0].inputs,
     [{ name: 'on', type: 'boolean', default: true }]);
   assert.deepEqual(batchWorkflows({}), []);
   assert.deepEqual(batchWorkflows(undefined), []);
@@ -161,7 +162,7 @@ test('the workflows a batch may use are listed as "name vN"', () => {
 
 test('why Start is off for a workflow batch: no workflow at all, none chosen, then the photos', () => {
   const choices = photoChoices(project);
-  const workflows = [{ id: '12', label: 'Desk check v3' }];
+  const workflows = [{ id: U(12), label: 'Desk check v3' }];
   const noModels = { ...project, models: [] };
   assert.equal(startProblem({ may: {}, project: noModels, by: 'workflow', workflows: [], choice: choices[1] }), NO_BATCH_WORKFLOW);
   assert.equal(startProblem({ may: {}, project: noModels, by: 'workflow', workflows, workflow: null, choice: choices[1] }), 'Choose the workflow that answers each photo.');
@@ -171,10 +172,10 @@ test('why Start is off for a workflow batch: no workflow at all, none chosen, th
 });
 
 test('a row and the summary name the workflow and its version', () => {
-  assert.equal(batchWhat({ model: null, workflow: { id: 12, name: 'Desk check', version: 3 } }), 'Workflow: Desk check v3');
+  assert.equal(batchWhat({ model: null, workflow: { id: U(12), name: 'Desk check', version: 3 } }), 'Workflow: Desk check v3');
   assert.equal(batchWhat({ model: project.models[0], workflow: null }), 'walls 2.0.0');
   assert.equal(batchWhat({ model: null, workflow: null }), '');
   const choices = photoChoices(project);
-  assert.equal(batchSummary(project, { id: '12', label: 'Desk check v3' }, choices[1], { byWorkflow: true }),
+  assert.equal(batchSummary(project, { id: U(12), label: 'Desk check v3' }, choices[1], { byWorkflow: true }),
     'The workflow Desk check v3 will look at the 120 photos of test-v1, one at a time, and save the objects it finds in each. Each of its Find objects steps is charged on each photo, as one photo call is, from your balance.');
 });

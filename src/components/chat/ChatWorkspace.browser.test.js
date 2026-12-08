@@ -22,6 +22,10 @@ import ChatWorkspace from './ChatWorkspace.vue'
 import BrowserCard from '../browser/BrowserCard.vue'
 import { useChatStore } from '../../stores/useChatStore'
 import { useBrowserStore, POLL_MS } from '../../stores/useBrowserStore'
+const AGENT = '00000000-0000-4000-8000-000000000042'
+const NEW_CHAT = '00000000-0000-4000-8000-000000002638'
+const WOKEN_CHAT = '00000000-0000-4000-8000-000000002659'
+const WATCHED_CHAT = '00000000-0000-4000-8000-000000002671'
 
 const SESSION = {
   session_id: 'bs_1', state: 'ACTIVE', site: 'en.wikipedia.org', address: 'https://en.wikipedia.org/wiki/Internet',
@@ -40,8 +44,8 @@ beforeEach(() => {
   api.get.mockResolvedValue({ data: { session: null } })
   chat = useChatStore()
   browser = useBrowserStore()
-  chat.agents = [{ id: 42, name: 'tester' }]
-  chat.selectedAgentId = '42'
+  chat.agents = [{ id: AGENT, name: 'tester' }]
+  chat.selectedAgentId = AGENT
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
   chat.ensureSuperAgent = vi.fn().mockResolvedValue(null)
@@ -59,11 +63,11 @@ describe('the browser card in a new chat', () => {
     chat.messages = [{ id: 'm1', role: 'user', content: 'open three pages', status: 'done' }]
     chat.isStreaming = true                            // the turn begins; the chat has no id yet
     await first.vm.$nextTick()
-    chat.conversationId = '2638'                       // the id arrives
+    chat.conversationId = NEW_CHAT                       // the id arrives
     await first.vm.$nextTick()
 
-    route.path = '/dashboard/chat/2638'                // the shell builds the new view first…
-    route.params = { sessionId: '2638' }
+    route.path = `/dashboard/chat/${NEW_CHAT}`                // the shell builds the new view first…
+    route.params = { sessionId: NEW_CHAT }
     const second = view()
     first.unmount()                                    // …and only then cleans up the old one
     await vi.advanceTimersByTimeAsync(50)
@@ -79,10 +83,10 @@ describe('the browser card in a new chat', () => {
   it('is asked for when an answer lands, even if the chat never called itself busy', async () => {
     // Conversation 2659: a three-and-a-half-minute sandbox wake. The chat dropped its busy flag during
     // the silence, the asking stopped, and the browser that then started was never shown.
-    chat.conversationId = '2659'
+    chat.conversationId = WOKEN_CHAT
     chat.isStreaming = false
-    route.path = '/dashboard/chat/2659'
-    route.params = { sessionId: '2659' }
+    route.path = `/dashboard/chat/${WOKEN_CHAT}`
+    route.params = { sessionId: WOKEN_CHAT }
     chat.messages = [{ id: 'm1', role: 'user', content: 'open a page', status: 'done' }]
     const only = view()
     await vi.advanceTimersByTimeAsync(50)
@@ -103,10 +107,10 @@ describe('the browser card in a new chat', () => {
   })
 
   it('stops being asked for when the person leaves the chat', async () => {
-    chat.conversationId = '2638'
+    chat.conversationId = NEW_CHAT
     chat.isStreaming = true
-    route.path = '/dashboard/chat/2638'
-    route.params = { sessionId: '2638' }
+    route.path = `/dashboard/chat/${NEW_CHAT}`
+    route.params = { sessionId: NEW_CHAT }
     const only = view()
     await vi.advanceTimersByTimeAsync(POLL_MS + 50)
     expect(asksAboutTheBrowser()).toBeGreaterThanOrEqual(2)
@@ -120,9 +124,9 @@ describe('the browser card in a new chat', () => {
 // The place a person is sent to watch (`viewer.url` from the MCP tool): the chat, with `?browser=1`.
 describe('a link that asks for the browser', () => {
   const arrive = async (query) => {
-    chat.conversationId = '2638'
-    route.path = '/dashboard/chat/2638'
-    route.params = { sessionId: '2638' }
+    chat.conversationId = NEW_CHAT
+    route.path = `/dashboard/chat/${NEW_CHAT}`
+    route.params = { sessionId: NEW_CHAT }
     route.query = query
     api.get.mockImplementation((url) => Promise.resolve(
       url.endsWith('/timeline/') ? { data: { actions: [] } } : { data: { session: SESSION } }))
@@ -159,11 +163,11 @@ describe('the preview goes when the browser has ended', () => {
   const card = (w) => w.findComponent(BrowserCard).exists()
 
   it('shows while the browser is there and is gone once it has ended', async () => {
-    route.path = '/dashboard/chat/2671'
-    route.params = { sessionId: '2671' }
+    route.path = `/dashboard/chat/${WATCHED_CHAT}`
+    route.params = { sessionId: WATCHED_CHAT }
     const w = view()
     chat.messages = [{ id: 'm1', role: 'user', content: 'open a page', status: 'done' }]
-    chat.conversationId = '2671'
+    chat.conversationId = WATCHED_CHAT
     await vi.advanceTimersByTimeAsync(50)              // the view points the store at this chat first
     browser.applySession(SESSION)
     await w.vm.$nextTick()

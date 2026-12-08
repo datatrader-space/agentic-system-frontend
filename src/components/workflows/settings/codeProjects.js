@@ -19,5 +19,6 @@ export function loadCodeProjects({ force = false } = {}) {
 export function projectOptions(list) {
   return (list || [])
     .filter((p) => p && p.repo_id !== undefined && p.repo_id !== null)
-    .map((p) => ({ id: String(p.repo_id), name: String(p.name || `Project ${p.repo_id}`), ready: p.clone_ready === true }))
+    .map((p) => ({ id: String(p.repo_id), name: String(p.name || 'Untitled project')
+, ready: p.clone_ready === true }))
 }

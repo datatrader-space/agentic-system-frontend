@@ -208,8 +208,8 @@ import { SIDE_BY_SIDE_MIN_PX } from '@/utils/diffLayout'
 import { diffLines, fromMonaco, revertHunk, hunkKey, fileKey, snippetAround, reviewMessage, splitLines } from '@/utils/reviewHunks'
 
 const props = defineProps({
-  systemId: { type: Number, required: true },
-  repoId: { type: Number, required: true },
+  systemId: { type: String, required: true },
+  repoId: { type: String, required: true },
   // The person's message whose turn made the change ("since this message": later edits are in it too).
   messageId: { type: [String, Number], required: true },
   // The chat that message is in: the comments go there.

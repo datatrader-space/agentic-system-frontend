@@ -85,7 +85,8 @@ function serverIdOf(app) {
   const fromAction = appActions(app).find((a) => a.kind === 'mcp' && a.serverId !== null && a.serverId !== undefined)?.serverId
   if (fromAction !== undefined) return fromAction
   const raw = String(app.key).startsWith('mcp.') ? app.key.slice(4) : ''
-  return raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
+  return raw !== '' ? raw : null                  // the server's UUID (ADM-1452), kept as the string it is
+
 }
 const servers = computed(() => readApps(editor.catalog?.apps?.value).filter((a) => a.kind === 'mcp')
   .map((app) => ({ key: app.key, name: app.name, serverId: serverIdOf(app), app }))

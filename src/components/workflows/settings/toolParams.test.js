@@ -97,11 +97,15 @@ describe('an MCP tool input_schema', () => {
   })
 
   it('finds the tool by server id and its raw or full MCP_<SLUG>_<RAW> name', () => {
-    const servers = [{ id: 7, slug: 'docs-search', name: 'Docs', tools: [{ name: 'search_docs', input_schema: schema }] }, { id: 8, slug: 'x', tools: [{ name: 'search_docs' }] }]
-    expect(findMcpTool(servers, 7, 'search_docs')?.input_schema).toBe(schema)
-    expect(findMcpTool(servers, '7', 'MCP_DOCS_SEARCH_SEARCH_DOCS')?.input_schema).toBe(schema)
-    expect(findMcpTool(servers, 8, 'MCP_DOCS_SEARCH_SEARCH_DOCS')).toBeNull()
-    expect(findMcpTool(servers, 9, 'search_docs')).toBeNull()
-    expect(findMcpTool(servers, 7, '')).toBeNull()
+    // The servers' ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+    const DOCS = '00000000-0000-4000-8000-000000000007'
+    const X = '00000000-0000-4000-8000-000000000008'
+    const GONE = '00000000-0000-4000-8000-000000000009'
+    const servers = [{ id: DOCS, slug: 'docs-search', name: 'Docs', tools: [{ name: 'search_docs', input_schema: schema }] }, { id: X, slug: 'x', tools: [{ name: 'search_docs' }] }]
+    expect(findMcpTool(servers, DOCS, 'search_docs')?.input_schema).toBe(schema)
+    expect(findMcpTool(servers, DOCS, 'MCP_DOCS_SEARCH_SEARCH_DOCS')?.input_schema).toBe(schema)
+    expect(findMcpTool(servers, X, 'MCP_DOCS_SEARCH_SEARCH_DOCS')).toBeNull()
+    expect(findMcpTool(servers, GONE, 'search_docs')).toBeNull()
+    expect(findMcpTool(servers, DOCS, '')).toBeNull()
   })
 })

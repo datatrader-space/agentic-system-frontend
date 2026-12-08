@@ -82,7 +82,7 @@ function mark(step) {
  */
 export function startOpen(project, api) {
   endOpen()
-  const o = { repoId: Number(project.repo_id), t0: clock(), api, openId: null, sandbox: '', starting: false,
+  const o = { repoId: String(project.repo_id), t0: clock(), api, openId: null, sandbox: '', starting: false,
     steps: {}, sent: new Set(), outcome: '', sentOutcome: false, flushTimer: null, ticker: null }
   current = o
   o.ticker = setInterval(() => showProgress(o), 1000)
@@ -113,11 +113,11 @@ export function endOpen(outcome = 'left') {
   flush(o)
 }
 
-const FILES = /\/systems\/\d+\/repositories\/(\d+)\/files\/(content\/)?$/
+const FILES = /\/systems\/[^/]+\/repositories\/([^/]+)\/files\/(content\/)?$/
 
 function filesCall(config) {
   const m = FILES.exec(String((config && config.url) || ''))
-  if (!m || !current || Number(m[1]) !== current.repoId) return null
+  if (!m || !current || m[1] !== current.repoId) return null
   const p = (config && config.params) || {}
   return { content: !!m[2], root: !m[2] && !p.path && !p.search }
 }
@@ -146,8 +146,8 @@ export function noteApiError(error) {
 
 /** A language server of the project said it is ready (lspClient). */
 export function noteLanguageServer(url) {
-  const m = /\/ws\/lets-code\/(\d+)\/lsp\//.exec(String(url || ''))
-  if (m && current && Number(m[1]) === current.repoId) mark('language_server')
+  const m = /\/ws\/lets-code\/([^/]+)\/lsp\//.exec(String(url || ''))
+  if (m && current && m[1] === current.repoId) mark('language_server')
 }
 
 // THE HOVER WAKES IT EARLY. The pointer resting on a project's card (HOVER_DWELL_MS), or the card's keyboard focus,
@@ -163,8 +163,9 @@ const prefetched = new Map()
 
 /** Ask for `project`'s wake (once per `every` ms, PREFETCH_EVERY_MS by default). Returns whether a request was sent. */
 export function prefetchWake(project, api, now = Date.now(), every = PREFETCH_EVERY_MS) {
-  const id = Number(project && project.repo_id)
+  const id = project && project.repo_id ? String(project.repo_id) : ''
   if (!id) return false
+
   const last = prefetched.get(id)
   if (last !== undefined && now - last < every) return false
   prefetched.set(id, now)

@@ -1,6 +1,12 @@
 // Who may do what with a workflow, as the server says (ADM-1339). These helpers only choose which controls show.
 import { describe, it, expect } from 'vitest'
-import { approvalDecider, readApprovers, serverSentence, workflowAbilities, workflowCan, workflowRole } from './workflowAccess'
+import { approvalDecider, personName, readApprovers, serverSentence, workflowAbilities, workflowCan, workflowRole } from './workflowAccess'
+
+// People are named by their user UUIDs (ADM-1452).
+const ANN = '00000000-0000-4000-8000-000000000001'
+const BEA = '00000000-0000-4000-8000-000000000002'
+const CAL = '00000000-0000-4000-8000-000000000003'
+const DAN = '00000000-0000-4000-8000-000000000004'
 
 describe('workflow roles', () => {
   it('each role has the abilities of the contract, and nothing more', () => {
@@ -27,7 +33,7 @@ describe('approvalDecider', () => {
   })
 
   it('names the approvers, else the owner', () => {
-    const two = { can_decide: false, approvers: [{ user_id: 1, name: 'Ann', email: 'a@x' }, { user_id: 2, name: '', email: 'b@x' }] }
+    const two = { can_decide: false, approvers: [{ user_id: ANN, name: 'Ann', email: 'a@x' }, { user_id: BEA, name: '', email: 'b@x' }] }
     expect(approvalDecider(two).text).toBe('Waiting for Ann or b@x to decide.')
     const three = { approvers: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] }
     expect(approvalDecider(three).text).toBe('Waiting for A, B or C to decide.')
@@ -38,10 +44,25 @@ describe('approvalDecider', () => {
 
 describe('readApprovers', () => {
   it('reads user ids, and the old free text as legacy', () => {
-    expect(readApprovers([3, '4', 3, 'x', 2.5, null])).toEqual({ ids: [3, 4], legacy: '' })
+    expect(readApprovers([CAL, ` ${DAN.toUpperCase()} `, CAL, 'x', 2.5, null])).toEqual({ ids: [CAL, DAN], legacy: '' })
     expect(readApprovers(' a@x, b@x ')).toEqual({ ids: [], legacy: 'a@x, b@x' })
     expect(readApprovers(undefined)).toEqual({ ids: [], legacy: '' })
     expect(readApprovers('')).toEqual({ ids: [], legacy: '' })
+  })
+
+  it('drops a person saved by a number (from before ADM-1452): it names nobody and reads as unset', () => {
+    expect(readApprovers([3, '4', ' 5 '])).toEqual({ ids: [], legacy: '' })
+    expect(readApprovers([3, CAL, '4'])).toEqual({ ids: [CAL], legacy: '' })
+  })
+})
+
+describe('personName', () => {
+  it('shows the name, else the e-mail, else a generic word (never the id)', () => {
+    expect(personName({ user_id: ANN, name: ' Ann ', email: 'a@x' })).toBe('Ann')
+    expect(personName({ user_id: ANN, name: '', email: 'a@x' })).toBe('a@x')
+    expect(personName({ user_id: ANN, name: '', email: '' })).toBe('Unnamed person')
+    expect(personName({ name: '', email: '' })).toBe('')
+    expect(personName(null)).toBe('')
   })
 })
 

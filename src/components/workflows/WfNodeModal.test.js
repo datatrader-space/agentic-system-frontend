@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import WfNodeModal from './WfNodeModal.vue'
-import { fakeCatalog, fakeDoc, fakeRun } from './wfNodeModal.testHarness'
+import { fakeCatalog, fakeDoc, fakeRun, HARNESS_WORKFLOW_ID } from './wfNodeModal.testHarness'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
 import { confirmState, _settleConfirm } from '@/composables/useConfirm'
 import { wfDef } from '@/config/wfNodeDefinitions'
@@ -17,6 +17,11 @@ const peopleApi = vi.hoisted(() => vi.fn(async () => ({ data: { results: people.
 // A tool's inputs (ADM-1470: the Run tool step's form reads GET /workflow-graphs/tool-inputs/): every test tool takes `q`.
 const toolInputsApi = vi.hoisted(() => vi.fn(async (tool) => ({ data: { tool, inputs: [{ name: 'q', type: 'string', required: true }] } })))
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })), getMediaRoutes: vi.fn(), getWorkflowPeople: peopleApi, getWorkflowToolInputs: toolInputsApi } }))
+
+// Every id is a UUID, as the API names it (ADM-1452); the old number is the last digits.
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const OLGA = uuid(1)
+const ANN = uuid(7)
 
 const tick = async () => { await flushPromises(); await nextTick(); await new Promise((r) => setTimeout(r, 0)); await nextTick() }
 
@@ -322,10 +327,10 @@ describe('the mapping panel (plan §4.4)', () => {
 
   it('names the run on screen when a past run is viewed', async () => {
     const nodes = { fetch: { status: 'succeeded', output: { text: 'ok' } } }
-    mountModal({ lastRun: { runId: 3, status: 'success', draftChangedSince: false, nodes }, viewed: { id: 2, status: 'failed', node_runs: [] } })
+    mountModal({ lastRun: { runId: uuid(3), status: 'success', draftChangedSince: false, nodes }, viewed: { id: uuid(2), status: 'failed', node_runs: [] } })
     await tick()
     await focusPrompt()
-    expect(document.body.textContent).toContain('Values from run #2 (failed), the run on screen.')
+    expect(document.body.textContent).toContain(`Values from run #${uuid(2)} (failed), the run on screen.`)
     expect(button('Run upstream (test)')).toBeUndefined()
   })
 })
@@ -437,14 +442,14 @@ describe('the Output tab', () => {
   })
 
   it('a sub-workflow step waiting on its child run links to that run', async () => {
-    const nodeStates = { sub: { status: 'waiting', output: { awaiting_subworkflow: true, sub_run_id: 77 } } }
-    mountModal({ nodeId: 'sub', nodes: [{ id: 'sub', type: 'action.subworkflow', data: { graph_id: 5 } }], edges: [], nodeStates })
+    const nodeStates = { sub: { status: 'waiting', output: { awaiting_subworkflow: true, sub_run_id: uuid(77) } } }
+    mountModal({ nodeId: 'sub', nodes: [{ id: 'sub', type: 'action.subworkflow', data: { graph_id: uuid(5) } }], edges: [], nodeStates })
     await tick()
     outputTab().click()
     await tick()
     const link = q('.op-sub a')
-    expect(link.textContent).toContain('Open run #77')
-    expect(JSON.parse(link.dataset.to)).toEqual({ name: 'dashboard-workflow-runs', query: { run: '77' } })
+    expect(link.textContent).toContain(`Open run #${uuid(77)}`)
+    expect(JSON.parse(link.dataset.to)).toEqual({ name: 'dashboard-workflow-runs', query: { run: uuid(77) } })
   })
 })
 
@@ -473,22 +478,49 @@ describe('the channel secret and approvers keep working in the window', () => {
   })
 
   it('approvers: ticking people stores their user ids; Save is one entry', async () => {
-    people.results = [{ user_id: 1, email: 'owner@x.test', name: 'Olga Owner', role: 'owner' }, { user_id: 7, email: 'ann@x.test', name: 'Ann', role: 'viewer' }]
+    people.results = [{ user_id: OLGA, email: 'owner@x.test', name: 'Olga Owner', role: 'owner' }, { user_id: ANN, email: 'ann@x.test', name: 'Ann', role: 'viewer' }]
     const { doc, history } = mountModal({ nodeId: 'ok', nodes: [{ id: 'ok', type: 'logic.approval', data: { message: 'Go?' } }], edges: [] })
     await tick()
     qa('.apf-row').find((r) => r.textContent.includes('Ann')).querySelector('input').click()
     await tick()
     button('Save').click()
     await tick()
-    expect(doc.nodes.value[0].data.approvers).toEqual([7])
+    expect(doc.nodes.value[0].data.approvers).toEqual([ANN])
     expect(history.past.value).toHaveLength(1)
+    expect(peopleApi).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID)
+  })
+
+  it('approvers saved by a number (from before ADM-1452) name nobody: not ticked, not listed, dropped on the next tick', async () => {
+    people.results = [{ user_id: OLGA, email: 'owner@x.test', name: 'Olga Owner', role: 'owner' }, { user_id: 7, email: 'old@x.test', name: 'Old row', role: 'viewer' },
+      { user_id: ANN, email: 'ann@x.test', name: 'Ann', role: 'viewer' }]
+    const { doc } = mountModal({ nodeId: 'ok', nodes: [{ id: 'ok', type: 'logic.approval', data: { message: 'Go?', approvers: [3, '7'] } }], edges: [] })
+    await tick()
+    expect(qa('.apf-row').map((r) => r.querySelector('.apf-name').textContent)).toEqual(['Olga Owner', 'Ann'])
+    expect(qa('.apf-row input:checked')).toHaveLength(0)
+    expect(document.body.textContent).toContain('Nobody ticked: the owner decides.')
+    qa('.apf-row').find((r) => r.textContent.includes('Ann')).querySelector('input').click()
+    await tick()
+    button('Save').click()
+    await tick()
+    expect(doc.nodes.value[0].data.approvers).toEqual([ANN])
+  })
+
+  it('an approver who no longer has access is shown by a generic word, never by their id', async () => {
+    const GONE = uuid(99)
+    people.results = [{ user_id: OLGA, email: 'owner@x.test', name: 'Olga Owner', role: 'owner' }]
+    mountModal({ nodeId: 'ok', nodes: [{ id: 'ok', type: 'logic.approval', data: { message: 'Go?', approvers: [GONE] } }], edges: [] })
+    await tick()
+    const gone = qa('.apf-row').find((r) => r.textContent.includes('No longer has access'))
+    expect(gone.querySelector('.apf-name').textContent).toBe('Unknown person')
+    expect(gone.querySelector('input').checked).toBe(true)
+    expect(document.body.textContent).not.toContain(GONE)
   })
 
   it('an approver who is a viewer can still decide: the decision sits outside the disabled settings', async () => {
     people.results = []
     const { run } = mountModal({
-      nodeId: 'ok', nodes: [{ id: 'ok', type: 'logic.approval', data: { message: 'Go?', approvers: [3] } }], edges: [],
-      readOnly: true, canRun: false, live: { id: 5, status: 'waiting' }, nodeStates: { ok: { status: 'waiting', output: { can_decide: true } } },
+      nodeId: 'ok', nodes: [{ id: 'ok', type: 'logic.approval', data: { message: 'Go?', approvers: [uuid(3)] } }], edges: [],
+      readOnly: true, canRun: false, live: { id: uuid(5), status: 'waiting' }, nodeStates: { ok: { status: 'waiting', output: { can_decide: true } } },
     })
     await tick()
     const approve = button('Approve')

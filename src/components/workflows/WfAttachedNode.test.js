@@ -17,6 +17,11 @@ vi.mock('@iconify/vue', () => ({ Icon: { name: 'Icon', props: ['icon'], render()
 const { default: WfNode } = await import('./WfNode.vue')
 const { default: WfAttachedNode } = await import('./WfAttachedNode.vue')
 const { WF_CANVAS } = await import('./wfCanvasContext')
+// Agents, knowledge bases and MCP servers are named by their UUIDs (ADM-1452).
+const AGENT = '00000000-0000-4000-8000-000000000003'
+const KB_HANDBOOK = '00000000-0000-4000-8000-000000000001'
+const KB_FAQ = '00000000-0000-4000-8000-000000000002'
+const SHOP_SERVER = '00000000-0000-4000-8000-000000000005'
 
 function ctxWith(view = {}, extra = {}) {
   return {
@@ -33,7 +38,7 @@ const mountWith = (comp, props, ctx) => mount(comp, { props: { id: 'n1', ...prop
 describe('an AI Agent card has three labelled ports underneath', () => {
   it('Model, Memory and Tools on the bottom edge, each with a +; other cards have none', () => {
     const ctx = ctxWith()
-    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: 3 } }, ctx)
+    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: AGENT } }, ctx)
     const ports = w.findAll('.vf-handle--target').filter((x) => x.attributes('data-handle').startsWith('ai_'))
     expect(ports.map((p) => [p.attributes('data-handle'), p.attributes('data-position')])).toEqual([
       ['ai_model', 'bottom'], ['ai_memory', 'bottom'], ['ai_tool', 'bottom'],
@@ -50,7 +55,7 @@ describe('an AI Agent card has three labelled ports underneath', () => {
 
   it('a + adds to its port; a full Model port has no + and takes no connection', async () => {
     const ctx = ctxWith({}, { portFree: (_a, port) => port !== 'ai_model' })
-    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: 3 } }, ctx)
+    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: AGENT } }, ctx)
     expect(w.find('[data-port="ai_model"]').exists()).toBe(false)
     expect(w.find('[data-handle="ai_model"]').attributes('data-connectable')).toBe('false')
     await w.find('[data-port="ai_tool"]').trigger('click')
@@ -59,7 +64,7 @@ describe('an AI Agent card has three labelled ports underneath', () => {
   })
 
   it('a read-only viewer sees the ports but no +', () => {
-    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: 3 } }, ctxWith({ readOnly: true }))
+    const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: AGENT } }, ctxWith({ readOnly: true }))
     expect(w.findAll('.wf-ai-port-label')).toHaveLength(3)
     expect(w.find('.wf-plus--ai').exists()).toBe(false)
   })
@@ -77,14 +82,14 @@ describe('an attached card', () => {
 
   it('a knowledge base, database or MCP server Tool node: its own icon, its label and one line of what it gives', () => {
     const card = (data) => mountWith(WfAttachedNode, { type: 'ai.tool', data }, ctxWith())
-    const kb = card({ tool_type: 'kb', label: 'Docs', kb_ids: [1, 2], kb_names: ['Handbook', 'FAQ'] })
+    const kb = card({ tool_type: 'kb', label: 'Docs', kb_ids: [KB_HANDBOOK, KB_FAQ], kb_names: ['Handbook', 'FAQ'] })
     expect(kb.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:book-open')
     expect(kb.find('.wf-att__title').text()).toBe('Docs')
     expect(kb.find('.wf-att__badge').text()).toBe('Handbook, FAQ')
     const db = card({ tool_type: 'database', label: 'Orders', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'], allow_writes: true })
     expect(db.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:database')
     expect(db.find('.wf-att__badge').text()).toBe('Orders DB · 2 tables · writes')
-    const srv = card({ tool_type: 'mcp_server', label: 'Shop', server_id: 5, server_name: 'Shop', tools: ['list_orders'] })
+    const srv = card({ tool_type: 'mcp_server', label: 'Shop', server_id: SHOP_SERVER, server_name: 'Shop', tools: ['list_orders'] })
     expect(srv.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:server')
     expect(srv.find('.wf-att__badge').text()).toBe('Shop · 1 tool')
     const empty = card({ tool_type: 'mcp_server', label: 'MCP server', server_id: null, tools: 'all' })

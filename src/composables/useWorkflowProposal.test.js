@@ -55,7 +55,8 @@ function setup(opts = {}) {
   const proposal = useWorkflowProposal(doc, history, { confirm, notify })
   return { doc, history, notify, confirm, proposal }
 }
-const frame = (operations, errors = [], id = 'wfp_1') => ({ type: 'workflow_proposal', graph_id: 5, proposal_id: id, operations, errors })
+const GRAPH = '00000000-0000-4000-8000-000000000005'   // the workflow's UUID (ADM-1452)
+const frame = (operations, errors = [], id = 'wfp_1') => ({ type: 'workflow_proposal', graph_id: GRAPH, proposal_id: id, operations, errors })
 const node = (doc, id) => doc.nodes.value.find((x) => x.id === id)
 const docText = (doc) => JSON.stringify({ n: doc.nodes.value, e: doc.edges.value })
 

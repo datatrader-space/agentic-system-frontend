@@ -12,6 +12,7 @@ vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: v
 vi.mock('@/composables/useOAuthConnect', () => ({ connectOAuth: vi.fn() }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 import IntegrationHubModal from './IntegrationHubModal.vue'
+const SERVICE = '00000000-0000-4000-8000-000000000050'
 
 const blank = { template: '<div />' }
 const ITEM = { id: 'google-search-console', name: 'Google Search Console', desc: 'Search performance',
@@ -19,7 +20,7 @@ const ITEM = { id: 'google-search-console', name: 'Google Search Console', desc:
 
 function service(status) {
   return { key: ITEM.id, name: ITEM.name, connected: true, status, enabled: status === 'connected',
-    oauth_configured: true, is_registered_service: true, service_id: 50, auth_methods: ['oauth2'],
+    oauth_configured: true, is_registered_service: true, service_id: SERVICE, auth_methods: ['oauth2'],
     auth_method: 'oauth2', requested_scopes: [], scopes_granted: [], capabilities: [] }
 }
 

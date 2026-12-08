@@ -14,6 +14,8 @@ vi.mock('../stores/useCanvasStore', () => ({ useCanvasStore: () => state.canvas 
 vi.mock('../services/api', () => ({ default: { get: state.get, post: state.post, getVideoStudioAgent: state.studio, getAgent: state.getAgent } }))
 vi.mock('../composables/useNotify', () => ({ notify: { error: vi.fn() } }))
 import VideoStudio from './VideoStudio.vue'
+const STUDIO_AGENT = '00000000-0000-4000-8000-000000000900'
+const STUDIO_VIDEO_MODEL = '00000000-0000-4000-8000-000000000086'
 
 const stubs = {
   VideoComposerPanel: { template: '<div><slot /><slot name="actions" /></div>' },
@@ -28,7 +30,7 @@ beforeEach(() => {
   state.route = reactive({ query: { conversation: 'c1' } })
   state.canvas = reactive({ mode: false })
   state.chat = reactive({
-    agents: [{ id: 900, name: 'Video Studio', video_model: 86 }], selectedAgentId: '900', conversationId: null,
+    agents: [{ id: STUDIO_AGENT, name: 'Video Studio', video_model: STUDIO_VIDEO_MODEL }], selectedAgentId: STUDIO_AGENT, conversationId: null,
     messages: [], isBusy: false, error: '', imageMode: false, hitlRequests: [],
     get currentAgent() { return this.agents.find((a) => String(a.id) === this.selectedAgentId) },
     loadAgents: vi.fn().mockResolvedValue(),
@@ -41,7 +43,7 @@ beforeEach(() => {
     loadProject: vi.fn().mockResolvedValue(), loadVersions: vi.fn().mockResolvedValue(),
     queuedUse: [], applyQueuedUse: vi.fn(), libraryOpen: false,
   })
-  state.studio.mockResolvedValue({ data: { id: 900, name: 'Video Studio', video_model: 86 } })
+  state.studio.mockResolvedValue({ data: { id: STUDIO_AGENT, name: 'Video Studio', video_model: STUDIO_VIDEO_MODEL } })
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null; vi.useRealTimers() })
 

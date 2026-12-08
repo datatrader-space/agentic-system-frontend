@@ -57,6 +57,8 @@ import FieldShell from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
 import { ALERT_GROUPS, alertChoice, alertMembers, toggleMember } from './cameraSteps'
 import { OTHER_WORKSPACE_TEXT, loadPeople, otherWorkspace, peopleState } from './cameraLists'
+import { isPublicId } from '@/utils/publicId'
+
 
 const editor = useNodeEditor()
 const uid = `alr-${useId()}`
@@ -68,9 +70,9 @@ const members = computed(() => alertMembers(data.value.members))
 const foreign = computed(() => otherWorkspace(editor.doc.meta))
 const people = computed(() => peopleState())
 const rows = computed(() => {
-  const list = (foreign.value ? [] : people.value.items || []).filter((p) => p && Number.isInteger(p.id))
-    .map((p) => ({ id: p.id, name: String(p.name || p.email || `Person #${p.id}`), email: p.email || '', you: !!p.you, gone: false }))
-  for (const id of members.value) if (!list.some((r) => r.id === id)) list.push({ id, name: `Person #${id}`, email: '', you: false, gone: true })
+  const list = (foreign.value ? [] : people.value.items || []).filter((p) => p && isPublicId(p.id))
+    .map((p) => ({ id: String(p.id).toLowerCase(), name: String(p.name || p.email || 'Unnamed person'), email: p.email || '', you: !!p.you, gone: false }))
+  for (const id of members.value) if (!list.some((r) => r.id === id)) list.push({ id, name: 'Unknown person', email: '', you: false, gone: true })
   return list
 })
 

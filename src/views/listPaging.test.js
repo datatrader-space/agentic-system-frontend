@@ -44,11 +44,14 @@ beforeEach(() => {
   api.adminGuidedTourMeta.mockResolvedValue({ data: {} })
 })
 
+// Every row is named by its UUID (ADM-1452); ID(7) is the row that was 7.
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
 describe('DelegationsPage', () => {
   it('offers Load more while the server has a next page, and appends page 2', async () => {
     api.get
-      .mockResolvedValueOnce({ data: { count: 3, next: 'p2', results: [{ id: 1 }, { id: 2 }] } })
-      .mockResolvedValueOnce({ data: { count: 3, next: null, results: [{ id: 3 }] } })
+      .mockResolvedValueOnce({ data: { count: 3, next: 'p2', results: [{ id: ID(1) }, { id: ID(2) }] } })
+      .mockResolvedValueOnce({ data: { count: 3, next: null, results: [{ id: ID(3) }] } })
     const w = mount(DelegationsPage, { global: { stubs } })
     await flushPromises()
     expect(api.get).toHaveBeenLastCalledWith('/delegations/', expect.objectContaining({ params: { page: 1 } }))
@@ -69,8 +72,8 @@ describe('DelegationsPage', () => {
     await failedBtn.trigger('click')
     expect(pending).toHaveLength(2)
     expect(pending[0].config.signal.aborted).toBe(true)          // the first request was aborted
-    pending[1].resolve({ data: { results: [{ id: 9, task: 'failed one' }], next: null } })
-    pending[0].resolve({ data: { results: [{ id: 1, task: 'stale' }], next: null } })
+    pending[1].resolve({ data: { results: [{ id: ID(9), task: 'failed one' }], next: null } })
+    pending[0].resolve({ data: { results: [{ id: ID(1), task: 'stale' }], next: null } })
     await flushPromises()
     expect(w.text()).toContain('failed one')
     expect(w.text()).not.toContain('stale')
@@ -90,11 +93,14 @@ describe('DelegationsPage', () => {
 })
 
 describe('WorkflowRunsPage', () => {
+  // Runs are named by their UUIDs (ADM-1452).
+  const RUN_A = '00000000-0000-4000-8000-000000000001'
+  const RUN_B = '00000000-0000-4000-8000-000000000002'
   // Contract C5 (ADM-1333): the server's cursor pages the list, so a run that starts meanwhile shifts nothing.
   it('pages with the server cursor while has_more is true', async () => {
     api.get
-      .mockResolvedValueOnce({ data: { results: [{ id: 1, status: 'succeeded' }], next_cursor: 'c1', has_more: true, attention: {} } })
-      .mockResolvedValueOnce({ data: { results: [{ id: 2, status: 'dead' }], next_cursor: null, has_more: false } })
+      .mockResolvedValueOnce({ data: { results: [{ id: RUN_A, status: 'succeeded' }], next_cursor: 'c1', has_more: true, attention: {} } })
+      .mockResolvedValueOnce({ data: { results: [{ id: RUN_B, status: 'dead' }], next_cursor: null, has_more: false } })
     const w = mount(WorkflowRunsPage, { global: { stubs } })
     await flushPromises()
     expect(api.get).toHaveBeenLastCalledWith('/workflow-runs/', expect.objectContaining({ params: { limit: 50 } }))
@@ -115,7 +121,7 @@ describe('WorkflowRunsPage', () => {
   })
 
   it('a click on run B drops the late timeline of run A', async () => {
-    api.get.mockResolvedValueOnce({ data: { results: [{ id: 1, status: 'succeeded', workflow_name: 'A' }, { id: 2, status: 'succeeded', workflow_name: 'B' }], next_cursor: null, has_more: false } })
+    api.get.mockResolvedValueOnce({ data: { results: [{ id: RUN_A, status: 'succeeded', workflow_name: 'A' }, { id: RUN_B, status: 'succeeded', workflow_name: 'B' }], next_cursor: null, has_more: false } })
     const w = mount(WorkflowRunsPage, { global: { stubs } })
     await flushPromises()
     const pending = deferredGet()
@@ -123,7 +129,7 @@ describe('WorkflowRunsPage', () => {
     await rows[0].trigger('click')
     await rows[1].trigger('click')
     expect(pending[0].config.signal.aborted).toBe(true)
-    expect(pending[1].url).toBe('/workflow-graph-runs/2/timeline/')
+    expect(pending[1].url).toBe(`/workflow-graph-runs/${RUN_B}/timeline/`)
   })
 })
 
@@ -132,12 +138,12 @@ describe('Admin Help content and Guided tours', () => {
     ['AdminHelpContent', AdminHelpContent, '/admin/helpcenter/content/'],
     ['AdminGuidedTours', AdminGuidedTours, '/admin/helpcenter/guided-tours/'],
   ])('%s offers the pages past the first 20', async (_n, Comp, url) => {
-    const first = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, title: `t${i + 1}`, slug: `s${i + 1}`, status: 'draft' }))
+    const first = Array.from({ length: 20 }, (_, i) => ({ id: ID(i + 1), title: `t${i + 1}`, slug: `s${i + 1}`, status: 'draft' }))
     api.get.mockImplementation((u, config) => {
       if (u !== url) return Promise.resolve({ data: {} })
       return Promise.resolve(config.params.page === 1
         ? { data: { count: 21, next: 'p2', results: first } }
-        : { data: { count: 21, next: null, results: [{ id: 21, title: 't21', slug: 's21', status: 'draft' }] } })
+        : { data: { count: 21, next: null, results: [{ id: ID(21), title: 't21', slug: 's21', status: 'draft' }] } })
     })
     const w = mount(Comp, { global: { stubs, provide: { notify: vi.fn() } } })
     await flushPromises()

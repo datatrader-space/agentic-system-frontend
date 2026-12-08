@@ -33,6 +33,22 @@ vi.mock('axios', () => {
 })
 
 import api, { clearApiCache } from './api'
+const AGENT_1 = '00000000-0000-4000-8000-000000000001'
+const AGENT_5 = '00000000-0000-4000-8000-000000000005'
+const AGENT_9 = '00000000-0000-4000-8000-000000000009'
+const SERVICE = '00000000-0000-4000-8000-000000000012'
+const SERVER = '00000000-0000-4000-8001-000000000004'
+const WORKSPACE = '00000000-0000-4000-8002-000000000003'
+const PROVIDER = '00000000-0000-4000-8003-000000000003'
+const OAUTH_STATE = '00000000-0000-4000-8004-000000000009'
+const NOTIFICATION = '00000000-0000-4000-8005-000000000004'
+const SYSTEM = '00000000-0000-4000-8006-000000000001'
+const REPO = '00000000-0000-4000-8007-000000000002'
+const KNOWLEDGE = '00000000-0000-4000-8008-000000000005'
+const CHAT = '00000000-0000-4000-8009-000000000001'
+const WS_7 = '00000000-0000-4000-8002-000000000007'
+const WS_9 = '00000000-0000-4000-8002-000000000009'
+const WS_42 = '00000000-0000-4000-8002-000000000042'
 
 beforeEach(() => {
   clearApiCache()          // the real reset the login/logout flows use
@@ -53,7 +69,7 @@ describe('api GET cache — auth entries survive unrelated writes', () => {
 
     // Saving an agent used to call _cache.clear(), which wiped /auth/check too — so the very next
     // navigation paid a blocking round trip in the router guard. THAT is the hang this guards.
-    await api.post('/agents/1/pause/', {})
+    await api.post(`/agents/${AGENT_1}/pause/`, {})
     await api.checkAuth()
     expect(h.calls.get).toBe(1)
   })
@@ -61,7 +77,7 @@ describe('api GET cache — auth entries survive unrelated writes', () => {
   it('an unrelated write DOES evict other cached reference data', async () => {
     await api.get('/llm/providers/')
     expect(h.calls.get).toBe(1)
-    await api.post('/agents/1/pause/', {})
+    await api.post(`/agents/${AGENT_1}/pause/`, {})
     await api.get('/llm/providers/')
     expect(h.calls.get).toBe(2)
   })
@@ -85,7 +101,7 @@ describe('api GET cache — super agent card', () => {
     await api.getSuperAgentCard()
     expect(h.calls.get).toBe(1)
 
-    await api.post('/agents/9/select-run-mode/', { agent_run_mode: 'autonomous' })
+    await api.post(`/agents/${AGENT_9}/select-run-mode/`, { agent_run_mode: 'autonomous' })
     await api.getSuperAgentCard()
     expect(h.calls.get).toBe(2)
   })
@@ -141,14 +157,14 @@ describe('api GET cache — workspace in the key (F-H1)', () => {
   beforeEach(() => { try { localStorage.removeItem('activeWorkspaceId') } catch { /* node env */ } })
 
   it('a different active workspace is a different cache entry', async () => {
-    localStorage.setItem('activeWorkspaceId', '1')
+    localStorage.setItem('activeWorkspaceId', WORKSPACE)
     await api.get('/llm/providers/')
     await api.get('/llm/providers/')
     expect(h.calls.get).toBe(1)
-    localStorage.setItem('activeWorkspaceId', '2')
+    localStorage.setItem('activeWorkspaceId', SYSTEM)  // another workspace UUID
     await api.get('/llm/providers/')
     expect(h.calls.get).toBe(2)
-    expect(_key('/x/', {})).toContain('ws:2|')
+    expect(_key('/x/', {})).toContain(`ws:${SYSTEM}|`)
   })
 })
 
@@ -158,8 +174,9 @@ describe('api GET cache — exact-path TTL rules (F-H2)', () => {
     ['/connectors/bundle/', 30_000],
     ['/llm/models/', 60_000],
     ['/services/', 60_000],
-    ['/services/12/', 60_000],
+    [`/services/${SERVICE}/`, 60_000],
     ['/mcp/servers/', 60_000],
+    [`/mcp/servers/${SERVER}/`, 60_000],
     ['/workspaces/', 60_000],
     ['/v2/orgs/', 60_000],
     ['/agents/', 30_000],
@@ -170,16 +187,18 @@ describe('api GET cache — exact-path TTL rules (F-H2)', () => {
 
   it.each([
     '/connectors/svc/github/status',
-    '/connectors/mcp/4/tools/',
-    '/services/12/repair-schemas/',
-    '/services/12/auth/',
+    `/connectors/mcp/${SERVER}/tools/`,
+    '/services/12/',                                   // an old number names no service (ADM-1452)
+    '/mcp/servers/4/',
+    `/services/${SERVICE}/repair-schemas/`,
+    `/services/${SERVICE}/auth/`,
     '/services/enrich-schemas/latest/',
-    '/mcp/servers/4/credentials/',
-    '/workspaces/3/activity/',
+    `/mcp/servers/${SERVER}/credentials/`,
+    `/workspaces/${WORKSPACE}/activity/`,
     '/v2/orgs/acme/members/',
-    '/agents/5/signals/',
-    '/oauth/status/9/',
-    '/llm/providers/3/status/',
+    `/agents/${AGENT_5}/signals/`,
+    `/oauth/status/${OAUTH_STATE}/`,
+    `/llm/providers/${PROVIDER}/status/`,
   ])('never caches %s', (url) => { expect(_ttlFor(url)).toBe(0) })
 })
 
@@ -248,7 +267,7 @@ describe('api GET cache — what a write clears (F-H3)', () => {
   })
 
   it.each([
-    ['patch', '/notifications/4/read/'],
+    ['patch', `/notifications/${NOTIFICATION}/read/`],
     ['post', '/notifications/read-all/'],
     ['post', '/help/search-log'],
     ['post', '/guided-tours/intro/progress/'],
@@ -277,13 +296,13 @@ describe('api GET cache — what a write clears (F-H3)', () => {
 
 describe('api long-operation timeout', () => {
   it.each([
-    '/systems/1/repositories/2/crs/run/',
-    '/knowledge/5/export/',
+    `/systems/${SYSTEM}/repositories/${REPO}/crs/run/`,
+    `/knowledge/${KNOWLEDGE}/export/`,
     '/services/discover/',
   ])('%s gets the long timeout', (url) => { expect(_isLongOperation({ url })).toBe(true) })
 
   it('any upload (FormData body) gets the long timeout', () => {
-    expect(_isLongOperation({ url: '/conversations/1/files/', data: new FormData() })).toBe(true)
+    expect(_isLongOperation({ url: `/conversations/${CHAT}/files/`, data: new FormData() })).toBe(true)
   })
 
   it('a plain read does not', () => {
@@ -305,29 +324,29 @@ describe('api workspace selector (ADM-1418)', () => {
 
   it('sends the stored workspace as X-Workspace-ID, and none before one is known', () => {
     expect(h.requestHandler({ url: '/agents/', headers: {} }).headers['X-Workspace-ID']).toBeUndefined()
-    localStorage.setItem('activeWorkspaceId', '42')
-    expect(h.requestHandler({ url: '/agents/', headers: {} }).headers['X-Workspace-ID']).toBe('42')
+    localStorage.setItem('activeWorkspaceId', WS_42)
+    expect(h.requestHandler({ url: '/agents/', headers: {} }).headers['X-Workspace-ID']).toBe(WS_42)
   })
 
   it('reports the workspace the server used when it differs from the one sent', () => {
-    h.responseOkHandler({ config: { headers: {} }, headers: { 'x-workspace-id': '7' }, data: {} })
-    h.responseOkHandler({ config: { headers: { 'X-Workspace-ID': '7' } }, headers: { 'x-workspace-id': '7' }, data: {} })
-    expect(signals).toEqual([['echo', { sent: '', echoed: '7' }]])
+    h.responseOkHandler({ config: { headers: {} }, headers: { 'x-workspace-id': WS_7 }, data: {} })
+    h.responseOkHandler({ config: { headers: { 'X-Workspace-ID': WS_7 } }, headers: { 'x-workspace-id': WS_7 }, data: {} })
+    expect(signals).toEqual([['echo', { sent: '', echoed: WS_7 }]])
   })
 
   it.each([
     ['workspace_access_denied', 'denied'],
     ['workspace_required', 'required'],
   ])('a 403 %s is reported as %s', async (code, type) => {
-    const error = { response: { status: 403, data: { error: code }, config: { headers: { 'X-Workspace-ID': '9' } }, headers: {} } }
+    const error = { response: { status: 403, data: { error: code }, config: { headers: { 'X-Workspace-ID': WS_9 } }, headers: {} } }
     await expect(h.responseErrorHandler(error)).rejects.toBe(error)
-    expect(signals).toEqual([[type, { source: 'http', sent: '9' }]])
+    expect(signals).toEqual([[type, { source: 'http', sent: WS_9 }]])
   })
 
   it('a 403 organization_not_active from an org API is reported as org_inactive with the org it named', async () => {
     const error = {
-      config: { url: '/v2/orgs/acme%20co/invites/', headers: { 'X-Workspace-ID': '9' } },
-      response: { status: 403, data: { error: 'organization_not_active' }, config: { headers: { 'X-Workspace-ID': '9' } }, headers: {} },
+      config: { url: '/v2/orgs/acme%20co/invites/', headers: { 'X-Workspace-ID': WS_9 } },
+      response: { status: 403, data: { error: 'organization_not_active' }, config: { headers: { 'X-Workspace-ID': WS_9 } }, headers: {} },
     }
     await expect(h.responseErrorHandler(error)).rejects.toBe(error)
     expect(signals).toEqual([['org_inactive', { slug: 'acme co' }]])

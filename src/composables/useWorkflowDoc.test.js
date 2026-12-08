@@ -17,9 +17,16 @@ vi.mock('@/composables/useUnsavedGuard', () => ({ useUnsavedGuard: guardSpy }))
 import { useWorkflowDoc, applyWorkflowOps, WORKFLOW_LEAVE_QUESTION } from './useWorkflowDoc'
 import { WorkflowInputError } from '@/utils/workflowInput'
 
+// Every object is named by its UUID, as the API names it (ADM-1452); the old number is the last digits.
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const WF = uuid(7)
+const LAST_RUN = uuid(41)
+const AGENT_1 = uuid(1)
+const AGENT_2 = uuid(2)
+
 const GRAPH = {
-  id: 7, public_id: 'p-7', name: 'Leads', version: 3, etag: 'etag-1', status: 'draft', triggers: [{ node_id: 'trig' }],
-  last_run: { id: 41, status: 'running' }, published_version_id: null,
+  id: WF, name: 'Leads', version: 3, etag: 'etag-1', status: 'draft', triggers: [{ node_id: 'trig' }],
+  last_run: { id: LAST_RUN, status: 'running' }, published_version_id: null,
   graph: {
     nodes: [
       { id: 'trig', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} },
@@ -33,7 +40,7 @@ const GRAPH = {
 
 function makeApi(overrides = {}) {
   return {
-    getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: [{ id: 1 }], all_graphs: [], scripts: [] } }),
+    getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: [{ id: AGENT_1 }], all_graphs: [], scripts: [] } }),
     getWorkflowGraph: vi.fn(),
     getAgentPicker: vi.fn(),
     saveWorkflowGraph: vi.fn().mockResolvedValue({ data: { version: 4, etag: 'etag-2', status: 'draft' } }),
@@ -52,7 +59,7 @@ const serializeNode = (type, data) => {
 
 function setup(api = makeApi()) {
   let doc
-  const C = defineComponent({ setup() { doc = useWorkflowDoc('7', { api, hydrateNode, serializeNode }); return () => h('div') } })
+  const C = defineComponent({ setup() { doc = useWorkflowDoc(WF, { api, hydrateNode, serializeNode }); return () => h('div') } })
   const wrapper = mount(C)
   return { doc, api, wrapper }
 }
@@ -143,11 +150,12 @@ describe('useWorkflowDoc', () => {
   it('loads the bundle: hydrated nodes, unplaced nodes laid out, meta, not dirty', async () => {
     const { doc, api } = setup()
     expect(await doc.load()).toBe(true)
-    expect(api.getWorkflowGraphBundle).toHaveBeenCalledWith('7')
+    expect(api.getWorkflowGraphBundle).toHaveBeenCalledWith(WF)
     expect(doc.name.value).toBe('Leads')
     expect(doc.nodes.value.find((n) => n.id === 'fetch').data.json_text).toBe('{"q":1}')
     expect(doc.nodes.value.find((n) => n.id === 'loose').position).toEqual({ x: 520, y: 120 })
-    expect(doc.meta).toMatchObject({ etag: 'etag-1', version: 3, lastRun: { id: 41, status: 'running' } })
+    expect(doc.meta).toMatchObject({ id: WF, etag: 'etag-1', version: 3, lastRun: { id: LAST_RUN, status: 'running' } })
+    expect('publicId' in doc.meta).toBe(false)                // one id per workflow: its UUID (ADM-1452)
     expect(doc.viewport.value).toEqual({ x: 1, y: 2, zoom: 0.8 })
     expect(doc.dirty.value).toBe(false)
   })
@@ -192,14 +200,14 @@ describe('useWorkflowDoc', () => {
   })
 
   it('reads every agent when the bundle has only the first page, and says so when that fails', async () => {
-    const paged = { results: [{ id: 1 }], next: '/agents/?page=2' }
+    const paged = { results: [{ id: AGENT_1 }], next: '/agents/?page=2' }
     const api = makeApi({
       getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: paged } }),
-      getAgentPicker: vi.fn().mockResolvedValue({ data: [{ id: 1 }, { id: 2 }] }),
+      getAgentPicker: vi.fn().mockResolvedValue({ data: [{ id: AGENT_1 }, { id: AGENT_2 }] }),
     })
     const { doc } = setup(api)
     await doc.load()
-    expect(doc.agents.value.map((a) => a.id)).toEqual([1, 2])
+    expect(doc.agents.value.map((a) => a.id)).toEqual([AGENT_1, AGENT_2])
     api.getAgentPicker.mockRejectedValueOnce(new Error('x'))
     await doc.load()
     expect(doc.agentsError.value).toMatch(/Only some of your agents/)
@@ -207,14 +215,14 @@ describe('useWorkflowDoc', () => {
 
   it('reloadAgents reads the agents again past the GET cache, and keeps the list when it cannot (ADM-1465)', async () => {
     const api = makeApi({
-      getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: [{ id: 1, name: 'Old' }] } }),
-      getAgentPicker: vi.fn().mockResolvedValue({ data: [{ id: 1, name: 'New', default_model_name: 'GPT', tools_count: 3 }] }),
+      getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: { graph: structuredClone(GRAPH), agents: [{ id: AGENT_1, name: 'Old' }] } }),
+      getAgentPicker: vi.fn().mockResolvedValue({ data: [{ id: AGENT_1, name: 'New', default_model_name: 'GPT', tools_count: 3 }] }),
     })
     const { doc } = setup(api)
     await doc.load()
     expect(await doc.reloadAgents()).toBe(true)
     expect(api.getAgentPicker).toHaveBeenCalledWith({}, { noCache: true })
-    expect(doc.agents.value).toEqual([{ id: 1, name: 'New', default_model_name: 'GPT', tools_count: 3 }])
+    expect(doc.agents.value).toEqual([{ id: AGENT_1, name: 'New', default_model_name: 'GPT', tools_count: 3 }])
     api.getAgentPicker.mockRejectedValueOnce(new Error('down'))
     expect(await doc.reloadAgents()).toBe(false)
     expect(doc.agents.value.map((a) => a.name)).toEqual(['New'])
@@ -242,7 +250,7 @@ describe('useWorkflowDoc', () => {
     doc.applyOps([{ op: 'update_node', id: 'fetch', data: { json_text: '{"q":2}' } }])
     expect(await doc.save()).toBe(true)
     const [id, body] = api.saveWorkflowGraph.mock.calls[0]
-    expect(id).toBe('7')
+    expect(id).toBe(WF)
     expect(body.etag).toBe('etag-1')
     const fetch = body.graph.nodes.find((n) => n.id === 'fetch')
     expect(fetch.data).toEqual({ url: 'https://a', json: { q: 2 } })
@@ -402,10 +410,10 @@ describe('useWorkflowDoc: the role the server sends (ADM-1339)', () => {
   })
 
   it('keeps my_role and the owner from the load', async () => {
-    const { doc } = setup(withGraph({ my_role: 'runner', owner: { id: 3, email: 'o@x.test', name: 'Olga' } }))
+    const { doc } = setup(withGraph({ my_role: 'runner', owner: { id: uuid(3), email: 'o@x.test', name: 'Olga' } }))
     await doc.load()
     expect(doc.meta.myRole).toBe('runner')
-    expect(doc.meta.owner).toEqual({ id: 3, email: 'o@x.test', name: 'Olga' })
+    expect(doc.meta.owner).toEqual({ id: uuid(3), email: 'o@x.test', name: 'Olga' })
   })
 
   it('reads a missing or unknown role as viewer (fail closed: the page offers less, never more)', async () => {
@@ -433,7 +441,7 @@ describe('a publish refused for missing inputs', () => {
     const api = makeApi()
     const onMissingInputs = vi.fn()
     let doc
-    const C = defineComponent({ setup() { doc = useWorkflowDoc('7', { api, hydrateNode, serializeNode, onMissingInputs }); return () => h('div') } })
+    const C = defineComponent({ setup() { doc = useWorkflowDoc(WF, { api, hydrateNode, serializeNode, onMissingInputs }); return () => h('div') } })
     mount(C)
     await doc.load()
     const errors = [{ node_id: 'fetch', path: 'nodes.fetch.data.params.q', code: 'tool.missing_input', input: 'q', message: 'q is required.' }]

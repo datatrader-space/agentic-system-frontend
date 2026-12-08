@@ -8,13 +8,30 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const SHOTS = process.env.WF_SHOT_DIR || ''
 const AXE_OUT = process.env.WF_AXE_OUT || ''
 const clone = (v) => JSON.parse(JSON.stringify(v))
+// Every object is named by its UUID (ADM-1452); the old number is kept as the last digits.
+const uuid = (n, tag = '0000') => `00000000-${tag}-4000-8000-${String(n).padStart(12, '0')}`
+const WF = uuid(86, '0a00')                 // the workflow being built
+const WF_COPY = uuid(87, '0a00')            // its duplicate
+const WF_BILLING = uuid(12, '0a00')         // a sub-workflow
+const OLGA = uuid(1, '0b00')                // the owner (a person)
+const ANN = uuid(7, '0b00')                 // a person the workflow is shared with
+const AGENT = uuid(1, '0c00')
+const WORKSPACE = uuid(5, '0d00')
+const TABLE = uuid(11, '0e00')
+const MCP_SERVER = uuid(7, '0f00')
+const GITHUB_SERVICE = uuid(41, '1000')
+const VERSION_ROW = uuid(1, '1100')
+const runId = (n) => uuid(n, '1200')        // workflow runs
+const RUN = runId(501)
+const SUB_RUN = runId(77)
+const ID = '[0-9a-f-]{36}'                  // an object id in a request path
 // The server's step registry (ADM-1351, D4): the committed fixture of GET /api/workflow-graphs/step-types/.
 const stepTypes = JSON.parse(readFileSync(resolve('src/config/__fixtures__/wfStepTypes.json'), 'utf8'))
 // A 4 x 2 grey PNG: what an image's viewer link answers with (same origin; the harness never reaches outside).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGOYsngHHDEgcwDIEg95KuyVFwAAAABJRU5ErkJggg==', 'base64')
 const baseGraph = {
-  id: 86, public_id: 'wf_86', name: 'Customer intake', status: 'draft', version: 1, etag: 'initial', triggers: [], last_run: null,
-  my_role: 'owner', owner: { id: 1, email: 'olga@example.test', name: 'Olga Owner' },
+  id: WF, name: 'Customer intake', status: 'draft', version: 1, etag: 'initial', triggers: [], last_run: null,
+  my_role: 'owner', owner: { id: OLGA, email: 'olga@example.test', name: 'Olga Owner' },
   graph: {
     nodes: [
       { id: 'start', type: 'trigger.manual', position: { x: 80, y: 160 }, data: { label: 'Receive request', inputs: [] } },
@@ -26,14 +43,14 @@ const baseGraph = {
 }
 const html = '<!doctype html><html lang="en"><head><title>Workflow builder test</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body,#app,.workflow-test-root{height:100%;margin:0;min-width:0}</style></head><body><div id="app"></div><script type="module" src="/tests/e2e/workflow-harness.js"></script></body></html>'
 // What runs the workflow now (ADM-1351 phase 4), GET /api/workflow-graphs/<id>/impact/: nothing by default.
-const NO_IMPACT = { workflow: { id: 86, public_id: 'wf_86', published_version: null }, items: [], counts: { stream: 0, batch: 0, app: 0, trigger: 0, parent: 0 }, not_shown: { stream: 0, batch: 0, app: 0 }, total: 0, confirm: false, message: 'Nothing runs this workflow now.', notes: ["Only this workflow's workspace is read. Workflows you cannot see are not listed as callers."] }
+const NO_IMPACT = { workflow: { id: WF, published_version: null }, items: [], counts: { stream: 0, batch: 0, app: 0, trigger: 0, parent: 0 }, not_shown: { stream: 0, batch: 0, app: 0 }, total: 0, confirm: false, message: 'Nothing runs this workflow now.', notes: ["Only this workflow's workspace is read. Workflows you cannot see are not listed as callers."] }
 const STREAM_IMPACT = {
   ...NO_IMPACT,
   items: [
-    { kind: 'stream', id: 5, name: 'Shelves: Aisle 3 camera', state: 'running', version: 1, project: 9 },
-    { kind: 'app', id: 3, name: 'Shop floor app', state: 'active', version: null },
+    { kind: 'stream', id: uuid(5, '1300'), name: 'Shelves: Aisle 3 camera', state: 'running', version: 1, project: uuid(9, '1400') },
+    { kind: 'app', id: uuid(3, '1500'), name: 'Shop floor app', state: 'active', version: null },
     { kind: 'trigger', id: 'trg_1', name: 'Every morning (0 7 * * *)', state: 'active', version: null, binding: 'schedule', node_id: 'start' },
-    { kind: 'parent', id: 90, name: 'Nightly audit', state: 'published', version: 4 },
+    { kind: 'parent', id: uuid(90, '0a00'), name: 'Nightly audit', state: 'published', version: 4 },
   ],
   counts: { stream: 3, batch: 0, app: 1, trigger: 1, parent: 1 },
   not_shown: { stream: 2, batch: 0, app: 0 },
@@ -46,7 +63,7 @@ const STREAM_IMPACT = {
 const APPS = {
   apps: [
     { key: 'connector.github', name: 'GitHub', kind: 'connector', icon: 'simple-icons:github', logo_url: null, connected: true,
-      connect: { service: 'aadml://service/connector.github', service_id: 41, auth: 'oauth' }, events: [], category: 'Developer Tools', popularity: 12,
+      connect: { service: 'aadml://service/connector.github', service_id: GITHUB_SERVICE, auth: 'oauth' }, events: [], category: 'Developer Tools', popularity: 12,
       sections: [
         { title: 'Repositories', actions: [{ tool: 'GITHUB_LIST_REPOSITORIES', label: 'List repositories', description: 'Every repository you can see', approval_required: false, enabled: true, kind: 'tool', server_id: null, tool_name: null }] },
         { title: 'Issues', actions: [
@@ -57,12 +74,12 @@ const APPS = {
           { tool: 'GITHUB_DELETE_REPO', label: 'Delete a repository', description: 'Remove it for good', approval_required: true, enabled: true, kind: 'tool', server_id: null, tool_name: null },
         ] },
       ] },
-    { key: 'mcp.7', name: 'Fixture MCP', kind: 'mcp', icon: 'lucide:server', logo_url: null, connected: true, connect: { service: 'aadml://service/mcp.7', service_id: 7, auth: 'oauth' }, events: [], category: 'MCP', popularity: 0,
-      sections: [{ title: 'Tools', actions: [{ tool: 'MCP_FIXTURE_FIXTURE_READ', label: 'Read fixture', description: 'Read synthetic data', approval_required: false, enabled: true, kind: 'mcp', server_id: 7, tool_name: 'fixture_read' }] }] },
+    { key: `mcp.${MCP_SERVER}`, name: 'Fixture MCP', kind: 'mcp', icon: 'lucide:server', logo_url: null, connected: true, connect: { service: `aadml://service/mcp.${MCP_SERVER}`, service_id: MCP_SERVER, auth: 'oauth' }, events: [], category: 'MCP', popularity: 0,
+      sections: [{ title: 'Tools', actions: [{ tool: 'MCP_FIXTURE_FIXTURE_READ', label: 'Read fixture', description: 'Read synthetic data', approval_required: false, enabled: true, kind: 'mcp', server_id: MCP_SERVER, tool_name: 'fixture_read' }] }] },
   ],
   starred: { apps: [], actions: [] },
 }
-const runPage = (n, start = 0) => Array.from({ length: n }, (_, i) => ({ id: 600 - start - i, status: i % 3 ? 'success' : 'failed', dry_run: i % 2 === 0, duration_ms: 1200, created_at: '2026-11-19T06:00:00Z' }))
+const runPage = (n, start = 0) => Array.from({ length: n }, (_, i) => ({ id: runId(600 - start - i), status: i % 3 ? 'success' : 'failed', dry_run: i % 2 === 0, duration_ms: 1200, created_at: '2026-11-19T06:00:00Z' }))
 
 // A cold dev server optimises its dependencies on the first page load and then reloads it, which can take longer
 // than one test's time. One warm-up load first, with its own time.
@@ -80,7 +97,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
     }
     return route.continue()
   })
-  await page.goto('http://127.0.0.1:5177/dashboard/workflow-builder/86', { waitUntil: 'commit' })
+  await page.goto(`http://127.0.0.1:5177/dashboard/workflow-builder/${WF}`, { waitUntil: 'commit' })
   await page.locator('.wfb-name').waitFor({ timeout: 280000 })
   await page.close()
 })
@@ -88,7 +105,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 async function prepare(page, overrides = {}) {
   const state = {
     graph: clone(baseGraph), requests: [], failSave: false, failLoad: false, running: false, run: null,
-    shares: [{ user_id: 7, email: 'ann@example.test', name: 'Ann Approver', role: 'viewer', added_by: 1, created_at: '2026-11-20T09:00:00Z' }],
+    shares: [{ user_id: ANN, email: 'ann@example.test', name: 'Ann Approver', role: 'viewer', added_by: OLGA, created_at: '2026-11-20T09:00:00Z' }],
     validation: { ok: true, warnings: [] }, ...overrides,
   }
   const errors = []
@@ -123,12 +140,12 @@ async function prepare(page, overrides = {}) {
       if (state.failSteps) { state.failSteps -= 1; return json({ error: 'The step list is not available right now.' }, 503) }
       return json(stepTypes)
     }
-    if (/\/workflow-graphs\/\d+\/impact\/$/.test(path)) {
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/impact\/$/.test(path)) {
       if (state.failImpact) { state.failImpact -= 1; return json({ error: 'The check is not available right now.' }, 503) }
       return json(state.impact || NO_IMPACT)
     }
-    if (/\/workflow-graphs\/\d+\/vision-models\/$/.test(path)) return json({ models: [{ value: 'sam3', label: 'SAM 3', kind: 'ready' }] })
-    if (/\/workflow-graphs\/\d+\/images\/$/.test(path) && method === 'POST') {
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/vision-models\/$/.test(path)) return json({ models: [{ value: 'sam3', label: 'SAM 3', kind: 'ready' }] })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/images\/$/.test(path) && method === 'POST') {
       const type = req.headers()['content-type'] || ''
       if (!type.startsWith('multipart/form-data')) return json({ error: 'Send the photo as a file.', code: 'not_multipart' }, 400)
       state.uploads = (state.uploads || 0) + 1
@@ -136,57 +153,57 @@ async function prepare(page, overrides = {}) {
     }
     if (/\/workflow-graphs\/images\/[^/]+\/$/.test(path)) return json({ url: `/e2e-image/${path.split('/')[4]}.png`, expires_in: 900 })
     if (path.endsWith('/last-run/')) return json(state.lastRun || {})
-    if (/\/workflow-graphs\/\d+\/bundle\/$/.test(path)) {
-      return state.failLoad ? json({ error: 'Unavailable' }, 503) : json({ graph: state.graph, agents: [{ id: 1, name: 'Fixture agent' }], all_graphs: [], scripts: [] })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/bundle\/$/.test(path)) {
+      return state.failLoad ? json({ error: 'Unavailable' }, 503) : json({ graph: state.graph, agents: [{ id: AGENT, name: 'Fixture agent' }], all_graphs: [], scripts: [] })
     }
-    if (/\/workflow-graphs\/\d+\/$/.test(path) && method === 'PUT') {
+    if (new RegExp(`/workflow-graphs/${ID}/$`).test(path) && method === 'PUT') {
       if (state.failSave) return json({ error: 'Conflict: reload before saving.' }, 409)
       state.graph = { ...state.graph, ...body, etag: `saved-${state.requests.length}`, version: body.status === 'published' ? state.graph.version + 1 : state.graph.version }
       return json(state.graph)
     }
-    if (/\/workflow-graphs\/\d+\/$/.test(path) && method === 'DELETE') return json({ archived: true })
-    if (path === '/api/workflow-graphs/' && method === 'POST') return json({ id: 87, ...body })
+    if (new RegExp(`/workflow-graphs/${ID}/$`).test(path) && method === 'DELETE') return json({ archived: true })
+    if (path === '/api/workflow-graphs/' && method === 'POST') return json({ id: WF_COPY, ...body })
     if (path.endsWith('/validate/')) return json(state.validation)
     if (path.endsWith('/run/')) {
       if (state.refuseRun) return json(state.refuseRun, 409)
       if (state.forbidRun) return json({ error: 'Your role on this workflow no longer allows running it.', code: 'forbidden_role', required: 'run' }, 403)
-      state.run = { id: 501, status: state.running ? 'running' : 'success', dry_run: body.dry_run, node_runs: [], duration_ms: 50 }
-      return json({ run_id: 501, status: state.run.status })
+      state.run = { id: RUN, status: state.running ? 'running' : 'success', dry_run: body.dry_run, node_runs: [], duration_ms: 50 }
+      return json({ run_id: RUN, status: state.run.status })
     }
-    if (path === '/api/workflow-graph-runs/501/cancel/') { state.run.status = 'cancelled'; return json({ ok: true }) }
-    if (path === '/api/workflow-graph-runs/501/') return json(state.run || { id: 501, status: 'success', node_runs: [] })
-    if (/\/workflow-graph-runs\/\d+\/$/.test(path)) {
-      const id = Number(path.split('/')[3])
+    if (path === `/api/workflow-graph-runs/${RUN}/cancel/`) { state.run.status = 'cancelled'; return json({ ok: true }) }
+    if (path === `/api/workflow-graph-runs/${RUN}/`) return json(state.run || { id: RUN, status: 'success', node_runs: [] })
+    if (new RegExp(`/workflow-graph-runs/${ID}/$`).test(path)) {
+      const id = path.split('/')[3]
       return json(state.runDetails?.[id] || { id, status: 'failed', node_runs: [{ node_id: 'log', status: 'failed', error: 'Channel refused', attempt: 1 }] })
     }
-    if (/\/workflow-graphs\/\d+\/runs\/$/.test(path)) {
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/runs\/$/.test(path)) {
       const cursor = url.searchParams.get('cursor')
       return cursor ? json({ results: runPage(2, 50), next_cursor: null, prev_cursor: 'c0', has_more: false, limit: 50 })
         : json({ results: runPage(50), next_cursor: 'c1', prev_cursor: null, has_more: true, limit: 50 })
     }
     if (path.endsWith('/metrics/')) return json({ success_rate: 0.5, avg_duration_ms: 1200, total_cost: 0.0123, total_runs: 52 })
-    if (path.endsWith('/versions/')) return json({ results: [{ id: 1, version: 1, label: 'First', created_at: '2026-11-19T06:00:00Z' }], next_cursor: null, has_more: false, limit: 50 })
+    if (path.endsWith('/versions/')) return json({ results: [{ id: VERSION_ROW, version: 1, label: 'First', created_at: '2026-11-19T06:00:00Z' }], next_cursor: null, has_more: false, limit: 50 })
     if (path.endsWith('/restore/')) return json({ ...state.graph, graph: clone(baseGraph.graph), etag: 'restored' })
     // Sharing (ADM-1339): the owner manages shares; the people list feeds the approvers picker.
-    if (/\/workflow-graphs\/\d+\/shares\/$/.test(path) && method === 'GET') return json({ owner: state.graph.owner, results: state.shares })
-    if (/\/workflow-graphs\/\d+\/shares\/$/.test(path) && method === 'POST') {
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/shares\/$/.test(path) && method === 'GET') return json({ owner: state.graph.owner, results: state.shares })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/shares\/$/.test(path) && method === 'POST') {
       if (!String(body.email).endsWith('@example.test')) return json({ error: `${body.email} is not a member of this workflow's workspace.`, code: 'not_workspace_member' }, 400)
-      const row = { user_id: 100 + state.shares.length, email: body.email, name: '', role: body.role, added_by: 1, created_at: '2026-11-20T10:00:00Z' }
+      const row = { user_id: uuid(100 + state.shares.length, '0b00'), email: body.email, name: '', role: body.role, added_by: OLGA, created_at: '2026-11-20T10:00:00Z' }
       state.shares = [...state.shares, row]
       return json(row, 201)
     }
-    if (/\/workflow-graphs\/\d+\/shares\/\d+\/$/.test(path)) {
-      const uid = Number(path.split('/')[5])
+    if (new RegExp(`/workflow-graphs/${ID}/shares/${ID}/$`).test(path)) {
+      const uid = path.split('/')[5]
       if (method === 'DELETE') { state.shares = state.shares.filter((r) => r.user_id !== uid); return route.fulfill({ status: 204 }) }
       state.shares = state.shares.map((r) => (r.user_id === uid ? { ...r, role: body.role } : r))
       return json(state.shares.find((r) => r.user_id === uid))
     }
-    if (/\/workflow-graphs\/\d+\/people\/$/.test(path)) {
-      return json({ results: [{ user_id: 1, email: state.graph.owner.email, name: state.graph.owner.name, role: 'owner' }, ...state.shares.map(({ user_id, email, name, role }) => ({ user_id, email, name, role }))] })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/people\/$/.test(path)) {
+      return json({ results: [{ user_id: OLGA, email: state.graph.owner.email, name: state.graph.owner.name, role: 'owner' }, ...state.shares.map(({ user_id, email, name, role }) => ({ user_id, email, name, role }))] })
     }
     if (path === '/api/tools/') return json({ tools: [{ name: 'FIXTURE_TOOL', description: 'Synthetic test tool', category: 'utility' }], total_count: 1 })
     // Data Tables (ADM-1363): the workflow's workspace's tables, for the Data table step's pickers.
-    if (path === '/api/workflow-tables/') return json({ workspace: { id: 5, name: 'Team' }, can_create: true, tables: state.tables || [], usage: {} })
+    if (path === '/api/workflow-tables/') return json({ workspace: { id: WORKSPACE, name: 'Team' }, can_create: true, tables: state.tables || [], usage: {} })
     if (path === '/api/workflow-apps/') return json(state.apps || APPS)
     if (path === '/api/workflow-apps/stars/') {
       const s = (state.starred ||= { apps: [], actions: [] })
@@ -195,20 +212,20 @@ async function prepare(page, overrides = {}) {
       s[key] = method === 'DELETE' ? s[key].filter((x) => x !== id) : [...s[key].filter((x) => x !== id), id]
       return json(s)
     }
-    if (path.includes('mcp-catalog')) return json({ enabled: true, servers: [{ id: 7, name: 'Fixture MCP', slug: 'fixture', tools: [{ name: 'fixture_read', description: 'Read synthetic data', input_schema: null }] }] })
+    if (path.includes('mcp-catalog')) return json({ enabled: true, servers: [{ id: MCP_SERVER, name: 'Fixture MCP', slug: 'fixture', tools: [{ name: 'fixture_read', description: 'Read synthetic data', input_schema: null }] }] })
     // The builder's frame (ADM-1413 plan §10): settings (PATCH), Explain, export, folders, labels and the person.
-    if (/\/workflow-graphs\/\d+\/$/.test(path) && method === 'PATCH') { state.graph = { ...state.graph, ...body }; return json(state.graph) }
-    if (/\/workflow-graphs\/\d+\/explain\/$/.test(path)) return json({ text: 'When someone starts it, it **records** the request in the log.' })
-    if (/\/workflow-graphs\/\d+\/export\/$/.test(path)) return json({ format: 'workflow-graph/v1', name: state.graph.name, description: '', graph: state.graph.graph })
-    if (path === '/api/workflow-folders/') return json({ workspace: { id: 5, name: 'Team' }, can_edit: true, folders: [{ id: 'f-1', name: 'Sales' }, { id: 'f-2', name: 'Ops' }] })
-    if (/\/workflow-graphs\/\d+\/folder\/$/.test(path)) return json({ folder: body.folder ? { id: body.folder, name: body.folder === 'f-2' ? 'Ops' : 'Sales' } : null })
+    if (new RegExp(`/workflow-graphs/${ID}/$`).test(path) && method === 'PATCH') { state.graph = { ...state.graph, ...body }; return json(state.graph) }
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/explain\/$/.test(path)) return json({ text: 'When someone starts it, it **records** the request in the log.' })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/export\/$/.test(path)) return json({ format: 'workflow-graph/v1', name: state.graph.name, description: '', graph: state.graph.graph })
+    if (path === '/api/workflow-folders/') return json({ workspace: { id: WORKSPACE, name: 'Team' }, can_edit: true, folders: [{ id: 'f-1', name: 'Sales' }, { id: 'f-2', name: 'Ops' }] })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/folder\/$/.test(path)) return json({ folder: body.folder ? { id: body.folder, name: body.folder === 'f-2' ? 'Ops' : 'Sales' } : null })
     if (path === '/api/workflow-labels/') return json({ can_edit: true, colors: ['red', 'blue'], labels: [{ id: 'l-1', name: 'Urgent', color: 'red' }, { id: 'l-2', name: 'Weekly', color: 'blue' }] })
-    if (/\/workflow-graphs\/\d+\/labels\/$/.test(path)) return json({ labels: body.labels.map((id) => ({ id, name: id === 'l-1' ? 'Urgent' : 'Weekly', color: 'red' })) })
+    if (/\/workflow-graphs\/[0-9a-f-]{36}\/labels\/$/.test(path)) return json({ labels: body.labels.map((id) => ({ id, name: id === 'l-1' ? 'Urgent' : 'Weekly', color: 'red' })) })
     if (path === '/api/workflow-templates/') return json({ results: [] })
-    if (path === '/api/auth/me') return json({ id: 1, first_name: 'Olga', email: 'olga@example.test' })
+    if (path === '/api/auth/me') return json({ id: OLGA, first_name: 'Olga', email: 'olga@example.test' })
     return json({})
   })
-  await page.goto(state.path || '/dashboard/workflow-builder/86', { waitUntil: 'commit' })
+  await page.goto(state.path || `/dashboard/workflow-builder/${WF}`, { waitUntil: 'commit' })
   if (!state.failLoad) await expect(page.locator('.wfb-name')).toContainText('Customer intake', { timeout: 60000 })
   if (!failSteps) await page.waitForFunction(() => document.querySelectorAll('.vue-flow__node').length >= 0 && !!document.querySelector('.vue-flow'))
   return { state, errors }
@@ -290,7 +307,7 @@ test('the picker adds a step by mouse, from the toolbar', async ({ page }) => {
   await expect(page.locator('.vue-flow__node')).toHaveCount(3)
   await expect(page.getByRole('button', { name: /Unsaved changes/ })).toBeVisible()
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   expect(state.graph.graph.nodes.map((n) => n.type)).toContain('logic.delay')
   expect(state.graph.graph.nodes.every((n) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(n.id))).toBe(true)
 })
@@ -342,7 +359,7 @@ test('an empty workflow shows one large +; it opens the picker on the triggers, 
   await expect(page.locator('.vue-flow__node')).toHaveCount(1)
   await closeLayers(page)
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   expect(state.graph.graph.nodes.map((n) => n.type)).toEqual(['trigger.manual'])
   expect(errors).toEqual([])
 })
@@ -386,7 +403,7 @@ test('the apps picker: the best app with its actions and Show more, its page wit
   await add.click()
   await choose(page, 'Create an issue')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   expect(state.graph.graph.nodes.find((n) => n.type === 'action.tool').data).toMatchObject({ tool: 'GITHUB_CREATE_ISSUE', label: 'Create an issue' })
   expect(errors).toEqual([])
 })
@@ -414,17 +431,17 @@ test('an output + adds a connected step, keeping the handle', async ({ page }) =
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Triggers' })).toHaveCount(0)
   await choose(page, 'Delay')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   const added = state.graph.graph.nodes.find((n) => n.type === 'logic.delay')
   expect(state.graph.graph.edges).toContainEqual(expect.objectContaining({ source: 'check', target: added.id, sourceHandle: 'false' }))
 })
 
 test('a Data table Exists step routes by exists / missing: both outputs connect and are saved (ADM-1363)', async ({ page }) => {
   const graph = clone(baseGraph)
-  graph.workspace = 5
-  graph.graph.nodes.push({ id: 'seen', type: 'data.table', position: { x: 410, y: 380 }, data: { label: 'Seen before', operation: 'get_rows', table: 11, filters: [{ column: 'email', op: 'eq', value: '{{trigger.email}}' }], match: 'all' } })
+  graph.workspace = WORKSPACE
+  graph.graph.nodes.push({ id: 'seen', type: 'data.table', position: { x: 410, y: 380 }, data: { label: 'Seen before', operation: 'get_rows', table: TABLE, filters: [{ column: 'email', op: 'eq', value: '{{trigger.email}}' }], match: 'all' } })
   graph.graph.edges = [{ id: 'e_start_seen', source: 'start', target: 'seen' }, { id: 'e_seen_log', source: 'seen', target: 'log' }]
-  const tables = [{ id: 11, name: 'Contacts', row_count: 2, bytes: 100, archived: false, can: { read: true, write: true, manage: true },
+  const tables = [{ id: TABLE, name: 'Contacts', row_count: 2, bytes: 100, archived: false, can: { read: true, write: true, manage: true },
     columns: [{ key: 'email', label: 'Email', type: 'text', required: true, unique: true }] }]
   const { state, errors } = await prepare(page, { graph, tables })
   await node(page, 'seen').dblclick()
@@ -432,7 +449,7 @@ test('a Data table Exists step routes by exists / missing: both outputs connect 
   await win.getByLabel('Operation', { exact: true }).selectOption('exists')
   await expect(win).toContainText('Two outputs')
   await expect(win.getByLabel('Filters 1: column')).toHaveValue('email')
-  expect(state.requests.find((r) => r.path === '/api/workflow-tables/').query).toEqual({ workspace: '5' })
+  expect(state.requests.find((r) => r.path === '/api/workflow-tables/').query).toEqual({ workspace: WORKSPACE })
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'data-table-exists-window.png') })
   await saveWindow(page)
   // The plain connection moved onto "exists"; "missing" has its own +.
@@ -442,8 +459,8 @@ test('a Data table Exists step routes by exists / missing: both outputs connect 
   await choose(page, 'Delay')
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'data-table-exists-canvas.png') })
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
-  const saved = mutations(state, '/86/').at(-1).body.graph
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
+  const saved = mutations(state, `/${WF}/`).at(-1).body.graph
   const delay = saved.nodes.find((n) => n.type === 'logic.delay')
   expect(saved.nodes.find((n) => n.id === 'seen').data.operation).toBe('exists')
   expect(saved.edges).toContainEqual(expect.objectContaining({ source: 'seen', target: 'log', sourceHandle: 'exists' }))
@@ -459,7 +476,7 @@ test('the + on a connection inserts a step between its ends', async ({ page }) =
   await expect(page.getByRole('dialog', { name: 'Insert a step' })).toBeVisible()
   await choose(page, 'Delay')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   const id = state.graph.graph.nodes.find((n) => n.type === 'logic.delay').id
   const pairs = state.graph.graph.edges.map((e) => `${e.source}>${e.target}`)
   expect(pairs).toEqual(expect.arrayContaining([`start>${id}`, `${id}>log`]))
@@ -592,10 +609,10 @@ test('a step turns off and on (ADM-1343): toolbar and D, Undo, the saved graph, 
   await saveWindow(page)
   // Saved as `data.disabled: true` on the step.
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBeGreaterThan(0)
-  const saved = mutations(state, '/86/').at(-1).body.graph.nodes.find((n) => n.id === 'log')
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBeGreaterThan(0)
+  const saved = mutations(state, `/${WF}/`).at(-1).body.graph.nodes.find((n) => n.id === 'log')
   expect(saved.data.disabled).toBe(true)
-  expect(mutations(state, '/86/').at(-1).body.graph.nodes.find((n) => n.id === 'start').data.disabled).toBeUndefined()
+  expect(mutations(state, `/${WF}/`).at(-1).body.graph.nodes.find((n) => n.id === 'start').data.disabled).toBeUndefined()
   // The server's validation message is shown as every other one is.
   await menu(page, 'Validate')
   const dlg = page.getByRole('dialog', { name: 'Validate' })
@@ -607,16 +624,16 @@ test('a step turns off and on (ADM-1343): toolbar and D, Undo, the saved graph, 
 
 test('a run waiting on a sub-workflow links to it and asks for no approval', async ({ page }) => {
   const graph = clone(baseGraph)
-  graph.last_run = { id: 900, status: 'waiting' }
-  graph.graph.nodes.push({ id: 'child', type: 'action.subworkflow', position: { x: 740, y: 160 }, data: { label: 'Run billing', graph_id: 12, graph_name: 'Billing' } })
+  graph.last_run = { id: runId(900), status: 'waiting' }
+  graph.graph.nodes.push({ id: 'child', type: 'action.subworkflow', position: { x: 740, y: 160 }, data: { label: 'Run billing', graph_id: WF_BILLING, graph_name: 'Billing' } })
   graph.graph.edges.push({ id: 'e_log_child', source: 'log', target: 'child' })
-  const runDetails = { 900: { id: 900, status: 'waiting', node_runs: [
+  const runDetails = { [runId(900)]: { id: runId(900), status: 'waiting', node_runs: [
     { node_id: 'start', status: 'succeeded', attempt: 1 }, { node_id: 'log', status: 'succeeded', attempt: 1 },
-    { node_id: 'child', status: 'waiting', attempt: 1, output: { awaiting_subworkflow: true, sub_run_id: 77 } },
+    { node_id: 'child', status: 'waiting', attempt: 1, output: { awaiting_subworkflow: true, sub_run_id: SUB_RUN } },
   ] } }
   await prepare(page, { graph, runDetails })
-  await expect(page.getByText('Waiting for sub-workflow run #77')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open run #77' })).toHaveAttribute('href', '/dashboard/workflow-runs?run=77')
+  await expect(page.getByText(`Waiting for sub-workflow run #${SUB_RUN}`)).toBeVisible()
+  await expect(page.getByRole('link', { name: `Open run #${SUB_RUN}` })).toHaveAttribute('href', `/dashboard/workflow-runs?run=${SUB_RUN}`)
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
   await expect(node(page, 'child').locator('.wf-node')).toHaveClass(/is-waiting/)
 })
@@ -630,7 +647,7 @@ test('copy and paste go through the system clipboard; pasted steps get fresh ids
   await page.keyboard.press('Control+v')
   await expect(page.locator('.vue-flow__node')).toHaveCount(4)
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
   const ids = state.graph.graph.nodes.map((n) => n.id)
   expect(new Set(ids).size).toBe(4)
 })
@@ -739,7 +756,7 @@ test('Validate shows the reason and the JSON, never hides them (F12)', async ({ 
 
 test('a validation request that fails shows the server reason', async ({ page }) => {
   await prepare(page)
-  await page.route('**/api/workflow-graphs/86/validate/', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The validator is not available.' }) }))
+  await page.route(`**/api/workflow-graphs/${WF}/validate/`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The validator is not available.' }) }))
   await menu(page, 'Validate')
   const dlg = page.getByRole('dialog', { name: 'Validate' })
   await expect(dlg.getByRole('alert')).toContainText('The validator is not available.')
@@ -784,7 +801,7 @@ test('the outline lists every step and moves with the arrow keys', async ({ page
 test('archive asks first; duplicate opens the copy', async ({ page }) => {
   const { state } = await prepare(page)
   await menu(page, 'Duplicate workflow')
-  await expect(page).toHaveURL(/\/87$/)
+  await expect(page).toHaveURL(new RegExp(`/${WF_COPY}$`))
   expect(state.requests.find((r) => r.method === 'POST' && r.path === '/api/workflow-graphs/').body.name).toBe('Customer intake (copy)')
   await expect(page.locator('.wfb-name')).toContainText('Customer intake')
   await menu(page, 'Archive workflow')
@@ -826,7 +843,7 @@ test('a photo input: Run asks for a photo, uploads it and runs with its referenc
     { class: 'cat', score: 0.9, box: [10, 10, 80, 60], polygon: null }, { class: 'cat', score: 0.8, box: [100, 40, 190, 95], polygon: null },
     { class: 'dog', score: 0.7, box: [60, 50, 120, 90], polygon: null },
   ] }
-  const lastRun = { run_id: 700, status: 'success', node_runs: [{ node_id: 'start', status: 'succeeded' }, { node_id: 'find', status: 'succeeded', output: { detections, count: 3, classes: { cat: 2, dog: 1 }, image: detections.image, cost_usd: 0.001 } }] }
+  const lastRun = { run_id: runId(700), status: 'success', node_runs: [{ node_id: 'start', status: 'succeeded' }, { node_id: 'find', status: 'succeeded', output: { detections, count: 3, classes: { cat: 2, dog: 1 }, image: detections.image, cost_usd: 0.001 } }] }
   const { state, errors } = await prepare(page, { graph, lastRun })
   await expect(node(page, 'find')).toContainText('Find objects')
 
@@ -937,7 +954,7 @@ test('leaving with unsaved changes asks first', async ({ page }) => {
   const ask = page.getByRole('alertdialog', { name: 'Leave with unsaved changes?' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: 'Stay' }).click()
-  await expect(page).toHaveURL(/\/86$/)
+  await expect(page).toHaveURL(new RegExp(`/${WF}$`))
 })
 
 test('dark mode draws the builder from the dark tokens', async ({ page }) => {
@@ -987,7 +1004,7 @@ for (const width of [1440, 1024, 768, 375]) {
 
 test('the console stays a strip until there is a run, then remembers the person’s choice', async ({ page }) => {
   const graph = clone(baseGraph)
-  graph.last_run = { id: 450, status: 'success' }
+  graph.last_run = { id: runId(450), status: 'success' }
   await prepare(page, { graph })
   await expect(page.getByRole('tablist', { name: 'Console views' })).toHaveCount(0)
   await page.getByRole('button', { name: /^Console/ }).click()
@@ -1167,7 +1184,7 @@ test('the owner shares from the menu: add, a refused add, change a role, remove 
   await dlg.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(dlg.getByRole('combobox', { name: 'Role of bo@example.test' })).toHaveValue('editor')
   await dlg.getByRole('combobox', { name: 'Role of Ann Approver' }).selectOption('runner')
-  await expect.poll(() => state.shares.find((r) => r.user_id === 7).role).toBe('runner')
+  await expect.poll(() => state.shares.find((r) => r.user_id === ANN).role).toBe('runner')
   await dlg.getByRole('button', { name: 'Remove bo@example.test' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Remove bo@example.test?' })
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
@@ -1177,11 +1194,11 @@ test('the owner shares from the menu: add, a refused add, change a role, remove 
 
 test('approvers are picked from the people; a waiting approval offers Approve only to who may decide', async ({ page }) => {
   const graph = clone(baseGraph)
-  graph.last_run = { id: 910, status: 'waiting' }
+  graph.last_run = { id: runId(910), status: 'waiting' }
   graph.graph.nodes.push({ id: 'ok', type: 'logic.approval', position: { x: 740, y: 160 }, data: { label: 'Manager OK', message: 'Go?' } })
   graph.graph.edges.push({ id: 'e_log_ok', source: 'log', target: 'ok' })
-  const waitingOutput = { approvers: [{ user_id: 7, email: 'ann@example.test', name: 'Ann Approver' }], can_decide: false }
-  const runDetails = { 910: { id: 910, status: 'waiting', node_runs: [
+  const waitingOutput = { approvers: [{ user_id: ANN, email: 'ann@example.test', name: 'Ann Approver' }], can_decide: false }
+  const runDetails = { [runId(910)]: { id: runId(910), status: 'waiting', node_runs: [
     { node_id: 'start', status: 'succeeded', attempt: 1 }, { node_id: 'log', status: 'succeeded', attempt: 1 },
     { node_id: 'ok', status: 'waiting', attempt: 1, output: waitingOutput },
   ] } }
@@ -1195,19 +1212,19 @@ test('approvers are picked from the people; a waiting approval offers Approve on
   await win.getByRole('checkbox', { name: /Ann Approver/ }).check()
   await saveWindow(page)
   await page.keyboard.press('Control+s')
-  await expect.poll(() => mutations(state, '/86/').length).toBe(1)
-  expect(state.graph.graph.nodes.find((n) => n.id === 'ok').data.approvers).toEqual([7])
+  await expect.poll(() => mutations(state, `/${WF}/`).length).toBe(1)
+  expect(state.graph.graph.nodes.find((n) => n.id === 'ok').data.approvers).toEqual([ANN])
 })
 
 // The approval notification links to /dashboard/workflow-builder/<id>?run=<run id>: that run opens in the console.
 test('a link with ?run= opens that run, live when it still waits', async ({ page }) => {
   const graph = clone(baseGraph)
   graph.graph.nodes.push({ id: 'ok', type: 'logic.approval', position: { x: 740, y: 160 }, data: { label: 'Manager OK', message: 'Go?' } })
-  const runDetails = { 920: { id: 920, status: 'waiting', node_runs: [
+  const runDetails = { [runId(920)]: { id: runId(920), status: 'waiting', node_runs: [
     { node_id: 'start', status: 'succeeded', attempt: 1 },
-    { node_id: 'ok', status: 'waiting', attempt: 1, output: { approvers: [{ user_id: 1, email: 'olga@example.test', name: 'Olga Owner' }], can_decide: true } },
+    { node_id: 'ok', status: 'waiting', attempt: 1, output: { approvers: [{ user_id: OLGA, email: 'olga@example.test', name: 'Olga Owner' }], can_decide: true } },
   ] } }
-  const { state } = await prepare(page, { graph, runDetails, path: '/dashboard/workflow-builder/86?run=920' })
+  const { state } = await prepare(page, { graph, runDetails, path: `/dashboard/workflow-builder/${WF}?run=${runId(920)}` })
   await expect(page.getByText('Manager OK needs your approval')).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('button', { name: 'Approve', exact: true }).first().click()
@@ -1260,7 +1277,7 @@ test('the bottom bar: Undo, Redo, a note saved with the graph, Save and publish,
   await expect(note.locator('textarea')).toHaveValue('Ask Ann before changing this')
   await barMenu(page, 'More ways to save', 'Save and publish')
   await expect(page.locator('.wfb-pill')).toHaveText('Published v2')
-  const saved = mutations(state, '/86/').find((r) => r.body?.graph).body.graph
+  const saved = mutations(state, `/${WF}/`).find((r) => r.body?.graph).body.graph
   expect(saved.notes).toEqual([expect.objectContaining({ text: 'Ask Ann before changing this', color: 'yellow' })])
   expect(saved.notes[0].id).toMatch(/^[0-9a-f-]{36}$/)
   // Discard asks first and brings back the saved draft.
@@ -1345,13 +1362,13 @@ test('Export downloads the JSON file; Move to folder and Labels save on their ow
   await dlg.getByLabel('Ops').check()
   await dlg.getByRole('button', { name: 'OK' }).click()
   await expect(dlg).toHaveCount(0)
-  expect(state.requests.find((r) => r.path.endsWith('/86/folder/')).body).toEqual({ folder: 'f-2' })
+  expect(state.requests.find((r) => r.path.endsWith(`/${WF}/folder/`)).body).toEqual({ folder: 'f-2' })
   await menu(page, 'Labels')
   const labels = page.getByRole('dialog', { name: 'Labels' })
   await labels.getByLabel('Urgent').check()
   await labels.getByRole('button', { name: 'OK' }).click()
   await expect(labels).toHaveCount(0)
-  expect(state.requests.find((r) => r.path.endsWith('/86/labels/')).body).toEqual({ labels: ['l-1'] })
+  expect(state.requests.find((r) => r.path.endsWith(`/${WF}/labels/`)).body).toEqual({ labels: ['l-1'] })
   expect(errors).toEqual([])
 })
 
@@ -1408,10 +1425,10 @@ test('the step window footer keeps a test status on one line at its 460 px width
   await windowMenu(page, 'More step actions', 'Test this step')
   await expect.poll(() => mutations(state, '/run/').length).toBe(1)
   const status = win.locator('.wfw-status')
-  await expect(status).toContainText('Test #501')
+  await expect(status).toContainText(`Test #${RUN}`)
   const box = await status.boundingBox()
   expect(box.height).toBeLessThan(22)
-  expect(await status.getAttribute('title')).toContain('Test #501')
+  expect(await status.getAttribute('title')).toContain(`Test #${RUN}`)
   expect(errors).toEqual([])
 })
 

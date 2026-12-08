@@ -1,6 +1,7 @@
 // "Find cameras" in the Connect a camera form (backend: machines.camera_discover / discovery_row, agent 1.6.0).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   machinesApi, agentAtLeast, discoverWhy, foundAddress, foundLine, FOUND_NEXT, DISCOVER_AGENT,
 } from '../src/api/machines.js';
@@ -11,16 +12,16 @@ test('a search is started on one machine and its answer is read from that machin
   globalThis.document = { cookie: 'csrftoken=tok' };
   globalThis.fetch = async (url, init) => {
     seen.push({ url, init });
-    return new Response(JSON.stringify({ discovery: { id: 9, state: 'looking', cameras: [] } }),
+    return new Response(JSON.stringify({ discovery: { id: U(9), state: 'looking', cameras: [] } }),
       { status: 202, headers: { 'Content-Type': 'application/json' } });
   };
   try {
-    await machinesApi.discover(7);
-    await machinesApi.discovery(7, 9);
+    await machinesApi.discover(U(7));
+    await machinesApi.discovery(U(7), U(9));
   } finally { globalThis.fetch = original; delete globalThis.document; }
   assert.deepEqual(seen.map(s => [s.init.method, s.url]), [
-    ['POST', '/api/training-data/app/workspace/machines/7/discover/'],
-    ['GET', '/api/training-data/app/workspace/machines/7/discover/9/'],
+    ['POST', `/api/training-data/app/workspace/machines/${U(7)}/discover/`],
+    ['GET', `/api/training-data/app/workspace/machines/${U(7)}/discover/${U(9)}/`],
   ]);
   assert.equal(seen[0].init.headers['X-CSRFToken'], 'tok');
 });

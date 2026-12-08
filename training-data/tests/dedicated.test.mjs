@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   workspaceApi, DEDICATED_NAME_RULE, dedicatedNameProblem, usdText, machineCost, dedicatedCostSummary, dedicatedModels,
   missingApproval, dedicatedState, anyStarting, DEDICATED_HOST, DEDICATED_LANGUAGES, DEDICATED_INSTALL, dedicatedSnippet,
@@ -41,7 +42,7 @@ test('the cost line says when each type stops and that it is billed from the bal
 });
 
 test('only a model with the approval the type needs can be chosen, and a missing one is named', () => {
-  const project = { ref: '~5', name: 'Walls', models: [
+  const project = { ref: U(5), name: 'Walls', models: [
     { number: 1, name: 'walls', version: 'v1', approved: { development: true, production: false } },
     { number: 2, name: 'walls', version: 'v2', approved: { development: true, production: true } },
     { number: 3, name: 'walls', version: 'v3' },
@@ -49,7 +50,7 @@ test('only a model with the approval the type needs can be chosen, and a missing
   assert.deepEqual(dedicatedModels(project, 'development').map(m => m.number), [1, 2]);
   assert.deepEqual(dedicatedModels(project, 'production').map(m => m.number), [2]);
   assert.deepEqual(dedicatedModels(null, 'production'), []);
-  const none = { ref: '~6', name: 'Doors', models: [{ number: 1, approved: { development: false, production: false } }] };
+  const none = { ref: U(6), name: 'Doors', models: [{ number: 1, approved: { development: false, production: false } }] };
   assert.match(missingApproval(none, 'development'), /approved for staging, which a Development deployment needs/);
   assert.match(missingApproval(none, 'production'), /approved for production, which a Production deployment needs/);
   assert.equal(missingApproval({ name: 'Empty', models: [] }, 'development'), 'Empty has no trained model yet.');
@@ -94,13 +95,13 @@ test('the tab asks the backend for the list, a start and a stop at their address
   };
   try {
     await workspaceApi.dedicated();
-    await workspaceApi.startDedicated({ name: 'room-walls', project: '~5', model: 2, instance_type: 'ml.c5.large', kind: 'development', extra: 'dropped' });
-    await workspaceApi.stopDedicated(7);
+    await workspaceApi.startDedicated({ name: 'room-walls', project: U(5), model: 2, instance_type: 'ml.c5.large', kind: 'development', extra: 'dropped' });
+    await workspaceApi.stopDedicated(U(7));
   } finally { globalThis.fetch = original; }
   assert.deepEqual(asked, [
     ['GET', '/api/training-data/app/workspace/dedicated/', null],
-    ['POST', '/api/training-data/app/workspace/dedicated/', { name: 'room-walls', project: '~5', model: 2, instance_type: 'ml.c5.large', kind: 'development' }],
-    ['POST', '/api/training-data/app/workspace/dedicated/7/stop/', {}],
+    ['POST', '/api/training-data/app/workspace/dedicated/', { name: 'room-walls', project: U(5), model: 2, instance_type: 'ml.c5.large', kind: 'development' }],
+    ['POST', `/api/training-data/app/workspace/dedicated/${U(7)}/stop/`, {}],
   ]);
 });
 
@@ -112,9 +113,9 @@ import {
 } from '../src/api/workspace.js';
 
 const OPEN = [
-  { id: 4, repo: 'nvidia/segformer-b0', name: 'segformer-b0', kind: 'photo', task: 'image-segmentation', size: '3.7M', licence: 'apache-2.0', licence_name: 'Apache 2.0', deployable: true, why_not: '', machines: ['ml.c5.large', 'ml.c5.xlarge'] },
-  { id: 5, repo: 'Qwen/Qwen2.5-0.5B-Instruct', name: 'Qwen2.5-0.5B-Instruct', kind: 'chat', task: 'text-generation', size: '494M', licence: 'apache-2.0', licence_name: 'Apache 2.0', deployable: true, why_not: '', machines: ['ml.g5.xlarge'] },
-  { id: 6, repo: 'someone/huge', name: 'huge', kind: 'chat', task: 'text-generation', deployable: false, why_not: 'someone/huge is too large for the machines an open model runs on.', machines: [] },
+  { id: U(4), repo: 'nvidia/segformer-b0', name: 'segformer-b0', kind: 'photo', task: 'image-segmentation', size: '3.7M', licence: 'apache-2.0', licence_name: 'Apache 2.0', deployable: true, why_not: '', machines: ['ml.c5.large', 'ml.c5.xlarge'] },
+  { id: U(5), repo: 'Qwen/Qwen2.5-0.5B-Instruct', name: 'Qwen2.5-0.5B-Instruct', kind: 'chat', task: 'text-generation', size: '494M', licence: 'apache-2.0', licence_name: 'Apache 2.0', deployable: true, why_not: '', machines: ['ml.g5.xlarge'] },
+  { id: U(6), repo: 'someone/huge', name: 'huge', kind: 'chat', task: 'text-generation', deployable: false, why_not: 'someone/huge is too large for the machines an open model runs on.', machines: [] },
 ];
 const OPTIONS = {
   machines: [{ instance_type: 'ml.c5.large', cpus: 2, gpu: false }, { instance_type: 'ml.c5.xlarge', cpus: 4, gpu: false }],
@@ -124,7 +125,7 @@ const OPTIONS = {
 
 test('the source is a trained model or an open model, and only deployable open models are offered', () => {
   assert.deepEqual(DEDICATED_SOURCES.map(s => [s.value, s.label]), [['model', 'Your trained model'], ['open_model', 'Open model']]);
-  assert.deepEqual(deployableOpenModels(OPEN).map(m => m.id), [4, 5]);
+  assert.deepEqual(deployableOpenModels(OPEN).map(m => m.id), [U(4), U(5)]);
   assert.deepEqual(deployableOpenModels(undefined), []);
   assert.equal(missingOpenModel([]), 'Your workspace has no ready open model. Add one from Hugging Face on the Models page.');
   assert.equal(missingOpenModel([OPEN[2]]), OPEN[2].why_not);
@@ -186,12 +187,12 @@ test('starting an open model sends its id and source, and nothing of a project',
     return new Response('{"deployments":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
-    await workspaceApi.startDedicated({ source: 'open_model', open_model: 5, project: '~5', model: 2, name: 'qwen-chat', instance_type: 'ml.g5.xlarge', kind: 'development' });
-    await workspaceApi.startDedicated({ source: 'model', open_model: 5, project: '~5', model: 2, name: 'room-walls', instance_type: 'ml.c5.large', kind: 'development' });
+    await workspaceApi.startDedicated({ source: 'open_model', open_model: U(5), project: U(5), model: 2, name: 'qwen-chat', instance_type: 'ml.g5.xlarge', kind: 'development' });
+    await workspaceApi.startDedicated({ source: 'model', open_model: U(5), project: U(5), model: 2, name: 'room-walls', instance_type: 'ml.c5.large', kind: 'development' });
   } finally { globalThis.fetch = original; }
   assert.deepEqual(asked, [
-    ['POST', '/api/training-data/app/workspace/dedicated/', { source: 'open_model', open_model: 5, name: 'qwen-chat', instance_type: 'ml.g5.xlarge', kind: 'development' }],
-    ['POST', '/api/training-data/app/workspace/dedicated/', { name: 'room-walls', project: '~5', model: 2, instance_type: 'ml.c5.large', kind: 'development' }],
+    ['POST', '/api/training-data/app/workspace/dedicated/', { source: 'open_model', open_model: U(5), name: 'qwen-chat', instance_type: 'ml.g5.xlarge', kind: 'development' }],
+    ['POST', '/api/training-data/app/workspace/dedicated/', { name: 'room-walls', project: U(5), model: 2, instance_type: 'ml.c5.large', kind: 'development' }],
   ]);
 });
 
@@ -206,12 +207,12 @@ test('the Use dialog reads and revokes the keys at their addresses', async () =>
     return new Response('{"apps":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
-    await workspaceApi.dedicatedAppKeys(7);
-    await workspaceApi.revokeDedicatedAppKey(7, 31);
+    await workspaceApi.dedicatedAppKeys(U(7));
+    await workspaceApi.revokeDedicatedAppKey(U(7), U(31));
   } finally { globalThis.fetch = original; }
   assert.deepEqual(asked, [
-    ['GET', '/api/training-data/app/workspace/dedicated/7/app-keys/', null],
-    ['POST', '/api/training-data/app/workspace/dedicated/7/app-keys/31/revoke/', {}],
+    ['GET', `/api/training-data/app/workspace/dedicated/${U(7)}/app-keys/`, null],
+    ['POST', `/api/training-data/app/workspace/dedicated/${U(7)}/app-keys/${U(31)}/revoke/`, {}],
   ]);
 });
 
@@ -269,8 +270,8 @@ test('a delete goes to the deployment\'s own address as DELETE, with the CSRF to
     return new Response('{"said":"walls-dev is deleted.","deployments":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
   let body;
-  try { body = await workspaceApi.deleteDedicated(7); } finally { globalThis.fetch = original; delete globalThis.document; }
-  assert.deepEqual(asked, [['DELETE', '/api/training-data/app/workspace/dedicated/7/', null, 'tok']]);
+  try { body = await workspaceApi.deleteDedicated(U(7)); } finally { globalThis.fetch = original; delete globalThis.document; }
+  assert.deepEqual(asked, [['DELETE', `/api/training-data/app/workspace/dedicated/${U(7)}/`, null, 'tok']]);
   assert.deepEqual(body, { said: 'walls-dev is deleted.', deployments: [] });
 });
 
@@ -279,6 +280,6 @@ test('a running one refused by the server comes back as its own words', async ()
   globalThis.fetch = async () => new Response('{"error":"walls-dev is running. Stop it first, then delete it.","code":"running"}',
     { status: 409, headers: { 'content-type': 'application/json' } });
   try {
-    await assert.rejects(workspaceApi.deleteDedicated(7), e => e.status === 409 && e.message === 'walls-dev is running. Stop it first, then delete it.');
+    await assert.rejects(workspaceApi.deleteDedicated(U(7)), e => e.status === 409 && e.message === 'walls-dev is running. Stop it first, then delete it.');
   } finally { globalThis.fetch = original; }
 });

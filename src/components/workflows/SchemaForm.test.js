@@ -8,10 +8,16 @@ import { resetVisionModels } from './settings/visionModels'
 import { h } from 'vue'
 import SchemaForm from './SchemaForm.vue'
 import { wfFields } from '@/config/wfNodeDefinitions'
-import { editorHarness } from './wfNodeModal.testHarness'
+import { editorHarness, HARNESS_WORKFLOW_ID } from './wfNodeModal.testHarness'
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), getMediaRoutes: vi.fn(), getWorkflowVisionModels: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: apiMock }))
+// Workflows and scripts are named by their UUIDs (ADM-1452).
+const GRAPH_BILLING = '00000000-0000-4000-8000-000000000041'
+const GRAPH_REPORTS = '00000000-0000-4000-8000-000000000042'
+const GRAPH_GONE = '00000000-0000-4000-8000-000000000099'
+const SCRIPT_BLUR = '00000000-0000-4000-8000-000000000003'
+const SCRIPT_COUNT = '00000000-0000-4000-8000-000000000004'
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null; resetVisionModels(); apiMock.getWorkflowVisionModels.mockReset() })
@@ -56,25 +62,25 @@ describe('SchemaForm', () => {
     }
   })
 
-  it('F5: an enum saves its DECLARED value, so a number id stays a number', async () => {
+  it('F5: an enum saves its DECLARED value, the workflow id itself, never the index of its option', async () => {
     const ctx = mountForm(
       { id: 'sub', type: 'action.subworkflow', data: { graph_id: null } },
-      { graphs: [{ id: 41, name: 'Billing' }, { id: 42, name: 'Reports' }], derive: (key, value) => (key === 'graph_id' ? { graph_name: value === 42 ? 'Reports' : '' } : null) },
+      { graphs: [{ id: GRAPH_BILLING, name: 'Billing' }, { id: GRAPH_REPORTS, name: 'Reports' }], derive: (key, value) => (key === 'graph_id' ? { graph_name: value === GRAPH_REPORTS ? 'Reports' : '' } : null) },
     )
     const select = wrapper.get('select')
     await select.setValue('1')
-    expect(data(ctx).graph_id).toBe(42)
-    expect(typeof data(ctx).graph_id).toBe('number')
+    expect(data(ctx).graph_id).toBe(GRAPH_REPORTS)
+    expect(data(ctx).graph_id).not.toBe('1')
     expect(data(ctx).graph_name).toBe('Reports')
     ctx.save()
-    expect(saved(ctx)).toMatchObject({ graph_id: 42, graph_name: 'Reports' })
+    expect(saved(ctx)).toMatchObject({ graph_id: GRAPH_REPORTS, graph_name: 'Reports' })
     expect(ctx.history.past.value).toHaveLength(1)
   })
 
   it('F5: a saved enum value the list no longer offers stays selected and is marked', () => {
-    mountForm({ id: 'sub', type: 'action.subworkflow', data: { graph_id: 99 } }, { graphs: [{ id: 41, name: 'Billing' }] })
+    mountForm({ id: 'sub', type: 'action.subworkflow', data: { graph_id: GRAPH_GONE } }, { graphs: [{ id: GRAPH_BILLING, name: 'Billing' }] })
     expect(wrapper.get('select').element.value).toBe('saved')
-    expect(wrapper.get('select').text()).toContain('Saved: 99 (no longer in the list)')
+    expect(wrapper.get('select').text()).toContain(`Saved: ${GRAPH_GONE} (no longer in the list)`)
   })
 
   it('F5: a number is saved as a number; a value past max is refused with an inline error and not saved', async () => {
@@ -161,7 +167,7 @@ describe('SchemaForm', () => {
     apiMock.getWorkflowVisionModels.mockResolvedValue({ data: { models: [{ value: 'sam3', label: 'SAM 3', kind: 'ready' }, { value: 'p:4', label: 'Shelf model', kind: 'project' }] } })
     const ctx = mountForm({ id: 'find', type: 'vision.model', data: { image: '', model: '', classes: '', threshold: null } })
     await flushPromises()
-    expect(apiMock.getWorkflowVisionModels).toHaveBeenCalledWith(1)
+    expect(apiMock.getWorkflowVisionModels).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID)
     const select = wrapper.findAll('select').find((s) => s.text().includes('SAM 3'))
     expect(select.findAll('option').map((o) => o.text())).toEqual(['Select a model…', 'SAM 3', 'Shelf model'])
     await select.setValue('1')
@@ -219,11 +225,11 @@ describe('SchemaForm: a Model call with images (ADM-1351 phase 3)', () => {
 describe('SchemaForm: Run script with images (ADM-1351 phase 4)', () => {
   it('offers the saved scripts and the optional Image, Images and Detections fields with their server help', async () => {
     const ctx = mountForm({ id: 'script', type: 'action.script', data: { script_id: null, image: '', images: '', detections: '' } },
-      { scripts: [{ id: 3, name: 'Blur faces' }, { id: 4, file_path: 'tools/count.py' }] })
+      { scripts: [{ id: SCRIPT_BLUR, name: 'Blur faces' }, { id: SCRIPT_COUNT, file_path: 'tools/count.py' }] })
     const select = wrapper.get('select')
     expect(select.findAll('option').map((o) => o.text())).toEqual(expect.arrayContaining(['Blur faces', 'tools/count.py']))
     await select.setValue(String(select.findAll('option').findIndex((o) => o.text() === 'tools/count.py') - 1))
-    expect(data(ctx).script_id).toBe(4)
+    expect(data(ctx).script_id).toBe(SCRIPT_COUNT)
     for (const key of ['image', 'images', 'detections']) expect(wrapper.find(`input[id$="-${key}"]`).exists()).toBe(true)
     expect(wrapper.text()).toContain('Image (optional)')
     expect(wrapper.text()).toContain('Detections (optional)')
@@ -231,8 +237,8 @@ describe('SchemaForm: Run script with images (ADM-1351 phase 4)', () => {
   })
 
   it('Images takes a list: a second variable is set apart with a comma; Image is one image and is not', async () => {
-    const ctx = mountForm({ id: 'script', type: 'action.script', data: { script_id: 3, image: '', images: '{{nodes.crop.output.images}}', detections: '' } },
-      { scripts: [{ id: 3, name: 'Blur faces' }] })
+    const ctx = mountForm({ id: 'script', type: 'action.script', data: { script_id: SCRIPT_BLUR, image: '', images: '{{nodes.crop.output.images}}', detections: '' } },
+      { scripts: [{ id: SCRIPT_BLUR, name: 'Blur faces' }] })
     const images = wrapper.find('input[id$="-images"]')
     images.element.focus()
     await images.trigger('focus')

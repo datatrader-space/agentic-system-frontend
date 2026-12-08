@@ -5,8 +5,9 @@
 // and the same Escape and focus behaviour. The old inline section under the Open models list is gone.
 import { mount, flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+const OPEN_MODEL = '00000000-0000-4000-8000-000000000007';
 
-const OPEN_ROW = { id: 7, key: 'open-0123456789abcdef', repo: 'fashn-ai/fashn-vton-1.5', name: 'fashn-vton-1.5',
+const OPEN_ROW = { id: OPEN_MODEL, key: 'open-0123456789abcdef', repo: 'fashn-ai/fashn-vton-1.5', name: 'fashn-vton-1.5',
   kind: 'image_gen', task: 'virtual-try-on', state: 'ready', state_label: 'Ready', served: 'platform', use: null,
   may: { use: true, try: true, train: false } };
 const READY_ROW = { key: 'flux-small', name: 'FLUX small', kind: 'Text to image', family: 'vision', call: 'media',

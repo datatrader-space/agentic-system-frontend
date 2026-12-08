@@ -17,20 +17,29 @@ vi.mock('@iconify/vue', () => ({ Icon: { name: 'Icon', props: ['icon'], render()
 const { default: FrameShapeEditor } = await import('./FrameShapeEditor.vue')
 const { resetCameraLists } = await import('./cameraLists')
 
+// The ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const GATE = '00000000-0000-4000-8000-000000000003'
+const ROAD = '00000000-0000-4000-8000-000000000004'
+const BAY = '00000000-0000-4000-8000-000000000011'
+const DOOR = '00000000-0000-4000-8000-000000000012'
+const NEIGHBOUR = '00000000-0000-4000-8000-000000000013'
+const WS_PLANT = '00000000-0000-4000-8000-000000000007'
+const WS_OTHER = '00000000-0000-4000-8000-000000000009'
+
 const CAMERAS = { sources: [
-  { id: 3, name: 'Gate', thumbnail: 'https://bucket.example/gate.jpg?sig=1' },
-  { id: 4, name: 'Public road', thumbnail: 'https://bucket.example/road.jpg', shared: true },
+  { id: GATE, name: 'Gate', thumbnail: 'https://bucket.example/gate.jpg?sig=1' },
+  { id: ROAD, name: 'Public road', thumbnail: 'https://bucket.example/road.jpg', shared: true },
 ] }
 const ZONES = { zones: [
-  { id: 11, name: 'Bay', kind: 'zone', points: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5]], anchor: 'center' },
-  { id: 12, name: 'Door', kind: 'line', points: [[0.2, 0.9], [0.8, 0.9]] },
-  { id: 13, name: 'Neighbour', kind: 'mask', points: [[0, 0], [0.1, 0], [0.1, 0.1]] },
+  { id: BAY, name: 'Bay', kind: 'zone', points: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5]], anchor: 'center' },
+  { id: DOOR, name: 'Door', kind: 'line', points: [[0.2, 0.9], [0.8, 0.9]] },
+  { id: NEIGHBOUR, name: 'Neighbour', kind: 'mask', points: [[0, 0], [0.1, 0], [0.1, 0.1]] },
 ] }
 
 let wrapper
 beforeEach(() => {
   resetCameraLists()
-  localStorage.setItem('activeWorkspaceId', '7')
+  localStorage.setItem('activeWorkspaceId', WS_PLANT)
   api.getWorkspaceCameras.mockReset().mockResolvedValue({ data: CAMERAS })
   api.getCameraZones.mockReset().mockResolvedValue({ data: ZONES })
 })
@@ -126,12 +135,12 @@ describe('FrameShapeEditor', () => {
     expect(api.getWorkspaceCameras).toHaveBeenCalledTimes(1)
     const options = wrapper.findAll('#shape-camera option').map((o) => o.text())
     expect(options).toEqual(['No picture', 'A still of Gate'])            // a public camera of another workspace is not offered
-    await wrapper.get('#shape-camera').setValue('3')
+    await wrapper.get('#shape-camera').setValue(GATE)
     await flushPromises()
-    expect(api.getCameraZones).toHaveBeenCalledWith('3')
+    expect(api.getCameraZones).toHaveBeenCalledWith(GATE)
     expect(wrapper.get('.fse-board img').attributes('src')).toBe('https://bucket.example/gate.jpg?sig=1')
     expect(wrapper.findAll('#shape-saved option').map((o) => o.text())).toEqual(['Choose…', 'Bay (3 points)'])
-    await wrapper.get('#shape-saved').setValue('11')
+    await wrapper.get('#shape-saved').setValue(BAY)
     await wrapper.findAll('button').find((b) => b.text() === 'Copy its points').trigger('click')
     expect(shape.value).toEqual({ name: 'Bay', points: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5]], anchor: 'center' })
   })
@@ -139,10 +148,10 @@ describe('FrameShapeEditor', () => {
   it('a line copies a saved line of the camera', async () => {
     const shape = mountEditor({ kind: 'line', value: { name: 'Exit', points: [] } })
     await flushPromises()
-    await wrapper.get('#shape-camera').setValue('3')
+    await wrapper.get('#shape-camera').setValue(GATE)
     await flushPromises()
     expect(wrapper.findAll('#shape-saved option').map((o) => o.text())).toEqual(['Choose…', 'Door (2 points)'])
-    await wrapper.get('#shape-saved').setValue('12')
+    await wrapper.get('#shape-saved').setValue(DOOR)
     await wrapper.findAll('button').find((b) => b.text() === 'Copy its points').trigger('click')
     expect(shape.value).toEqual({ name: 'Exit', points: [[0.2, 0.9], [0.8, 0.9]] })   // the name the person wrote stays
   })
@@ -170,7 +179,7 @@ describe('FrameShapeEditor', () => {
   })
 
   it('a workflow of another workspace reads none of the active workspace\'s cameras (fail-closed)', async () => {
-    mountEditor({ workspace: 9 })
+    mountEditor({ workspace: WS_OTHER })
     await flushPromises()
     expect(api.getWorkspaceCameras).not.toHaveBeenCalled()
     expect(wrapper.findAll('#shape-camera option').map((o) => o.text())).toEqual(['No picture'])
@@ -178,7 +187,7 @@ describe('FrameShapeEditor', () => {
   })
 
   it('its own workspace (the same as the active one) reads them', async () => {
-    mountEditor({ workspace: { id: 7, name: 'Plant' } })
+    mountEditor({ workspace: { id: WS_PLANT, name: 'Plant' } })
     await flushPromises()
     expect(api.getWorkspaceCameras).toHaveBeenCalledTimes(1)
   })

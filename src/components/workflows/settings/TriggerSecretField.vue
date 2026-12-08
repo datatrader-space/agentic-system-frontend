@@ -70,7 +70,8 @@ const copied = ref(false)
 
 const saved = computed(() => !!props.path)
 const isOwner = computed(() => editor.doc.meta.myRole === 'owner')
-const workflowId = computed(() => editor.doc.meta.publicId || editor.doc.meta.id)
+const workflowId = computed(() => editor.doc.meta.id)
+
 const nodeId = computed(() => editor.node.value?.id)
 const address = computed(() => {
   const p = props.path || ''

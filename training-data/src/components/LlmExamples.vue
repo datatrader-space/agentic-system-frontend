@@ -52,7 +52,7 @@ async function removeOpened() {
     const r = await llmApi.deleteExample(props.project.ref, opened.value.id, reason.value.trim());
     opened.value = null;
     error.value = '';
-    told.value = `Example ${r.deleted} is deleted.${r.affected_versions.length ? ` It was in ${r.affected_versions.join(', ')}, which stay as they were published.` : ''}${r.record_kept_for_other_examples ? ' The file it came from is kept for its other examples.' : ''}`;
+    told.value = `The example is deleted.${r.affected_versions.length ? ` It was in ${r.affected_versions.join(', ')}, which stay as they were published.` : ''}${r.record_kept_for_other_examples ? ' The file it came from is kept for its other examples.' : ''}`;
     await loadExamples();
   } catch (e) { deleteError.value = e.message; }
   finally { deleting.value = false; }
@@ -189,7 +189,7 @@ onMounted(loadExamples);
       </section>
     </template>
 
-    <UiDialog :open="!!opened" :title="opened ? `Example ${opened.id} · ${KIND_LABEL[opened.kind]}` : ''" @close="opened=null">
+    <UiDialog :open="!!opened" :title="opened ? `Example · ${KIND_LABEL[opened.kind]}` : ''" @close="opened=null">
       <template v-if="opened">
         <p class="dialog-description">{{ SOURCE_LABEL[opened.source] }}{{ opened.line ? `, line ${opened.line}` : '' }} · {{ STATE_LABEL[opened.state] }} · {{ SPLIT_LABEL[opened.split] }} · {{ !opened.group || opened.group.startsWith('record:') ? 'its own group' : `group ${opened.group}` }}</p>
         <details v-for="r in [...opened.revisions].reverse()" :key="r.number" :open="r.number===opened.revision" class="llm-revision">

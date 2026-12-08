@@ -10,7 +10,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@/services/api', () => ({
   default: {
-    getWorkflowTables: vi.fn().mockResolvedValue({ data: { tables: [], workspace: { id: 2, name: 'Default' }, can_create: true } }),
+    getWorkflowTables: vi.fn().mockResolvedValue({ data: { tables: [], workspace: { id: '00000000-0000-4000-8000-000000000002', name: 'Default' }, can_create: true } }),
     getWorkflowTableUsage: vi.fn().mockResolvedValue({ data: null }),
   },
 }))

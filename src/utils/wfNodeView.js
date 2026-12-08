@@ -186,7 +186,7 @@ export function nodeConfigPreview(type, data) {
     }
     if (type === 'action.tool') return d.tool || ''
     if (type === 'action.mcp_tool') return d.tool_name ? `${d.server_name || '?'}.${d.tool_name}` : ''
-    if (type === 'action.script') return d.script_id ? `script #${d.script_id}` : (String(d.code ?? '').trim() ? 'Python code' : '')
+    if (type === 'action.script') return d.script_id ? 'saved script' : (String(d.code ?? '').trim() ? 'Python code' : '')
     if (type === 'action.channel') return [d.kind, d.slack_channel || d.url].filter(Boolean).join(' · ')
     if (type === 'logic.condition') {
       const rules = conditionRules(d)
@@ -196,7 +196,8 @@ export function nodeConfigPreview(type, data) {
     }
     if (type === 'logic.delay') return d.seconds != null ? `wait ${d.seconds}s` : ''
     if (type === 'logic.foreach') return d.items_template || (Array.isArray(d.items) ? `${d.items.length} items` : '')
-    if (type === 'action.subworkflow') return d.graph_name || (d.graph_id ? `graph #${d.graph_id}` : '')
+    if (type === 'action.subworkflow') return d.graph_name || (d.graph_id ? 'a workflow' : '')
+
     if (type === 'logic.approval') return d.message || ''
     if (type === 'vision.model') {
       return [isSet(d.classes) ? `find ${String(d.classes).trim()}` : '', isSet(d.threshold) ? `min ${d.threshold}` : ''].filter(Boolean).join(' · ')

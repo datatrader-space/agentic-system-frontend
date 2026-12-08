@@ -41,14 +41,15 @@ export const DEPLOY_OPTIONS = [
 export function snippet(language, url, environment) {
   const address = url.replace('{environment}', environment);
   if (language === 'Python') {
-    // AADML's SDK (aadml-training on pypi.org): the project's number and the environment come from the address.
-    const project = (address.match(/\/projects\/(\d+)\//) || [])[1] || '<project number>';
+    // AADML's SDK (aadml-training on pypi.org): the project's id (its UUID, ADM-1452) and the environment come from the
+    // address.
+    const project = (address.match(/\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\//i) || [])[1] || '<project id>';
     return `# pip install aadml-training
 from aadml_training import Client
 
 client = Client(api_key="<the app's key>")      # or set AADML_API_KEY
 
-result = client.predict(project_id=${project}, image="room.jpg", environment="${environment}",
+result = client.predict(project_id="${project}", image="room.jpg", environment="${environment}",
                         request_id="…", capture_id="…")          # the two ids are optional
 print(result["walls"])`;
   }

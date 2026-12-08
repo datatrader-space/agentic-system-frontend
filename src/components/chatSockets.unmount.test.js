@@ -25,6 +25,8 @@ class FakeSocket {
 }
 
 import AgentEmulator from './AgentEmulator.vue'
+const AGENT = '00000000-0000-4000-8000-000000000012'
+const CHAT = '00000000-0000-4000-8000-000000000077'
 
 function deferred() { let resolve; const promise = new Promise((r) => { resolve = r }); return { promise, resolve } }
 
@@ -42,10 +44,10 @@ const shallow = { shallow: true }
 
 describe('AgentEmulator', () => {
   it('opens no socket when unmounted while the saved conversation is loading', async () => {
-    localStorage.setItem('emu:conv:12', '77')
+    localStorage.setItem(`emu:conv:${AGENT}`, CHAT)
     const d = deferred()
     api.getConversation.mockImplementationOnce(() => d.promise)
-    const w = mount(AgentEmulator, { props: { agentId: 12 }, ...shallow })
+    const w = mount(AgentEmulator, { props: { agentId: AGENT }, ...shallow })
     w.unmount()
     d.resolve({ data: { messages: [] } })
     await flushPromises()

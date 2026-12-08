@@ -16,8 +16,15 @@ vi.mock('../services/api', () => ({ default: api }))
 
 import { useChatStore } from './useChatStore'
 
-const USER_ROW = { id: 1, role: 'user', content: 'what is the title?' }
-const ANSWER_ROW = { id: 2, role: 'assistant', content: 'The title is Tide.', model_info: {} }
+const CONV = '00000000-0000-4000-8000-000000000077'
+const OTHER_CONV = '00000000-0000-4000-8000-000000000078'
+const MESSAGE_1 = '00000000-0000-4000-8000-000000000001'
+const MESSAGE_2 = '00000000-0000-4000-8000-000000000002'
+const MESSAGE_3 = '00000000-0000-4000-8000-000000000003'
+const MESSAGE_4 = '00000000-0000-4000-8000-000000000004'
+
+const USER_ROW = { id: MESSAGE_1, role: 'user', content: 'what is the title?' }
+const ANSWER_ROW = { id: MESSAGE_2, role: 'assistant', content: 'The title is Tide.', model_info: {} }
 const page = (results, has_more = false) => ({ data: { results, has_more } })
 
 beforeEach(() => {
@@ -40,20 +47,20 @@ describe('_refreshHistory', () => {
   it('reads the latest window of messages, not the conversation, and merges it', async () => {
     api.getConversationMessages.mockResolvedValue(page([USER_ROW, ANSWER_ROW], true))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = [{ id: 'm1', role: 'user', content: 'what is the title?' }]
     s.messagesHasMore = false
 
     expect(await s._refreshHistory()).toBe(true)
 
     expect(api.getConversationMessages).toHaveBeenCalledTimes(1)
-    expect(api.getConversationMessages).toHaveBeenCalledWith('77', { limit: 50 })
+    expect(api.getConversationMessages).toHaveBeenCalledWith(CONV, { limit: 50 })
     expect(api.getConversation).not.toHaveBeenCalled()
     expect(s.messages.map((m) => [m.role, m.content])).toEqual([
       ['user', 'what is the title?'], ['assistant', 'The title is Tide.'],
     ])
     expect(s.messages[0].id).toBe('m1')          // the same message keeps its identity
-    expect(s.messages[1].serverId).toBe(2)
+    expect(s.messages[1].serverId).toBe(MESSAGE_2)
     expect(s.messagesHasMore).toBe(true)         // older pages exist again beyond this window
   })
 
@@ -62,10 +69,10 @@ describe('_refreshHistory', () => {
     // PREVIOUS answer, and the refresh used to replace the thread with it and drop the new message.
     api.getConversationMessages.mockResolvedValue(page([USER_ROW, ANSWER_ROW]))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = [
-      { id: 'm1', role: 'user', content: 'what is the title?', serverId: 1 },
-      { id: 'm2', role: 'assistant', content: 'The title is Tide.', serverId: 2 },
+      { id: 'm1', role: 'user', content: 'what is the title?', serverId: MESSAGE_1 },
+      { id: 'm2', role: 'assistant', content: 'The title is Tide.', serverId: MESSAGE_2 },
       { id: 'm3', role: 'user', content: 'Keep planning: add a size guide link' },
     ]
     expect(await s._refreshHistory()).toBe(true)
@@ -78,24 +85,24 @@ describe('_refreshHistory', () => {
 
   it('a saved message replaces its bubble once its row arrives: never shown twice', async () => {
     api.getConversationMessages.mockResolvedValue(page([USER_ROW, ANSWER_ROW,
-      { id: 3, role: 'user', content: 'Keep planning: add a size guide link' },
-      { id: 4, role: 'assistant', content: 'Revised.', model_info: {} }]))
+      { id: MESSAGE_3, role: 'user', content: 'Keep planning: add a size guide link' },
+      { id: MESSAGE_4, role: 'assistant', content: 'Revised.', model_info: {} }]))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = [
-      { id: 'm1', role: 'user', content: 'what is the title?', serverId: 1 },
-      { id: 'm2', role: 'assistant', content: 'The title is Tide.', serverId: 2 },
+      { id: 'm1', role: 'user', content: 'what is the title?', serverId: MESSAGE_1 },
+      { id: 'm2', role: 'assistant', content: 'The title is Tide.', serverId: MESSAGE_2 },
       { id: 'm3', role: 'user', content: 'Keep planning: add a size guide link' },
     ]
     expect(await s._refreshHistory()).toBe(true)
     expect(s.messages.filter((m) => m.content === 'Keep planning: add a size guide link').length).toBe(1)
-    expect(s.messages.find((m) => m.content.startsWith('Keep planning')).serverId).toBe(3)
+    expect(s.messages.find((m) => m.content.startsWith('Keep planning')).serverId).toBe(MESSAGE_3)
   })
 
   it('leaves the thread alone while the newest saved message is not an answer', async () => {
     api.getConversationMessages.mockResolvedValue(page([USER_ROW]))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     const before = [{ id: 'm1', role: 'user', content: 'what is the title?' }, { id: 'm2', role: 'assistant', content: '' }]
     s.messages = before.slice()
     expect(await s._refreshHistory()).toBe(false)
@@ -106,10 +113,10 @@ describe('_refreshHistory', () => {
     let release
     api.getConversationMessages.mockImplementation(() => new Promise((r) => { release = r }))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = []
     const p = s._refreshHistory()
-    s.conversationId = '78'
+    s.conversationId = OTHER_CONV
     release(page([USER_ROW, ANSWER_ROW]))
     expect(await p).toBe(false)
     expect(s.messages).toEqual([])
@@ -117,18 +124,18 @@ describe('_refreshHistory', () => {
 
   it('probe: reads only the newest message until the answer lands, then the window once', async () => {
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = [{ id: 'm1', role: 'user', content: 'what is the title?' }]
     api.getConversationMessages.mockResolvedValueOnce(page([USER_ROW], true))
     expect(await s._refreshHistory({ probe: true })).toBe(false)
     expect(api.getConversationMessages).toHaveBeenCalledTimes(1)
-    expect(api.getConversationMessages).toHaveBeenLastCalledWith('77', { limit: 1 })
+    expect(api.getConversationMessages).toHaveBeenLastCalledWith(CONV, { limit: 1 })
 
     api.getConversationMessages
       .mockResolvedValueOnce(page([ANSWER_ROW], true))
       .mockResolvedValueOnce(page([USER_ROW, ANSWER_ROW]))
     expect(await s._refreshHistory({ probe: true })).toBe(true)
-    expect(api.getConversationMessages.mock.calls.slice(1)).toEqual([['77', { limit: 1 }], ['77', { limit: 50 }]])
+    expect(api.getConversationMessages.mock.calls.slice(1)).toEqual([[CONV, { limit: 1 }], [CONV, { limit: 50 }]])
     expect(s.messages.at(-1).content).toBe('The title is Tide.')
   })
 })
@@ -137,7 +144,7 @@ describe('the recovery loop', () => {
   it('polls the newest message and settles on the saved answer without reading the conversation', async () => {
     vi.useFakeTimers()
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s._conn = { sendIfOpen: vi.fn(), send: vi.fn() }
     s.messages = [{ id: 'm1', role: 'user', content: 'what is the title?' }]
     s._beginAssistant()
@@ -162,7 +169,7 @@ describe('plan anchors', () => {
       USER_ROW, { ...ANSWER_ROW, plan_artifacts: [{ plan_id: 'p1', run_id: 'run_1' }] },
     ]))
     const s = useChatStore()
-    s.conversationId = '77'
+    s.conversationId = CONV
     s.messages = [{ id: 'm1', role: 'user', content: 'what is the title?' },
                   { id: 'm2', role: 'assistant', content: 'The title is Tide.' }]
     expect(s._reloadHistoryForAnchors).toBeUndefined()

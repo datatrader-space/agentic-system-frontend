@@ -12,6 +12,12 @@ const {
 } = await import('./aiAttach')
 const { loadToolInputs, resetToolInputs, toolInputsState } = await import('./settings/toolInputs')
 const { applyWorkflowOps } = await import('@/composables/useWorkflowDoc')
+// MCP servers and knowledge bases are named by their UUIDs (ADM-1452).
+const SHOP_SERVER = '00000000-0000-4000-8000-000000000004'
+const KB_HANDBOOK = '00000000-0000-4000-8000-000000000001'
+const KB_FAQ = '00000000-0000-4000-8000-000000000002'
+const KB_THIRD = '00000000-0000-4000-8000-000000000003'
+const KB_OTHER = '00000000-0000-4000-8000-000000000007'
 
 const agent = (id = 'agent', x = 400, y = 200) => ({ id, type: 'agent.run', position: { x, y }, data: { prompt: 'p' } })
 const att = (id, type, data = {}) => ({ id, type, position: { x: 0, y: 0 }, data })
@@ -116,8 +122,8 @@ describe('a Tool node from a picker item', () => {
       tool_type: 'action.tool', tool: 'JIRA_SEARCH', label: 'Search issues', params: {},
       agent_decides: ['jql', 'max_results', 'path.issueIdOrKey', 'model'],
     })
-    expect(toolDataFromItem({ kind: 'mcp-tool', serverId: 4, serverName: 'Shop', toolName: 'MCP_SHOP_LIST_ORDERS', label: 'List orders' })).toMatchObject({
-      tool_type: 'action.mcp_tool', server_id: 4, server_name: 'Shop', tool_name: 'MCP_SHOP_LIST_ORDERS', label: 'Shop: List orders',
+    expect(toolDataFromItem({ kind: 'mcp-tool', serverId: SHOP_SERVER, serverName: 'Shop', toolName: 'MCP_SHOP_LIST_ORDERS', label: 'List orders' })).toMatchObject({
+      tool_type: 'action.mcp_tool', server_id: SHOP_SERVER, server_name: 'Shop', tool_name: 'MCP_SHOP_LIST_ORDERS', label: 'Shop: List orders',
     })
     const wf = toolDataFromItem({ kind: 'node', nodeType: 'action.subworkflow', label: 'Run workflow' })
     expect(wf).toMatchObject({ tool_type: 'action.subworkflow', workflow_id: null })
@@ -147,8 +153,8 @@ describe('a Tool node from a picker item', () => {
     })
     expect(toolDataFromItem(items[2])).toEqual({ tool_type: 'mcp_server', label: 'MCP server', server_id: null, server_name: '', tools: 'all' })
     // An MCP app's "whole server" row, from the agent's Tools +: that server, every tool.
-    expect(toolDataFromItem({ kind: 'mcp-server', serverId: 4, serverName: 'Shop' })).toEqual({
-      tool_type: 'mcp_server', label: 'Shop', server_id: 4, server_name: 'Shop', tools: 'all',
+    expect(toolDataFromItem({ kind: 'mcp-server', serverId: SHOP_SERVER, serverName: 'Shop' })).toEqual({
+      tool_type: 'mcp_server', label: 'Shop', server_id: SHOP_SERVER, server_name: 'Shop', tools: 'all',
     })
     for (const t of ['kb', 'database', 'mcp_server']) expect(isResourceTool(t)).toBe(true)
     expect(isResourceTool('action.tool')).toBe(false)
@@ -174,10 +180,10 @@ describe('a Tool node from a picker item', () => {
   })
   it('an MCP tool\'s inputs are asked for with its server', async () => {
     api.getWorkflowToolInputs.mockResolvedValue({ data: { inputs: [] } })
-    expect(toolRef({ tool_type: 'action.mcp_tool', server_id: 4, tool_name: 'list_orders' })).toEqual({ tool: 'list_orders', serverId: 4 })
-    await loadToolInputs('list_orders', { serverId: 4 })
-    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('list_orders', 4)
-    expect(toolInputsState('list_orders', 4).items).toEqual([])
+    expect(toolRef({ tool_type: 'action.mcp_tool', server_id: SHOP_SERVER, tool_name: 'list_orders' })).toEqual({ tool: 'list_orders', serverId: SHOP_SERVER })
+    await loadToolInputs('list_orders', { serverId: SHOP_SERVER })
+    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('list_orders', SHOP_SERVER)
+    expect(toolInputsState('list_orders', SHOP_SERVER).items).toEqual([])
   })
 })
 
@@ -230,8 +236,8 @@ describe('what the builder sees before the server', () => {
   it('a resource Tool node\'s badge line and icon', () => {
     const setup = { text: 'Needs setup', needsSetup: true }
     expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [] })).toEqual(setup)
-    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [1, 2], kb_names: ['Handbook', 'FAQ'] })).toEqual({ text: 'Handbook, FAQ', needsSetup: false })
-    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [1, 2, 3], kb_names: ['Handbook'] }).text).toBe('3 knowledge bases')
+    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [KB_HANDBOOK, KB_FAQ], kb_names: ['Handbook', 'FAQ'] })).toEqual({ text: 'Handbook, FAQ', needsSetup: false })
+    expect(attachedBadge('ai.tool', { tool_type: 'kb', kb_ids: [KB_HANDBOOK, KB_FAQ, KB_THIRD], kb_names: ['Handbook'] }).text).toBe('3 knowledge bases')
     expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: null, tables: [] })).toEqual(setup)
     expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'] }))
       .toEqual({ text: 'Orders DB · 2 tables', needsSetup: false })
@@ -240,9 +246,9 @@ describe('what the builder sees before the server', () => {
     expect(attachedBadge('ai.tool', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: [] }))
       .toEqual({ text: 'Orders DB · 0 tables', needsSetup: true })
     expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: null, tools: 'all' })).toEqual(setup)
-    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: 'all' })).toEqual({ text: 'Shop · all tools', needsSetup: false })
-    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: ['list_orders', 'get_order'] }).text).toBe('Shop · 2 tools')
-    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: 4, server_name: 'Shop', tools: [] }).needsSetup).toBe(true)
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: SHOP_SERVER, server_name: 'Shop', tools: 'all' })).toEqual({ text: 'Shop · all tools', needsSetup: false })
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: SHOP_SERVER, server_name: 'Shop', tools: ['list_orders', 'get_order'] }).text).toBe('Shop · 2 tools')
+    expect(attachedBadge('ai.tool', { tool_type: 'mcp_server', server_id: SHOP_SERVER, server_name: 'Shop', tools: [] }).needsSetup).toBe(true)
     expect(attachedIcon('ai.tool', { tool_type: 'kb' })).toBe('lucide:book-open')
     expect(attachedIcon('ai.tool', { tool_type: 'database' })).toBe('lucide:database')
     expect(attachedIcon('ai.tool', { tool_type: 'mcp_server' })).toBe('lucide:server')
@@ -252,13 +258,13 @@ describe('what the builder sees before the server', () => {
   it('a resource Tool node with nothing chosen is config.missing at the field it needs', () => {
     const nodes = [agent(),
       att('kb', 'ai.tool', { tool_type: 'kb', kb_ids: [] }),
-      att('kbok', 'ai.tool', { tool_type: 'kb', kb_ids: [7] }),
+      att('kbok', 'ai.tool', { tool_type: 'kb', kb_ids: [KB_OTHER] }),
       att('db', 'ai.tool', { tool_type: 'database', connection_id: null, tables: [] }),
       att('dbt', 'ai.tool', { tool_type: 'database', connection_id: 'c1', tables: [] }),
       att('dbok', 'ai.tool', { tool_type: 'database', connection_id: 'c1', tables: ['users'] }),
       att('srv', 'ai.tool', { tool_type: 'mcp_server', server_id: null, tools: 'all' }),
-      att('srvt', 'ai.tool', { tool_type: 'mcp_server', server_id: 4, tools: [] }),
-      att('srvok', 'ai.tool', { tool_type: 'mcp_server', server_id: 4, tools: 'all' })]
+      att('srvt', 'ai.tool', { tool_type: 'mcp_server', server_id: SHOP_SERVER, tools: [] }),
+      att('srvok', 'ai.tool', { tool_type: 'mcp_server', server_id: SHOP_SERVER, tools: 'all' })]
     const edges = nodes.slice(1).map((n) => plug(n.id, 'agent', 'ai_tool'))
     expect(attachedIssues(nodes, edges).map((i) => [i.node_id, i.code, i.path])).toEqual([
       ['kb', 'config.missing', 'data.kb_ids'],

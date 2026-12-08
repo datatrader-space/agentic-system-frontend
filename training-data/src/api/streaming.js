@@ -3,6 +3,7 @@
 // CLOUD_STREAMING_PLAN.md section 7). A workflow answers the frames of a video: an uploaded file, a stream address
 // or a saved video source. Every rule is the backend's; the checks here only say early what it would say.
 import { activeWorkspace, ApiError, apiFetch } from './client.js';
+import { isUuid } from '../ids.js';
 import { cleanInputs } from '../../../src/utils/frameInputs.js';
 import { timeAgo, usdText } from './workspace.js';
 import { usd } from './costBenchmark.js';
@@ -34,7 +35,7 @@ export const streamingApi = {
   start: ({ project, workflow, fps, address, file, source, continuous, recording, skipStill, listenConsent, onMachine, inputs }) => {
     const given = value => value !== undefined && value !== null && value !== '';
     const values = inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? inputs : null;
-    const head = { project, workflow: Number(workflow), fps };
+    const head = { project, workflow: given(workflow) ? String(workflow) : null, fps };
     const extra = { ...(skipStill ? { skip_still: true } : {}), ...(listenConsent ? { listen_consent: true } : {}),
       ...(values ? { inputs: values } : {}) };
     // A kept recording ("Use in project", CLOUD_STREAMING_PLAN.md §3.5): read in place, never continuous.
@@ -49,7 +50,7 @@ export const streamingApi = {
     }
     if (file) {
       const body = new FormData();
-      body.append('project', project); body.append('workflow', String(Number(workflow))); body.append('fps', String(fps));
+      body.append('project', project); body.append('workflow', String(workflow)); body.append('fps', String(fps));
       if (skipStill) body.append('skip_still', 'true');
       if (listenConsent) body.append('listen_consent', 'true');
       if (values) body.append('inputs', JSON.stringify(values));
@@ -474,7 +475,7 @@ export const NO_STREAM_WORKFLOW = 'An older stream';
 export function streamWhat(stream) {
   const workflow = stream?.workflow;
   if (!workflow || typeof workflow !== 'object') return NO_STREAM_WORKFLOW;
-  return `Workflow: ${String(workflow.name || `Workflow ${workflow.id ?? ''}`.trim())} v${workflow.version}`;
+  return `Workflow: ${String(workflow.name || 'A workflow').trim()} v${workflow.version}`;
 }
 
 // A workflow on a connector camera's own machine (ADM-1448 Phase 5, backend machine_frames.py): offered for a saved
@@ -498,7 +499,7 @@ export function answersFrames(stream) {
 export function workflowChoices(options) {
   const rows = Array.isArray(options?.workflows) ? options.workflows : [];
   return rows.filter(w => w && w.id !== undefined && w.id !== null)
-    .map(w => ({ id: String(w.id), label: `${String(w.name || `Workflow ${w.id}`)} v${w.version}`, listens: w.listens === true,
+    .map(w => ({ id: String(w.id), label: `${String(w.name || 'A workflow')} v${w.version}`, listens: w.listens === true,
       inputs: Array.isArray(w.inputs) ? cleanInputs(w.inputs) : null }));
 }
 // Where a frame workflow is made: the Workflow Builder of AADML (another app of the same site), and its list with the
@@ -862,8 +863,10 @@ export function pushDetails(push) {
   if (!push || typeof push !== 'object') return null;
   const server = typeof push.server === 'string' ? push.server.trim() : '';
   if (!/^rtmps:\/\/[^\s/?#]+\/$/i.test(server)) return null;
-  const path = typeof push.path === 'string' && /^src[1-9][0-9]*$/.test(push.path) ? push.path : '';
-  const key = typeof push.stream_key === 'string' && /^src[1-9][0-9]*\?user=src[1-9][0-9]*&pass=[A-Za-z0-9_-]{20,}$/.test(push.stream_key) ? push.stream_key : '';
+  // The camera's relay path is src and the 32 lower-case hex digits of its public id (backend media_relay.path_of,
+  // ADM-1452 phase 13d); the stream key's user is that same path. The integer form before (src12) is not shown.
+  const path = typeof push.path === 'string' && /^src[0-9a-f]{32}$/.test(push.path) ? push.path : '';
+  const key = typeof push.stream_key === 'string' && /^(src[0-9a-f]{32})\?user=\1&pass=[A-Za-z0-9_-]{20,}$/.test(push.stream_key) ? push.stream_key : '';
   const url = key && typeof push.url === 'string' && push.url === `${server}${key}` ? push.url : '';
   return { server, path, streamKey: key, url, keySetAt: typeof push.key_set_at === 'string' ? push.key_set_at : '', available: push.available !== false };
 }
@@ -896,7 +899,7 @@ export function liveAnswer(body) {
   const seconds = Math.max(5, Math.min(renew, Math.max(5, lasts - 5)));
   // A connector camera (§12): ``ready`` false until its machine's video reaches the relay, ``job`` the live job to
   // follow, ``said`` what is happening meanwhile. A camera address is always ready.
-  const job = Number.isInteger(body.job) && body.job > 0 ? body.job : null;
+  const job = isUuid(body.job) ? body.job : null;
   const said = typeof body.said === 'string' ? body.said.trim().slice(0, 300) : '';
   // What the server knows of the camera's video (CLOUD_STREAMING_PLAN.md §14); '' from a server before 2026-11-18.
   const video = ['reencoded', 'as_is', 'unknown', 'not_reencoded'].includes(body.video) ? body.video : '';
@@ -1020,13 +1023,14 @@ export function eventName(event) {
 export function eventWorkflow(event) {
   const w = event?.workflow;
   if (!w || typeof w !== 'object') return null;
-  const name = typeof w.name === 'string' && w.name.trim() ? w.name.trim() : (w.id !== undefined && w.id !== null ? `Workflow ${w.id}` : '');
+  const name = typeof w.name === 'string' && w.name.trim() ? w.name.trim() : (w.id !== undefined && w.id !== null ? 'A workflow' : '');
   return name ? { id: w.id ?? null, name } : null;
 }
-// The Workflow Builder's address of a workflow, to open the one that raised an event ('' when it is not known).
+// The Workflow Builder's address of a workflow, to open the one that raised an event ('' when it is not known). A
+// workflow is named by its UUID (ADM-1452).
 export function workflowLinkOf(workflow) {
   const id = workflow?.id;
-  return /^[1-9][0-9]{0,11}$/.test(String(id ?? '')) ? `/dashboard/workflow-builder/${id}` : '';
+  return isUuid(id) ? `/dashboard/workflow-builder/${id}` : '';
 }
 
 // What an event found: "wall 2" (what the step that raised it matched), and when, in UTC.
@@ -1055,7 +1059,7 @@ export function workflowFromCamera(source) {
   const query = new URLSearchParams({ trigger: CAMERA_TRIGGER, source: String(source?.id ?? '') });
   if (source?.name) query.set('camera', String(source.name).slice(0, 80));
   const workspace = source?.workspace?.id;
-  if (workspace != null && /^[1-9][0-9]{0,11}$/.test(String(workspace))) query.set('workspace', String(workspace));
+  if (isUuid(workspace)) query.set('workspace', workspace);
   return `/dashboard/workflow-builder?${query.toString()}`;
 }
 

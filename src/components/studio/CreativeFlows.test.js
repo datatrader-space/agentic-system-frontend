@@ -11,6 +11,13 @@ import Narrative from './CreativeNarrative.vue'
 import InputSlot from './InputSlot.vue'
 import api from '../../services/api'
 import { useChatStore } from '../../stores/useChatStore'
+const TIMELINE_REVISION = '00000000-0000-4000-8001-000000000007'
+const ROUTE_1 = '00000000-0000-4000-8000-000000000001'
+const ROUTE_7 = '00000000-0000-4000-8000-000000000007'
+const ROUTE_8 = '00000000-0000-4000-8000-000000000008'
+const ROUTE_89 = '00000000-0000-4000-8000-000000000089'
+const ROUTE_290 = '00000000-0000-4000-8000-000000000290'
+const ROUTE_360 = '00000000-0000-4000-8000-000000000360'
 const routeQuery = vi.hoisted(() => ({ project_id: 'p' }))
 vi.mock('vue-router',()=>({useRoute:()=>({query:routeQuery}),useRouter:()=>({push:vi.fn()})}))
 vi.mock('../../services/api',()=>({default:{get:vi.fn(),post:vi.fn(),patch:vi.fn(),put:vi.fn(),getStoryboard:vi.fn(),getCinemaControls:vi.fn(),getMediaRoutes:vi.fn(),getStudioRecipes:vi.fn(),runStudioRecipe:vi.fn(),getMediaVoices:vi.fn(),getStudioQuote:vi.fn(),getTimelineLottie:vi.fn(),downloadWebPage:vi.fn()}}))
@@ -25,7 +32,7 @@ describe('Creative flow boundaries',()=>{
     api.getCinemaControls.mockResolvedValue({data:{controls:[]}})
     api.getMediaRoutes.mockResolvedValue({data:{routes:[]}})
     api.getStoryboard.mockResolvedValue({data:{revision:4,scenes:[{scene_id:'s',order:0,title:'Scene',intent:'A tree',cinema:{},keyframes:[{attachment_id:'frame',url:'/frame'}],takes:[],next_step:'keyframe'}]}})
-    api.get.mockImplementation(async path=>({data:path==='/video/projects/'?{projects:[{project_id:'p',title:'Project'}]}:path==='/video/projects/p/'?{project_id:'p',revision:4,scenes:[{scene_id:'s',intent:'A tree'}],timeline:{revision_id:7,edl:{tracks:[{kind:'video',clips:[{attachment_id:'v'}]}]}}}:path==='/video/ads/options/'?{platforms:[],goals:[]}:path==='/video/brands/'?{brands:[]}:path==='/video/ingredients/'?{ingredients:[]}:path==='/video/explainers/p/'?{scenes:[]}:{} }))
+    api.get.mockImplementation(async path=>({data:path==='/video/projects/'?{projects:[{project_id:'p',title:'Project'}]}:path==='/video/projects/p/'?{project_id:'p',revision:4,scenes:[{scene_id:'s',intent:'A tree'}],timeline:{revision_id:TIMELINE_REVISION,edl:{tracks:[{kind:'video',clips:[{attachment_id:'v'}]}]}}}:path==='/video/ads/options/'?{platforms:[],goals:[]}:path==='/video/brands/'?{brands:[]}:path==='/video/ingredients/'?{ingredients:[]}:path==='/video/explainers/p/'?{scenes:[]}:{} }))
   })
   it('opens the clip editor on a storyboard project (one editor, VIDEO_CLIP_EDITOR_PLAN.md E1)',async()=>{
     const w=setup(Board,'storyboard'); await flushPromises()
@@ -108,13 +115,13 @@ describe('Creative flow boundaries',()=>{
 // Live 2026-10-28: Storyboard listed video models as keyframe models after Create project, sent its scene video with
 // no model ("Choose a video model first"), showed a finished keyframe only after Refresh; Cinema had no length or size.
 describe('Storyboard and Cinema make a video on the model, length and size chosen', () => {
-  const video = { route_id: 89, name: 'Kling 3.0 Pro', connection: 'sajid openrouter', schema: { properties: { duration: { enum: [5, 10], default: 5 }, resolution: { enum: ['480p', '720p'] } } } }
+  const video = { route_id: ROUTE_89, name: 'Kling 3.0 Pro', connection: 'sajid openrouter', schema: { properties: { duration: { enum: [5, 10], default: 5 }, resolution: { enum: ['480p', '720p'] } } } }
   let pinia
   const mountBoard = kind => { pinia = createPinia(); setActivePinia(pinia); useChatStore(pinia).conversationId = 'c1'; return mount(Board, { props: { kind }, global: { plugins: [pinia], stubs: { InputSlot: true, RouterLink: true } } }) }
   beforeEach(() => {
     vi.clearAllMocks(); routeQuery.project_id = 'p'
     api.getCinemaControls.mockResolvedValue({ data: { controls: [] } })
-    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 290, name: 'Nano Banana', connection: 'sajid openrouter', ready: true }, { route_id: 360, name: 'Nano Banana', connection: 'waqar openrouter', ready: true }] } })
+    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_290, name: 'Nano Banana', connection: 'sajid openrouter', ready: true }, { route_id: ROUTE_360, name: 'Nano Banana', connection: 'waqar openrouter', ready: true }] } })
     api.getStoryboard.mockResolvedValue({ data: { revision: 4, scenes: [{ scene_id: 's', order: 0, title: 'Scene', intent: 'A bottle', cinema: {}, keyframes: [], takes: [], next_step: 'render' }] } })
     api.get.mockImplementation(async (path, opts) => ({ data: path === '/video/projects/' ? { projects: [{ project_id: 'p', title: 'Project' }] } : path === '/video/projects/p/' ? { project_id: 'p', revision: 4, scenes: [] } : path === '/video/routes/' ? { routes: opts?.params?.task === 'image_to_video' || opts?.params?.task === 'text_to_video' ? [video] : [] } : {} }))
   })
@@ -125,19 +132,19 @@ describe('Storyboard and Cinema make a video on the model, length and size chose
     expect(w.findAll('[data-test="board-route"] option').map(o => o.text())).toEqual(['Choose model', 'Nano Banana · sajid openrouter', 'Nano Banana · waqar openrouter'])
     expect(api.get).toHaveBeenCalledWith('/video/routes/', { params: { task: 'image_to_video' } })
     // The cheapest proven model is chosen in both menus (UX pass, live 2026-10-29).
-    expect(w.get('[data-test="board-route"]').element.value).toBe('290')
-    expect(w.get('[data-test="board-video-route"]').element.value).toBe('89')
+    expect(w.get('[data-test="board-route"]').element.value).toBe(ROUTE_290)
+    expect(w.get('[data-test="board-video-route"]').element.value).toBe(ROUTE_89)
     expect(w.text()).not.toContain('Choose the scene video model first.')
     expect(w.get('[data-test="board-resolution"]').element.value).toBe('480p')
     await w.get('[data-test="board-duration"]').setValue('10')
     await click(w, 'Review scene estimate')
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { project_id: 'p', scene_id: 's', operation: 'generate', route_id: 89, prompt: 'A bottle', params: { duration: 10, resolution: '480p' }, ...inChat('storyboard') })
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { project_id: 'p', scene_id: 's', operation: 'generate', route_id: ROUTE_89, prompt: 'A bottle', params: { duration: 10, resolution: '480p' }, ...inChat('storyboard') })
     w.unmount()
   })
   it('a finished keyframe or take is shown without a refresh', async () => {
     api.post.mockResolvedValue({ data: { job_id: 'k1', state: 'awaiting_authorization' } })
     const w = mountBoard('storyboard'); await flushPromises()
-    await w.get('[data-test="board-route"]').setValue('290')
+    await w.get('[data-test="board-route"]').setValue(ROUTE_290)
     await click(w, 'Review keyframe estimate')
     const reads = api.getStoryboard.mock.calls.length
     useVideoStore(pinia)._put({ job_id: 'k1', state: 'running' }); await flushPromises()
@@ -165,7 +172,7 @@ describe('Storyboard and Cinema make a video on the model, length and size chose
     api.get.mockImplementation((path, opts) => opts?.params?.task === 'text_to_video' ? new Promise(resolve => { lateAnswer = resolve }) : base(path, opts))
     const w = mountBoard('storyboard'); await flushPromises()
     await w.get('select').setValue('p'); await flushPromises()
-    lateAnswer({ data: { routes: [{ ...video, route_id: 1, name: 'Late text-to-video' }] } }); await flushPromises()
+    lateAnswer({ data: { routes: [{ ...video, route_id: ROUTE_1, name: 'Late text-to-video' }] } }); await flushPromises()
     expect(w.findAll('[data-test="board-route"] option').map(o => o.text())).toEqual(['Choose model', 'Nano Banana · sajid openrouter', 'Nano Banana · waqar openrouter'])
     expect(w.findAll('[data-test="board-video-route"] option').map(o => o.text())).toEqual(['Choose model', 'Kling 3.0 Pro · sajid openrouter'])
     w.unmount()
@@ -210,11 +217,11 @@ describe('Storyboard and Cinema make a video on the model, length and size chose
     delete routeQuery.project_id
     api.post.mockResolvedValue({ data: { job_id: 'shot' } })
     const w = mountBoard('cinema'); await flushPromises()
-    await w.get('[data-test="board-route"]').setValue('89'); await flushPromises()
+    await w.get('[data-test="board-route"]').setValue(ROUTE_89); await flushPromises()
     await w.get('textarea').setValue('A bottle of oil')
     expect(w.get('[data-test="board-resolution"]').element.value).toBe('480p')
     await click(w, 'Review shot estimate')
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { operation: 'generate', route_id: 89, prompt: 'A bottle of oil', cinema: {}, params: { duration: 5, resolution: '480p' }, ...inChat('cinema') })
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { operation: 'generate', route_id: ROUTE_89, prompt: 'A bottle of oil', cinema: {}, params: { duration: 5, resolution: '480p' }, ...inChat('cinema') })
     w.unmount()
   })
 })
@@ -227,7 +234,7 @@ describe('Manual Storyboard, Marketing and Explainer keep their chat', () => {
     vi.clearAllMocks(); delete routeQuery.project_id
     api.getCinemaControls.mockResolvedValue({ data: { controls: [] } })
     api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 'r', name: 'Speech', ready: true }] } })
-    api.get.mockImplementation(async (path) => ({ data: path === '/video/projects/' ? { projects: [] } : path === '/video/routes/' ? { routes: [{ route_id: 89, name: 'Kling', ready: true }] } : path === '/video/ads/options/' ? { platforms: [{ id: 'social', label: 'Social' }], goals: ['awareness'] } : path === '/video/brands/' ? { brands: [{ brand_id: 'b', name: 'Brand' }] } : path === '/video/ingredients/' ? { ingredients: [] } : path === '/video/explainers/p/' ? { scenes: [] } : {} }))
+    api.get.mockImplementation(async (path) => ({ data: path === '/video/projects/' ? { projects: [] } : path === '/video/routes/' ? { routes: [{ route_id: ROUTE_89, name: 'Kling', ready: true }] } : path === '/video/ads/options/' ? { platforms: [{ id: 'social', label: 'Social' }], goals: ['awareness'] } : path === '/video/brands/' ? { brands: [{ brand_id: 'b', name: 'Brand' }] } : path === '/video/ingredients/' ? { ingredients: [] } : path === '/video/explainers/p/' ? { scenes: [] } : {} }))
   })
   afterEach(() => { routeQuery.project_id = 'p' })
   it('sends the preset chosen on the page with the request', async () => {
@@ -274,16 +281,16 @@ describe('Manual Storyboard, Marketing and Explainer keep their chat', () => {
       api.getStudioQuote.mockResolvedValue({ data: { estimate_usd: '0.50', max_usd: '0.50', pricing_status: 'exact', reason: '', lines: [], adjustments: [{ field: 'duration', requested: 7, proposed: 5, reason: 'Kling renders 5, 10 s' }], needs_acceptance: true } })
       api.post.mockResolvedValue({ data: { job_id: 'shot' } })
       const w = mountIn(Board, 'cinema'); await flushPromises()
-      await w.get('[data-test="board-route"]').setValue('89'); await w.get('[data-field="prompt"] textarea').setValue('A bottle')
+      await w.get('[data-test="board-route"]').setValue(ROUTE_89); await w.get('[data-field="prompt"] textarea').setValue('A bottle')
       await vi.advanceTimersByTimeAsync(800); await flushPromises()
-      expect(api.getStudioQuote.mock.calls.at(-1)[0]).toMatchObject({ kind: 'video', route_id: 89, conversation_id: 'c1' })
+      expect(api.getStudioQuote.mock.calls.at(-1)[0]).toMatchObject({ kind: 'video', route_id: ROUTE_89, conversation_id: 'c1' })
       expect(w.get('[data-test="live-price-adjustments"]').text()).toContain('Duration: you asked for 7; it would use 5 (Kling renders 5, 10 s).')
       const button = () => w.findAll('button').find(b => b.text() === 'Review shot estimate')
       expect(button().attributes('disabled')).toBeDefined()
       await w.get('[data-test="live-price-accept"]').setValue(true)
       expect(button().attributes('disabled')).toBeUndefined()
       await button().trigger('click'); await flushPromises()
-      expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { operation: 'generate', route_id: 89, prompt: 'A bottle', cinema: {}, params: {}, accept: ['duration'], conversation_id: 'c1', studio_context: { page: 'cinema', preset: '', preset_title: '' } })
+      expect(api.post).toHaveBeenCalledExactlyOnceWith('/video/jobs/', { operation: 'generate', route_id: ROUTE_89, prompt: 'A bottle', cinema: {}, params: {}, accept: ['duration'], conversation_id: 'c1', studio_context: { page: 'cinema', preset: '', preset_title: '' } })
       w.unmount()
     } finally { vi.useRealTimers() }
   })
@@ -294,15 +301,15 @@ describe('Studio recipes and Cinema controls v2', () => {
   const mountIn = (component, kind, provide = {}) => { const pinia = createPinia(); setActivePinia(pinia); useChatStore(pinia).conversationId = 'c1'; return mount(component, { props: { kind }, global: { plugins: [pinia], provide, stubs: { InputSlot: true, RouterLink: true } } }) }
   const image = { name: 'image', role: 'edit_source', media_type: 'image', required: true }
   const recipes = [
-    { id: 'outpaint', title: 'Extend the picture', operation: 'edit_image', task: 'image_edit', ready: true, slots: [image], options: { shape: ['16:9', '9:16'], fill: ['the scene as it continues', 'a clean backdrop that matches'] }, needs: ['reshape'], route_ids: [7] },
+    { id: 'outpaint', title: 'Extend the picture', operation: 'edit_image', task: 'image_edit', ready: true, slots: [image], options: { shape: ['16:9', '9:16'], fill: ['the scene as it continues', 'a clean backdrop that matches'] }, needs: ['reshape'], route_ids: [ROUTE_7] },
     { id: 'shots', title: 'Zooms and shots', operation: 'edit_image', task: 'image_edit', ready: true, slots: [image], options: { shot: ['close-up', 'medium shot', 'wide shot', 'extreme close-up', 'full length'] }, sets: { shot: ['close-up', 'medium shot', 'wide shot'] } },
   ]
   beforeEach(() => {
     vi.clearAllMocks(); delete routeQuery.project_id
     api.getStudioRecipes.mockResolvedValue({ data: { recipes } })
-    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 8, name: 'Words only', ready: true }, { route_id: 7, name: 'Ideogram', ready: true }] } })
+    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_8, name: 'Words only', ready: true }, { route_id: ROUTE_7, name: 'Ideogram', ready: true }] } })
     api.runStudioRecipe.mockImplementation(async (id, body) => ({ data: { job_id: `${id}-${body.options.shot || body.options.shape}` } }))
-    api.get.mockImplementation(async path => ({ data: path === '/video/projects/' ? { projects: [] } : path === '/video/routes/' ? { routes: [{ route_id: 89, name: 'Kling', ready: true }] } : path === '/video/explainers/p/' ? { scenes: [] } : {} }))
+    api.get.mockImplementation(async path => ({ data: path === '/video/projects/' ? { projects: [] } : path === '/video/routes/' ? { routes: [{ route_id: ROUTE_89, name: 'Kling', ready: true }] } : path === '/video/explainers/p/' ? { scenes: [] } : {} }))
   })
   afterEach(() => { routeQuery.project_id = 'p' })
 
@@ -310,11 +317,11 @@ describe('Studio recipes and Cinema controls v2', () => {
     const look = ref(studioLooks.find(l => l.id === 'effects-look-outpaint'))
     const w = mountIn(Marketing, 'effects', { studioPreparedLook: look }); await flushPromises()
     expect(w.get('[data-field="recipe_id"] select').element.value).toBe('outpaint')
-    expect(w.findAll('[data-test="media-route"] option').map(o => o.element.value)).toEqual(['7'])
+    expect(w.findAll('[data-test="media-route"] option').map(o => o.element.value)).toEqual([ROUTE_7])
     w.findComponent(InputSlot).vm.$emit('pick', [{ attachment_id: 'photo' }]); await flushPromises()
     await click(w, 'Review recipe estimate')
     // The look's own options are taken.
-    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('outpaint', { route_id: '7', slots: { image: 'photo' }, options: { shape: '9:16', fill: 'the scene as it continues' }, conversation_id: 'c1', studio_context: { page: 'effects', preset: 'effects-look-outpaint', preset_title: 'Room to breathe' } })
+    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('outpaint', { route_id: ROUTE_7, slots: { image: 'photo' }, options: { shape: '9:16', fill: 'the scene as it continues' }, conversation_id: 'c1', studio_context: { page: 'effects', preset: 'effects-look-outpaint', preset_title: 'Room to breathe' } })
     w.unmount()
   })
 
@@ -331,9 +338,9 @@ describe('Studio recipes and Cinema controls v2', () => {
     const w = mountIn(Marketing, 'effects'); await flushPromises()
     await w.get('[data-field="recipe_id"] select').setValue('shots'); await flushPromises()
     w.findComponent(InputSlot).vm.$emit('pick', [{ attachment_id: 'photo' }]); await flushPromises()
-    expect(w.findAll('[data-test="media-route"] option').map(o => o.element.value)).toEqual(['8', '7'])   // no need: every edit model
+    expect(w.findAll('[data-test="media-route"] option').map(o => o.element.value)).toEqual([ROUTE_8, ROUTE_7])   // no need: every edit model
     await click(w, 'Review estimates for the set (3)')
-    expect(api.runStudioRecipe.mock.calls.map(([id, body]) => [id, body.options.shot, body.route_id])).toEqual([['shots', 'close-up', '8'], ['shots', 'medium shot', '8'], ['shots', 'wide shot', '8']])
+    expect(api.runStudioRecipe.mock.calls.map(([id, body]) => [id, body.options.shot, body.route_id])).toEqual([['shots', 'close-up', ROUTE_8], ['shots', 'medium shot', ROUTE_8], ['shots', 'wide shot', ROUTE_8]])
     expect(w.emitted('job').map(([job]) => job.job_id)).toEqual(['shots-close-up', 'shots-medium shot', 'shots-wide shot'])
     w.unmount()
   })

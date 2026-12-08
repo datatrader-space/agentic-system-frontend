@@ -35,10 +35,17 @@ vi.mock('vue-router', () => ({
 
 import SidebarProjects from './SidebarProjects.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const PROJECT_LAUNCH = '00000000-0000-4000-8000-000000000007'
+const PROJECT_OATS = '00000000-0000-4000-8000-000000000009'
+const PROJECT_NEW = '00000000-0000-4000-8000-000000000008'
+const CHAT = '00000000-0000-4000-8000-000000000041'
+const NEW_CHAT = '00000000-0000-4000-8000-000000000099'
+const AGENT = '00000000-0000-4000-8000-000000003163'
+const AGENT_5 = '00000000-0000-4000-8000-000000000005'
 
-const LAUNCH = { id: 7, name: 'Launch', chat_count: 1 }
-const OATS = { id: 9, name: 'Oats', chat_count: 0 }
-const INSIDE = { id: 41, title: 'Chat with Jira agent', last_message: { content: 'ADM has 965 issues' } }
+const LAUNCH = { id: PROJECT_LAUNCH, name: 'Launch', chat_count: 1 }
+const OATS = { id: PROJECT_OATS, name: 'Oats', chat_count: 0 }
+const INSIDE = { id: CHAT, title: 'Chat with Jira agent', last_message: { content: 'ADM has 965 issues' } }
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -85,37 +92,37 @@ describe('SidebarProjects', () => {
 
   it('a project with more chats than shown offers "Show more", which loads the next five', async () => {
     api.getConversations.mockResolvedValue({
-      data: { results: [1, 2, 3, 4, 5].map((i) => ({ id: 100 + i, title: `Chat ${i}` })), count: 8 } })
+      data: { results: [1, 2, 3, 4, 5].map((i) => ({ id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`, title: `Chat ${i}` })), count: 8 } })
     const w = await mountS()
-    await w.find('[data-test="project-7"] .sp-main').trigger('click')
+    await w.find(`[data-test="project-${PROJECT_LAUNCH}"] .sp-main`).trigger('click')
     await flushPromises()
-    expect(api.getConversations).toHaveBeenLastCalledWith(expect.objectContaining({ project: 7, page_size: 5 }))
+    expect(api.getConversations).toHaveBeenLastCalledWith(expect.objectContaining({ project: PROJECT_LAUNCH, page_size: 5 }))
     await w.find('[data-test="more-chats"]').trigger('click')
     await flushPromises()
-    expect(api.getConversations).toHaveBeenLastCalledWith(expect.objectContaining({ project: 7, page_size: 10 }))
+    expect(api.getConversations).toHaveBeenLastCalledWith(expect.objectContaining({ project: PROJECT_LAUNCH, page_size: 10 }))
   })
 
   it('a project opens to its chats, labelled by what the person recognises, and a chat opens', async () => {
     const w = await mountS()
-    await w.find('[data-test="project-7"] .sp-main').trigger('click')
+    await w.find(`[data-test="project-${PROJECT_LAUNCH}"] .sp-main`).trigger('click')
     await flushPromises()
-    expect(api.getConversations).toHaveBeenCalledWith(expect.objectContaining({ project: 7 }))
+    expect(api.getConversations).toHaveBeenCalledWith(expect.objectContaining({ project: PROJECT_LAUNCH }))
     expect(w.text()).toContain('ADM has 965 issues')     // not "Chat with Jira agent"
     await w.find('.sp-chats .sp-main').trigger('click')
-    expect(push).toHaveBeenCalledWith('/dashboard/chat/41')
+    expect(push).toHaveBeenCalledWith(`/dashboard/chat/${CHAT}`)
   })
 
   it('an empty project says nothing', async () => {
     api.getConversations.mockResolvedValue({ data: { results: [], count: 0 } })
     const w = await mountS()
-    await w.find('[data-test="project-9"] .sp-main').trigger('click')
+    await w.find(`[data-test="project-${PROJECT_OATS}"] .sp-main`).trigger('click')
     await flushPromises()
     expect(w.text()).not.toContain('No chats yet')
     expect(w.find('[data-test="more-chats"]').exists()).toBe(false)
   })
 
   it('creates a project in place, with no native dialog', async () => {
-    api.createChatProject.mockResolvedValue({ data: { id: 8, name: 'Oats Labels', chat_count: 0 } })
+    api.createChatProject.mockResolvedValue({ data: { id: PROJECT_NEW, name: 'Oats Labels', chat_count: 0 } })
     const w = await mountS()
     await w.find('[data-test="new-project"]').trigger('click')
     const input = w.find('[data-test="new-project-name"]')
@@ -127,54 +134,54 @@ describe('SidebarProjects', () => {
   })
 
   it('a chat in a project moves to another project from its menu', async () => {
-    api.moveConversation.mockResolvedValue({ data: { id: 41, project: 9 } })
+    api.moveConversation.mockResolvedValue({ data: { id: CHAT, project: PROJECT_OATS } })
     const w = await mountS()
-    await w.find('[data-test="project-7"] .sp-main').trigger('click')
+    await w.find(`[data-test="project-${PROJECT_LAUNCH}"] .sp-main`).trigger('click')
     await flushPromises()
     await w.find('[data-test="chat-menu"]').trigger('click')
-    await w.find('[data-test="move-to-9"]').trigger('click')
+    await w.find(`[data-test="move-to-${PROJECT_OATS}"]`).trigger('click')
     await flushPromises()
-    expect(api.moveConversation).toHaveBeenCalledWith(41, 9)
+    expect(api.moveConversation).toHaveBeenCalledWith(CHAT, PROJECT_OATS)
     expect(notify.success).toHaveBeenCalledWith('Moved to Oats')
   })
 
   it('a new chat in a project carries the project in the URL and keeps the selected agent', async () => {
     const w = await mountS()
-    useChatStore().selectedAgentId = '3163'
-    await w.find('[data-test="project-7"] [data-test="project-menu"]').trigger('click')
+    useChatStore().selectedAgentId = AGENT
+    await w.find(`[data-test="project-${PROJECT_LAUNCH}"] [data-test="project-menu"]`).trigger('click')
     const item = w.findAll('[role="menuitem"]').find((b) => b.text() === 'New chat in this project')
     await item.trigger('click')
-    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { project: 7, agent: '3163' } })
+    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { project: PROJECT_LAUNCH, agent: AGENT } })
   })
 
   it('deleting a project asks in place and moves its chats out by default', async () => {
     api.deleteChatProject.mockResolvedValue({ data: { archived: true } })
     const w = await mountS()
-    await w.find('[data-test="project-7"] [data-test="project-menu"]').trigger('click')
+    await w.find(`[data-test="project-${PROJECT_LAUNCH}"] [data-test="project-menu"]`).trigger('click')
     await w.findAll('[role="menuitem"]').find((b) => b.text() === 'Delete').trigger('click')
     await w.find('[data-test="confirm-delete-project"]').trigger('click')
     await flushPromises()
-    expect(api.deleteChatProject).toHaveBeenCalledWith(7, false)
+    expect(api.deleteChatProject).toHaveBeenCalledWith(PROJECT_LAUNCH, false)
     expect(w.text()).not.toContain('Launch')
   })
 
   it('a new chat started from a project page is created inside that project', async () => {
     const chat = useChatStore()
-    chat.selectedAgentId = 5
-    chat.newChatProjectId = '7'
-    const startAgentChat = vi.fn().mockResolvedValue({ data: { conversation_id: 99 } })
+    chat.selectedAgentId = AGENT_5
+    chat.newChatProjectId = PROJECT_LAUNCH
+    const startAgentChat = vi.fn().mockResolvedValue({ data: { conversation_id: NEW_CHAT } })
     const apiModule = (await import('../../services/api')).default
     apiModule.startAgentChat = startAgentChat
     chat._connect = vi.fn()
     chat.loadSessions = vi.fn()
     chat.loadAllSessions = vi.fn()
     await chat.ensureConversation()
-    expect(startAgentChat).toHaveBeenCalledWith(5, null, '7')
+    expect(startAgentChat).toHaveBeenCalledWith(AGENT_5, null, PROJECT_LAUNCH)
   })
 
   it('a reset clears the project of the next new chat', () => {
     const chat = useChatStore()
-    chat.newChatProjectId = '7'
+    chat.newChatProjectId = PROJECT_LAUNCH
     chat.reset()
     expect(chat.newChatProjectId).toBeNull()
   })

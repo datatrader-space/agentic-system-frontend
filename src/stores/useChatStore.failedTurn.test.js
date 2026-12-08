@@ -9,25 +9,33 @@ vi.mock('../services/api', () => ({ default: { getConversation: vi.fn() } }))
 
 beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
 
+const CONV = '00000000-0000-4000-8000-000000000037'
+const MESSAGE_51 = '00000000-0000-4000-8000-000000000051'
+const MESSAGE_52 = '00000000-0000-4000-8000-000000000052'
+const MESSAGE_53 = '00000000-0000-4000-8000-000000000053'
+const MESSAGE_54 = '00000000-0000-4000-8000-000000000054'
+const MESSAGE_55 = '00000000-0000-4000-8000-000000000055'
+const MESSAGE_60 = '00000000-0000-4000-8000-000000000060'
+
 const sent = (chat) => chat._conn.send.mock.calls.map((c) => c[0]).filter((f) => f.type === 'persist_turn_meta')
 
 describe('a failed turn, reopened', () => {
   it('is drawn as the live failure: its reason, no answer, and no Retry when retrying cannot help', () => {
     const chat = useChatStore()
     const timeline = { status: 'failed', steps: [{ stepId: 'w', label: 'Working out how to do this', status: 'ok' }] }
-    const m = chat._mapServerMessage({ id: 51, role: 'assistant', kind: 'turn_failed', metadata: { retryable: false },
+    const m = chat._mapServerMessage({ id: MESSAGE_51, role: 'assistant', kind: 'turn_failed', metadata: { retryable: false },
       content: 'No model is chosen for “Training Assistant”. Choose one in the model menu under the message box.',
-      model_info: { authored_by: 'system', timeline } }, 37)
+      model_info: { authored_by: 'system', timeline } }, CONV)
     expect(m).toMatchObject({ role: 'assistant', kind: 'turn_failed', status: 'error', content: '', retryable: false,
       error: 'No model is chosen for “Training Assistant”. Choose one in the model menu under the message box.',
-      serverId: 51 })
+      serverId: MESSAGE_51 })
     expect(m.timeline).toBeTruthy()
   })
 
   it('offers Retry when the server did not say retrying cannot help', () => {
     const chat = useChatStore()
-    const m = chat._mapServerMessage({ id: 52, role: 'assistant', kind: 'turn_failed', content: 'The provider refused.',
-      metadata: {} }, 37)
+    const m = chat._mapServerMessage({ id: MESSAGE_52, role: 'assistant', kind: 'turn_failed', content: 'The provider refused.',
+      metadata: {} }, CONV)
     expect(m.retryable).toBe(true)
     expect(m.status).toBe('error')
   })
@@ -36,20 +44,20 @@ describe('a failed turn, reopened', () => {
   // plain reply after a reload. The row keeps that account for the model and says it failed in model_info.failure.
   it('a turn whose model call failed is drawn as the live error, with Retry when it can help', () => {
     const chat = useChatStore()
-    const m = chat._mapServerMessage({ id: 54, role: 'assistant', kind: 'message',
+    const m = chat._mapServerMessage({ id: MESSAGE_54, role: 'assistant', kind: 'message',
       content: 'I stopped before writing my answer: Qwen3-0.6B was idle and is starting again. Nothing was completed.',
       model_info: { failure: { reason: 'Qwen3-0.6B was idle and is starting again; try again in a minute or two.',
-                               retryable: true } } }, 37)
+                               retryable: true } } }, CONV)
     expect(m).toMatchObject({ status: 'error', content: '', retryable: true,
       error: 'Qwen3-0.6B was idle and is starting again; try again in a minute or two.' })
-    const refused = chat._mapServerMessage({ id: 55, role: 'assistant', kind: 'message', content: 'I stopped…',
-      model_info: { failure: { reason: 'Model not found.', retryable: false } } }, 37)
+    const refused = chat._mapServerMessage({ id: MESSAGE_55, role: 'assistant', kind: 'message', content: 'I stopped…',
+      model_info: { failure: { reason: 'Model not found.', retryable: false } } }, CONV)
     expect(refused).toMatchObject({ status: 'error', retryable: false, error: 'Model not found.' })
   })
 
   it('leaves an ordinary answer as it was', () => {
     const chat = useChatStore()
-    const m = chat._mapServerMessage({ id: 53, role: 'assistant', kind: 'message', content: 'Here they are.' }, 37)
+    const m = chat._mapServerMessage({ id: MESSAGE_53, role: 'assistant', kind: 'message', content: 'Here they are.' }, CONV)
     expect(m).toMatchObject({ status: 'done', error: '', content: 'Here they are.' })
     expect('retryable' in m).toBe(false)
   })
@@ -58,7 +66,7 @@ describe('a failed turn, reopened', () => {
 describe('a failed turn, live', () => {
   it('saves its timeline on the row the server saved for it', () => {
     const chat = useChatStore()
-    chat.conversationId = 37
+    chat.conversationId = CONV
     chat._conn = { send: vi.fn() }
     chat._beginAssistant()
     const bubble = chat._cur()
@@ -66,21 +74,21 @@ describe('a failed turn, live', () => {
     chat._onEvent({ type: 'error', error: 'No model is chosen for “Training Assistant”.', retryable: false })
     expect(bubble.status).toBe('error')
     expect(sent(chat)).toEqual([])                                   // no row id yet
-    chat._onEvent({ type: 'message_saved', message_id: 51, conversation_id: 37 })
-    expect(bubble.serverId).toBe(51)
+    chat._onEvent({ type: 'message_saved', message_id: MESSAGE_51, conversation_id: CONV })
+    expect(bubble.serverId).toBe(MESSAGE_51)
     const frames = sent(chat)
     expect(frames).toHaveLength(1)
-    expect(frames[0]).toMatchObject({ conversation_id: 37, message_id: 51 })
+    expect(frames[0]).toMatchObject({ conversation_id: CONV, message_id: MESSAGE_51 })
   })
 
   it('a dropped connection (not a server failure) saves nothing', () => {
     const chat = useChatStore()
-    chat.conversationId = 37
+    chat.conversationId = CONV
     chat._conn = { send: vi.fn() }
     chat._beginAssistant()
     chat._cur().timeline = { steps: [{ stepId: 'w', label: 'x' }] }
     chat._errAssistant('Connection lost.', true, false)
-    chat._onEvent({ type: 'message_saved', message_id: 60, conversation_id: 37 })
+    chat._onEvent({ type: 'message_saved', message_id: MESSAGE_60, conversation_id: CONV })
     expect(sent(chat)).toEqual([])
   })
 })

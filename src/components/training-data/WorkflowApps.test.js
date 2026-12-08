@@ -6,16 +6,22 @@
 // example that never carries a real key.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+const YARD_SERVER = '00000000-0000-4000-8000-000000000003';
+const OLD_KIOSK = '00000000-0000-4000-8000-000000000004';
+const DESK_CHECK = '00000000-0000-4000-8000-000000000012';
+const DOOR_COUNT = '00000000-0000-4000-8000-000000000014';
+const GRANT_70 = '00000000-0000-4000-8000-000000000070';
+const GRANT_71 = '00000000-0000-4000-8000-000000000071';
 
 const calls = [];
 const state = { body: null, refuse: null };
 const BODY = () => ({
-  apps: [{ id: 3, name: 'Yard server', disabled: false }, { id: 4, name: 'Old kiosk', disabled: true }],
-  workflows: [{ id: 12, name: 'Desk check', published_version: 3, path: '/api/training-data/v1/workflows/12/infer' },
-    { id: 14, name: 'Door count', published_version: null, path: '/api/training-data/v1/workflows/14/infer' }],
+  apps: [{ id: YARD_SERVER, name: 'Yard server', disabled: false }, { id: OLD_KIOSK, name: 'Old kiosk', disabled: true }],
+  workflows: [{ id: DESK_CHECK, name: 'Desk check', published_version: 3, path: `/api/training-data/v1/workflows/${DESK_CHECK}/infer` },
+    { id: DOOR_COUNT, name: 'Door count', published_version: null, path: `/api/training-data/v1/workflows/${DOOR_COUNT}/infer` }],
   grants: [
-    { id: 70, app: { id: 3, name: 'Yard server', disabled: false }, workflow: { id: 12, name: 'Desk check' }, by: 'Sajid', created_at: new Date(Date.now() - 2 * 3600e3).toISOString(), may: { revoke: true } },
-    { id: 71, app: { id: 4, name: 'Old kiosk', disabled: true }, workflow: { id: 12, name: 'Desk check' }, by: 'Ana', created_at: new Date().toISOString(), may: { revoke: false } },
+    { id: GRANT_70, app: { id: YARD_SERVER, name: 'Yard server', disabled: false }, workflow: { id: DESK_CHECK, name: 'Desk check' }, by: 'Sajid', created_at: new Date(Date.now() - 2 * 3600e3).toISOString(), may: { revoke: true } },
+    { id: GRANT_71, app: { id: OLD_KIOSK, name: 'Old kiosk', disabled: true }, workflow: { id: DESK_CHECK, name: 'Desk check' }, by: 'Ana', created_at: new Date().toISOString(), may: { revoke: false } },
   ],
   infer: { path: '/api/training-data/v1/workflows/{id}/infer', note: 'Send one image (multipart form field "file").' },
 });
@@ -65,7 +71,7 @@ describe('workflows apps can call', () => {
     expect(dialog.text()).toContain('Yard server can no longer call Desk check');
     await w.find('[data-test="wa-confirm-revoke"]').trigger('click');
     await flushPromises();
-    expect(calls).toContainEqual(['revoke', 70]);
+    expect(calls).toContainEqual(['revoke', GRANT_70]);
     expect(native).not.toHaveBeenCalled();
     expect(w.find('.dlg').exists()).toBe(false);
     expect(w.findAll('[data-test="wa-grant"]')).toHaveLength(1);
@@ -81,11 +87,11 @@ describe('workflows apps can call', () => {
     // Yard server may already call Desk check with the same scopes (pictures): said, and not sent.
     expect(w.find('#wa-why').text()).toBe('Yard server may already call Desk check with pictures.');
     expect(w.find('[data-test="wa-give"]').attributes('disabled')).toBeDefined();
-    await w.find('[data-test="wa-workflow"]').setValue('14');
+    await w.find('[data-test="wa-workflow"]').setValue(DOOR_COUNT);
     expect(w.find('#wa-workflow-help').text()).toContain('refused until a version of it is published');
     await w.find('form.wa-form').trigger('submit');
     await flushPromises();
-    expect(calls).toContainEqual(['give', { app: '3', workflow: '14', scopes: ['image'] }]);
+    expect(calls).toContainEqual(['give', { app: YARD_SERVER, workflow: DOOR_COUNT, scopes: ['image'] }]);
     expect(w.find('.notice').text()).toContain('"Yard server" may call Door count.');
     w.unmount();
   });
@@ -93,7 +99,7 @@ describe('workflows apps can call', () => {
   it('shows the server\'s refusal next to the field it names', async () => {
     state.refuse = { on: 'give', error: Object.assign(new Error('Only a workflow whose trigger is "Each camera frame" answers an image sent to it.'), { status: 400, field: 'workflow', serverCode: 'not_a_frame_workflow' }) };
     const w = await page();
-    await w.find('[data-test="wa-workflow"]').setValue('14');
+    await w.find('[data-test="wa-workflow"]').setValue(DOOR_COUNT);
     await w.find('form.wa-form').trigger('submit');
     await flushPromises();
     expect(w.find('#wa-workflow-error').text()).toContain('"Each camera frame"');
@@ -123,10 +129,10 @@ describe('workflows apps can call', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const w = await page();
     const curl = w.find('[data-test="wa-curl"]').text();
-    expect(curl).toBe(`curl -X POST ${location.origin}/api/training-data/v1/workflows/12/infer -H "Authorization: Bearer aadml_app_…" -F file=@photo.jpg`);
+    expect(curl).toBe(`curl -X POST ${location.origin}/api/training-data/v1/workflows/${DESK_CHECK}/infer -H "Authorization: Bearer aadml_app_…" -F file=@photo.jpg`);
     expect(w.text()).toContain('Send one image (multipart form field "file").');
-    await w.find('[data-test="wa-workflow"]').setValue('14');
-    expect(w.find('[data-test="wa-curl"]').text()).toContain('/workflows/14/infer');
+    await w.find('[data-test="wa-workflow"]').setValue(DOOR_COUNT);
+    expect(w.find('[data-test="wa-curl"]').text()).toContain(`/workflows/${DOOR_COUNT}/infer`);
     await w.find('[data-test="wa-copy"]').trigger('click');
     await flushPromises();
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Bearer aadml_app_…'));

@@ -29,11 +29,17 @@ const HITLStub = {
   template: '<div class="hitl-stub">{{ requests[0].summary }}<button class="ok" @click="$emit(\'respond\', { request_id: requests[0].request_id, response_value: true })" /></div>',
 }
 
-const card = { request_id: 'q1', interaction_type: 'question', response_type: 'text', summary: 'Which colour?', payload: {}, conversation_id: '11' }
+const CONV_11 = '00000000-0000-4000-8000-000000000011'
+const CONV_12 = '00000000-0000-4000-8000-000000000012'
+const CONV_13 = '00000000-0000-4000-8000-000000000013'
+const CONV_21 = '00000000-0000-4000-8000-000000000021'
+const PROJECT = '00000000-0000-4000-8000-000000000004'
+
+const card = { request_id: 'q1', interaction_type: 'question', response_type: 'text', summary: 'Which colour?', payload: {}, conversation_id: CONV_11 }
 const rows = [
-  { run_id: 'a', conversation_id: 11, state: 'needs_input', state_label: 'Needs input', title: 'Shop', agent_name: 'Coder', summary: 'Which colour?', request: card, started_at: '2026-11-12T10:00:00Z', updated_at: '2026-11-12T10:00:00Z', chat_url: '/dashboard/chat/11', price_usd: '0.12' },
-  { run_id: 'b', conversation_id: 12, state: 'working', state_label: 'Working', title: 'Research', agent_name: 'Analyst', summary: 'Searching the web', request: null, started_at: '2026-11-12T09:00:00Z', updated_at: '2026-11-12T09:00:00Z', chat_url: '/dashboard/chat/12', price_usd: null },
-  { run_id: 'c', conversation_id: 13, state: 'failed', state_label: 'Failed', title: 'Deploy', agent_name: 'Ops', summary: 'The key was refused.', request: null, started_at: '2026-11-12T08:00:00Z', updated_at: '2026-11-12T08:00:00Z', chat_url: '/dashboard/lets-code?project=4', price_usd: null },
+  { run_id: 'a', conversation_id: CONV_11, state: 'needs_input', state_label: 'Needs input', title: 'Shop', agent_name: 'Coder', summary: 'Which colour?', request: card, started_at: '2026-11-12T10:00:00Z', updated_at: '2026-11-12T10:00:00Z', chat_url: `/dashboard/chat/${CONV_11}`, price_usd: '0.12' },
+  { run_id: 'b', conversation_id: CONV_12, state: 'working', state_label: 'Working', title: 'Research', agent_name: 'Analyst', summary: 'Searching the web', request: null, started_at: '2026-11-12T09:00:00Z', updated_at: '2026-11-12T09:00:00Z', chat_url: `/dashboard/chat/${CONV_12}`, price_usd: null },
+  { run_id: 'c', conversation_id: CONV_13, state: 'failed', state_label: 'Failed', title: 'Deploy', agent_name: 'Ops', summary: 'The key was refused.', request: null, started_at: '2026-11-12T08:00:00Z', updated_at: '2026-11-12T08:00:00Z', chat_url: `/dashboard/lets-code?project=${PROJECT}`, price_usd: null },
 ]
 
 async function mountPage(path = '/dashboard/sessions') {
@@ -63,8 +69,8 @@ describe('SessionsPage', () => {
     const pills = w.findAll('[data-test="state-pill"]').map((p) => p.text())
     expect(pills).toEqual(['Needs input', 'Working', 'Failed'])
     expect(w.findAll('[data-test="summary"]').map((p) => p.text())).toEqual(['Which colour?', 'Searching the web', 'The key was refused.'])
-    expect(w.find('[data-test="session-13"] [data-test="open"]').attributes('href')).toBe('/dashboard/lets-code?project=4')
-    expect(w.find('[data-test="session-13"] [data-test="stop"]').exists()).toBe(false)
+    expect(w.find(`[data-test="session-${CONV_13}"] [data-test="open"]`).attributes('href')).toBe(`/dashboard/lets-code?project=${PROJECT}`)
+    expect(w.find(`[data-test="session-${CONV_13}"] [data-test="stop"]`).exists()).toBe(false)
     expect(w.find('[data-test="filter-needs_input"]').text()).toContain('1')
   })
 
@@ -73,10 +79,10 @@ describe('SessionsPage', () => {
     const store = useSessionsStore()
     const spy = vi.spyOn(store, 'respond')
     expect(w.find('[data-test="inline-card"]').exists()).toBe(false)
-    await w.find('[data-test="session-11"] [data-test="answer"]').trigger('click')
+    await w.find(`[data-test="session-${CONV_11}"] [data-test="answer"]`).trigger('click')
     expect(w.find('[data-test="inline-card"]').text()).toContain('Which colour?')
     await w.find('.hitl-stub .ok').trigger('click')
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: 11 }), { request_id: 'q1', response_value: true })
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: CONV_11 }), { request_id: 'q1', response_value: true })
   })
 
   it('asks before stopping, in the app\'s dialog, and stops only on yes', async () => {
@@ -84,11 +90,11 @@ describe('SessionsPage', () => {
     const store = useSessionsStore()
     const spy = vi.spyOn(store, 'stop')
     confirm.mockResolvedValueOnce(false)
-    await w.find('[data-test="session-12"] [data-test="stop"]').trigger('click')
+    await w.find(`[data-test="session-${CONV_12}"] [data-test="stop"]`).trigger('click')
     await flushPromises()
     expect(spy).not.toHaveBeenCalled()
     confirm.mockResolvedValueOnce(true)
-    await w.find('[data-test="session-12"] [data-test="stop"]').trigger('click')
+    await w.find(`[data-test="session-${CONV_12}"] [data-test="stop"]`).trigger('click')
     await flushPromises()
     expect(spy).toHaveBeenCalledTimes(1)
   })
@@ -127,7 +133,7 @@ describe('SessionsPage', () => {
 })
 
 const ap = (id, extra = {}) => ({
-  id, summary: `Summary ${id}`, tool_name: 'EMAIL_SEND', kind: 'tool', source: 'mcp', conversation_id: 21,
+  id, summary: `Summary ${id}`, tool_name: 'EMAIL_SEND', kind: 'tool', source: 'mcp', conversation_id: CONV_21,
   agent_name: 'Reporter', created_at: new Date().toISOString(), timeout_at: null, options: null, ...extra,
 })
 
@@ -166,7 +172,7 @@ describe('SessionsPage: waiting for you', () => {
     expect(r1.find('[data-test="approval-source"]').text()).toBe('From an MCP client')
     expect(r1.find('[data-test="approval-approve"]').exists()).toBe(true)
     expect(r1.find('[data-test="approval-decline"]').exists()).toBe(true)
-    expect(r1.find('[data-test="approval-open"]').attributes('href')).toBe('/dashboard/chat/21')
+    expect(r1.find('[data-test="approval-open"]').attributes('href')).toBe(`/dashboard/chat/${CONV_21}`)
     const r2 = w.find('[data-test="approval-a2"]')
     expect(r2.find('[data-test="approval-source"]').text()).toBe('From a scheduled or background run')
     expect(r2.find('[data-test="approval-open"]').exists()).toBe(false)

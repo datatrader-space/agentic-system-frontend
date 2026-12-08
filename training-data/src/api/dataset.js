@@ -93,14 +93,15 @@ export function pageQuery(page) {
 // A sha256 as the list shows it: its first 12 characters (the whole value goes in the cell's title).
 export const shortSha = sha => (typeof sha === 'string' && sha.length > 12 ? `${sha.slice(0, 12)}…` : String(sha ?? ''));
 
-// One row of a "Deleted on request" list, for a photo (vision) or an example (language model), in one shape.
+// One row of a "Deleted on request" list, for a photo (vision) or an example (language model), in one shape. A deleted
+// example is not named by a number: no id but a UUID is shown (ADM-1452), and the example's own is gone with it.
 export function deletionRow(row, kind = 'photo') {
   const llm = kind === 'example';
   return {
     id: row.id, at: (llm ? row.at : row.deleted_at) || '', by: row.by || 'A person who left', reason: row.reason || '',
     versions: Array.isArray(row.versions) ? row.versions : [],
-    what: llm ? `Example ${row.example_ref}` : shortSha(row.sha256),
-    full: llm ? (row.record_ref ? `From record ${row.record_ref}` : `Example ${row.example_ref}`) : String(row.sha256 || ''),
+    what: llm ? 'An example' : shortSha(row.sha256),
+    full: llm ? (row.record_ref ? `From record ${row.record_ref}` : 'An example') : String(row.sha256 || ''),
   };
 }
 

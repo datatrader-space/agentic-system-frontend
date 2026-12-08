@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { csvUrl, share, bytesText, scatter } from '../src/api/analytics.js';
 
 test('the CSV is the project\'s own address, asked for with the session', () => {
-  assert.equal(csvUrl('~7'), '/api/training-data/app/projects/~7/analytics/photos.csv');
+  assert.equal(csvUrl(U(7)), `/api/training-data/app/projects/${U(7)}/analytics/photos.csv`);
   assert.equal(csvUrl('my project'), '/api/training-data/app/projects/my%20project/analytics/photos.csv');
 });
 

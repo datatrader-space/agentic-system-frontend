@@ -1,15 +1,23 @@
 // What runs a workflow now, as the builder groups and words it before publishing (ADM-1351 phase 4).
 import { describe, expect, it } from 'vitest'
 import { hiddenLine, impactGroups, impactStateLabel, usedBySummary } from './wfPublishImpact'
+// The workflow and what uses it are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000086'
+const STREAM_ID = '00000000-0000-4000-8000-000000000005'
+const PROJECT = '00000000-0000-4000-8000-000000000009'
+const APP_ID = '00000000-0000-4000-8000-000000000003'
+const PARENT_GRAPH = '00000000-0000-4000-8000-000000000090'
+const TRIGGER_A = '00000000-0000-4000-8000-000000000001'
+const TRIGGER_B = '00000000-0000-4000-8000-000000000002'
 
 // The shape of GET /api/workflow-graphs/<id>/impact/ (agent/services/workflow_graph/impact.py).
 const IMPACT = {
-  workflow: { id: 86, public_id: 'wf_86', published_version: 2 },
+  workflow: { id: GRAPH, published_version: 2 },
   items: [
     { kind: 'trigger', id: 't1', name: 'Every morning (0 7 * * *)', state: 'active', version: null, binding: 'schedule', node_id: 'start' },
-    { kind: 'stream', id: 5, name: 'Shelves: Aisle 3 camera', state: 'running', version: 2, project: 9 },
-    { kind: 'app', id: 3, name: 'Shop floor app', state: 'disabled', version: null },
-    { kind: 'parent', id: 90, name: 'Nightly audit', state: 'published', version: 4 },
+    { kind: 'stream', id: STREAM_ID, name: 'Shelves: Aisle 3 camera', state: 'running', version: 2, project: PROJECT },
+    { kind: 'app', id: APP_ID, name: 'Shop floor app', state: 'disabled', version: null },
+    { kind: 'parent', id: PARENT_GRAPH, name: 'Nightly audit', state: 'published', version: 4 },
   ],
   counts: { stream: 3, batch: 1, app: 1, trigger: 1, parent: 1 },
   not_shown: { stream: 2, batch: 1, app: 0 },
@@ -51,7 +59,7 @@ describe('words', () => {
 
   it('"Used by" lists every kind with its count, and is empty when nothing uses the workflow', () => {
     expect(usedBySummary(IMPACT)).toBe('Used by 3 live streams, 1 batch in progress, 1 Connected App, 1 trigger and 1 workflow that runs it.')
-    expect(usedBySummary({ total: 2, items: [{ kind: 'trigger', id: 1 }, { kind: 'trigger', id: 2 }], counts: { trigger: 2 } })).toBe('Used by 2 triggers.')
+    expect(usedBySummary({ total: 2, items: [{ kind: 'trigger', id: TRIGGER_A }, { kind: 'trigger', id: TRIGGER_B }], counts: { trigger: 2 } })).toBe('Used by 2 triggers.')
     expect(usedBySummary({ total: 0, items: [], counts: {} })).toBe('')
   })
 })

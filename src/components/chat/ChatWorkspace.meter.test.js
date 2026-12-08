@@ -6,21 +6,23 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
+const { CHAT } = vi.hoisted(() => ({ CHAT: '00000000-0000-4000-8000-000000002118' }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useRoute: () => ({ path: '/dashboard/chat/2118', params: { sessionId: '2118' }, query: {} }),
+  useRoute: () => ({ path: `/dashboard/chat/${CHAT}`, params: { sessionId: CHAT }, query: {} }),
 }))
 vi.mock('../../services/api', () => ({ default: { getAgent: vi.fn() } }))
 
 import ChatWorkspace from './ChatWorkspace.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT = '00000000-0000-4000-8000-000000000042'
 
 const mountWith = (messages) => {
   setActivePinia(createPinia())
   const chat = useChatStore()
-  chat.agents = [{ id: 42, name: 'tester' }]
-  chat.selectedAgentId = '42'
-  chat.conversationId = '2118'
+  chat.agents = [{ id: AGENT, name: 'tester' }]
+  chat.selectedAgentId = AGENT
+  chat.conversationId = CHAT
   chat.messages = messages
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)

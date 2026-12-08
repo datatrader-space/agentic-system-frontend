@@ -2,11 +2,12 @@
 // streaming_api.workspace_stream_workflow_cost, frames.frame_cost).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { readFileSync } from 'node:fs';
 import { streamingApi, frameCostView, workflowCostReader } from '../src/api/streaming.js';
 
 const COMPLETE = {
-  workflow: { id: 4, name: 'Bottle line', version: 3 }, fps: 2, floor_usd: '0.00145000', complete: true,
+  workflow: { id: U(4), name: 'Bottle line', version: 3 }, fps: 2, floor_usd: '0.00145000', complete: true,
   steps: [
     { node_id: 'find', step: 'Find bottles', type: 'vision.model', charged: 'per_image', usd: '0.00100000' },
     { node_id: 'code', step: 'Fill level', type: 'action.frame_code', charged: 'per_second', usd: '0.00045000', usd_per_second: '0.00090000' },
@@ -17,17 +18,17 @@ test('the cost is read for the workflow at the chosen fps, in the active workspa
   let seen;
   const realFetch = globalThis.fetch;
   const realStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: '7' })[key] ?? null } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => ({ activeWorkspaceId: U(7) })[key] ?? null } });
   globalThis.fetch = async (url, init) => { seen = { url, init }; return new Response(JSON.stringify(COMPLETE), { status: 200, headers: { 'content-type': 'application/json' } }); };
   try {
-    assert.deepEqual(await streamingApi.workflowCost('4', 2), COMPLETE);
+    assert.deepEqual(await streamingApi.workflowCost(U(4), 2), COMPLETE);
   } finally {
     globalThis.fetch = realFetch;
     if (realStorage) Object.defineProperty(globalThis, 'localStorage', realStorage); else delete globalThis.localStorage;
   }
-  assert.equal(seen.url, '/api/training-data/app/workspace/stream-workflows/4/cost/?fps=2');
+  assert.equal(seen.url, `/api/training-data/app/workspace/stream-workflows/${U(4)}/cost/?fps=2`);
   assert.equal(seen.init.method, 'GET');
-  assert.equal(seen.init.headers['X-Workspace-ID'], '7');
+  assert.equal(seen.init.headers['X-Workspace-ID'], U(7));
 });
 
 test('a complete cost: at least the floor a frame and an hour, each step and how it is paid', () => {
@@ -68,13 +69,13 @@ test('the cost is read again when the fps or the workflow changes, and an older 
     asked.push([id, fps]);
     return new Promise(resolve => { answers[`${id}@${fps}`] = resolve; });
   });
-  const first = reader.read('4', 1);
-  const second = reader.read('4', 2);                 // the person picked 2 frames a second before the first answer
-  answers['4@2']({ ...COMPLETE, fps: 2 });
+  const first = reader.read(U(4), 1);
+  const second = reader.read(U(4), 2);                 // the person picked 2 frames a second before the first answer
+  answers[`${U(4)}@2`]({ ...COMPLETE, fps: 2 });
   await second;
-  answers['4@1']({ ...COMPLETE, fps: 1 });            // late, for the old fps: dropped
+  answers[`${U(4)}@1`]({ ...COMPLETE, fps: 1 });            // late, for the old fps: dropped
   await first;
-  assert.deepEqual(asked, [['4', 1], ['4', 2]]);
+  assert.deepEqual(asked, [[U(4), 1], [U(4), 2]]);
   assert.equal(states.at(-1).view.headline, 'At least $0.00145 a frame, $10.44 an hour at 2 frames a second.');
   assert.equal(states.filter(s => s.view).length, 1);
   reader.clear();

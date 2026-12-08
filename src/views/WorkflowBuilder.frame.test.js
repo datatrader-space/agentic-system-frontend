@@ -8,9 +8,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
 import { confirmState, _settleConfirm } from '@/composables/useConfirm'
 
+// Every object is named by its UUID, as the API names it (ADM-1452); the old number is the last digits.
+const WF = '00000000-0000-4000-8000-000000000009'
+const RUN = '00000000-0000-4000-8000-000000000031'
+
 const GRAPH = {
-  id: 9, public_id: 'wf_9', name: 'Orders', version: 2, etag: 'e1', status: 'published', published_version_id: 4, my_role: 'owner',
-  triggers: [], workspace: 5,
+  id: WF, name: 'Orders', version: 2, etag: 'e1', status: 'published', published_version_id: '00000000-0000-4000-8000-000000000004', my_role: 'owner',
+  triggers: [], workspace: '00000000-0000-4000-8000-000000000005',
   graph: {
     nodes: [
       { id: 'start', type: 'trigger.schedule', position: { x: 0, y: 0 }, data: { mode: 'minutes', every: 15, timezone: 'UTC' } },
@@ -23,7 +27,9 @@ const GRAPH = {
 }
 const apiMock = vi.hoisted(() => ({}))
 vi.mock('@/services/api', () => ({ default: apiMock }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '9' }, query: {} }), useRouter: () => ({ push: routerPush }), onBeforeRouteLeave: vi.fn() }))
+// The page's route: the workflow's id, and a link's ?run= (set per test).
+const routeMock = vi.hoisted(() => ({ params: { id: '00000000-0000-4000-8000-000000000009' }, query: {} }))
+vi.mock('vue-router', () => ({ useRoute: () => routeMock, useRouter: () => ({ push: routerPush }), onBeforeRouteLeave: vi.fn() }))
 vi.mock('@/composables/useHelpAssistant', () => ({ useHelpAssistant: () => ({ openAssistant: vi.fn() }) }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 const canvasApi = vi.hoisted(() => ({ addNote: vi.fn(() => true), focusNode: vi.fn(async () => true), select: vi.fn(), fit: vi.fn(), selectedIds: () => ({ nodeIds: [], edgeIds: [] }), focusedItem: () => null }))
@@ -40,6 +46,7 @@ const routerPush = vi.hoisted(() => vi.fn())
 
 let wrapper
 beforeEach(() => {
+  routeMock.query = {}
   Object.assign(apiMock, {
     get: vi.fn(async () => ({ data: { run_id: null } })),
     getWorkflowGraphBundle: vi.fn(async () => ({ data: { graph: JSON.parse(JSON.stringify(GRAPH)), all_graphs: [], scripts: [], agents: [] } })),
@@ -84,10 +91,10 @@ describe('the builder frame on the page', () => {
     expect(sw.checked).toBe(true)
     sw.click()
     await flushPromises()
-    expect(apiMock.saveWorkflowGraph).toHaveBeenLastCalledWith('9', { status: 'paused' })
+    expect(apiMock.saveWorkflowGraph).toHaveBeenLastCalledWith(WF, { status: 'paused' })
     q('.wfh-active input').click()
     await flushPromises()
-    expect(apiMock.saveWorkflowGraph).toHaveBeenLastCalledWith('9', { status: 'published' })
+    expect(apiMock.saveWorkflowGraph).toHaveBeenLastCalledWith(WF, { status: 'published' })
   })
 
   it('Copy puts the workflow JSON on the clipboard without the secret value', async () => {
@@ -120,7 +127,7 @@ describe('the builder frame on the page', () => {
     URL.revokeObjectURL = vi.fn()
     await mountPage()
     await menu('AADML workflow file')
-    expect(apiMock.exportWorkflowGraph).toHaveBeenCalledWith('9', 'aadml')
+    expect(apiMock.exportWorkflowGraph).toHaveBeenCalledWith(WF, 'aadml')
     expect(created).toHaveBeenCalledTimes(1)
   })
 
@@ -133,7 +140,7 @@ describe('the builder frame on the page', () => {
     button('Run').click()
     await flushPromises(); await nextTick(); await flushPromises()
     expect(notify.error).toHaveBeenCalledWith('This workflow has problems: fetch has no URL.')
-    expect(apiMock.validateWorkflowGraph).toHaveBeenCalledWith('9', expect.objectContaining({ nodes: expect.any(Array) }))
+    expect(apiMock.validateWorkflowGraph).toHaveBeenCalledWith(WF, expect.objectContaining({ nodes: expect.any(Array) }))
     expect(notify.error).toHaveBeenCalledWith('One step has a problem: they are marked on the canvas. Fix them, then publish.')
   })
 
@@ -143,7 +150,7 @@ describe('the builder frame on the page', () => {
     manual.graph.nodes[0] = { id: 'start', type: 'trigger.manual', position: { x: 0, y: 0 }, data: { inputs: [
       { key: 'task', type: 'text', default: '', required: true }, { key: 'note', type: 'text', default: '' }] } }
     apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: manual, all_graphs: [], scripts: [], agents: [] } }))
-    apiMock.runWorkflowGraph = vi.fn(async () => ({ data: { run_id: 31, status: 'queued' } }))
+    apiMock.runWorkflowGraph = vi.fn(async () => ({ data: { run_id: RUN, status: 'queued' } }))
     await mountPage()
     button('Run').click()
     await flushPromises(); await nextTick()
@@ -166,7 +173,7 @@ describe('the builder frame on the page', () => {
     expect(document.body.textContent).not.toContain('This input is required. Give it a value.')
     form.dispatchEvent(new Event('submit', { cancelable: true }))
     await flushPromises(); await nextTick()
-    expect(apiMock.runWorkflowGraph).toHaveBeenCalledWith('9', expect.objectContaining({ payload: { task: 'Fix the login bug', note: '' } }))
+    expect(apiMock.runWorkflowGraph).toHaveBeenCalledWith(WF, expect.objectContaining({ payload: { task: 'Fix the login bug', note: '' } }))
   })
 
   it("a failed Explain says the server's sentence, not its code", async () => {
@@ -183,7 +190,7 @@ describe('the builder frame on the page', () => {
     expect(canvasApi.addNote).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/))
     button('Explain the workflow').click()
     await flushPromises(); await nextTick()
-    expect(apiMock.explainWorkflowGraph).toHaveBeenCalledWith('9')
+    expect(apiMock.explainWorkflowGraph).toHaveBeenCalledWith(WF)
     expect(q('.stub-WfAgentBar').dataset.open).toBe('true')
     expect(q('.stub-WfAgentBar').dataset.explain).toBe('done')
   })
@@ -209,5 +216,26 @@ describe('the builder frame on the page', () => {
     await mountPage()
     wrapper.findComponent({ name: 'WfAgentBar' }).vm.$emit('ideas')
     expect(routerPush).toHaveBeenCalledWith({ name: 'dashboard-workflow-builder', query: { examples: '1' } })
+  })
+
+  // A link with ?run= opens that run in the console's Timeline (ADM-1339); the run is named by its UUID (ADM-1452).
+  it('the ?run= of a link opens that run in the Timeline', async () => {
+    routeMock.query = { run: RUN }
+    apiMock.getWorkflowGraphRun = vi.fn(async (id) => ({ data: { id, status: 'success', node_runs: [] } }))
+    await mountPage()
+    expect(apiMock.getWorkflowGraphRun).toHaveBeenCalledWith(RUN)
+    expect(consoleApi.showTab).toHaveBeenCalledWith('timeline')
+  })
+
+  it('a ?run= that is a number (a link from before ADM-1452) names no run: nothing is asked for or opened', async () => {
+    consoleApi.showTab.mockClear()
+    for (const run of ['31', '0', '-4', 'x']) {
+      routeMock.query = { run }
+      apiMock.getWorkflowGraphRun = vi.fn(async (id) => ({ data: { id, status: 'success', node_runs: [] } }))
+      await mountPage()
+      expect(apiMock.getWorkflowGraphRun).not.toHaveBeenCalled()
+      expect(consoleApi.showTab).not.toHaveBeenCalledWith('timeline')
+      wrapper.unmount(); wrapper = null
+    }
   })
 })

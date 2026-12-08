@@ -7,12 +7,14 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push }), RouterLink: { templa
 const api = vi.hoisted(() => ({
   getOnboardingStatus: vi.fn(() => Promise.resolve({ data: { done: {} } })),
   getCurrentUser: vi.fn(() => Promise.resolve({ data: { user: { first_name: 'Ada' } } })),
-  listAgentTemplates: vi.fn(() => Promise.resolve({ data: { templates: [{ id: 11, name: 'Researcher' }] } })),
+  listAgentTemplates: vi.fn(() => Promise.resolve({ data: { templates: [{ id: '00000000-0000-4000-8000-000000000011', name: 'Researcher' }] } })),
   createAgentFromTemplate: vi.fn(),
 }))
 vi.mock('../services/api', () => ({ default: api }))
 
 import GettingStarted from './GettingStarted.vue'
+
+const AGENT = '00000000-0000-4000-8000-000000000099'
 
 let wrapper
 beforeEach(() => vi.clearAllMocks())
@@ -30,8 +32,8 @@ describe('GettingStarted — Use template', () => {
     expect(api.createAgentFromTemplate).toHaveBeenCalledTimes(1)
     expect(btn.attributes('disabled')).toBeDefined()
     expect(btn.text()).toContain('Creating')
-    resolveCreate({ data: { id: 99 } })
+    resolveCreate({ data: { id: AGENT } })
     await flushPromises()
-    expect(push).toHaveBeenCalledWith('/dashboard/agents/99/editor')
+    expect(push).toHaveBeenCalledWith(`/dashboard/agents/${AGENT}/editor`)
   })
 })

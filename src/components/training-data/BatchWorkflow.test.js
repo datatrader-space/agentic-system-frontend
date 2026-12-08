@@ -7,8 +7,11 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sent = [];
+const BATCH = '00000000-0000-4000-8000-000000000005';
+const DESK_CHECK = '00000000-0000-4000-8000-000000000012';
+const DOOR_COUNT = '00000000-0000-4000-8000-000000000014';
 const state = { workflows: [], refuse: null, may: { start: true } };
-const ROW = { id: 5, project: { ref: 'p1', name: 'Office' }, model: null, workflow: { id: 12, name: 'Desk check', version: 3 },
+const ROW = { id: BATCH, project: { ref: 'p1', name: 'Office' }, model: null, workflow: { id: DESK_CHECK, name: 'Desk check', version: 3 },
   source: 'all', source_label: 'All photos', state: 'done', total: 4, done: 4, failed: 0, created_at: new Date().toISOString(),
   finished_at: new Date().toISOString(), by: 'Sajid', may: { download: true, cancel: false } };
 const PAGE = () => ({
@@ -49,7 +52,7 @@ describe('a batch answered by a workflow', () => {
   beforeEach(() => { sent.length = 0; state.workflows = []; state.refuse = null; state.may = { start: true }; document.body.innerHTML = ''; });
 
   it('where model batches are off, New batch still opens, "A model" is off with the reason, and a workflow can start', async () => {
-    state.workflows = [{ id: 12, name: 'Desk check', version: 3 }];
+    state.workflows = [{ id: DESK_CHECK, name: 'Desk check', version: 3 }];
     state.may = { start: true, models: false, models_reason: 'Batches run only where models are tried at no cost of their own.' };
     const w = await openDialog();
     expect(document.body.textContent).toContain('A workflow can still answer a batch');
@@ -68,24 +71,24 @@ describe('a batch answered by a workflow', () => {
   });
 
   it('a project with no model starts on "A workflow", and posts the workflow without a model', async () => {
-    state.workflows = [{ id: 12, name: 'Desk check', version: 3 }, { id: 14, name: 'Door count', version: 1 }];
+    state.workflows = [{ id: DESK_CHECK, name: 'Desk check', version: 3 }, { id: DOOR_COUNT, name: 'Door count', version: 1 }];
     const w = await openDialog();
     expect(w.find('[data-test="bt-by-workflow"]').element.checked).toBe(true);
     const select = w.find('[data-test="bt-workflow"]');
     expect(select.findAll('option').map(o => o.text())).toEqual(['Choose a workflow', 'Desk check v3', 'Door count v1']);
-    await select.setValue('14');
+    await select.setValue(DOOR_COUNT);
     expect(w.find('.bt-summary').text()).toContain('The workflow Door count v1 will look at all 40 photos of Office');
     expect(w.find('.bt-summary').text()).not.toContain('Try page');
     await w.find('form.bt-form').trigger('submit');
     await flushPromises();
     expect(sent).toHaveLength(1);
-    expect(sent[0].body).toEqual({ project: 'p1', workflow: 14, source: 'all' });
+    expect(sent[0].body).toEqual({ project: 'p1', workflow: DOOR_COUNT, source: 'all' });
     expect(sent[0].body).not.toHaveProperty('model');
     w.unmount();
   });
 
   it('shows the server\'s refusal of the workflow at its field, and a balance refusal above the buttons', async () => {
-    state.workflows = [{ id: 12, name: 'Desk check', version: 3 }];
+    state.workflows = [{ id: DESK_CHECK, name: 'Desk check', version: 3 }];
     state.refuse = Object.assign(new Error('This workflow is paused.'), { status: 400, field: 'workflow', serverCode: 'not_startable' });
     let w = await openDialog();
     await w.find('form.bt-form').trigger('submit');
@@ -115,8 +118,8 @@ describe('a batch answered by a workflow', () => {
   // ADM-1448 Phase 4: a workflow row that lists its frame Inputs shows them as fields and sends them; a row that does
   // not (the server's batch rows carry none yet) shows none and sends none, so the server's defaults run.
   it('a workflow with Inputs shows them with their defaults and sends inputs; one without sends none', async () => {
-    state.workflows = [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] },
-      { name: 'min', type: 'number', default: 2 }, { name: 'strict', type: 'boolean', default: true }] }, { id: 14, name: 'Door count', version: 1 }];
+    state.workflows = [{ id: DESK_CHECK, name: 'Desk check', version: 3, inputs: [{ name: 'classes', type: 'list', default: ['person'] },
+      { name: 'min', type: 'number', default: 2 }, { name: 'strict', type: 'boolean', default: true }] }, { id: DOOR_COUNT, name: 'Door count', version: 1 }];
     const w = await openDialog();
     expect(w.find('#bt-input-classes').element.value).toBe('person');
     expect(w.find('#bt-input-min').attributes('type')).toBe('number');
@@ -125,19 +128,19 @@ describe('a batch answered by a workflow', () => {
     await w.find('#bt-input-strict').setValue(false);
     await w.find('form.bt-form').trigger('submit');
     await flushPromises();
-    expect(sent[0].body).toEqual({ project: 'p1', workflow: 12, source: 'all', inputs: { classes: ['car', 'bus'], min: 2, strict: false } });
+    expect(sent[0].body).toEqual({ project: 'p1', workflow: DESK_CHECK, source: 'all', inputs: { classes: ['car', 'bus'], min: 2, strict: false } });
     await w.findAll('button').find(b => b.text().includes('New batch')).trigger('click');
     await flushPromises();
-    await w.find('[data-test="bt-workflow"]').setValue('14');
+    await w.find('[data-test="bt-workflow"]').setValue(DOOR_COUNT);
     expect(w.find('[data-test="frame-inputs"]').exists()).toBe(false);
     await w.find('form.bt-form').trigger('submit');
     await flushPromises();
-    expect(sent[1].body).toEqual({ project: 'p1', workflow: 14, source: 'all' });
+    expect(sent[1].body).toEqual({ project: 'p1', workflow: DOOR_COUNT, source: 'all' });
     w.unmount();
   });
 
   it('an input that cannot be sent is said at its field, and the server refusal of the inputs under them', async () => {
-    state.workflows = [{ id: 12, name: 'Desk check', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
+    state.workflows = [{ id: DESK_CHECK, name: 'Desk check', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
     state.refuse = Object.assign(new Error('note is too long.'), { status: 400, field: 'inputs' });
     const w = await openDialog();
     await w.find('#bt-input-note').setValue('x'.repeat(2001));

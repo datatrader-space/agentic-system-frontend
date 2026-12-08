@@ -17,7 +17,7 @@ vi.mock('../services/api', () => {
   const api = new Proxy(calls, {
     get(t, k) {
       if (k === 'listProjects') {
-        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: 14, system_id: 5, name: 'shop', phase: 'ready' }] } })))
+        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: REPO, system_id: SYSTEM, name: 'shop', phase: 'ready' }] } })))
       }
       return (t[k] ||= vi.fn(() => Promise.resolve({ data: {} })))
     },
@@ -27,11 +27,13 @@ vi.mock('../services/api', () => {
 
 import LetsCode from './LetsCode.vue'
 import { setActivePinia, createPinia } from 'pinia'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 let narrow = false
 beforeEach(() => {
   setActivePinia(createPinia())
-  route.query = { project: '14' }
+  route.query = { project: REPO }
   replace.mockClear()
   try { localStorage.clear() } catch { /* */ }
   window.matchMedia = vi.fn((q) => ({ matches: narrow && q.includes('640'), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
@@ -91,7 +93,7 @@ describe('the phone view or the full editor', () => {
   })
 
   it('?view=light names the light view for a visit, on any screen', async () => {
-    route.query = { project: '14', view: 'light' }
+    route.query = { project: REPO, view: 'light' }
     const w = mountPage()
     await flushPromises()
     expect(w.find('.light-stub').exists()).toBe(true)

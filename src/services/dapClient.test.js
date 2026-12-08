@@ -2,6 +2,7 @@
 // session, events and the adapter's reverse requests, AADML's status frames, and a closed socket failing what waits.
 import { describe, it, expect } from 'vitest'
 import { DapConnection, dapSocketUrl } from './dapClient'
+const REPO = '00000000-0000-4000-8000-000000000004'
 
 class FakeWS {
   constructor(url) { this.url = url; this.sent = []; FakeWS.last = this }
@@ -12,16 +13,16 @@ class FakeWS {
 
 function open() {
   const states = []
-  const c = new DapConnection({ url: 'wss://x/ws/lets-code/4/dap/python/', WebSocketImpl: FakeWS, onStatus: (s) => states.push(s.state) })
+  const c = new DapConnection({ url: `wss://x/ws/lets-code/${REPO}/dap/python/`, WebSocketImpl: FakeWS, onStatus: (s) => states.push(s.state) })
   c.open()
   return { c, ws: FakeWS.last, states }
 }
 
 describe('dapClient', () => {
   it('the socket address is this site\'s, for the adapter', () => {
-    expect(dapSocketUrl(4, 'node', { protocol: 'https:', host: 'aadml.com' }, {})).toBe('wss://aadml.com/ws/lets-code/4/dap/node/')
-    expect(dapSocketUrl(4, 'python', { protocol: 'http:', host: 'localhost:5173' }, { VITE_WS_HOST: 'localhost:8001' }))
-      .toBe('ws://localhost:8001/ws/lets-code/4/dap/python/')
+    expect(dapSocketUrl(REPO, 'node', { protocol: 'https:', host: 'aadml.com' }, {})).toBe(`wss://aadml.com/ws/lets-code/${REPO}/dap/node/`)
+    expect(dapSocketUrl(REPO, 'python', { protocol: 'http:', host: 'localhost:5173' }, { VITE_WS_HOST: 'localhost:8001' }))
+      .toBe(`ws://localhost:8001/ws/lets-code/${REPO}/dap/python/`)
   })
 
   it('nothing is sent before ready; a request then goes as {s, m} and its response answers it', async () => {

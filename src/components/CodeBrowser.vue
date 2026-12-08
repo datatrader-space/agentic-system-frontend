@@ -586,11 +586,11 @@ function iconColor(file) {
 
 const props = defineProps({
   repositoryId: {
-    type: Number,
+    type: String,
     required: true
   },
   systemId: {
-    type: Number,
+    type: String,
     required: true
   },
   // Opt-in editing (Let's Code IDE). Default false → existing usages stay read-only.

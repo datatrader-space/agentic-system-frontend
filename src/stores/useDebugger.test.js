@@ -11,6 +11,8 @@ import { DapConnection } from '@/services/dapClient'
 import { createDebugger, adapterFor, parseJsonc, configurations, sourceBreakpoint } from './useDebugger'
 
 const ROOT = '/home/northrays/workspace/repo-4'
+const SYSTEM = '00000000-0000-4000-8000-000000000002'
+const REPO = '00000000-0000-4000-8000-000000000004'
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); await nextTick() }
 
 describe('what can be started', () => {
@@ -104,7 +106,7 @@ function editor() {
 }
 
 function make(storage = memory()) {
-  const dbg = createDebugger({ systemId: 2, repoId: 4, storage, urlFor: (repo, adapter) => `wss://aadml.test/ws/lets-code/${repo}/dap/${adapter}/`,
+  const dbg = createDebugger({ systemId: SYSTEM, repoId: REPO, storage, urlFor: (repo, adapter) => `wss://aadml.test/ws/lets-code/${repo}/dap/${adapter}/`,
     Connection: class extends DapConnection { constructor(o) { super({ ...o, WebSocketImpl: FakeWS }) } } })
   return { dbg, storage }
 }
@@ -128,7 +130,7 @@ describe('breakpoints', () => {
     e.listeners.mouse({ target: { type: 6, position: { lineNumber: 5 } } })       // the text, not the gutter
     expect(dbg.breakpointList.value).toEqual([{ path: 'calc.py', line: 4, condition: '', hitCondition: '', logMessage: '', verified: null }])
     // What a session said about it (verified, its ids) is not kept for the next visit.
-    expect(JSON.parse(storage.m.get('lc-breakpoints:4'))).toEqual({ 'calc.py': [{ line: 4, condition: '', hitCondition: '', logMessage: '' }] })
+    expect(JSON.parse(storage.m.get(`lc-breakpoints:${REPO}`))).toEqual({ 'calc.py': [{ line: 4, condition: '', hitCondition: '', logMessage: '' }] })
     const deco = e.collection.set.mock.calls.at(-1)?.[0] || e.ed.createDecorationsCollection.mock.calls.at(-1)[0]
     expect(deco.map((d) => d.options.glyphMarginClassName)).toEqual(['lc-bp'])
     dbg.updateBreakpoint('calc.py', 4, { condition: 'p > 2' })
@@ -160,7 +162,7 @@ describe('a debug session', () => {
     expect(dbg.configs.value.map((c) => c.id)).toEqual(['file'])
     dbg.start()
     const ws = FakeWS.made.at(-1)
-    expect(ws.url).toMatch(/\/ws\/lets-code\/4\/dap\/python\/$/)
+    expect(ws.url).toBe(`wss://aadml.test/ws/lets-code/${REPO}/dap/python/`)
     ws.status({ state: 'ready', root: ROOT })
     await flush()
     return ws
@@ -297,7 +299,7 @@ describe('a debug session', () => {
     expect(e.collection.set.mock.calls.at(-1)[0][0].options.glyphMarginClassName).toBe('lc-bp')
     ws.event(1, 'breakpoint', { reason: 'changed', breakpoint: { id: 1, verified: false } })  // the parent: still placed
     expect(dbg.breakpointList.value[0].verified).toBe(true)
-    expect(storage.m.get('lc-breakpoints:4')).not.toMatch(/verified|placed|ids/)
+    expect(storage.m.get(`lc-breakpoints:${REPO}`)).not.toMatch(/verified|placed|ids/)
     // A new session starts from nothing known: its ids start again from 1.
     dbg.restart()
     expect(dbg.breakpointList.value[0].verified).toBeNull()
@@ -341,7 +343,7 @@ describe('a debug session', () => {
       : Promise.resolve({ data: { content: '{ // mine\n "configurations": [{ "type": "node", "name": "Server", "program": "${workspaceFolder}/s.js" },] }' } })))
     const { dbg } = make()
     await dbg.loadConfigs('README.md')
-    expect(api.getFileContent.mock.calls.map((c) => c.slice(0, 3))).toEqual([[2, 4, 'package.json'], [2, 4, '.vscode/launch.json']])
+    expect(api.getFileContent.mock.calls.map((c) => c.slice(0, 3))).toEqual([[SYSTEM, REPO, 'package.json'], [SYSTEM, REPO, '.vscode/launch.json']])
     expect(dbg.configs.value.map((c) => c.label)).toEqual(['npm run dev', 'npm run test', 'Server (launch.json)'])
     expect(dbg.selectedConfig.value).toBe('npm:dev')
   })

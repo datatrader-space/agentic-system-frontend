@@ -27,6 +27,8 @@ import { confirm } from '@/composables/useConfirm'
 import { projectCache } from '@/services/projectCache'
 import { useEditorSettings, _reloadEditorSettings } from '@/composables/useEditorSettings'
 import { LANGUAGE_SERVERS } from '@/stores/useLanguageServers'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const SHA1 = '1'.repeat(64)
 const SHA2 = '2'.repeat(64)
@@ -50,7 +52,7 @@ async function browser({ provide = true } = {}) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: {
       stubs: { Icon: true, RouterLink: RouterLinkStub, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } },
       provide: provide ? { [LANGUAGE_SERVERS]: languages } : {},
@@ -228,7 +230,7 @@ describe('markdown preview', () => {
       await w.find('[data-test="cb-md-preview"]').trigger('click')
       await flushPromises()
       const imgs = w.findAll('[data-test="cb-md-render"] img')
-      expect(api.getFileImage).toHaveBeenCalledWith(5, 4, 'docs/img/shot.png')        // resolved from the file's folder
+      expect(api.getFileImage).toHaveBeenCalledWith(SYSTEM, REPO, 'docs/img/shot.png')        // resolved from the file's folder
       expect(api.getFileImage).toHaveBeenCalledTimes(1)                                // a web address is not read
       expect(imgs[0].attributes('src')).toBe('blob:pic-1')
       expect(imgs[1].attributes('src')).toBe('https://example.com/a.png')
@@ -254,7 +256,7 @@ describe('markdown preview', () => {
     expect(w.find('.monaco-stub').isVisible()).toBe(false)                           // kept mounted under the preview
     await w.find('[data-test="cb-md-render"] a[href="docs/setup.md"]').trigger('click')
     await flushPromises()
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'docs/setup.md')
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'docs/setup.md')
     expect(st.activeTab.path).toBe('docs/setup.md')
   })
 
@@ -322,7 +324,7 @@ describe('autosave (off unless chosen)', () => {
     expect(api.saveFileContent).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(200)
     expect(api.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(api.saveFileContent.mock.calls[0]).toEqual([5, 4, 'app.py', 'x=4', SHA1])
+    expect(api.saveFileContent.mock.calls[0]).toEqual([SYSTEM, REPO, 'app.py', 'x=4', SHA1])
     expect(notify.success).not.toHaveBeenCalled()
     expect(st.isDirty(fileTab(st, 'app.py'))).toBe(false)
   })
@@ -345,7 +347,7 @@ describe('autosave (off unless chosen)', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(api.saveFileContent).toHaveBeenCalledTimes(1)                     // held
     await st.saveActive()                                                    // the person saves: it names the version seen
-    expect(api.saveFileContent.mock.calls.at(-1)).toEqual([5, 4, 'app.py', 'mine, more', SHA3])
+    expect(api.saveFileContent.mock.calls.at(-1)).toEqual([SYSTEM, REPO, 'app.py', 'mine, more', SHA3])
     st.onEditorChange('again')
     await vi.advanceTimersByTimeAsync(1100)
     expect(api.saveFileContent).toHaveBeenCalledTimes(3)                     // autosave goes on again
@@ -363,7 +365,7 @@ describe('autosave (off unless chosen)', () => {
     expect(api.saveFileContent).not.toHaveBeenCalled()                      // still in its editor
     st.showFile(fileTab(st, 'README.md').id)
     await flushPromises()
-    expect(api.saveFileContent).toHaveBeenCalledWith(5, 4, 'app.py', 'x=9', SHA1)
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py', 'x=9', SHA1)
   })
 })
 

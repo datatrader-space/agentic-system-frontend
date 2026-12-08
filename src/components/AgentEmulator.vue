@@ -276,6 +276,7 @@ import VoiceReply from './chat/VoiceReply.vue'
 import { voiceReplyFromFrame } from '../utils/voiceNotes'
 import { stopReasonBadge } from '../composables/stopReason'
 import { enhanceChatMedia } from '../utils/chatMedia'
+import { storedPublicId } from '../utils/publicId'
 
 const props = defineProps({
   agentId: { type: [Number, String], default: null },
@@ -1019,8 +1020,12 @@ async function restore() {
   error.value = ''
   busy.value = false
   const k = convKey()
-  const savedId = k ? localStorage.getItem(k) : null
+  // A conversation kept from before ADM-1452 is named by a number, which names nothing now: dropped, never sent.
+  const kept = k ? localStorage.getItem(k) : null
+  const savedId = storedPublicId(kept)
+  if (kept && !savedId) clearSavedConv()
   if (savedId) {
+
     conversationId.value = savedId
     const ok = await loadHistory(savedId)
     // Unmounted, or superseded by a newer restore (another agent), while the history loaded.

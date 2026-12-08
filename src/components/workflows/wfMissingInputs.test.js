@@ -16,6 +16,13 @@ const INPUTS = {
   JIRA_GET_ISSUE: [{ name: 'path.issueIdOrKey', type: 'string', required: true, wrapper: 'path' }],
 }
 const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn(), getWorkflowConnections: vi.fn() }))
+// The workflow, the agent, the Jira service, the knowledge bases and the MCP server are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000042'
+const AGENT = '00000000-0000-4000-8000-000000000004'
+const JIRA_SERVICE = '00000000-0000-4000-8000-000000000007'
+const KB_HANDBOOK = '00000000-0000-4000-8000-000000000003'
+const KB_OLD = '00000000-0000-4000-8000-000000000009'
+const SHOP_SERVER = '00000000-0000-4000-8000-000000000005'
 vi.mock('@/services/api', () => ({ default: api }))
 
 beforeEach(() => {
@@ -45,7 +52,7 @@ describe('precheckMissing', () => {
     const nodes = [
       tool('v1', 'GENERATE_VIDEO', { prompt: '{{nodes.a.output.prompt}}' }),
       tool('v2', 'GENERATE_VIDEO', { prompt: 'a cat', model: 'veo-3' }),
-      tool('v3', 'GENERATE_VIDEO', { prompt: 'a cat' }, { agent_id: 4 }),
+      tool('v3', 'GENERATE_VIDEO', { prompt: 'a cat' }, { agent_id: AGENT }),
       tool('j1', 'JIRA_GET_ISSUE', { issueIdOrKey: 'A-1' }),        // not nested: the tool reads path.issueIdOrKey
       tool('off', 'GENERATE_VIDEO', {}, { disabled: true }),          // a step turned off does not run
     ]
@@ -76,16 +83,16 @@ describe('precheckMissing', () => {
 })
 
 describe('an app step that is not connected (ADM-1471 C)', () => {
-  const jira = { app: { key: 'remote.7', name: 'Jira', kind: 'service' }, state: 'not_connected', connect: { service_id: 7, auth: 'oauth' }, message: 'Jira is not connected.' }
+  const jira = { app: { key: `remote.${JIRA_SERVICE}`, name: 'Jira', kind: 'service' }, state: 'not_connected', connect: { service_id: JIRA_SERVICE, auth: 'oauth' }, message: 'Jira is not connected.' }
 
   it('is in the same list as a missing input, marked on its card and named before a run or a publish', async () => {
     const appFinding = { node_id: 'j', path: 'nodes.j.data.tool', code: NOT_CONNECTED, message: 'Jira is not connected.' }
     expect(missingFromResponse({ error: 'missing_inputs', errors: [appFinding, finding('v', 'prompt')] })).toHaveLength(2)
     expect(issueMap([appFinding])).toEqual({ j: 'Jira is not connected.' })
-    setConnectionsGraph('42')
+    setConnectionsGraph(GRAPH)
     api.getWorkflowConnections.mockResolvedValue({ data: { refs: { JIRA_GET_ISSUE: jira } } })
     const found = await precheckMissing({ nodes: [tool('j', 'JIRA_GET_ISSUE', { path: { issueIdOrKey: 'A-1' } })] })
-    expect(found.map((e) => [e.node_id, e.code, e.service_id])).toEqual([['j', NOT_CONNECTED, 7]])
+    expect(found.map((e) => [e.node_id, e.code, e.service_id])).toEqual([['j', NOT_CONNECTED, JIRA_SERVICE]])
     expect(stillMissing(found, [tool('j', 'JIRA_GET_ISSUE', {})])).toHaveLength(1)
     expect(stillMissing(found, [])).toHaveLength(0)
   })
@@ -139,11 +146,11 @@ describe("an AI Agent's knowledge base, database or MCP server Tool node (ADM-14
   const res = (id, data) => ({ id, type: 'ai.tool', position: { x: 0, y: 0 }, data: { label: id, ...data } })
   const plug = (source) => ({ id: `p_${source}`, source, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' })
   const nodes = [agent,
-    res('kb', { tool_type: 'kb', kb_ids: [3, 9], kb_names: ['Handbook', 'Old'] }),
+    res('kb', { tool_type: 'kb', kb_ids: [KB_HANDBOOK, KB_OLD], kb_names: ['Handbook', 'Old'] }),
     res('db', { tool_type: 'database', connection_id: 'c1', connection_name: 'Orders DB', tables: ['users', 'sales.orders'], allow_writes: false }),
-    res('srv', { tool_type: 'mcp_server', server_id: 5, server_name: 'Shop', tools: ['list_orders', 'gone_tool'] })]
+    res('srv', { tool_type: 'mcp_server', server_id: SHOP_SERVER, server_name: 'Shop', tools: ['list_orders', 'gone_tool'] })]
   const errors = [
-    { node_id: 'kb', path: 'nodes.kb.data.kb_ids', code: 'kb.unknown', kb_id: 9, message: 'Knowledge base 9 is not one you can use.' },
+    { node_id: 'kb', path: 'nodes.kb.data.kb_ids', code: 'kb.unknown', kb_id: KB_OLD, message: 'The knowledge base Old is not one you can use.' },
     { node_id: 'db', path: 'nodes.db.data.connection_id', code: 'database.unknown_connection', message: 'The connection is gone.' },
     { node_id: 'db', path: 'nodes.db.data.tables', code: 'database.unknown_table', table: 'sales.orders', message: 'sales.orders is not in the database.' },
     { node_id: 'db', path: 'nodes.db.data.tables', code: 'database.unknown_table', table: 'users', message: 'users is not in the database.' },
@@ -155,12 +162,12 @@ describe("an AI Agent's knowledge base, database or MCP server Tool node (ADM-14
     expect(missingFromResponse({ error: 'missing_inputs', errors })).toHaveLength(6)
     expect(issueMap(errors).db).toBe('The connection is gone. sales.orders is not in the database. users is not in the database.')
     expect(new Set(errors.map(findingKey)).size).toBe(6)
-    expect(errors.map(resourceLabel)).toEqual(['Knowledge base 9', 'Database connection', 'Table sales.orders', 'Table users', 'MCP server', 'Tool gone_tool'])
+    expect(errors.map(resourceLabel)).toEqual([`Knowledge base ${KB_OLD}`, 'Database connection', 'Table sales.orders', 'Table users', 'MCP server', 'Tool gone_tool'])
   })
 
   it('a finding holds while the node still names that choice', () => {
     expect(stillMissing(errors, nodes.slice(1))).toHaveLength(6)
-    const changed = [res('kb', { tool_type: 'kb', kb_ids: [3] }), res('db', { tool_type: 'database', connection_id: 'c1', tables: ['users'] }),
+    const changed = [res('kb', { tool_type: 'kb', kb_ids: [KB_HANDBOOK] }), res('db', { tool_type: 'database', connection_id: 'c1', tables: ['users'] }),
       res('srv', { tool_type: 'mcp_server', server_id: null, tools: 'all' })]
     expect(stillMissing(errors, changed).map((e) => [e.node_id, e.code])).toEqual([
       ['db', 'database.unknown_connection'], ['db', 'database.unknown_table']])
@@ -182,7 +189,7 @@ describe("an AI Agent's knowledge base, database or MCP server Tool node (ADM-14
     expect(dialog.textContent).toContain('2 steps need another choice')
     expect(dialog.querySelector('ul').getAttribute('aria-label')).toBe('3 choices to change')
     const rows = [...dialog.querySelectorAll('li')]
-    expect(rows.map((r) => r.querySelector('.wfb-missing__input').textContent)).toEqual(['Knowledge base 9', 'Database connection', 'Table sales.orders'])
+    expect(rows.map((r) => r.querySelector('.wfb-missing__input').textContent)).toEqual([`Knowledge base ${KB_OLD}`, 'Database connection', 'Table sales.orders'])
     rows[2].querySelector('button[aria-label="Go to step db"]').click()
     expect(w.emitted('go')).toEqual([['db']])
     w.unmount()

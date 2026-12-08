@@ -20,20 +20,30 @@ const { default: NodeSettings } = await import('./NodeSettings.vue')
 const { editorHarness } = await import('../wfNodeModal.testHarness')
 const { resetCameraLists } = await import('./cameraLists')
 const { wfDefaultData } = await import('@/config/wfNodeDefinitions')
+const { alertMembers, toggleMember } = await import('./cameraSteps')
+
+// The ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const WS = '00000000-0000-4000-8000-000000000007'
+const WS_OTHER = '00000000-0000-4000-8000-000000000009'
+const GATE = '00000000-0000-4000-8000-000000000003'
+const SIREN = '00000000-0000-4000-8000-000000000021'
+const OUR_SYSTEM = '00000000-0000-4000-8000-000000000022'
+const AYESHA = '00000000-0000-4000-8000-000000000005'
+const BILAL = '00000000-0000-4000-8000-000000000006'
 
 let wrapper
 beforeEach(() => {
   resetCameraLists()
-  localStorage.setItem('activeWorkspaceId', '7')
-  api.getWorkspaceCameras.mockReset().mockResolvedValue({ data: { sources: [{ id: 3, name: 'Gate', thumbnail: 'https://bucket.example/g.jpg' }] } })
+  localStorage.setItem('activeWorkspaceId', WS)
+  api.getWorkspaceCameras.mockReset().mockResolvedValue({ data: { sources: [{ id: GATE, name: 'Gate', thumbnail: 'https://bucket.example/g.jpg' }] } })
   api.getCameraZones.mockReset().mockResolvedValue({ data: { zones: [] } })
   api.getCameraEndpoints.mockReset().mockResolvedValue({ data: { endpoints: [
-    { id: 21, kind: 'device', name: 'Gate siren', active: true },
-    { id: 22, kind: 'webhook', name: 'Our system', active: true },
+    { id: SIREN, kind: 'device', name: 'Gate siren', active: true },
+    { id: OUR_SYSTEM, kind: 'webhook', name: 'Our system', active: true },
   ] } })
   api.getWorkspacePeople.mockReset().mockResolvedValue({ data: { people: [
-    { id: 5, name: 'Ayesha', email: 'ayesha@example.com', you: true },
-    { id: 6, name: 'Bilal', email: 'bilal@example.com', you: false },
+    { id: AYESHA, name: 'Ayesha', email: 'ayesha@example.com', you: true },
+    { id: BILAL, name: 'Bilal', email: 'bilal@example.com', you: false },
   ] } })
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null; localStorage.clear(); document.body.innerHTML = '' })
@@ -173,32 +183,66 @@ describe('Alert people: who, critical, message', () => {
     await bilal.setValue(true)
     await ayesha.setValue(true)
     await bilal.setValue(false)
-    expect(saved(ctx)).toEqual({ who: 'members', members: '5', critical: false, message: '' })
+    expect(saved(ctx)).toEqual({ who: 'members', members: AYESHA, critical: false, message: '' })
   })
 
   it('a workflow of another workspace offers none of the active workspace\'s people', async () => {
-    mountStep('action.alert', { data: { who: 'members', members: '', critical: false, message: '' }, workspace: 9 })
+    mountStep('action.alert', { data: { who: 'members', members: '', critical: false, message: '' }, workspace: WS_OTHER })
     await flushPromises()
     expect(api.getWorkspacePeople).not.toHaveBeenCalled()
     expect(wrapper.findAll('label.alr-row')).toHaveLength(0)
     expect(wrapper.text()).toContain('This workflow is in another workspace.')
   })
+
+  it('a person saved by a number (from before ADM-1452) names nobody: not ticked, not shown, never written back', async () => {
+    const ctx = mountStep('action.alert', { data: { who: 'members', members: '5, 9', critical: false, message: '' } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Tick at least one person.')
+    expect(wrapper.findAll('label.alr-row input:checked')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('Unknown person')
+    await wrapper.findAll('label.alr-row').find((l) => l.text().includes('Bilal')).get('input').setValue(true)
+    expect(saved(ctx).members).toBe(BILAL)
+  })
+
+  it('a ticked person who left the workspace stays listed by a generic word, never by their id', async () => {
+    const GONE = '00000000-0000-4000-8000-000000000099'
+    mountStep('action.alert', { data: { who: 'members', members: GONE, critical: false, message: '' } })
+    await flushPromises()
+    const gone = wrapper.findAll('label.alr-row').find((l) => l.text().includes('Unknown person'))
+    expect(gone.text()).toContain('No longer in this workspace')
+    expect(gone.text()).not.toContain(GONE)
+  })
+})
+
+describe('alertMembers / toggleMember: user UUIDs only', () => {
+  it('reads the UUIDs of the members text, once each, lower-cased', () => {
+    expect(alertMembers(`${AYESHA}, ${BILAL.toUpperCase()} , ${AYESHA}`)).toEqual([AYESHA, BILAL])
+    expect(alertMembers('')).toEqual([])
+    expect(alertMembers(null)).toEqual([])
+  })
+
+  it('drops a number (an old member id names nobody) and junk', () => {
+    expect(alertMembers('5, 9')).toEqual([])
+    expect(alertMembers(`5, ${BILAL}, x, -3`)).toEqual([BILAL])
+    expect(toggleMember('5, 9', AYESHA, true)).toBe(AYESHA)
+    expect(toggleMember(`5, ${AYESHA}, ${BILAL}`, AYESHA, false)).toBe(BILAL)
+  })
 })
 
 describe('Camera device: endpoint, payload', () => {
-  it('offers the workspace\'s device actions only and writes the endpoint id as a number', async () => {
-    const ctx = mountStep('action.camera_device', { workspace: 7 })
+  it('offers the workspace\'s device actions only and writes the endpoint id as its UUID', async () => {
+    const ctx = mountStep('action.camera_device', { workspace: WS })
     await flushPromises()
     expect(api.getCameraEndpoints).toHaveBeenCalledTimes(1)
     const options = wrapper.findAll('select[id$="-dev"] option').map((o) => o.text())
     expect(options).toEqual(['Choose a device', 'Gate siren'])            // a webhook is not a device
-    await wrapper.get('select[id$="-dev"]').setValue('21')
+    await wrapper.get('select[id$="-dev"]').setValue(SIREN)
     await wrapper.get('textarea').setValue('{"relay": 1}')
-    expect(saved(ctx)).toEqual({ endpoint: 21, payload: '{"relay": 1}' })
+    expect(saved(ctx)).toEqual({ endpoint: SIREN, payload: '{"relay": 1}' })
   })
 
   it('a workflow of another workspace reads none of the active workspace\'s devices', async () => {
-    mountStep('action.camera_device', { workspace: 9 })
+    mountStep('action.camera_device', { workspace: WS_OTHER })
     await flushPromises()
     expect(api.getCameraEndpoints).not.toHaveBeenCalled()
     expect(wrapper.get('select[id$="-dev"]').element.disabled).toBe(true)

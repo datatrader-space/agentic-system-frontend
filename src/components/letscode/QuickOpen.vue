@@ -29,8 +29,8 @@ import FileResultList from './FileResultList.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  systemId: { type: Number, required: true },
-  repoId: { type: Number, required: true },
+  systemId: { type: String, required: true },
+  repoId: { type: String, required: true },
 })
 const emit = defineEmits(['close', 'pick'])
 const { theme: ideTheme } = useIdeTheme()

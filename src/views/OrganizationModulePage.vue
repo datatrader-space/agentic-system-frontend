@@ -672,7 +672,8 @@ async function loadModule() {
       }))
       // The five agents that cost the most, most first.
       opportunities.value = Object.entries(byAgent).sort(([, a], [, b]) => Number(b.cost || 0) - Number(a.cost || 0))
-        .slice(0, 5).map(([id, v]) => ({ name: `Agent ${id}`, value: usd(v.cost) }))
+        .slice(0, 5).map(([, v]) => ({ name: v.name || v.agent_name || 'Unnamed agent', value: usd(v.cost) }))
+
       if (key === 'budgets-finance') {
         liveMetrics.value = [
           { label: 'Current Spend', value: usd(m.current_spend), change: '', tone: '' },

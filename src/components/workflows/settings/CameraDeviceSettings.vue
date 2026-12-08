@@ -51,7 +51,8 @@ const help = computed(() => (list.value.items && !deviceEndpoints(list.value.ite
   : 'A device action of this workspace: a siren, a light, a relay or a gate.'))
 const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
 
-function choose(value) { editor.set('endpoint', value === '' ? null : Number(value)) }
+function choose(value) { editor.set('endpoint', value === '' ? null : String(value)) }   // the endpoint's UUID (ADM-1452)
+
 onMounted(() => { if (!foreign.value) loadEndpoints() })
 </script>
 

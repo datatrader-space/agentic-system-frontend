@@ -27,7 +27,7 @@ import { terminalShortcut } from './terminalKeys'
 
 const props = defineProps({
   mode: { type: String, default: 'shell' },          // 'shell' | 'agent'
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   n: { type: Number, default: 1 },
   entries: { type: Array, default: () => [] },      // agent mode: [{command, output, ok, exit_code, elapsed_s, ...}]
   active: { type: Boolean, default: true },

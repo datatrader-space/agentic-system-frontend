@@ -5,6 +5,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
 const removed = [];
+const MACHINE = '00000000-0000-4000-8000-000000000003';
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   const actual = await real();
   return {
@@ -18,7 +19,7 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
 vi.mock('../../../training-data/src/api/machines.js', async (real) => ({
   ...(await real()),
   machinesApi: {
-    list: vi.fn(async () => ({ machines: removed.length ? [] : [{ id: 3, name: 'cd2ccc296f7f', state: 'online', agent_version: '1.7.0' }],
+    list: vi.fn(async () => ({ machines: removed.length ? [] : [{ id: MACHINE, name: 'cd2ccc296f7f', state: 'online', agent_version: '1.7.0' }],
       available: true, may_manage: true })),
     remove: vi.fn(async id => { removed.push(id); return {}; }),
   },
@@ -40,6 +41,6 @@ describe('the Machines card', () => {
     expect(removed).toEqual([]);                                     // nothing before it is confirmed
     await w.findAll('button').find(b => b.text().includes('Remove machine')).trigger('click');
     await flushPromises();
-    expect(removed.map(String)).toEqual(['3']);
+    expect(removed.map(String)).toEqual([MACHINE]);
   });
 });

@@ -15,6 +15,8 @@ import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import ContentSearch from './ContentSearch.vue'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const SHA = 'a'.repeat(64)
 const piece = (before, word, repl, after) => [{ text: before }, { text: word, del: true }, { text: repl, ins: true }, { text: after }]
@@ -32,7 +34,7 @@ const ANSWER = () => ({ data: {
 
 let w
 async function mountSearch(props = {}) {
-  w = mount(ContentSearch, { props: { systemId: 5, repoId: 4, ...props }, global: { stubs: { Icon: true } } })
+  w = mount(ContentSearch, { props: { systemId: SYSTEM, repoId: REPO, ...props }, global: { stubs: { Icon: true } } })
   await w.find('button[aria-label="Toggle Replace"]').trigger('click')
   await w.find('input[aria-label="Replace"]').setValue('cost')
   await w.find('.cs-input').setValue('price')
@@ -51,7 +53,7 @@ beforeEach(() => {
 describe('Replace in the Search panel', () => {
   it('asks for previews with the Replace text and shows what goes and what comes', async () => {
     await mountSearch()
-    expect(api.searchRepositoryContents).toHaveBeenLastCalledWith(5, 4, expect.objectContaining({ q: 'price', replace: 'cost' }))
+    expect(api.searchRepositoryContents).toHaveBeenLastCalledWith(SYSTEM, REPO, expect.objectContaining({ q: 'price', replace: 'cost' }))
     expect(w.findAll('.cs-del').map((e) => e.text())).toEqual(['price', 'price', 'price'])
     expect(w.findAll('.cs-ins').map((e) => e.text())).toEqual(['cost', 'cost', 'cost'])
     expect(w.find('.cs-hidden').text()).toContain('never replaced')
@@ -63,7 +65,7 @@ describe('Replace in the Search panel', () => {
     await mountSearch()
     await w.find('button[aria-label="Replace line 2 of src/app.py"]').trigger('click')
     await flushPromises()
-    expect(api.replaceRepositoryContents).toHaveBeenCalledWith(5, 4, expect.objectContaining({
+    expect(api.replaceRepositoryContents).toHaveBeenCalledWith(SYSTEM, REPO, expect.objectContaining({
       q: 'price', replace: 'cost', matchCase: false,
       files: [{ path: 'src/app.py', sha: SHA, lines: [{ line: 2, text: 'x = price * 2' }] }],
     }))
@@ -151,6 +153,6 @@ describe('Replace in the Search panel', () => {
     await exc.setValue('node_modules')
     await inc.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.searchRepositoryContents).toHaveBeenLastCalledWith(5, 4, expect.objectContaining({ include: '*.ts, src', exclude: 'node_modules' }))
+    expect(api.searchRepositoryContents).toHaveBeenLastCalledWith(SYSTEM, REPO, expect.objectContaining({ include: '*.ts, src', exclude: 'node_modules' }))
   })
 })

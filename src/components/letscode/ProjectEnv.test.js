@@ -14,12 +14,13 @@ vi.mock('@/composables/useConfirm', () => ({ confirm }))
 
 import ProjectEnv from './ProjectEnv.vue'
 import { checkEnvKey, parseDotEnv } from '@/utils/projectEnv'
+const REPO = '00000000-0000-4000-8000-000000000014'
 
 const VARS = [{ key: 'API_URL', updated_at: '2026-11-11T10:00:00Z' }, { key: 'DB_URL', updated_at: '2026-11-10T09:00:00Z' }]
 
 let w
 async function openDialog() {
-  w = mount(ProjectEnv, { props: { repoId: 14 }, attachTo: document.body, global: { stubs: { Icon: true } } })
+  w = mount(ProjectEnv, { props: { repoId: REPO }, attachTo: document.body, global: { stubs: { Icon: true } } })
   await w.get('[data-test="env-open"]').trigger('click')
   await flushPromises()
 }
@@ -46,7 +47,7 @@ afterEach(() => { w?.unmount(); document.body.innerHTML = '' })
 describe('ProjectEnv', () => {
   it('lists the names with when each changed, and never a value', async () => {
     await openDialog()
-    expect(api.getProjectEnv).toHaveBeenCalledWith(14)
+    expect(api.getProjectEnv).toHaveBeenCalledWith(REPO)
     const rows = [...document.querySelectorAll('.pe-row')]
     expect(rows.map((r) => r.querySelector('.pe-key').textContent)).toEqual(['API_URL', 'DB_URL'])
     expect(rows[0].textContent).toContain('Set · changed')
@@ -62,7 +63,7 @@ describe('ProjectEnv', () => {
     expect($('[data-test="env-STRIPE_KEY"]').textContent).toContain('New')
     expect($('#pe-new-value').value).toBe('')
     await submit()
-    expect(api.saveProjectEnv).toHaveBeenCalledWith(14, { STRIPE_KEY: 'sk_live_123' })
+    expect(api.saveProjectEnv).toHaveBeenCalledWith(REPO, { STRIPE_KEY: 'sk_live_123' })
     expect(notify.success).toHaveBeenCalled()
     expect($('[data-test="env-save"]').disabled).toBe(true)
   })
@@ -85,7 +86,7 @@ describe('ProjectEnv', () => {
     await click('[aria-label="Undo the change to DB_URL"]')
     await click('[aria-label="Remove DB_URL"]')
     await submit()
-    expect(api.saveProjectEnv).toHaveBeenCalledWith(14, { API_URL: 'https://new.example.com', DB_URL: null })
+    expect(api.saveProjectEnv).toHaveBeenCalledWith(REPO, { API_URL: 'https://new.example.com', DB_URL: null })
   })
 
   it('a pasted .env file becomes changes; names it cannot take are named', async () => {
@@ -97,7 +98,7 @@ describe('ProjectEnv', () => {
     expect($('.pe-paste .pe-hint').textContent).toContain('not allowed: GIT_DIR')
     expect($('.pe-paste .pe-hint').textContent).toContain('1 line not read')
     await submit()
-    expect(api.saveProjectEnv).toHaveBeenCalledWith(14, { A_ONE: 'x y', B_TWO: 'plain' })
+    expect(api.saveProjectEnv).toHaveBeenCalledWith(REPO, { A_ONE: 'x y', B_TWO: 'plain' })
   })
 
   it('the server\'s reason is shown; closing with changes asks first', async () => {

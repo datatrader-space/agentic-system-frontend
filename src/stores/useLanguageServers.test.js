@@ -19,6 +19,9 @@ import {
 } from './useLanguageServers'
 
 const ROOT = '/home/northrays/workspace/repo-4'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000009'
 
 describe('conversions', () => {
   it('a file belongs to a server by its extension', () => {
@@ -108,9 +111,9 @@ describe('the store', () => {
 
   it('starts the server of the file shown, initialises it, then opens the files in tabs', async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ systemId: 5, repoId: 4, Connection: FakeConnection, urlFor: (r, l) => `${r}/${l}` })
+    const s = createLanguageServers({ systemId: SYSTEM, repoId: REPO, Connection: FakeConnection, urlFor: (r, l) => `${r}/${l}` })
     s.bind(e.ctx)
-    expect(FakeConnection.made.map((c) => c.url)).toEqual(['4/typescript'])
+    expect(FakeConnection.made.map((c) => c.url)).toEqual([`${REPO}/typescript`])
     const c = FakeConnection.made[0]
     c.ready()
     await Promise.resolve(); await Promise.resolve()
@@ -124,7 +127,7 @@ describe('the store', () => {
   it('typing is sent as didChange, saving as didSave, closing the tab as didClose', async () => {
     vi.useFakeTimers()
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     c.ready()
@@ -144,7 +147,7 @@ describe('the store', () => {
 
   it("diagnostics fill Problems and the open file's markers; node_modules is left out", async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     c.ready()
@@ -164,7 +167,7 @@ describe('the store', () => {
   it('pyright is asked to report the whole project', () => {
     const e = editorCtx()
     e.tabs.value = [{ id: 1, type: 'file', path: 'main.py', content: 'x = 1' }]
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: (r, l) => l })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: (r, l) => l })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     expect(c.url).toBe('python')
@@ -176,7 +179,7 @@ describe('the store', () => {
   it("pyright is told its settings after initialized (it does nothing until then)", async () => {
     const e = editorCtx()
     e.tabs.value = [{ id: 1, type: 'file', path: 'main.py', content: 'x = 1' }]
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: (r, l) => l })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: (r, l) => l })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     c.ready()
@@ -187,11 +190,11 @@ describe('the store', () => {
   })
 
   it("Check project adds tsc's problems, and says when there is no compiler", async () => {
-    const s = createLanguageServers({ systemId: 5, repoId: () => 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ systemId: SYSTEM, repoId: () => REPO, Connection: FakeConnection, urlFor: () => 'u' })
     api.checkProjectProblems.mockResolvedValueOnce({ data: { ran: true, problems: [
       { path: 'src/a.ts', line: 3, column: 5, severity: 'error', code: 'TS2322', message: 'm', source: 'tsc' }] } })
     await s.check()
-    expect(api.checkProjectProblems).toHaveBeenCalledWith(5, 4)
+    expect(api.checkProjectProblems).toHaveBeenCalledWith(SYSTEM, REPO)
     expect(s.problems.value).toHaveLength(1)
     api.checkProjectProblems.mockResolvedValueOnce({ data: { ran: false, problems: [], error: 'Install its packages' } })
     await s.check()
@@ -200,7 +203,7 @@ describe('the store', () => {
 
   it('a row opens its place; another project starts from nothing and its servers end', async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     s.open({ path: 'src/a.ts', line: 3, column: 5 })
     expect(e.ctx.openAt).toHaveBeenCalledWith({ path: 'src/a.ts', line: 3, column: 5 })
@@ -211,7 +214,7 @@ describe('the store', () => {
 
   it('hover asks the server about the active file; another file named by definition opens through openAt', async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     c.ready()
@@ -238,7 +241,7 @@ describe('the store', () => {
     let listener = null
     const model = { uri: e.model.uri, getValue: () => 'const a = 3' }
     e.ctx.editor = () => ({ getModel: () => model, onDidChangeModelContent: (fn) => { listener = fn; return { dispose: vi.fn() } } })
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     const mounting = effectScope()
     mounting.run(() => s.bind(e.ctx))       // as from the editor component's mount hook
     mounting.stop()                          // that component goes: the binding stays
@@ -258,7 +261,7 @@ describe('the store', () => {
     const defaults = () => ({ setDiagnosticsOptions: vi.fn(), setModeConfiguration: vi.fn() })
     e.monaco.typescript = { typescriptDefaults: defaults(), javascriptDefaults: defaults() }
     e.monaco.languages.typescript = { deprecated: true }
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     FakeConnection.made[0].ready()
     await Promise.resolve(); await Promise.resolve()
@@ -269,7 +272,7 @@ describe('the store', () => {
   it("an old editor's release never tears down a newer editor's binding", async () => {
     const a = editorCtx()
     const b = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     const releaseA = s.bind(a.ctx)
     s.bind(b.ctx)                 // the re-created editor binds first ...
     releaseA()                    // ... then the old one unmounts
@@ -330,7 +333,7 @@ describe('editing through the language servers (ADM-1319)', () => {
   })
 
   async function ready(e = editorCtx()) {
-    const s = createLanguageServers({ systemId: 5, repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ systemId: SYSTEM, repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     const c = FakeConnection.made[0]
     c.ready()
@@ -364,8 +367,8 @@ describe('editing through the language servers (ADM-1319)', () => {
     expect(out).toEqual({ edits: [], rejectReason: RENAME_DONE_HERE })
     expect(e.tabs.value[0].content).toBe('const total = 1')
     expect(e.tabs.value[0].original).toBe('const a = 1')                     // unsaved: the person saves it
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'lib/util.ts')
-    expect(api.saveFileContent).toHaveBeenCalledWith(5, 4, 'lib/util.ts', 'import { a } from "../app/page"\nexport { total }\n', SHA)
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'lib/util.ts')
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'lib/util.ts', 'import { a } from "../app/page"\nexport { total }\n', SHA)
     expect(notify.success).toHaveBeenCalledWith('Renamed in 2 files')
   })
 
@@ -398,7 +401,7 @@ describe('editing through the language servers (ADM-1319)', () => {
     loadEnds(c, 'load-1')
     await pending
     expect(c.request).toHaveBeenCalledTimes(1)
-    expect(api.saveFileContent).toHaveBeenCalledWith(5, 4, 'lib/util.ts', 'x\nexport { total }\n', SHA)
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'lib/util.ts', 'x\nexport { total }\n', SHA)
     expect(notify.success).toHaveBeenCalledWith('Renamed in 2 files')
   })
 
@@ -522,13 +525,13 @@ describe('editing through the language servers (ADM-1319)', () => {
   it('Python is formatted by the project formatter: the text is replaced only when it changed; a refusal keeps it', async () => {
     const e = editorCtx()
     e.tabs.value = [{ id: 1, type: 'file', path: 'main.py', content: 'x=1\n', original: 'x=1\n' }]
-    const s = createLanguageServers({ systemId: 5, repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ systemId: SYSTEM, repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)                                                            // pyright need not be ready
     const format = e.providers.formatting.python
     api.formatRepositoryFile.mockResolvedValueOnce({ data: { content: 'x = 1\n', formatter: 'ruff', changed: true } })
     expect(await format.provideDocumentFormattingEdits(e.model)).toEqual([{
       range: { startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 1 }, text: 'x = 1\n' }])
-    expect(api.formatRepositoryFile).toHaveBeenCalledWith(5, 4, 'main.py', 'x=1\n')
+    expect(api.formatRepositoryFile).toHaveBeenCalledWith(SYSTEM, REPO, 'main.py', 'x=1\n')
     api.formatRepositoryFile.mockResolvedValueOnce({ data: { content: 'x=1\n', formatter: 'ruff', changed: false } })
     expect(await format.provideDocumentFormattingEdits(e.model)).toEqual([])
     api.formatRepositoryFile.mockRejectedValueOnce({ response: { status: 422,
@@ -540,7 +543,7 @@ describe('editing through the language servers (ADM-1319)', () => {
     expect(s.canFormat('README.md')).toBe(false)
   })
 
-  function pythonFormat(project = { systemId: 5, repoId: 4 }) {
+  function pythonFormat(project = { systemId: SYSTEM, repoId: REPO }) {
     const e = editorCtx()
     e.tabs.value = [{ id: 1, type: 'file', path: 'main.py', content: 'x=1\n', original: 'x=1\n' }]
     const s = createLanguageServers({ ...project, Connection: FakeConnection, urlFor: () => 'u' })
@@ -582,18 +585,18 @@ describe('editing through the language servers (ADM-1319)', () => {
   })
 
   it('the quiet window is per project: another project is told at once', async () => {
-    const a = pythonFormat({ systemId: 5, repoId: 4 })
+    const a = pythonFormat({ systemId: SYSTEM, repoId: REPO })
     api.formatRepositoryFile.mockRejectedValueOnce(preparing())
     await a.format.provideDocumentFormattingEdits(a.e.model)
-    let repo = 4
-    const b = pythonFormat({ systemId: 5, repoId: () => repo })
+    let repo = REPO
+    const b = pythonFormat({ systemId: SYSTEM, repoId: () => repo })
     api.formatRepositoryFile.mockRejectedValueOnce(preparing())
     await b.format.provideDocumentFormattingEdits(b.e.model)
     expect(notify.info).toHaveBeenCalledTimes(2)                                 // two stores, each says it once
     api.formatRepositoryFile.mockRejectedValueOnce(preparing())
     await b.format.provideDocumentFormattingEdits(b.e.model)
     expect(notify.info).toHaveBeenCalledTimes(2)
-    repo = 9                                                                     // the page swapped projects
+    repo = OTHER_REPO                                                                     // the page swapped projects
     api.formatRepositoryFile.mockRejectedValueOnce(preparing())
     await b.format.provideDocumentFormattingEdits(b.e.model)
     expect(notify.info).toHaveBeenCalledTimes(3)
@@ -649,7 +652,7 @@ describe('more languages (ADM-1324)', () => {
   }
   async function open(path, content) {
     const e = shown(path, content)
-    const s = createLanguageServers({ systemId: 5, repoId: 4, Connection: FakeConnection, urlFor: (r, l) => `${r}/${l}` })
+    const s = createLanguageServers({ systemId: SYSTEM, repoId: REPO, Connection: FakeConnection, urlFor: (r, l) => `${r}/${l}` })
     s.bind(e.ctx)
     return { e, s, c: FakeConnection.made[0] }
   }
@@ -667,7 +670,7 @@ describe('more languages (ADM-1324)', () => {
 
   it('a Go file opens the Go server; Monaco gets its providers for every new language', async () => {
     const { e, c } = await open('cmd/main.go', 'package main')
-    expect(c.url).toBe('4/go')
+    expect(c.url).toBe(`${REPO}/go`)
     c.ready()
     await Promise.resolve(); await Promise.resolve()
     expect(c.sent[0][2].initializationOptions).toBeUndefined()
@@ -684,7 +687,7 @@ describe('more languages (ADM-1324)', () => {
 
   it('the HTML, CSS and JSON servers are asked to format; a JSON file is formatted by its server', async () => {
     const { e, c } = await open('package.json', '{"a":1}')
-    expect(c.url).toBe('4/json')
+    expect(c.url).toBe(`${REPO}/json`)
     c.ready()
     await Promise.resolve(); await Promise.resolve()
     expect(c.sent[0][2].initializationOptions).toEqual({ provideFormatter: true })
@@ -720,7 +723,7 @@ describe('more languages (ADM-1324)', () => {
     for (const x of Object.values(ns).flatMap(Object.values)) x.setModeConfiguration.mockClear()
     const e = shown('a.json', '{}')
     Object.assign(e.monaco, ns)
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     FakeConnection.made[0].ready()
     await Promise.resolve(); await Promise.resolve()
@@ -749,7 +752,7 @@ describe('snippets and document symbols (ADM-1322)', () => {
 
   it('the client asks for snippets and for a tree of document symbols', async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     FakeConnection.made[0].ready()
     await Promise.resolve()
@@ -760,7 +763,7 @@ describe('snippets and document symbols (ADM-1322)', () => {
 
   it("documentSymbols: starting, then the server's answer; none without a server or its support", async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     expect(await s.documentSymbols('README.md')).toEqual({ state: 'none' })          // no server for markdown
     s.bind(e.ctx)
     expect(await s.documentSymbols('app/page.tsx')).toEqual({ state: 'starting' })   // its server is starting
@@ -787,7 +790,7 @@ describe('snippets and document symbols (ADM-1322)', () => {
 
   it('a server without document symbols answers none', async () => {
     const e = editorCtx()
-    const s = createLanguageServers({ repoId: 4, Connection: FakeConnection, urlFor: () => 'u' })
+    const s = createLanguageServers({ repoId: REPO, Connection: FakeConnection, urlFor: () => 'u' })
     s.bind(e.ctx)
     FakeConnection.made[0].ready()
     await Promise.resolve(); await Promise.resolve()

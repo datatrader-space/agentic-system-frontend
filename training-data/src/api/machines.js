@@ -4,6 +4,7 @@
 // Every rule is the backend's: who may add or remove a machine, the join code (shown once, 10 minutes), which jobs a
 // machine is given. These helpers only pick what to show and put it in words.
 import { apiFetch } from './client.js';
+import { isUuid } from '../ids.js';
 
 const APP = '/training-data/app';
 
@@ -208,7 +209,7 @@ export function projectsLine(machine) {
 // the Trash (`trashed`) is shown so but cannot be ticked, and is not among what is ticked to begin with
 // (`projectsChosen`): the server drops it from the machine's list when the choice is saved.
 export function projectChoices(pageProjects, machine) {
-  const row = p => ({ id: p.id, name: String(p.name || `Project ${p.id}`), trashed: !!p.trashed });
+  const row = p => ({ id: p.id, name: String(p.name || 'A project'), trashed: !!p.trashed });
   const listed = (pageProjects || []).filter(p => p && p.id != null).map(p => ({ ...row(p), hidden: false }));
   const seen = new Set(listed.map(p => String(p.id)));
   const others = (machine?.projects || []).filter(p => p && p.id != null && !seen.has(String(p.id))).map(p => ({ ...row(p), hidden: !p.trashed }));
@@ -216,11 +217,11 @@ export function projectChoices(pageProjects, machine) {
 }
 export const projectsChosen = machine => (machine?.projects || []).filter(p => p && p.id != null && !p.trashed).map(p => p.id);
 export const TRASHED_NOTE = 'A project in the Trash is taken off this machine\'s list when you save.';
-// What Save sends: [] for every project, else the chosen project ids; null when "Only the projects I choose" has none
-// chosen (nothing may be saved: an empty list would mean every project).
+// What Save sends: [] for every project, else the chosen project ids (UUIDs, ADM-1452); null when "Only the projects I
+// choose" has none chosen (nothing may be saved: an empty list would mean every project).
 export function projectsToSave(mode, chosen) {
   if (mode === 'every') return [];
-  const ids = [...new Set((chosen || []).map(Number).filter(id => Number.isInteger(id) && id > 0))];
+  const ids = [...new Set((chosen || []).filter(isUuid))];
   return ids.length ? ids : null;
 }
 // What the page says once the choice is saved, from the machine's row the server answered.

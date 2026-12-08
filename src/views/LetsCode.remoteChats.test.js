@@ -21,7 +21,7 @@ vi.mock('../services/api', () => {
   const api = new Proxy(calls, {
     get(t, k) {
       if (k === 'listProjects') {
-        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: 14, system_id: 5, name: 'shop', phase: 'ready', clone_ready: true }] } })))
+        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: REPO, system_id: SYSTEM, name: 'shop', phase: 'ready', clone_ready: true }] } })))
       }
       return (t[k] ||= vi.fn(() => Promise.resolve({ data: {} })))
     },
@@ -35,6 +35,8 @@ import LetsCodePhoneBar from '../components/letscode/LetsCodePhoneBar.vue'
 import { REMOTE_CHATS_HREF } from '../components/letscode/remoteChats'
 import { CODING_CHAT_TABS } from '@/stores/useCodingChatTabs'
 import { setActivePinia, createPinia } from 'pinia'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -81,7 +83,7 @@ describe('Remote chats in Let\'s Code', () => {
   })
 
   it('is a link in the editor\'s bar, beside the editor theme, when a project is open', async () => {
-    route.query = { project: '14', view: 'editor' }
+    route.query = { project: REPO, view: 'editor' }
     const w = mountPage()
     await flushPromises()
     const bar = w.find('.ide-bar')
@@ -101,7 +103,7 @@ describe('Remote chats in Let\'s Code', () => {
     Object.assign(tabs, { isActive: () => false, title: () => 'New chat', state: () => 'idle', stateLabel: () => '' })
     const w = mount(LetsCodePhoneBar, {
       attachTo: document.body,
-      props: { project: { repo_id: 14, name: 'shop', phase: 'ready', clone_ready: true, branch: 'main' }, ready: true },
+      props: { project: { repo_id: REPO, name: 'shop', phase: 'ready', clone_ready: true, branch: 'main' }, ready: true },
       global: { provide: { [CODING_CHAT_TABS]: tabs } },
     })
     await w.find('[data-test="lpb-more"]').trigger('keydown', { key: 'Enter' })

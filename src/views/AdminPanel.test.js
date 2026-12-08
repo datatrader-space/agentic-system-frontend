@@ -4,6 +4,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import AdminPanel from './AdminPanel.vue'
 const api=vi.hoisted(()=>({get:vi.fn()}))
 vi.mock('../services/api',()=>({default:api}))
+// A person is named by their UUID (ADM-1452); USER(7) is the one that was 7.
+const USER=(n)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 let wrapper
 afterEach(()=>{wrapper?.unmount();vi.useRealTimers()})
 function render(){return mount(AdminPanel,{global:{stubs:{AnalyticsPanel:true,AdminLoginReport:true,AdminUserCreateDialog:true,AdminUserManageDialog:true}}})}
@@ -13,7 +15,7 @@ describe('Platform & Users service states',()=>{
     api.get.mockImplementation((path,config)=>{
       if(path==='/auth/check')return Promise.resolve({data:{user:{is_staff:true}}})
       if(path==='/admin/users/'){
-        const all=Array.from({length:41},(_,id)=>({id,username:'User '+id,email:'user'+id+'@example.test'})),p=config.params
+        const all=Array.from({length:41},(_,n)=>({id:USER(n),username:'User '+n,email:'user'+n+'@example.test'})),p=config.params
         return Promise.resolve({data:{total:all.length,users:all.slice(p.offset,p.offset+p.limit)}})
       }
       return Promise.resolve({data:{}})
@@ -37,21 +39,21 @@ describe('Platform & Users service states',()=>{
     api.get.mockImplementation(path=>{
       if(path==='/auth/check')return Promise.resolve({data:{user:{is_staff:true}}})
       if(path==='/admin/users/'&&reads++===0)return new Promise(resolve=>{oldResponse=resolve})
-      if(path==='/admin/users/')return Promise.resolve({data:{total:1,users:[{id:2,username:'Current user'}]}})
+      if(path==='/admin/users/')return Promise.resolve({data:{total:1,users:[{id:USER(2),username:'Current user'}]}})
       return Promise.resolve({data:{}})
     })
     wrapper=render();await flushPromises()
     await wrapper.findAll('.users-toolbar select')[0].setValue('name');await flushPromises()
     expect(wrapper.get('.users-table').text()).toContain('Current user')
-    oldResponse({data:{total:1,users:[{id:1,username:'Old user'}]}});await flushPromises()
+    oldResponse({data:{total:1,users:[{id:USER(1),username:'Old user'}]}});await flushPromises()
     expect(wrapper.get('.users-table').text()).not.toContain('Old user')
   })
   it('shows a retry on a failed user read, hides a false zero count, and recovers',async()=>{
     let fail=true
     api.get.mockImplementation(path=>{
       if(path==='/auth/check')return Promise.resolve({data:{user:{is_staff:true}}})
-      if(path==='/admin/costs/')return Promise.resolve({data:{totals:{cost_usd:1,request_count:3},top_users:[{id:7}]}})
-      if(path==='/admin/users/')return fail?Promise.reject(new Error('500')):Promise.resolve({data:{total:1,users:[{id:7,username:'Alex',email:'alex@example.test',agent_count:2,total_cost_usd:1,date_joined:'2026-10-01'}]}})
+      if(path==='/admin/costs/')return Promise.resolve({data:{totals:{cost_usd:1,request_count:3},top_users:[{id:USER(7)}]}})
+      if(path==='/admin/users/')return fail?Promise.reject(new Error('500')):Promise.resolve({data:{total:1,users:[{id:USER(7),username:'Alex',email:'alex@example.test',agent_count:2,total_cost_usd:1,date_joined:'2026-10-01'}]}})
       return Promise.resolve({data:{}})
     })
     wrapper=render();await flushPromises()
@@ -76,8 +78,8 @@ describe('Platform & Users service states',()=>{
     api.get.mockReset().mockImplementation(path=>{
       if(path==='/auth/check')return Promise.resolve({data:{user:{is_staff:true}}})
       if(path==='/admin/users/')return Promise.resolve({data:{total:2,users:[
-        {id:1,username:'on',email:'on@example.test',is_active:true,email_verified:true,total_cost_usd:0},
-        {id:2,username:'off',email:'off@example.test',is_active:false,email_verified:false,is_staff:true,total_cost_usd:0}]}})
+        {id:USER(1),username:'on',email:'on@example.test',is_active:true,email_verified:true,total_cost_usd:0},
+        {id:USER(2),username:'off',email:'off@example.test',is_active:false,email_verified:false,is_staff:true,total_cost_usd:0}]}})
       return Promise.resolve({data:{}})
     })
     wrapper=render();await flushPromises()

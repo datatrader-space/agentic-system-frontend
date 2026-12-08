@@ -6,10 +6,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
+const { CHAT } = vi.hoisted(() => ({ CHAT: '00000000-0000-4000-8000-000000001308' }))
 const { push, replace, route } = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
-  route: { path: '/dashboard/chat/1308', params: { sessionId: '1308' }, query: {} },
+  route: { path: `/dashboard/chat/${CHAT}`, params: { sessionId: CHAT }, query: {} },
 }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push, replace }),
@@ -19,17 +20,19 @@ vi.mock('../../services/api', () => ({ default: { getAgent: vi.fn() } }))
 
 import ChatWorkspace from './ChatWorkspace.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT_ID = '00000000-0000-4000-8000-000000000042'
+const SUPER_ID = '00000000-0000-4000-8000-000000000001'
 
-const AGENT = { id: 42, name: 'kurumera mcp agent' }
-const SUPER = { id: 1, name: 'Platform Super Agent', is_platform_super_agent: true }
+const AGENT = { id: AGENT_ID, name: 'kurumera mcp agent' }
+const SUPER = { id: SUPER_ID, name: 'Platform Super Agent', is_platform_super_agent: true }
 
 let chat
-const setup = ({ selected = 42, agents = [AGENT, SUPER] } = {}) => {
+const setup = ({ selected = AGENT_ID, agents = [AGENT, SUPER] } = {}) => {
   setActivePinia(createPinia())
   chat = useChatStore()
   chat.agents = agents
   chat.selectedAgentId = selected === null ? null : String(selected)
-  chat.conversationId = '1308'
+  chat.conversationId = CHAT
   chat.messages = [{ id: 'm1', role: 'user', content: 'run the registered script', status: 'done' }]
   // Network / socket surfaces the header test has no business touching.
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
@@ -50,8 +53,8 @@ const clickNew = async (w) => {
 beforeEach(() => {
   push.mockClear()
   replace.mockClear()
-  route.path = '/dashboard/chat/1308'
-  route.params = { sessionId: '1308' }
+  route.path = `/dashboard/chat/${CHAT}`
+  route.params = { sessionId: CHAT }
   route.query = {}
 })
 
@@ -60,7 +63,7 @@ describe('ChatWorkspace header "New"', () => {
     const w = setup()
     await clickNew(w)
     expect(chat.reset).toHaveBeenCalled()
-    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: '42' } })
+    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: AGENT_ID } })
   })
 
   it('keeps the plain new-chat route when no agent is selected', async () => {
@@ -74,7 +77,7 @@ describe('ChatWorkspace header "New"', () => {
   it('does not re-push when already on that agent\'s new chat', async () => {
     route.path = '/dashboard/chat/new'
     route.params = {}
-    route.query = { agent: '42' }
+    route.query = { agent: AGENT_ID }
     const w = setup()
     await clickNew(w)
     expect(chat.reset).toHaveBeenCalled()
@@ -84,9 +87,9 @@ describe('ChatWorkspace header "New"', () => {
   it('pushes when the new-chat route carries a DIFFERENT agent', async () => {
     route.path = '/dashboard/chat/new'
     route.params = {}
-    route.query = { agent: '1' }
+    route.query = { agent: SUPER_ID }
     const w = setup()
     await clickNew(w)
-    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: '42' } })
+    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: AGENT_ID } })
   })
 })

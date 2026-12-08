@@ -30,8 +30,8 @@ export const llmApi = {
     return post(`${llm(ref)}/upload/`, form, { timeoutMs: 300000 });
   },
   examples: (ref, filters = {}) => apiFetch(`${llm(ref)}/examples/${query(filters)}`),
-  example: (ref, id) => apiFetch(`${llm(ref)}/examples/${id}/`),
-  deleteExample: (ref, id, reason) => post(`${llm(ref)}/examples/${id}/delete/`, { reason }),
+  example: (ref, id) => apiFetch(`${llm(ref)}/examples/${enc(id)}/`),
+  deleteExample: (ref, id, reason) => post(`${llm(ref)}/examples/${enc(id)}/delete/`, { reason }),
   preparation: ref => apiFetch(`${llm(ref)}/preparation/`),
   saveSettings: (ref, body) => post(`${llm(ref)}/preparation/`, body),
   runPreparation: ref => post(`${llm(ref)}/preparation/runs/`, {}, { timeoutMs: 600000 }),
@@ -39,12 +39,12 @@ export const llmApi = {
   reviews: ref => apiFetch(`${llm(ref)}/reviews/`),
   review: (ref, number) => apiFetch(`${llm(ref)}/reviews/${number}/`),
   createReview: (ref, body) => post(`${llm(ref)}/reviews/`, body),
-  decide: (ref, number, item, body) => post(`${llm(ref)}/reviews/${number}/items/${item}/`, body),
+  decide: (ref, number, item, body) => post(`${llm(ref)}/reviews/${number}/items/${enc(item)}/`, body),
   comment: (ref, number, body) => post(`${llm(ref)}/reviews/${number}/comments/`, body),
   move: (ref, number, move, body = {}) => post(`${llm(ref)}/reviews/${number}/${move}/`, body),
   // ADM-1210 §3.7, §3.8, §3.10 (backend llm/review_api.py). ``opts`` is for the tests (fetchImpl) only.
   decideMany: (ref, number, items, opts) => post(`${llm(ref)}/reviews/${Number(number)}/items/decide/`, { items, decision: 'approved' }, { timeoutMs: 120000, ...opts }),
-  takeBack: (ref, number, item, opts) => post(`${llm(ref)}/reviews/${Number(number)}/items/${Number(item)}/take-back/`, {}, opts),
+  takeBack: (ref, number, item, opts) => post(`${llm(ref)}/reviews/${Number(number)}/items/${enc(item)}/take-back/`, {}, opts),
   deletions: (ref, page, opts) => apiFetch(`${llm(ref)}/deletions/${page?.before ? query({ before: page.before, before_id: page.before_id ?? '' }) : ''}`, opts),
   datasets: ref => apiFetch(`${llm(ref)}/datasets/`),
   publish: (ref, body) => post(`${llm(ref)}/datasets/`, body),
@@ -68,7 +68,7 @@ export const llmApi = {
   chat: (ref, body) => post(`${llm(ref)}/trials/chat/`, body, { timeoutMs: 300000 }),
   compare: ref => apiFetch(`${llm(ref)}/compare/`),
   comparePairs: (ref, number) => apiFetch(`${llm(ref)}/compare/${number}/`),
-  decidePair: (ref, number, pair, body) => post(`${llm(ref)}/compare/${number}/pairs/${pair}/`, body),
+  decidePair: (ref, number, pair, body) => post(`${llm(ref)}/compare/${number}/pairs/${enc(pair)}/`, body),
   // Analytics page: test questions, the AI judge, criteria and evaluations (LLM-POC 22-27)
   questions: ref => apiFetch(`${llm(ref)}/questions/`),
   saveQuestions: (ref, cases) => post(`${llm(ref)}/questions/`, { cases }),
@@ -90,7 +90,7 @@ export const llmApi = {
   deploy: ref => apiFetch(`${llm(ref)}/deploy/`, { timeoutMs: 60000 }),
   deployAct: (ref, environment, action, body = {}) => post(`${llm(ref)}/deploy/${enc(environment)}/${action}/`, body, { timeoutMs: 60000 }),
   approve: (ref, version, body) => post(`${llm(ref)}/models/${version}/approvals/`, body, { timeoutMs: 60000 }),
-  revokeApproval: (ref, version, id, reason) => post(`${llm(ref)}/models/${version}/approvals/${id}/revoke/`, { reason }, { timeoutMs: 60000 }),
+  revokeApproval: (ref, version, id, reason) => post(`${llm(ref)}/models/${version}/approvals/${enc(id)}/revoke/`, { reason }, { timeoutMs: 60000 }),
   merge: (ref, version, machine = '') => post(`${llm(ref)}/models/${version}/merge/`, machine ? { machine } : {}, { timeoutMs: 60000 }),
   addApp: (ref, name) => post(`${llm(ref)}/deploy/apps/`, { name }, { timeoutMs: 60000 }),
   app: (ref, id, action, body = {}, item = null) =>

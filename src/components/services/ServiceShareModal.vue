@@ -172,7 +172,7 @@ const handleShare = async () => {
       kind: 'service',
       resource_id: props.service.id,
       role: shareRole.value,
-      ...(kind === 'org' ? { target_organization_id: Number(id) } : { target_workspace_id: Number(id) }),
+      ...(kind === 'org' ? { target_organization_id: id } : { target_workspace_id: id }),
     })
     shareSuccess.value = 'Shared.'
     target.value = ''

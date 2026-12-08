@@ -72,7 +72,7 @@ const moment = (over = {}) => ({
   ],
   run_hosts: [{ service: 'run_host_b', hostname: '147aa13e9af6', running: 2, limit: 16, queued: 1, oldest_queued_s: 4, trouble: '', cordoned: false, fresh: false }],
   chats: { running: 2, queued: 1, oldest_wait_s: 51, open: 3, idle_open: 1 },
-  people: [{ user_id: 5, name: 'Ann', email: 'ann@example.com', workspace_id: 9, workspace: 'Acme', running: 1, queued: 0, oldest_wait_s: 0, hosts: ['run_host_b'] }],
+  people: [{ user_id: '00000000-0000-4000-8000-000000000005', name: 'Ann', email: 'ann@example.com', workspace_id: '00000000-0000-4000-8000-000000000009', workspace: 'Acme', running: 1, queued: 0, oldest_wait_s: 0, hosts: ['run_host_b'] }],
   ...over,
 })
 const point = (at, over = {}) => ({ at, cpu_pct: 12.5, mem_used_mb: 8276, mem_available_mb: 7425, running: 2, queued: 1, oldest_wait_s: 51,

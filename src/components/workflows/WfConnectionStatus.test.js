@@ -13,11 +13,15 @@ const C = await import('./wfConnections')
 const { default: WfConnectionStatus } = await import('./WfConnectionStatus.vue')
 const { default: WfConnectionMark } = await import('./WfConnectionMark.vue')
 const { default: WfMissingInputs } = await import('./WfMissingInputs.vue')
+// The workflow, the Jira service and the Shop MCP server are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000042'
+const JIRA_SERVICE = '00000000-0000-4000-8000-000000000007'
+const SHOP_SERVER = '00000000-0000-4000-8000-000000000005'
 
-const JIRA = { key: 'remote.7', name: 'Jira', kind: 'service' }
+const JIRA = { key: `remote.${JIRA_SERVICE}`, name: 'Jira', kind: 'service' }
 const status = (state, over = {}) => ({
   app: JIRA, state, connected: state === 'connected', account: state === 'connected' ? 'Sajid' : null,
-  connect: { service_id: 7, auth: 'oauth' },
+  connect: { service_id: JIRA_SERVICE, auth: 'oauth' },
   message: { connected: 'Jira: connected as Sajid.', not_connected: 'Jira is not connected. Connect it to use it in this workflow.', reconnect: 'Reconnect Jira: its sign-in expired or was revoked, so its steps cannot run.' }[state] || '',
   ...over,
 })
@@ -36,7 +40,7 @@ beforeEach(() => {
     if (popupResult.ok) server.JIRA_GET_ISSUE = status('connected')
     return popupResult
   })
-  C.setConnectionsGraph('42')
+  C.setConnectionsGraph(GRAPH)
 })
 afterEach(() => { C.resetConnectionStatuses(); vi.clearAllMocks(); document.body.innerHTML = '' })
 
@@ -63,7 +67,7 @@ describe('WfConnectionStatus', () => {
     await flushPromises()
     expect(runOAuthPopup).toHaveBeenCalledTimes(1)
     expect(runOAuthPopup.mock.calls[0][1]).toMatchObject({ name: 'oauth_popup', messageTypes: ['oauth_result'] })
-    expect(api.startOAuth).toHaveBeenCalledWith(7)
+    expect(api.startOAuth).toHaveBeenCalledWith(JIRA_SERVICE)
     expect(api.getWorkflowConnections).toHaveBeenCalledTimes(2)              // read, then read again after the sign-in
     expect(w.text()).toContain('Jira: connected as Sajid.')
     expect(w.find('button').exists()).toBe(false)
@@ -92,7 +96,7 @@ describe('WfConnectionStatus', () => {
   })
 
   it('a key app links to the Connectors page and can be checked again', async () => {
-    server.JIRA_GET_ISSUE = status('not_connected', { connect: { service_id: 7, auth: 'key' }, message: 'Jira is not connected. Add its key on the Connectors page.' })
+    server.JIRA_GET_ISSUE = status('not_connected', { connect: { service_id: JIRA_SERVICE, auth: 'key' }, message: 'Jira is not connected. Add its key on the Connectors page.' })
     const w = await mountStatus()
     const link = w.get('a')
     expect(link.attributes('href')).toBe('/dashboard/connectors')
@@ -148,7 +152,7 @@ describe('the card mark', () => {
 describe('the missing-inputs dialog', () => {
   it('a step whose app is not connected shows the app and Connect; a connect there says connected', async () => {
     const nodes = [{ id: 'j', type: 'action.tool', data: { tool: 'JIRA_GET_ISSUE', label: 'Read the issue' } }]
-    const errors = [{ node_id: 'j', path: 'nodes.j.data.tool', code: 'app.not_connected', message: "The step 'Read the issue' uses Jira, which is not connected for you in this workspace. Connect Jira, then run again.", service_id: 7, app: 'remote.7', app_name: 'Jira', app_kind: 'service', auth: 'oauth' }]
+    const errors = [{ node_id: 'j', path: 'nodes.j.data.tool', code: 'app.not_connected', message: "The step 'Read the issue' uses Jira, which is not connected for you in this workspace. Connect Jira, then run again.", service_id: JIRA_SERVICE, app: `remote.${JIRA_SERVICE}`, app_name: 'Jira', app_kind: 'service', auth: 'oauth' }]
     const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors } })
     await flushPromises()
     const dialog = document.body.querySelector('[role="dialog"]')
@@ -160,18 +164,18 @@ describe('the missing-inputs dialog', () => {
     expect(connect).toBeTruthy()
     connect.click()
     await flushPromises()
-    expect(api.startOAuth).toHaveBeenCalledWith(7)
+    expect(api.startOAuth).toHaveBeenCalledWith(JIRA_SERVICE)
     expect(row.textContent).toContain('Jira: connected as Sajid.')
     w.unmount()
   })
 
   it("an AI Agent's MCP server Tool node not connected: Go to step and Connect (MCP sign-in)", async () => {
-    server['mcp.5'] = status('reconnect', { app: { key: 'mcp.5', name: 'Shop', kind: 'mcp' }, connect: { service_id: 5, auth: 'oauth' }, message: 'Reconnect Shop.' })
-    const nodes = [{ id: 'srv', type: 'ai.tool', data: { tool_type: 'mcp_server', server_id: 5, server_name: 'Shop', tools: 'all', label: 'Shop tools' } }]
-    const errors = [{ node_id: 'srv', path: 'nodes.srv.data.server_id', code: 'app.reconnect', message: "The step 'Shop tools' uses Shop, whose sign-in expired.", app: 'mcp.5', app_name: 'Shop', app_kind: 'mcp', auth: 'oauth' }]
+    server[`mcp.${SHOP_SERVER}`] = status('reconnect', { app: { key: `mcp.${SHOP_SERVER}`, name: 'Shop', kind: 'mcp' }, connect: { service_id: SHOP_SERVER, auth: 'oauth' }, message: 'Reconnect Shop.' })
+    const nodes = [{ id: 'srv', type: 'ai.tool', data: { tool_type: 'mcp_server', server_id: SHOP_SERVER, server_name: 'Shop', tools: 'all', label: 'Shop tools' } }]
+    const errors = [{ node_id: 'srv', path: 'nodes.srv.data.server_id', code: 'app.reconnect', message: "The step 'Shop tools' uses Shop, whose sign-in expired.", app: `mcp.${SHOP_SERVER}`, app_name: 'Shop', app_kind: 'mcp', auth: 'oauth' }]
     const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors } })
     await flushPromises()
-    expect(api.getWorkflowConnections).toHaveBeenCalledWith('42', ['mcp.5'])
+    expect(api.getWorkflowConnections).toHaveBeenCalledWith(GRAPH, [`mcp.${SHOP_SERVER}`])
     const row = document.body.querySelector('[role="dialog"] li')
     expect(row.textContent).toContain('Shop tools')
     expect([...row.querySelectorAll('button')].map((b) => b.textContent.trim())).toEqual(['Reconnect Shop', 'Go to step'])
@@ -182,7 +186,7 @@ describe('the missing-inputs dialog', () => {
     const nodes = [{ id: 'j', type: 'action.tool', data: { tool: 'JIRA_GET_ISSUE', label: 'Read' } }]
     const errors = [
       { node_id: 'j', path: 'p', code: 'tool.missing_input', input: 'path.issueIdOrKey', message: 'needs the key' },
-      { node_id: 'j', path: 'p', code: 'app.reconnect', message: 'Reconnect Jira', app: 'remote.7', app_name: 'Jira' },
+      { node_id: 'j', path: 'p', code: 'app.reconnect', message: 'Reconnect Jira', app: `remote.${JIRA_SERVICE}`, app_name: 'Jira' },
     ]
     const w = mount(WfMissingInputs, { attachTo: document.body, props: { open: true, nodes, errors } })
     await flushPromises()

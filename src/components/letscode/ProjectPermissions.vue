@@ -223,7 +223,7 @@ import { useIdeTheme } from '@/composables/useIdeTheme'
 
 const { theme: ideTheme } = useIdeTheme()
 
-const props = defineProps({ repoId: { type: Number, required: true } })
+const props = defineProps({ repoId: { type: String, required: true } })    // the project's UUID (ADM-1452)
 
 const TABS = [
   { id: 'rules', label: 'Rules', icon: 'lucide:list-checks' },

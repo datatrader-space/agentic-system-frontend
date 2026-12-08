@@ -12,7 +12,8 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 
 import SkillsLibraryPanel from './SkillsLibraryPanel.vue'
 
-const ROW = { id: 7, name: 'Brief', description: 'Use when writing a brief.', visibility: 'private',
+const SKILL = '00000000-0000-4000-8000-000000000007'
+const ROW = { id: SKILL, name: 'Brief', description: 'Use when writing a brief.', visibility: 'private',
               trust_status: 'untrusted', files: [], lint: [] }          // a list row: no body
 const BODY = 'Read the request, then draft the brief.'
 
@@ -37,7 +38,7 @@ const saveButton = (w) => w.findAll('button').find(b => b.text() === 'Save chang
 describe('SkillsLibraryPanel — Edit', () => {
   it('reads the detail, shows it loading, then fills the form and saves the real body', async () => {
     const w = await openEdit()
-    expect(api.get).toHaveBeenCalledWith('/skills/7/')
+    expect(api.get).toHaveBeenCalledWith(`/skills/${SKILL}/`)
     expect(w.text()).toContain('Loading the skill')
     expect(saveButton(w).attributes('disabled')).toBeDefined()
 
@@ -50,7 +51,7 @@ describe('SkillsLibraryPanel — Edit', () => {
     api.patch.mockResolvedValue({ data: { ...ROW, body: BODY } })
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/skills/7/', { name: 'Brief', description: ROW.description, body: BODY })
+    expect(api.patch).toHaveBeenCalledWith(`/skills/${SKILL}/`, { name: 'Brief', description: ROW.description, body: BODY })
   })
 
   it('a failed read shows the error and never saves an empty body', async () => {

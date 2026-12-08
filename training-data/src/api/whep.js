@@ -5,8 +5,9 @@
 // first and plays the HLS playlist when it does not play.
 
 // Only the relay's own addresses are ever asked: a page never sends the token anywhere else.
-const OFFER = /^\/live-watch\/src[1-9][0-9]{0,11}\/whep$/;
-const SESSION = /^\/live-watch\/src[1-9][0-9]{0,11}\/whep\/[0-9a-fA-F-]{36}$/;
+// A camera's stream path is `src` + its UUID's 32 hex digits (ADM-1452), as the HLS playlist's.
+const OFFER = /^\/live-watch\/src[0-9a-f]{32}\/whep$/;
+const SESSION = /^\/live-watch\/src[0-9a-f]{32}\/whep\/[0-9a-fA-F-]{36}$/;
 
 export function whepAddress(value) {
   const text = typeof value === 'string' ? value.trim() : '';

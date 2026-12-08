@@ -12,6 +12,9 @@ vi.mock('../../services/api', () => ({ default: { get: vi.fn() } }))
 import ChatMessage from './ChatMessage.vue'
 import { useChatStore } from '../../stores/useChatStore'
 import { useAgentTimeline } from '../../composables/useAgentTimeline'
+const CHAT = '00000000-0000-4000-8000-000000000005'
+const MSG_3 = '00000000-0000-4000-8000-000000000003'
+const MSG_9 = '00000000-0000-4000-8000-000000000009'
 
 const RouterLink = { props: ['to'], template: '<a :href="to"><slot /></a>' }
 const mountIt = (message) => mount(ChatMessage, {
@@ -36,7 +39,7 @@ function liveWorkTimeline() {
 
 const answer = (over = {}) => ({
   id: 'a1', role: 'assistant', status: 'done', toolCalls: [], planArtifacts: [], content: 'It prints 1.',
-  conversationId: '5', ...over,
+  conversationId: CHAT, ...over,
 })
 
 describe('ChatMessage — the turn\'s mode picks the rail or the card', () => {
@@ -70,7 +73,7 @@ describe('ChatMessage — the turn\'s mode picks the rail or the card', () => {
   })
 
   it("a reload draws the same rows the live run did (the store's live path, then its reload mapping)", async () => {
-    chat.conversationId = 5
+    chat.conversationId = CHAT
     chat.turnMode = 'work'
     chat._beginAssistant()
     const frames = [
@@ -95,9 +98,9 @@ describe('ChatMessage — the turn\'s mode picks the rail or the card', () => {
     chat._onEvent({ type: 'assistant_message_complete', full_message: 'It prints 1.' })
     expect(live.timeline.mode).toBe('work')
     // Reload: the saved answer, as the server returns it, mapped by the store.
-    const row = { id: 9, role: 'assistant', content: 'It prints 1.',
+    const row = { id: MSG_9, role: 'assistant', content: 'It prints 1.',
                   model_info: { turn_mode: 'work', timeline: JSON.parse(JSON.stringify(live.timeline)) } }
-    const reloaded = chat._mapServerMessage(row, 5)
+    const reloaded = chat._mapServerMessage(row, CHAT)
     expect(reloaded.turnMode).toBe('work')
     chat.messages = [reloaded]
     const wSaved = mountIt(reloaded)
@@ -123,7 +126,7 @@ describe('ChatMessage — the turn\'s mode picks the rail or the card', () => {
   })
 
   it('an answer saved before the mode was stamped keeps the card', () => {
-    const mapped = useChatStore()._mapServerMessage({ id: 3, role: 'assistant', content: 'x', model_info: {} }, 5)
+    const mapped = useChatStore()._mapServerMessage({ id: MSG_3, role: 'assistant', content: 'x', model_info: {} }, CHAT)
     expect(mapped.turnMode).toBe('')
   })
 })

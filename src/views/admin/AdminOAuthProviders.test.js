@@ -15,7 +15,7 @@ const GOOGLE = { slug: 'google', name: 'Google', category: 'productivity', icon:
   has_credentials: true, authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth',
   token_url: 'https://oauth2.googleapis.com/token', default_scopes: ['openid'],
   available_scopes: [{ scope: 'openid', label: 'Sign in', risk: 'low' }, { scope: 'email', label: 'Email', risk: 'low' }],
-  extra_auth_params: { prompt: 'consent' }, services: [{ id: 27, name: 'Google', slug: 'google' }], connection_count: 1 }
+  extra_auth_params: { prompt: 'consent' }, services: [{ id: '00000000-0000-4000-8000-000000000027', name: 'Google', slug: 'google' }], connection_count: 1 }
 const SLACK = { slug: 'slack', name: 'Slack', icon: '', enabled: false, has_credentials: false,
   authorization_url: 'https://slack.com/oauth/v2/authorize', token_url: 'https://slack.com/api/oauth.v2.access',
   default_scopes: [], available_scopes: [], extra_auth_params: {}, services: [], connection_count: 0 }

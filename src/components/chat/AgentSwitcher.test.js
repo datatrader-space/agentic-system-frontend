@@ -17,15 +17,19 @@ vi.mock('vue-router', () => ({
 
 import AgentSwitcher from './AgentSwitcher.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const SUPER_ID = '00000000-0000-4000-8000-000000000001'
+const RESEARCH_ID = '00000000-0000-4000-8000-000000000002'
+const BILLING_ID = '00000000-0000-4000-8000-000000000003'
+const HELP_ID = '00000000-0000-4000-8000-000000000004'
 
-const SUPER = { id: 1, name: 'Platform Super Agent', description: 'Does everything',
+const SUPER = { id: SUPER_ID, name: 'Platform Super Agent', description: 'Does everything',
                 is_platform_super_agent: true }
-const MINE = { id: 2, name: 'Research Agent', description: 'Reads papers' }
-const MINE2 = { id: 3, name: 'Billing Bot', description: 'Invoices' }
-const BUILTIN = { id: 4, name: 'Help Assistant', description: 'Product help', is_builtin_agent: true }
+const MINE = { id: RESEARCH_ID, name: 'Research Agent', description: 'Reads papers' }
+const MINE2 = { id: BILLING_ID, name: 'Billing Bot', description: 'Invoices' }
+const BUILTIN = { id: HELP_ID, name: 'Help Assistant', description: 'Product help', is_builtin_agent: true }
 
 let chat
-const setup = ({ agents = [SUPER, MINE, MINE2, BUILTIN], selected = 1, conversationId = null,
+const setup = ({ agents = [SUPER, MINE, MINE2, BUILTIN], selected = SUPER_ID, conversationId = null,
                  messages = [] } = {}) => {
   setActivePinia(createPinia())
   chat = useChatStore()
@@ -82,7 +86,7 @@ describe('AgentSwitcher', () => {
   })
 
   it('marks the current agent as selected', async () => {
-    const w = setup({ selected: 2 })
+    const w = setup({ selected: RESEARCH_ID })
     await openMenu(w)
     const on = rows(w).filter((r) => r.classes().includes('on'))
     expect(on).toHaveLength(1)
@@ -105,10 +109,10 @@ describe('AgentSwitcher', () => {
     const w = setup({ conversationId: null, messages: [] })
     await openMenu(w)
     await rows(w)[1].trigger('click')                          // Research Agent
-    expect(chat.setAgent).toHaveBeenCalledWith('2')
+    expect(chat.setAgent).toHaveBeenCalledWith(RESEARCH_ID)
     expect(push).not.toHaveBeenCalled()                        // no navigation: nothing to preserve yet
     // the choice is reflected in the URL so a refresh keeps it
-    expect(replace).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: 2 } })
+    expect(replace).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: RESEARCH_ID } })
     expect(w.find('.as-menu').exists()).toBe(false)            // and the menu closes
   })
 
@@ -117,7 +121,7 @@ describe('AgentSwitcher', () => {
     await openMenu(w)
     expect(w.find('.as-foot').text()).toContain('starts a new chat')   // said before the click
     await rows(w)[1].trigger('click')
-    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: 2 } })
+    expect(push).toHaveBeenCalledWith({ path: '/dashboard/chat/new', query: { agent: RESEARCH_ID } })
     expect(chat.setAgent).not.toHaveBeenCalled()               // the live thread keeps its own agent
   })
 
@@ -128,7 +132,7 @@ describe('AgentSwitcher', () => {
   })
 
   it('picking the already-selected agent is a no-op', async () => {
-    const w = setup({ selected: 1, conversationId: 'c99', messages: [{ role: 'user' }] })
+    const w = setup({ selected: SUPER_ID, conversationId: 'c99', messages: [{ role: 'user' }] })
     await openMenu(w)
     await rows(w)[0].trigger('click')                          // the Super Agent, already current
     expect(push).not.toHaveBeenCalled()
@@ -149,11 +153,11 @@ describe('AgentSwitcher', () => {
   })
 
   it('keyboard navigation moves a cursor and Enter picks the highlighted row', async () => {
-    const w = setup({ selected: 1 })
+    const w = setup({ selected: SUPER_ID })
     await openMenu(w)
     const input = w.find('.as-search input')
     await input.trigger('keydown', { key: 'ArrowDown' })
     await input.trigger('keydown', { key: 'Enter' })
-    expect(chat.setAgent).toHaveBeenCalledWith('2')            // second row: Research Agent
+    expect(chat.setAgent).toHaveBeenCalledWith(RESEARCH_ID)            // second row: Research Agent
   })
 })

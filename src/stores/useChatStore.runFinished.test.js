@@ -23,22 +23,30 @@ vi.mock('../composables/useRunNotifications', () => ({
 
 import { useChatStore } from './useChatStore'
 
-const USER_ROW = { id: 1, role: 'user', content: 'what did the signal say?' }
-const ANSWER_ROW = { id: 2, role: 'assistant', content: 'It reported 3 new orders.' }
+const CONV = '00000000-0000-4000-8000-000000000041'
+const OTHER_CONV = '00000000-0000-4000-8000-000000000099'
+const UNSEEN_CONV = '00000000-0000-4000-8000-000000000999'
+const FAILED_CONV = '00000000-0000-4000-8000-000000000998'
+const MESSAGE_1 = '00000000-0000-4000-8000-000000000001'
+const MESSAGE_2 = '00000000-0000-4000-8000-000000000002'
+const MESSAGE_9 = '00000000-0000-4000-8000-000000000009'
+
+const USER_ROW = { id: MESSAGE_1, role: 'user', content: 'what did the signal say?' }
+const ANSWER_ROW = { id: MESSAGE_2, role: 'assistant', content: 'It reported 3 new orders.' }
 const history = (rows) => ({ data: { results: rows, has_more: false } })
 
 // A page showing a turn that runs on ANOTHER worker: resumed, nothing streamed here.
 function resumed({ turnId = 'headless-1' } = {}) {
   const s = useChatStore()
-  s.conversationId = 41
+  s.conversationId = CONV
   s._conn = { sendIfOpen: vi.fn(), send: vi.fn() }
-  s.messages = [{ id: 'u1', serverId: 1, role: 'user', content: USER_ROW.content }]
-  s._onEvent({ type: 'turn_resumed', conversation_id: '41', turn_id: turnId, progress: {}, cross_worker: true })
+  s.messages = [{ id: 'u1', serverId: MESSAGE_1, role: 'user', content: USER_ROW.content }]
+  s._onEvent({ type: 'turn_resumed', conversation_id: CONV, turn_id: turnId, progress: {}, cross_worker: true })
   return s
 }
 
 const finished = (status, extra = {}) => ({
-  type: 'run_finished', conversation_id: '41', turn_id: 'headless-1', agent_name: 'Helper', snippet: 'It reported', ...extra,
+  type: 'run_finished', conversation_id: CONV, turn_id: 'headless-1', agent_name: 'Helper', snippet: 'It reported', ...extra,
   ...(status === undefined ? {} : { status }),
 })
 
@@ -60,7 +68,7 @@ describe('run_finished settles the turn on screen, whatever the status', () => {
     s._onEvent(finished('completed'))
     expect(s.isStreaming).toBe(false)                 // before history answers
     expect(notifyRunFinished).toHaveBeenCalledTimes(1)
-    expect(notifyRunFinished).toHaveBeenCalledWith({ agentName: 'Helper', snippet: 'It reported', conversationId: '41', seen: false })
+    expect(notifyRunFinished).toHaveBeenCalledWith({ agentName: 'Helper', snippet: 'It reported', conversationId: CONV, seen: false })
     await flush()
     expect(s.messages[s.messages.length - 1].content).toBe(ANSWER_ROW.content)
   })
@@ -74,7 +82,7 @@ describe('run_finished settles the turn on screen, whatever the status', () => {
     expect(notifyRunFinished.mock.calls[0][0].seen).toBe(true)
     pageIsFocused.mockReturnValue(false)
     notifyRunFinished.mockReset()
-    s.conversationId = 99                                 // another chat is open here...
+    s.conversationId = OTHER_CONV                                 // another chat is open here...
     s._onEvent(finished('completed', { seen: true }))     // ...but another page of the person showed chat 41
     expect(notifyRunFinished.mock.calls[0][0].seen).toBe(true)
     notifyRunFinished.mockReset()
@@ -91,7 +99,7 @@ describe('run_finished settles the turn on screen, whatever the status', () => {
   })
 
   it('stopped: settles at once and shows no notification', async () => {
-    getConversationMessages.mockResolvedValue(history([USER_ROW, { id: 2, role: 'assistant', content: 'Stopped. Partial work so far.' }]))
+    getConversationMessages.mockResolvedValue(history([USER_ROW, { id: MESSAGE_2, role: 'assistant', content: 'Stopped. Partial work so far.' }]))
     const s = resumed()
     s._onEvent(finished('stopped', { snippet: '' }))
     expect(s.isStreaming).toBe(false)
@@ -137,9 +145,9 @@ describe('run_finished settles the turn on screen, whatever the status', () => {
 
   it('the turn id is read from the turn\'s own streamed frames too', () => {
     const s = useChatStore()
-    s.conversationId = 41
+    s.conversationId = CONV
     s._beginAssistant()
-    s._onEvent({ type: 'assistant_message_chunk', chunk: 'Working', turn_id: 'turn-b', message_id: 9 })
+    s._onEvent({ type: 'assistant_message_chunk', chunk: 'Working', turn_id: 'turn-b', message_id: MESSAGE_9 })
     s._onEvent(finished('completed', { turn_id: 'turn-a' }))
     expect(s.isStreaming).toBe(true)
     s._onEvent(finished('completed', { turn_id: 'turn-b' }))
@@ -148,16 +156,16 @@ describe('run_finished settles the turn on screen, whatever the status', () => {
 
   it('another conversation\'s end notifies only when completed and touches nothing on screen', () => {
     const s = resumed()
-    s._onEvent(finished('completed', { conversation_id: '999' }))
-    s._onEvent(finished('error', { conversation_id: '998' }))
+    s._onEvent(finished('completed', { conversation_id: UNSEEN_CONV }))
+    s._onEvent(finished('error', { conversation_id: FAILED_CONV }))
     expect(notifyRunFinished).toHaveBeenCalledTimes(1)
-    expect(notifyRunFinished.mock.calls[0][0].conversationId).toBe('999')
+    expect(notifyRunFinished.mock.calls[0][0].conversationId).toBe(UNSEEN_CONV)
     expect(s.isStreaming).toBe(true)
   })
 
   it('a turn that ended on this socket is not notified twice', () => {
     const s = useChatStore()
-    s.conversationId = 41
+    s.conversationId = CONV
     s._beginAssistant()
     s._onEvent({ type: 'assistant_message_complete', full_message: 'Done.' })
     expect(s.isStreaming).toBe(false)

@@ -8,8 +8,10 @@ import TableColumnsPanel from './TableColumnsPanel.vue'
 vi.mock('@/services/api', () => ({ default: {} }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(async () => true) }))
+// The table is named by its UUID (ADM-1452).
+const TABLE_ID = '00000000-0000-4000-8000-000000000004'
 
-const TABLE = { id: 4, name: 'Contacts', archived: false, can: { read: true, write: true, manage: true }, columns: [{ key: 'email', label: 'Email', type: 'text' }] }
+const TABLE = { id: TABLE_ID, name: 'Contacts', archived: false, can: { read: true, write: true, manage: true }, columns: [{ key: 'email', label: 'Email', type: 'text' }] }
 
 let wrapper
 afterEach(() => wrapper?.unmount())

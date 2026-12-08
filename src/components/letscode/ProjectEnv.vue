@@ -136,7 +136,7 @@ import { checkEnvKey, parseDotEnv } from '@/utils/projectEnv'
 // Teleported to the body, outside the editor: it carries the editor's own light or dark (ADM-1205).
 const { theme: ideTheme } = useIdeTheme()
 
-const props = defineProps({ repoId: { type: Number, required: true } })
+const props = defineProps({ repoId: { type: String, required: true } })
 
 const open = ref(false)
 const loading = ref(false)

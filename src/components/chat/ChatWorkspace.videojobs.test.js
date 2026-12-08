@@ -6,22 +6,25 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
+const { CHAT } = vi.hoisted(() => ({ CHAT: '00000000-0000-4000-8000-000000002830' }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useRoute: () => ({ path: '/dashboard/chat/2830', params: { sessionId: '2830' }, query: {} }),
+  useRoute: () => ({ path: `/dashboard/chat/${CHAT}`, params: { sessionId: CHAT }, query: {} }),
 }))
 vi.mock('../../services/api', () => ({ default: { getAgent: vi.fn(), get: vi.fn(() => Promise.resolve({ data: {} })) } }))
 
 import ChatWorkspace from './ChatWorkspace.vue'
 import { useChatStore } from '../../stores/useChatStore'
 import { useVideoStore } from '../../stores/useVideoStore'
+const AGENT = '00000000-0000-4000-8000-000000003449'
+const VIDEO_MODEL = '00000000-0000-4000-8000-000000000086'
 
 function setup() {
   setActivePinia(createPinia())
   const chat = useChatStore()
-  chat.agents = [{ id: 3449, name: 'Video Gen Expert agent', video_model: 86 }]
-  chat.selectedAgentId = '3449'
-  chat.conversationId = '2830'
+  chat.agents = [{ id: AGENT, name: 'Video Gen Expert agent', video_model: VIDEO_MODEL }]
+  chat.selectedAgentId = AGENT
+  chat.conversationId = CHAT
   chat.messages = []
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
@@ -46,7 +49,7 @@ describe('ChatWorkspace — a chat with a video job is not empty', () => {
   it('shows the thread, with the jobs tray, once the chat has an estimate', async () => {
     const { w, video } = setup()
     await w.vm.$nextTick()
-    video._put({ job_id: 'j1', conversation_id: '2830', state: 'awaiting_authorization',
+    video._put({ job_id: 'j1', conversation_id: CHAT, state: 'awaiting_authorization',
                  quote: { estimate_usd: '0.12', max_usd: '0.12', pricing_status: 'exact', adjustments: [] } })
     await w.vm.$nextTick()
     expect(w.findComponent({ name: 'ChatWelcome' }).exists()).toBe(false)

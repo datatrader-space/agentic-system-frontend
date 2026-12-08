@@ -15,13 +15,17 @@ vi.mock('@/composables/useNotify', () => ({ notify: notifyMock }))
 import BackgroundTaskCard from './BackgroundTaskCard.vue'
 import { BACKGROUND_TASKS, createBackgroundTasks } from '@/stores/useBackgroundTasks'
 import { duration, phaseSummary, resultWord, statusText, tokens } from './backgroundTaskText'
+const CHAT = '00000000-0000-4000-8000-000000000077'
+const SUBAGENT_CHAT = '00000000-0000-4000-8000-000000000901'
+const RUN_88 = '00000000-0000-4000-8000-000000000088'
+const RUN_3 = '00000000-0000-4000-8000-000000000003'
 
 const NOW = Date.parse('2026-11-24T11:43:26Z')
 const base = { state: 'running', status: '', started_at: '2026-11-24T10:00:00Z', open: { type: 'output' } }
 const shell = { ...base, id: 's1', kind: 'command', name: 'Final full track + regression run', output_tail: 'a\nPASS 412 tests\n' }
 const workflow = {
   ...base, id: 'w1', kind: 'workflow', name: 'wave7-reopened-phases', agents: 10, tokens: 1_900_000,
-  description: 'Phases 0/1/3/4/5 reopened by production truth.', open: { type: 'workflow_run', workflow_run_id: 88 },
+  description: 'Phases 0/1/3/4/5 reopened by production truth.', open: { type: 'workflow_run', workflow_run_id: RUN_88 },
   progress: { phases: [
     { title: 'Build', done: 5, total: 5, items: [
       { label: 'build:prefix-drift', state: 'done', tokens: 231000, seconds: 1834 },
@@ -44,7 +48,7 @@ let api
 function card(task, { variant = 'panel', provide = true } = {}) {
   api = { list: vi.fn(() => Promise.resolve({ data: { tasks: [task] } })), stop: vi.fn((_c, tid) => Promise.resolve({ data: { task: { id: tid, state: 'stopped', status: 'cancelled' } } })) }
   ctl = createBackgroundTasks({ api })
-  ctl.setConversation('77')
+  ctl.setConversation(CHAT)
   return mount(BackgroundTaskCard, { props: { task, variant }, global: { provide: provide ? { [BACKGROUND_TASKS]: ctl } : {} } })
 }
 
@@ -125,7 +129,7 @@ describe('the panel card', () => {
     ['command', 'Shell'], ['server', 'Server'], ['monitor', 'Monitor'], ['subagent', 'Agent'], ['workflow', 'Workflow'],
     ['wakeup', 'Wake-up'], ['schedule', 'Schedule'],
   ])('kind %s reads %s', (kind, word) => {
-    const w = card({ ...shell, kind, state: 'finished', status: 'succeeded', open: { type: kind === 'workflow' ? 'workflow_run' : 'output', workflow_run_id: 3 } })
+    const w = card({ ...shell, kind, state: 'finished', status: 'succeeded', open: { type: kind === 'workflow' ? 'workflow_run' : 'output', workflow_run_id: RUN_3 } })
     expect(w.find('.bgc-kind').text()).toBe(word)
   })
 
@@ -137,7 +141,7 @@ describe('the panel card', () => {
     expect(w.find('[data-test="bgc-desc"]').text()).toBe('Phases 0/1/3/4/5 reopened by production truth.')
     expect(w.find('[data-test="bgc-tail"]').exists()).toBe(false)
     const open = w.find('a[data-test="bgc-open"]')
-    expect(open.attributes('href')).toBe('/dashboard/workflow-runs?run=88')
+    expect(open.attributes('href')).toBe(`/dashboard/workflow-runs?run=${RUN_88}`)
     expect(open.attributes('target')).toBe('_blank')
 
     const [build, verify, synth] = [0, 1, 2].map((i) => w.find(`[data-test="bgc-phase-${i}"]`))
@@ -176,18 +180,18 @@ describe('the panel card', () => {
     const next = JSON.parse(JSON.stringify(workflow))
     next.tokens = 2_080_000
     next.progress.phases[1].items[2].tokens = 199_000
-    ctl.handleFrame({ type: 'background_task', conversation_id: 77, event: 'progress', task: next })
-    await w.setProps({ task: ctl.listFor('77').find((t) => t.id === 'w1') })
+    ctl.handleFrame({ type: 'background_task', conversation_id: CHAT, event: 'progress', task: next })
+    await w.setProps({ task: ctl.listFor(CHAT).find((t) => t.id === 'w1') })
     expect(w.find('[data-test="bgc-stats"]').text()).toBe('10 agents 2.1M tokens')
     expect(w.find('[data-test="bgc-phase-1"] tbody tr:nth-child(3)').findAll('td')[1].text()).toBe('199K')
   })
 
   it('an agent waiting on the person says Needs you, and opens its chat', async () => {
-    const w = card({ ...base, id: 'a1', kind: 'subagent', name: 'Explore', status: 'needs_approval', open: { type: 'conversation', conversation_id: '901' } })
+    const w = card({ ...base, id: 'a1', kind: 'subagent', name: 'Explore', status: 'needs_approval', open: { type: 'conversation', conversation_id: SUBAGENT_CHAT } })
     expect(w.find('[data-test="bgc-needs"]').text()).toBe('Needs you')
     expect(w.find('[data-test="bgc-open"]').attributes('aria-label')).toBe("Open the agent's chat, where it waits for you: Explore")
     await w.find('[data-test="bgc-open"]').trigger('click')
-    expect(ctl.opened.open.conversation_id).toBe('901')
+    expect(ctl.opened.open.conversation_id).toBe(SUBAGENT_CHAT)
   })
 
   it('Stop asks in the app dialog, spins while sent; a 409 shows its error and Stop works again', async () => {
@@ -201,7 +205,7 @@ describe('the panel card', () => {
     expect(w.find('[data-test="bgc-stop"] .ic').attributes('data-icon')).toBe('lucide:loader-2')
     release()
     await flushPromises()
-    expect(api.stop).toHaveBeenCalledWith('77', 's1')
+    expect(api.stop).toHaveBeenCalledWith(CHAT, 's1')
 
     api.stop.mockImplementationOnce(() => Promise.reject({ response: { status: 409, data: { error: 'It has already ended.' } } }))
     await w.find('[data-test="bgc-stop"]').trigger('click')

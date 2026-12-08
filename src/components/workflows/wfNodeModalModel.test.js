@@ -6,6 +6,8 @@ import {
   schemaPaths, secretVarNames, tokenResolves, varsValue,
 } from './wfNodeModalModel'
 import { checkTemplateTokens } from '@/utils/wfVarExpr'
+// A saved script is named by its UUID (ADM-1452).
+const SCRIPT = '00000000-0000-4000-8000-000000000003'
 
 const nodes = [
   { id: 'start', type: 'trigger.manual', data: { inputs: [{ key: 'city', default: 'Oslo' }] } },
@@ -86,7 +88,7 @@ describe('the Input pane', () => {
   it('before a run, a Run script step offers the image it may leave as {{nodes.<id>.output.image}} (ADM-1351 phase 4)', () => {
     const scriptNodes = [
       { id: 'start', type: 'trigger.manual', data: { inputs: [{ key: 'photo', type: 'image' }] } },
-      { id: 'blur', type: 'action.script', data: { script_id: 3, image: '{{trigger.photo}}' } },
+      { id: 'blur', type: 'action.script', data: { script_id: SCRIPT, image: '{{trigger.photo}}' } },
       { id: 'find', type: 'vision.model', data: {} },
     ]
     const scriptEdges = [{ id: 'e1', source: 'start', target: 'blur' }, { id: 'e2', source: 'blur', target: 'find' }]

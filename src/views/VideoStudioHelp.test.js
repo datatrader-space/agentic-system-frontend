@@ -14,6 +14,7 @@ vi.mock('../composables/useNotify', () => ({ notify: { success: vi.fn(), error: 
 
 import VideoStudioHelp from './VideoStudioHelp.vue'
 import { useVideoStore } from '../stores/useVideoStore'
+const ROUTE = '00000000-0000-4000-8000-000000000001'
 
 const PAGES = [
   { slug: 'vs-first-video', title: 'Your first video in five minutes', category: 'Get started', sort_order: 102, excerpt: 'Ask, approve, download.', tags: ['start-here'], parent_slug: 'video-studio' },
@@ -36,7 +37,7 @@ afterEach(() => { mounted.forEach(w => w.unmount()); mounted = [] })
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  useVideoStore().routes = [{ route_id: 1, name: 'Google: Veo 3.1 Fast', state: 'active', connections: [], offered: ['text_to_video'], outputs: {} }]
+  useVideoStore().routes = [{ route_id: ROUTE, name: 'Google: Veo 3.1 Fast', state: 'active', connections: [], offered: ['text_to_video'], outputs: {} }]
   api.get.mockImplementation(answer)
   window.location.hash = ''
 })

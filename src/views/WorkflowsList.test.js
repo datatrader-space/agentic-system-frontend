@@ -45,10 +45,14 @@ import WorkflowsList from './WorkflowsList.vue'
 
 const tick = async () => { await flushPromises(); await nextTick(); await new Promise((r) => setTimeout(r, 0)); await nextTick() }
 
+// Workflows and people are named by their UUIDs (ADM-1452): WF(n) is workflow n's, whose card reads "Flow n".
+const WF = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ME = '00000000-0000-4000-8001-000000000001'
+const SAM = '00000000-0000-4000-8001-000000000005'
 const page = (rows, extra = {}) => ({ data: { count: rows.length, next: null, results: rows, ...extra } })
 const graph = (id, over = {}) => ({
-  id, name: `Flow ${id}`, status: 'draft', is_active: true, node_count: 2, run_count: 1, description: '', last_run: null,
-  my_role: 'owner', owner: { id: 1, email: 'me@x.test', name: 'Me' }, ...over,
+  id: WF(id), name: `Flow ${id}`, status: 'draft', is_active: true, node_count: 2, run_count: 1, description: '', last_run: null,
+  my_role: 'owner', owner: { id: ME, email: 'me@x.test', name: 'Me' }, ...over,
 })
 
 let wrapper
@@ -92,11 +96,11 @@ describe('WorkflowsList — card actions (F16)', () => {
     expect(items.map((i) => i.textContent.trim())).toEqual(['AADML workflow file', 'n8n workflow', 'Make.com blueprint', 'Zapier Zap'])
     items[1].click()
     await tick()
-    expect(api.exportWorkflowGraph).toHaveBeenCalledWith(1, 'n8n')
+    expect(api.exportWorkflowGraph).toHaveBeenCalledWith(WF(1), 'n8n')
     expect(notifyMock.success).toHaveBeenCalledWith('Exported Flow_1.json')
     expect(push).not.toHaveBeenCalled()
     await w.findAll('button.wf-card__main')[0].trigger('click')
-    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/1')
+    expect(push).toHaveBeenCalledWith(`/dashboard/workflow-builder/${WF(1)}`)
   })
 
   it('shows the actions on hover, on keyboard focus inside the card and always on touch', () => {
@@ -116,7 +120,7 @@ describe('WorkflowsList — archive names a real control (F16)', () => {
     expect(msg).toContain('"Show archived"')
     expect(msg).not.toContain('Include archived')
     expect(w.find('label.wf-list__toggle').text()).toBe('Show archived')
-    expect(api.deleteWorkflowGraph).toHaveBeenCalledWith(1)
+    expect(api.deleteWorkflowGraph).toHaveBeenCalledWith(WF(1))
     expect(w.findAll('article.wf-card')).toHaveLength(1)
   })
 
@@ -133,13 +137,13 @@ describe('WorkflowsList — archive names a real control (F16)', () => {
     expect(archived.find('[aria-label="Archive Flow 3"]').exists()).toBe(false)
     await archived.find('[aria-label="Restore Flow 3"]').trigger('click')
     await tick()
-    expect(api.saveWorkflowGraph).toHaveBeenCalledWith(3, { is_active: true })
+    expect(api.saveWorkflowGraph).toHaveBeenCalledWith(WF(3), { is_active: true })
     expect(w.findAll('article.wf-card')[1].find('[aria-label="Archive Flow 3"]').exists()).toBe(true)
   })
 })
 
 describe('WorkflowsList — shared with me (ADM-1339)', () => {
-  const shared = (id, role) => graph(id, { my_role: role, owner: { id: 5, email: 'sam@x.test', name: 'Sam Lee' } })
+  const shared = (id, role) => graph(id, { my_role: role, owner: { id: SAM, email: 'sam@x.test', name: 'Sam Lee' } })
 
   it('lists owned and shared workflows by default, and narrows with ?shared=mine or ?shared=me', async () => {
     const w = mountPage()
@@ -392,7 +396,7 @@ describe('WorkflowsList — moving a workflow (ADM-1413)', () => {
     await tick()
     moveBtn.click()
     await tick()
-    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(1, 'f-ops')
+    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(WF(1), 'f-ops')
     expect(notifyMock.success).toHaveBeenCalledWith('Moved to Ops')
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(w.findAll('article.wf-card')[0].find('.wf-card__folder').text()).toBe('Ops')
@@ -411,14 +415,14 @@ describe('WorkflowsList — moving a workflow (ADM-1413)', () => {
     expect(card.attributes('draggable')).toBe('true')
     const dt = fakeDataTransfer()
     await card.trigger('dragstart', { dataTransfer: dt })
-    expect(dt.getData('application/x-aadml-workflow')).toBe('1')
+    expect(dt.getData('application/x-aadml-workflow')).toBe(WF(1))
     expect(card.classes()).toContain('is-dragging')
     const target = folderRow('No folder')
     await target.trigger('dragover', { dataTransfer: dt })
     expect(target.classes()).toContain('is-drop')
     await target.trigger('drop', { dataTransfer: dt })
     await tick()
-    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(1, null)
+    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(WF(1), null)
     expect(notifyMock.success).toHaveBeenCalledWith('Moved out of its folder')
     expect(w.findAll('article.wf-card')).toHaveLength(1)
     expect(w.text()).toContain('Showing 1 of 1')
@@ -450,7 +454,7 @@ describe('WorkflowsList — moving a workflow (ADM-1413)', () => {
 
   it('a runner cannot drag or organize a shared workflow', async () => {
     withOrganize()
-    api.getWorkflowGraphs.mockResolvedValue(page([graph(4, { my_role: 'runner', owner: { id: 5, name: 'Sam' } })]))
+    api.getWorkflowGraphs.mockResolvedValue(page([graph(4, { my_role: 'runner', owner: { id: SAM, name: 'Sam' } })]))
     const w = mountPage()
     await tick()
     expect(w.find('article.wf-card').attributes('draggable')).toBe('false')
@@ -505,7 +509,7 @@ describe('WorkflowsList — labels (ADM-1413)', () => {
     await tick()
     ;[...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save labels').click()
     await tick()
-    expect(api.setWorkflowLabels).toHaveBeenCalledWith(1, ['l-weekly'])
+    expect(api.setWorkflowLabels).toHaveBeenCalledWith(WF(1), ['l-weekly'])
     expect(notifyMock.success).toHaveBeenCalledWith('Labels saved')
     expect(w.findAll('article.wf-card')[0].find('[aria-label="Labels of Flow 1"]').text()).toBe('Weekly')
   })
@@ -682,7 +686,7 @@ describe('WorkflowsList — Start from an example (ADM-1448)', () => {
 describe('WorkflowsList — import from another platform', () => {
   it('Import opens the dialog; a created workflow opens in the builder and its steps to set up are said', async () => {
     api.importWorkflowGraph.mockImplementation(async (fd) => (fd.get('confirm') === 'true'
-      ? { data: { id: 77, import_valid: false, import_report: { counts: { needs_setup: 2 } } } }
+      ? { data: { id: WF(77), import_valid: false, import_report: { counts: { needs_setup: 2 } } } }
       : { data: { format: 'make', name: 'Orders', graph: { nodes: [], edges: [] }, report: { counts: { mapped: 3, needs_setup: 2 }, steps: [] } } }))
     const w = mountPage()
     await tick()
@@ -700,7 +704,7 @@ describe('WorkflowsList — import from another platform', () => {
     expect(document.body.textContent).toContain('Make.com blueprint')
     ;[...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Create workflow').click()
     await tick()
-    expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/77')
+    expect(push).toHaveBeenCalledWith(`/dashboard/workflow-builder/${WF(77)}`)
     expect(notifyMock.warning).toHaveBeenCalledWith('Imported. 2 steps need setting up before it runs.')
   })
 })

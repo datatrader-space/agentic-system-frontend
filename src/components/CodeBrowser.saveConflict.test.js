@@ -25,6 +25,8 @@ import api from '../services/api'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const ROOT = [{ name: 'src', path: 'src', type: 'directory' }, { name: 'README.md', path: 'README.md', type: 'file' }]
 const SRC = [{ name: 'page.tsx', path: 'src/page.tsx', type: 'file' }]
@@ -37,7 +39,7 @@ const CHANGED = { response: { status: 409, data: { error: 'README.md changed in 
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } } },
   })
   await flushPromises()
@@ -69,7 +71,7 @@ describe('CodeBrowser: Save names the version it opened (ADM-1323)', () => {
     const { w, st } = await editedReadme()
     expect(fileTab(st).diskSha).toBe(SHA1)
     await st.saveActive()
-    expect(lastSave()).toEqual([5, 4, 'README.md', 'mine', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'README.md', 'mine', SHA1])
     expect(fileTab(st).diskSha).toBe(SHA2)
     expect(st.isDirty(fileTab(st))).toBe(false)
     expect(notify.success).toHaveBeenCalledWith('Saved README.md')
@@ -91,10 +93,10 @@ describe('CodeBrowser: Save names the version it opened (ADM-1323)', () => {
     }))
     expect(api.saveFileContent).toHaveBeenCalledTimes(2)
     expect(api.saveFileContent.mock.calls[0][4]).toBe(SHA1)
-    expect(lastSave()).toEqual([5, 4, 'README.md', 'mine', undefined])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'README.md', 'mine', undefined])
     expect(fileTab(st).diskSha).toBe(SHA4)
     expect(fileTab(st).original).toBe('mine')
-    expect(projectCache.file.get(4, 'README.md')).toBe('mine')
+    expect(projectCache.file.get(REPO, 'README.md')).toBe('mine')
     expect(notify.error).not.toHaveBeenCalled()
     w.unmount()
   })
@@ -119,7 +121,7 @@ describe('CodeBrowser: Save names the version it opened (ADM-1323)', () => {
 
     st.showFile(tab.id)
     await st.saveActive()
-    expect(lastSave()).toEqual([5, 4, 'README.md', 'mine', SHA3])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'README.md', 'mine', SHA3])
     expect(st.isDirty(fileTab(st))).toBe(false)
     w.unmount()
   })

@@ -33,7 +33,7 @@ async function click(sel) { $(sel).click(); await flushPromises() }
 beforeEach(() => {
   vi.clearAllMocks()
   api.get.mockImplementation((_url, cfg) => Promise.resolve({ data: { details: DETAILS, transcript: cfg?.params?.conversation ? TRANSCRIPT : null } }))
-  api.post.mockResolvedValue({ data: { report_id: 412, number: 412 } })
+  api.post.mockResolvedValue({ data: { report_id: '0c5c4d4e-1d2b-4c71-9a35-6c2f0e7a4412', reference: 'RPT-7KQ2M9XD' } })
 })
 afterEach(() => { w?.unmount(); document.body.innerHTML = ''; document.documentElement.style.overflow = '' })
 
@@ -60,7 +60,7 @@ describe('the report form', () => {
       description: 'The cart broke', kind: 'bug', include_conversation: true,
       error: { code: 'provider_refused', message: 'Refused', request_id: 'req_1' }, model: 'coder-large' })
     expect(JSON.stringify(api.post.mock.calls[0][1])).not.toContain('records')
-    expect($('[data-test="lc-report-sent"]').textContent).toContain('Report #412 sent')
+    expect($('[data-test="lc-report-sent"]').textContent).toContain('Report RPT-7KQ2M9XD sent')
   })
 
   it('the conversation that goes can be read here first', async () => {

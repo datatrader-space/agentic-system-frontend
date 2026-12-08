@@ -10,6 +10,8 @@
 // restore) < owner (+ share, archive, delete). A value the server did not send, or one this page does not know, is
 // read as `viewer` (fail closed): the page then offers less, never more.
 
+import { isPublicId } from './publicId'
+
 export const WORKFLOW_ROLES = ['viewer', 'runner', 'editor', 'owner']
 /** The roles an owner can give someone (the owner role itself is never given). */
 export const SHARE_ROLES = ['viewer', 'runner', 'editor']
@@ -43,7 +45,7 @@ export function workflowAbilities(role) {
 /** The display name of a person row ({ name, email }). */
 export function personName(p) {
   if (!p) return ''
-  return String(p.name || '').trim() || String(p.email || '').trim() || (p.user_id != null ? `Person #${p.user_id}` : '')
+  return String(p.name || '').trim() || String(p.email || '').trim() || (p.user_id != null ? 'Unnamed person' : '')
 }
 
 function joinNames(names) {
@@ -72,9 +74,11 @@ export function readApprovers(value) {
   if (Array.isArray(value)) {
     const ids = []
     for (const v of value) {
-      const n = typeof v === 'number' ? v : (typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : NaN)
-      if (Number.isInteger(n) && !ids.includes(n)) ids.push(n)
+      // A person is named by their UUID (ADM-1452); a number saved before names nobody and reads as unset, as the engine reads it.
+      const id = typeof v === 'string' ? v.trim().toLowerCase() : ''
+      if (isPublicId(id) && !ids.includes(id)) ids.push(id)
     }
+
     return { ids, legacy: '' }
   }
   if (typeof value === 'string' && value.trim()) return { ids: [], legacy: value.trim() }

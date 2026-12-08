@@ -149,7 +149,7 @@ import {
 } from './previewInspector'
 
 const props = defineProps({
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   ready: { type: Boolean, default: false },
   maximized: { type: Boolean, default: false },
 })

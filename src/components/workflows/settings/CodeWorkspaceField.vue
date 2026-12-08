@@ -47,7 +47,8 @@ const projects = computed(() => (foreign.value ? [] : projectOptions(list.value.
 const options = computed(() => {
   const out = projects.value.map((p) => ({ id: p.id, label: p.ready ? p.name : `${p.name} (not ready yet)`, disabled: !p.ready && p.id !== current.value }))
   // A saved project that is no longer listed stays shown, marked, so it can be changed; the server refuses it.
-  if (current.value && !out.some((p) => p.id === current.value)) out.push({ id: current.value, label: `Project #${current.value} (not found in your projects)`, disabled: false })
+  if (current.value && !out.some((p) => p.id === current.value)) out.push({ id: current.value, label: 'A project not found in your projects'
+, disabled: false })
   return out
 })
 const help = computed(() => (list.value.items && !projects.value.length && !foreign.value
@@ -55,7 +56,8 @@ const help = computed(() => (list.value.items && !projects.value.length && !fore
   : props.hint))
 const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
 
-function choose(value) { editor.set('code_workspace', value === '' ? null : Number(value)) }
+function choose(value) { editor.set('code_workspace', value === '' ? null : String(value)) }   // the project's UUID (ADM-1452)
+
 onMounted(() => { if (!foreign.value) loadCodeProjects() })
 </script>
 

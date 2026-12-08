@@ -13,6 +13,12 @@ const api = vi.hoisted(() => ({
 vi.mock('../../services/api', () => ({ default: api }))
 
 import NotificationBell from './NotificationBell.vue'
+const NOTIF_7 = '00000000-0000-4000-8000-000000000007'
+const NOTIF_9 = '00000000-0000-4000-8000-000000000009'
+const NOTIF_10 = '00000000-0000-4000-8000-000000000010'
+const RUN = '00000000-0000-4000-8001-000000000007'
+const CHAT = '00000000-0000-4000-8000-000000000041'
+const AGENT = '00000000-0000-4000-8000-000000000003'
 
 let wrapper
 beforeEach(() => {
@@ -54,7 +60,7 @@ describe('NotificationBell', () => {
 
   it('navigates before the mark-read PATCH answers', async () => {
     api.getNotifications.mockResolvedValue({ data: {
-      results: [{ id: 7, title: 'Run done', is_read: false, metadata: { action_url: '/dashboard/runs/7' } }],
+      results: [{ id: NOTIF_7, title: 'Run done', is_read: false, metadata: { action_url: `/dashboard/runs/${RUN}` } }],
       has_next: false, count: 1, unread_count: 1,
     } })
     let resolvePatch
@@ -62,8 +68,8 @@ describe('NotificationBell', () => {
     await openBell()
     document.querySelector('.nb-item').click()
     // The PATCH is still pending, and the navigation already happened.
-    expect(push).toHaveBeenCalledWith('/dashboard/runs/7')
-    expect(api.markNotifRead).toHaveBeenCalledWith(7)
+    expect(push).toHaveBeenCalledWith(`/dashboard/runs/${RUN}`)
+    expect(api.markNotifRead).toHaveBeenCalledWith(NOTIF_7)
     resolvePatch({})
     await flushPromises()
   })
@@ -71,11 +77,11 @@ describe('NotificationBell', () => {
   it('an approval waiting in a chat shows "Open the chat" and goes to that chat', async () => {
     api.getNotifications.mockResolvedValue({ data: {
       results: [
-        { id: 9, notif_type: 'approval_pending', title: 'Reporter needs your approval', body: 'It is waiting for you.',
+        { id: NOTIF_9, notif_type: 'approval_pending', title: 'Reporter needs your approval', body: 'It is waiting for you.',
           is_read: false, created_at: new Date().toISOString(),
-          metadata: { kind: 'approval_pending', request_id: 'r1', conversation_id: '41', agent_id: 3,
-                      action_url: '/dashboard/chat/41', action_label: 'Open the chat' } },
-        { id: 10, notif_type: 'run_completed', title: 'Run done', is_read: true, metadata: {} },
+          metadata: { kind: 'approval_pending', request_id: 'r1', conversation_id: CHAT, agent_id: AGENT,
+                      action_url: `/dashboard/chat/${CHAT}`, action_label: 'Open the chat' } },
+        { id: NOTIF_10, notif_type: 'run_completed', title: 'Run done', is_read: true, metadata: {} },
       ],
       has_next: false, count: 2, unread_count: 1,
     } })
@@ -85,8 +91,8 @@ describe('NotificationBell', () => {
     expect(actions).toHaveLength(1)                       // only the row that names an action
     expect(actions[0].textContent).toContain('Open the chat')
     document.querySelector('.nb-item').click()
-    expect(push).toHaveBeenCalledWith('/dashboard/chat/41')
-    expect(api.markNotifRead).toHaveBeenCalledWith(9)
+    expect(push).toHaveBeenCalledWith(`/dashboard/chat/${CHAT}`)
+    expect(api.markNotifRead).toHaveBeenCalledWith(NOTIF_9)
     await flushPromises()
   })
 

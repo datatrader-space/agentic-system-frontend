@@ -160,7 +160,7 @@ import DeployEnv from './deploy/DeployEnv.vue'
 const { theme: ideTheme } = useIdeTheme()
 
 const props = defineProps({
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   projectName: { type: String, default: '' },
   branch: { type: String, default: '' },
   ready: { type: Boolean, default: true },

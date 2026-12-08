@@ -6,10 +6,28 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
 import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000015'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const PREVIOUS_AGENT = '00000000-0000-4000-8000-000000000007'
+const CODING_AGENT = '00000000-0000-4000-8000-000000003527'
+const SUBAGENT_CHAT = '00000000-0000-4000-8000-000000000901'
+const RUN_41 = '00000000-0000-4000-8000-000000000041'
+const RUN_42 = '00000000-0000-4000-8000-000000000042'
+const CHAT_12 = '00000000-0000-4000-8000-000000000012'
+const CHAT_77 = '00000000-0000-4000-8000-000000000077'
+const CHAT_78 = '00000000-0000-4000-8000-000000000078'
+const CHAT_79 = '00000000-0000-4000-8000-000000000079'
+const CHAT_81 = '00000000-0000-4000-8000-000000000081'
+const CHAT_82 = '00000000-0000-4000-8000-000000000082'
+const CHAT_83 = '00000000-0000-4000-8000-000000000083'
+const CHAT_84 = '00000000-0000-4000-8000-000000000084'
+const CHAT_85 = '00000000-0000-4000-8000-000000000085'
+const CHAT_86 = '00000000-0000-4000-8000-000000000086'
 
 const chat = reactive({
   messages: [], hitlRequests: [], isBusy: false, connectionLost: false, conversationId: null,
-  repoId: 0, newChatRepoId: null, selectedAgentId: '7', surfaceHandler: null, todos: [],
+  repoId: 0, newChatRepoId: null, selectedAgentId: PREVIOUS_AGENT, surfaceHandler: null, todos: [],
   parkedRuns: {}, parkedFrameHandler: null, keepRunsOnLeave: false,
   reset: vi.fn(function () { chat.messages = [] }), setAgent: vi.fn((id) => { chat.selectedAgentId = id }),
   sendMessage: vi.fn(() => Promise.resolve(true)), sendRaw: vi.fn(), stop: vi.fn(), openConversation: vi.fn(),
@@ -24,7 +42,7 @@ vi.mock('@/stores/useChatStore', () => ({ useChatStore: () => chat }))
 vi.mock('@/services/api', () => ({
   default: {
     wakeProject: vi.fn(() => Promise.resolve({ data: { state: 'waking' } })),
-    unifiedConfig: vi.fn(() => Promise.resolve({ data: { agent_id: 3527 } })),
+    unifiedConfig: vi.fn(() => Promise.resolve({ data: { agent_id: CODING_AGENT } })),
     getProjectPreview: vi.fn(() => Promise.resolve({ data: { url: 'https://3000-abcdefgh12345678.proxy.x' } })),
     getConversations: vi.fn(() => Promise.resolve({ data: [] })),
     getChatWorktrees: vi.fn(() => Promise.resolve({ data: { worktrees: [], count: 0, into: 'main' } })),
@@ -53,7 +71,7 @@ async function mountChat(tasks = [], props = {}) {
   ctl = createCodingChatTabs()
   bgApi = { list: vi.fn(() => Promise.resolve({ data: { tasks } })), stop: vi.fn() }
   bg = createBackgroundTasks({ api: bgApi })
-  const w = mount(Chat, { props: { systemId: 5, repoId: 14, crsReady: true, ...props }, attachTo: document.body,
+  const w = mount(Chat, { props: { systemId: SYSTEM, repoId: REPO, crsReady: true, ...props }, attachTo: document.body,
                           global: { stubs, provide: { [CODING_CHAT_TABS]: ctl, [BACKGROUND_TASKS]: bg } } })
   await flushPromises()
   return w
@@ -63,7 +81,7 @@ async function mountChat(tasks = [], props = {}) {
 beforeAll(async () => { await import('./UnifiedAgentChat.vue') }, 120000)
 
 beforeEach(() => {
-  chat.messages = []; chat.repoId = 0; chat.selectedAgentId = '7'; chat.surfaceHandler = null; chat.pendingAttachments = []
+  chat.messages = []; chat.repoId = 0; chat.selectedAgentId = PREVIOUS_AGENT; chat.surfaceHandler = null; chat.pendingAttachments = []
   chat.conversationId = null; chat.parkedFrameHandler = null; chat.connectionLost = false
   vi.clearAllMocks()
 })
@@ -72,16 +90,16 @@ const U = (n) => `3f2a8c10-0000-4000-8000-00000000000${n}`
 const running = { id: U(1), kind: 'command', name: 'npm test', state: 'running', status: '', started_at: '2026-11-24T10:00:00Z',
   tail_line: 'PASS a', open: { type: 'output', handle: 'h1' } }
 const ended = { id: U(2), kind: 'subagent', name: 'Explore', state: 'finished', status: 'succeeded', started_at: '2026-11-24T09:00:00Z',
-  open: { type: 'conversation', conversation_id: '901' } }
+  open: { type: 'conversation', conversation_id: SUBAGENT_CHAT } }
 const settle = async () => { for (let i = 0; i < 4; i++) { await flushPromises(); await new Promise((r) => setTimeout(r, 0)) } }
 
 describe('the background-tasks pill above the composer (ADM-1360 release)', () => {
   it("is hidden with no tasks, and reads the chat on screen's list when a chat opens", async () => {
     const w = await mountChat([running, ended])
     expect(w.find('[data-test="uac-bg-pill"]').exists()).toBe(false)
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
-    expect(bgApi.list).toHaveBeenCalledWith('77')
+    expect(bgApi.list).toHaveBeenCalledWith(CHAT_77)
     const pill = w.find('[data-test="uac-bg-pill"]')
     expect(pill.text()).toBe('1 background task running')        // the finished one is not counted
     expect(pill.attributes('aria-expanded')).toBe('false')
@@ -90,30 +108,30 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
 
   it('socket frames upsert by the task UUID and are not drawn in the chat', async () => {
     const w = await mountChat([])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     expect(w.find('[data-test="uac-bg-pill"]').exists()).toBe(false)
-    expect(chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'started', task: running })).toBe(true)
+    expect(chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'started', task: running })).toBe(true)
     await settle()
     expect(w.find('[data-test="uac-bg-pill"]').text()).toBe('1 background task running')
     expect(w.find('[data-test="uac-bg-live"]').text()).toBe('npm test started.')
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'ended',
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'ended',
       task: { ...running, state: 'finished', status: 'failed', exit_code: 1 } })
     await settle()
     expect(w.find('[data-test="uac-bg-pill"]').exists()).toBe(false)   // the last one ended: the pill goes
-    expect(bg.listFor('77')).toHaveLength(1)                             // still listed (the Background tab)
+    expect(bg.listFor(CHAT_77)).toHaveLength(1)                             // still listed (the Background tab)
     expect(w.find('[data-test="uac-bg-live"]').text()).toBe('npm test failed.')
     expect(w.find('[data-test="uac-bg-live"]').attributes('aria-live')).toBe('polite')
     // A chat left running in its tab: its frame goes to its own list, not the one on screen.
-    chat.parkedFrameHandler('12', { type: 'background_task', conversation_id: 12, task: { ...running, id: U(5) } })
-    expect(bg.listFor('12')).toHaveLength(1)
-    expect(bg.listFor('77')).toHaveLength(1)
+    chat.parkedFrameHandler(CHAT_12, { type: 'background_task', conversation_id: CHAT_12, task: { ...running, id: U(5) } })
+    expect(bg.listFor(CHAT_12)).toHaveLength(1)
+    expect(bg.listFor(CHAT_77)).toHaveLength(1)
     w.unmount()
   })
 
   it('pressing the pill opens the list; Esc closes it and the focus goes back to the pill', { timeout: 60000 }, async () => {
     const w = await mountChat([running, ended])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     const pill = w.find('[data-test="uac-bg-pill"]')
     await pill.trigger('click')
@@ -136,7 +154,7 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
 
   it('Open on a row closes the list and opens the drawer; another chat clears the list and reads its own', { timeout: 60000 }, async () => {
     const w = await mountChat([running])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     await w.find('[data-test="uac-bg-pill"]').trigger('click')
     await vi.waitFor(() => expect(w.find('[data-test="bgc-open"]').exists()).toBe(true), { timeout: 20000 })
@@ -145,35 +163,35 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
     expect(bg.sheetOpen).toBe(false)
     expect(bg.opened.id).toBe(U(1))
     await vi.waitFor(() => expect(document.body.querySelector('[data-test="bgd"]')).not.toBe(null), { timeout: 20000 })
-    chat.conversationId = 78
+    chat.conversationId = CHAT_78
     await settle()
     expect(bg.opened).toBe(null)
-    expect(bgApi.list).toHaveBeenLastCalledWith('78')
+    expect(bgApi.list).toHaveBeenLastCalledWith(CHAT_78)
     w.unmount()
   })
 
   it("a task that starts gets a live card under the turn's answer, updated by its frames, opening it on press", { timeout: 60000 }, async () => {
     const w = await mountChat([])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     chat.messages = [{ id: 'm1', role: 'user', content: 'run both waves' }, { id: 'm2', role: 'assistant', content: 'Starting both.' }]
     await settle()
     const wf = { id: U(7), kind: 'workflow', name: 'wave5-cache-eval-and-frontier', state: 'running', status: '', agents: 8,
-      started_at: new Date(Date.now() - 82000).toISOString(), open: { type: 'workflow_run', workflow_run_id: 41 },
+      started_at: new Date(Date.now() - 82000).toISOString(), open: { type: 'workflow_run', workflow_run_id: RUN_41 },
       progress: { phases: [{ title: 'Build', done: 1, total: 3, items: [{ label: 'a', state: 'done' }, { label: 'b', state: 'running' }, { label: 'c', state: 'pending' }] }] } }
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'started', task: wf })
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'started', task: wf })
     await vi.waitFor(() => expect(w.find('[data-test="uac-bg-started"] [data-test="bgc-open"]').exists()).toBe(true), { timeout: 20000 })
     const started = w.find('[data-test="uac-bg-started"]')
     expect(w.findAll('.vl-row')[1].find('[data-test="uac-bg-started"]').exists()).toBe(true)   // under the answer
     expect(started.find('[data-test="bgc-open"]').text()).toBe('wave5-cache-eval-and-frontier')
     expect(started.find('[data-test="bgc-meta"]').text()).toMatch(/^Workflow 8 agents 1m 2\ds$/)
     expect(started.find('[data-test="bgc-squares"]').attributes('aria-label')).toBe('Progress: 1 of 3 done, 1 running')
-    expect(started.find('a[data-test="bgc-open"]').attributes('href')).toBe('/dashboard/workflow-runs?run=41')
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'progress',
+    expect(started.find('a[data-test="bgc-open"]').attributes('href')).toBe(`/dashboard/workflow-runs?run=${RUN_41}`)
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'progress',
       task: { ...wf, progress: { phases: [{ ...wf.progress.phases[0], done: 2, items: [{ label: 'a', state: 'done' }, { label: 'b', state: 'done' }, { label: 'c', state: 'running' }] }] } } })
     await settle()
     expect(w.find('[data-test="uac-bg-started"] [data-test="bgc-squares"]').attributes('aria-label')).toBe('Progress: 2 of 3 done, 1 running')
     // A second frame of the same task never adds a second card.
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'started', task: wf })
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'started', task: wf })
     await settle()
     expect(w.findAll('[data-test="uac-bg-started"] [data-test="bgc-open"]')).toHaveLength(1)
     w.unmount()
@@ -182,12 +200,12 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
   it("after a reload the start card is under the answer whose runId is the task's started_in; null has none", { timeout: 60000 }, async () => {
     const RUN = 'run_9f3c2a'
     const wf = { id: U(8), kind: 'workflow', name: 'wave6-adversarial-audit', state: 'running', status: '', agents: 7, started_in: RUN,
-      started_at: '2026-11-24T10:00:00Z', open: { type: 'workflow_run', workflow_run_id: 42 } }
+      started_at: '2026-11-24T10:00:00Z', open: { type: 'workflow_run', workflow_run_id: RUN_42 } }
     const noStart = { ...running, id: U(9), name: 'no start card', started_in: null }
     const w = await mountChat([wf, noStart])
     chat.messages = [{ id: 'm1', role: 'user', content: 'go' }, { id: 'm2', role: 'assistant', content: 'Started.', runId: RUN },
       { id: 'm3', role: 'assistant', content: 'Later.', runId: 'run_other' }]
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await vi.waitFor(() => expect(w.find('[data-test="uac-bg-started"] [data-test="bgc-open"]').exists()).toBe(true), { timeout: 20000 })
     const rows = w.findAll('.vl-row')
     expect(rows[1].findAll('[data-test="bgc-open"]').map((x) => x.text())).toEqual(['wave6-adversarial-audit'])
@@ -199,11 +217,11 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
   it('live, then the history is read again: one card, moved under the answer of its run', { timeout: 60000 }, async () => {
     const RUN = 'run_live1'
     const w = await mountChat([])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     chat.messages = [{ id: 'm1', role: 'user', content: 'go' }, { id: 'm2', role: 'assistant', content: 'Starting…' }]
     await settle()
     const t1 = { ...running, id: U(6), name: 'npm run e2e', started_in: RUN }
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 77, event: 'started', task: t1 })
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_77, event: 'started', task: t1 })
     await vi.waitFor(() => expect(w.find('[data-test="uac-bg-started"]').exists()).toBe(true), { timeout: 20000 })
     // The answer is saved, the history is read again (ids kept), and a newer answer follows.
     chat.messages = [{ id: 'm1', role: 'user', content: 'go' }, { id: 'm2', role: 'assistant', content: 'Started.', runId: RUN },
@@ -216,7 +234,7 @@ describe('the background-tasks pill above the composer (ADM-1360 release)', () =
 
   it('reads the list again when the socket comes back', async () => {
     const w = await mountChat([running])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     chat.connectionLost = true
     await settle()
@@ -239,7 +257,7 @@ describe('the pill on a phone', () => {
   it("sits in the chat's top row, before History, at phone width", async () => {
     screen(true)
     const w = await mountChat([running, ended])
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     const pill = document.querySelector('.uac-head [data-test="uac-bg-pill"]')
     expect(pill).not.toBeNull()
@@ -252,7 +270,7 @@ describe('the pill on a phone', () => {
   it('stays above the message box in a host that hides that row, and on a wide screen', async () => {
     screen(true)
     let w = await mountChat([running], { pillTo: '' })
-    chat.conversationId = 77
+    chat.conversationId = CHAT_77
     await settle()
     expect(w.find('.uac-composer [data-test="uac-bg-pill"]').exists()).toBe(true)
     expect(document.querySelector('.uac-head [data-test="uac-bg-pill"]')).toBeNull()
@@ -260,7 +278,7 @@ describe('the pill on a phone', () => {
     chat.conversationId = null
     screen(false)
     w = await mountChat([running])
-    chat.conversationId = 78
+    chat.conversationId = CHAT_78
     await settle()
     expect(w.find('.uac-composer [data-test="uac-bg-pill"]').exists()).toBe(true)
     w.unmount()
@@ -285,7 +303,7 @@ describe('the pill on a phone', () => {
     slot.id = 'lc-phone-pill'
     document.body.appendChild(slot)
     const w = await mountChat([running], { pillTo: '#lc-phone-pill' })
-    chat.conversationId = 79
+    chat.conversationId = CHAT_79
     await settle()
     const pill = slot.querySelector('[data-test="uac-bg-pill"]')
     expect(pill).not.toBeNull()
@@ -320,33 +338,33 @@ describe('the pill shows only while something runs', () => {
   }
 
   it('is hidden when every task has finished', async () => {
-    const w = await pillFor([done(1), done(2), done(3), done(4)], 81)
-    expect(bg.listFor('81')).toHaveLength(4)
+    const w = await pillFor([done(1), done(2), done(3), done(4)], CHAT_81)
+    expect(bg.listFor(CHAT_81)).toHaveLength(4)
     expect(w.find('[data-test="uac-bg-pill"]').exists()).toBe(false)
     w.unmount()
   })
 
   it('says how many run', async () => {
-    const w = await pillFor([running, { ...running, id: U(3), name: 'npm run dev' }, { ...running, id: U(4), name: 'watch' }, done(1)], 82)
+    const w = await pillFor([running, { ...running, id: U(3), name: 'npm run dev' }, { ...running, id: U(4), name: 'watch' }, done(1)], CHAT_82)
     expect(w.find('[data-test="uac-bg-pill"]').text()).toBe('3 background tasks running')
     expect(w.find('[data-test="uac-bg-pill"]').attributes('data-count')).toBe('3')
     w.unmount()
   })
 
   it('says what runs and what waits for its time', async () => {
-    const w = await pillFor([running, { ...running, id: U(3) }, wake, done(1)], 83)
+    const w = await pillFor([running, { ...running, id: U(3) }, wake, done(1)], CHAT_83)
     expect(w.find('[data-test="uac-bg-pill"]').text()).toBe('2 running · 1 scheduled')
     w.unmount()
   })
 
   it('shows a wake-up or a schedule still waiting, alone', async () => {
-    const w = await pillFor([wake, done(1)], 84)
+    const w = await pillFor([wake, done(1)], CHAT_84)
     expect(w.find('[data-test="uac-bg-pill"]').text()).toBe('1 background task scheduled')
     w.unmount()
   })
 
   it('stays while a task waits for the person, and says so', async () => {
-    const w = await pillFor([asks], 85)
+    const w = await pillFor([asks], CHAT_85)
     const pill = w.find('[data-test="uac-bg-pill"]')
     expect(pill.text()).toBe('1 background task running · 1 needs you')
     expect(pill.classes()).toContain('needs')
@@ -354,10 +372,10 @@ describe('the pill shows only while something runs', () => {
   })
 
   it('goes when the last one ends while the list is open; closing the list puts the focus in the message box', { timeout: 60000 }, async () => {
-    const w = await pillFor([running], 86)
+    const w = await pillFor([running], CHAT_86)
     await w.find('[data-test="uac-bg-pill"]').trigger('click')
     await vi.waitFor(() => expect(w.find('[data-test="bgs"]').exists()).toBe(true), { timeout: 20000 })
-    chat.surfaceHandler({ type: 'background_task', conversation_id: 86, event: 'ended', task: { ...running, state: 'finished', status: 'succeeded' } })
+    chat.surfaceHandler({ type: 'background_task', conversation_id: CHAT_86, event: 'ended', task: { ...running, state: 'finished', status: 'succeeded' } })
     await settle()
     expect(w.find('[data-test="uac-bg-pill"]').exists()).toBe(false)
     expect(w.find('[data-test="bgs"]').exists()).toBe(true)              // the open list stays, with Finished 1
@@ -385,7 +403,7 @@ describe('the project is warmed before the person sends', () => {
     now.mockReturnValue(1_000_000)
     const w = await mountChat([])
     expect(api.wakeProject).toHaveBeenCalledTimes(1)
-    expect(api.wakeProject).toHaveBeenCalledWith(14)
+    expect(api.wakeProject).toHaveBeenCalledWith(REPO)
     const box = w.find('textarea')
     await box.trigger('focusin')
     for (const ch of 'hello') { await box.setValue(ch); await box.trigger('input') }
@@ -401,7 +419,7 @@ describe('the project is warmed before the person sends', () => {
   it('a project still being prepared is not woken from the chat', async () => {
     const Chat = (await import('./UnifiedAgentChat.vue')).default
     const { CODING_CHAT_TABS, createCodingChatTabs } = await import('@/stores/useCodingChatTabs')
-    const w = mount(Chat, { props: { systemId: 5, repoId: 15, crsReady: false }, attachTo: document.body,
+    const w = mount(Chat, { props: { systemId: SYSTEM, repoId: OTHER_REPO, crsReady: false }, attachTo: document.body,
                             global: { stubs, provide: { [CODING_CHAT_TABS]: createCodingChatTabs() } } })
     await flushPromises()
     await w.find('textarea').trigger('focusin')

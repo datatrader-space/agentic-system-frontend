@@ -4,6 +4,8 @@
 // that shows what it was given.
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 vi.mock('@/utils/lazyComponent', () => ({
   lazyComponent: () => ({ props: ['value', 'original', 'language'], template: '<div class="monaco-stub">{{ original }}|{{ value }}|{{ language }}</div>' }),
@@ -20,7 +22,7 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } } },
   })
   await flushPromises()
@@ -120,7 +122,7 @@ describe('CodeBrowser: a change opens as a diff tab', () => {
     const w = await browser()
     await w.vm.$.setupState.openDiff({ path: 'src/app.py' })
     await flushPromises()
-    expect(api.getSourceControlDiff).toHaveBeenCalledWith(5, 4, 'src/app.py')
+    expect(api.getSourceControlDiff).toHaveBeenCalledWith(SYSTEM, REPO, 'src/app.py')
     expect(w.text()).toContain('app.py (changes)')
     expect(w.find('.monaco-stub').text()).toBe('x = 1\n|x = 2\n|python')
     // Opening the same change again goes back to its tab instead of a second one.

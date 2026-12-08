@@ -1,6 +1,7 @@
 // The pure rules of a camera workflow's step windows (ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §10.3, §10.4):
 // each reads a step's data in the exact shape the engine reads and writes it back in that shape. No Vue, so the editors
 // and their tests share one copy.
+import { isPublicId } from '@/utils/publicId'
 
 // ── Stays / absent (logic.stays): condition { match, filters: [{ left, op, right }] }, as a Router's route has ──
 export function staysCondition(condition) {
@@ -54,10 +55,11 @@ const ALERT_WHO = new Set([...ALERT_GROUPS.map((g) => g.value), 'members'])
 export function alertChoice(who) {
   return ALERT_WHO.has(who) ? who : 'managers'
 }
-/** The named members' ids, from the step's `members` text. */
+/** The named members' ids (user UUIDs, ADM-1452), from the step's `members` text. A number names nobody: left out. */
 export function alertMembers(members) {
-  return [...new Set(String(members ?? '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0))]
+  return [...new Set(String(members ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(isPublicId))]
 }
+
 /** The `members` text with `id` ticked or not, in the order they were ticked. */
 export function toggleMember(members, id, on) {
   const now = alertMembers(members).filter((x) => x !== id)

@@ -12,9 +12,11 @@ import { resetToolInputs } from '@/components/workflows/settings/toolInputs'
 
 // Workflow 205 as it was on production: Manual trigger -> AI Agent (built here) -> Model call, with the agent's Tool
 // and Model nodes plugged into its ports.
+// The workflow and its workspace are named by their UUIDs (ADM-1452); the old number is the last digits.
+const WF = '00000000-0000-4000-8000-000000000205'
 const GRAPH = {
-  id: 205, public_id: 'wf_205', name: 'Jira digest', version: 3, etag: 'e1', status: 'draft', published_version_id: null, my_role: 'owner',
-  triggers: [], workspace: 5,
+  id: WF, name: 'Jira digest', version: 3, etag: 'e1', status: 'draft', published_version_id: null, my_role: 'owner',
+  triggers: [], workspace: '00000000-0000-4000-8000-000000000005',
   graph: {
     nodes: [
       { id: 'start', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} },
@@ -40,7 +42,7 @@ const VIDEO_AGENT = { id: 'node:agent.run', kind: 'node', nodeType: 'agent.run',
 
 const apiMock = vi.hoisted(() => ({}))
 vi.mock('@/services/api', () => ({ default: apiMock }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '205' }, query: {} }), useRouter: () => ({ push: vi.fn() }), onBeforeRouteLeave: vi.fn() }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '00000000-0000-4000-8000-000000000205' }, query: {} }), useRouter: () => ({ push: vi.fn() }), onBeforeRouteLeave: vi.fn() }))
 vi.mock('@/composables/useHelpAssistant', () => ({ useHelpAssistant: () => ({ openAssistant: vi.fn() }) }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/composables/useNotify', () => ({ notify }))
@@ -146,7 +148,7 @@ describe('a proposal of the AI builder on an empty canvas', () => {
   const EMPTY = { ...GRAPH, graph: { nodes: [], edges: [], vars: {}, notes: [] } }
   const startPrompt = () => [...document.body.querySelectorAll('h2')].find((x) => x.textContent.trim() === 'Add a trigger')
   const FRAME = {
-    type: 'workflow_proposal', graph_id: 205, proposal_id: 'wfp_1', errors: [],
+    type: 'workflow_proposal', graph_id: WF, proposal_id: 'wfp_1', errors: [],
     operations: [
       { op: 'add_node', node: { id: 'start', type: 'trigger.manual', data: {} } },
       { op: 'add_node', node: { id: 'agent', type: 'agent.run', data: { agent_source: 'here', prompt: 'p' } } },

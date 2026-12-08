@@ -589,7 +589,8 @@ async function loadCostConversations() {
     const res = await api.getConversations({ ordering: '-updated_at', page_size: 100 })
     costConvs.value = unwrapList(res.data, 'results', 'conversations').map((c) => ({
       id: c.id,
-      label: `${c.title || 'Untitled'} · #${c.id}`,
+      label: c.title || 'Untitled',
+
     }))
   } catch (e) {
     costConvs.value = []

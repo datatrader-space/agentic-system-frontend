@@ -7,9 +7,14 @@
 // (HTTP) or closes with 4403 (socket) when not, and names the workspace it used in the `X-Workspace-ID`
 // response header.
 //
-// No imports on purpose: api.js, the socket builders and useWorkspace all depend on this module, so it
-// cannot depend on any of them. The keys are shared with the Training Data page (training-data/src/api),
-// which reads the same three.
+// The id is the workspace's UUID (ADM-1452). A value kept in this browser from before that release (a number) names
+// nothing now: it is read as no workspace and the stored choice is dropped, never sent.
+//
+// Only utils/publicId is imported (it imports nothing): api.js, the socket builders and useWorkspace all depend on
+// this module, so it cannot depend on any of them. The keys are shared with the Training Data page
+// (training-data/src/api), which reads the same three.
+import { isPublicId } from '../utils/publicId'
+
 export const WORKSPACE_ID_KEY = 'activeWorkspaceId'
 const WORKSPACE_KEY = 'activeWorkspace'
 const ORG_KEY = 'activeOrg'
@@ -18,16 +23,30 @@ function store() {
   try { return globalThis.localStorage || null } catch { return null }
 }
 
-/** The active workspace id as a string, or '' when none is known yet (first load on a new device). */
+/** The active workspace UUID, or '' when none is known yet (first load on a new device) or what is stored is not one. */
 export function getActiveWorkspaceId() {
-  try { return store()?.getItem(WORKSPACE_ID_KEY) || '' } catch { return '' }
+  try {
+    const id = store()?.getItem(WORKSPACE_ID_KEY) || ''
+    return isPublicId(id) ? id : ''
+  } catch { return '' }
 }
 
-/** The stored workspace and org objects (names for the switcher), or nulls. */
+/**
+ * The stored workspace and org objects (names for the switcher), or nulls. A stored choice that is not named by
+ * UUIDs (kept from before ADM-1452) is dropped from storage and read as none: the person picks again.
+ */
 export function readStoredWorkspace() {
   const s = store()
   const parse = (key) => { try { return JSON.parse(s?.getItem(key) || 'null') } catch { return null } }
-  return { workspace: parse(WORKSPACE_KEY), org: parse(ORG_KEY) }
+  const workspace = parse(WORKSPACE_KEY)
+  const org = parse(ORG_KEY)
+  const id = (() => { try { return s?.getItem(WORKSPACE_ID_KEY) || '' } catch { return '' } })()
+  const stale = (id && !isPublicId(id)) || (workspace && !isPublicId(workspace.id)) || (org && !isPublicId(org.id))
+  if (stale) {
+    forgetActiveWorkspace()
+    return { workspace: null, org: null }
+  }
+  return { workspace, org }
 }
 
 export function storeActiveWorkspace(workspace, org) {

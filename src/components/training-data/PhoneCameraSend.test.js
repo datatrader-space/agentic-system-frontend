@@ -14,12 +14,12 @@ vi.mock('../../../training-data/src/api/phone.js', async (real) => ({
   phoneCameraApi: {
     info: vi.fn(async () => {
       if (linkGone) throw Object.assign(new Error('This phone link has ended. Make a new one on the camera page in AADML.'), { status: 403 });
-      return { name: 'Dock phone', expires_at: '2026-11-25T12:00:00+00:00', whip: '/live-publish/src14/whip', ...(recording ? { recording } : {}), ...(video ? { video } : {}) };
+      return { name: 'Dock phone', expires_at: '2026-11-25T12:00:00+00:00', whip: '/live-publish/src1e1e1e1e000040008000000000000014/whip', ...(recording ? { recording } : {}), ...(video ? { video } : {}) };
     }),
     video: vi.fn(async (secret, track) => { calls.video.push(track); return video ? { video } : {}; }),
     sound: vi.fn(async (secret, microphone) => {
       calls.sound.push(microphone);
-      return { has_sound: microphone, sound_whip: microphone ? '/live-publish/src14a/whip' : '' };
+      return { has_sound: microphone, sound_whip: microphone ? '/live-publish/src1e1e1e1e000040008000000000000014a/whip' : '' };
     }),
     record: vi.fn(async (secret, on) => {
       calls.record.push([secret, on]);
@@ -87,7 +87,7 @@ describe('the phone camera page', () => {
     await flushPromises();
     expect(getUserMedia.mock.calls[0][0]).toEqual({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } }, audio: false });
     expect(calls.publish).toHaveLength(1);
-    expect([calls.publish[0].whipUrl, calls.publish[0].secret]).toEqual(['/live-publish/src14/whip', SECRET]);
+    expect([calls.publish[0].whipUrl, calls.publish[0].secret]).toEqual(['/live-publish/src1e1e1e1e000040008000000000000014/whip', SECRET]);
     expect(w.find('[role="status"]').text()).toContain('Connecting');
     lastOnState('connected');
     await flushPromises();
@@ -386,7 +386,7 @@ describe('the phone camera page', () => {
     await flushPromises();
     expect(getUserMedia.mock.calls.map(c => !!c[0].video)).toEqual([true, false]);   // the camera, then the microphone alone
     expect(calls.sound).toEqual([true]);
-    expect(calls.publish.map(p => [p.whipUrl, !!p.sound])).toEqual([['/live-publish/src14/whip', false], ['/live-publish/src14a/whip', true]]);
+    expect(calls.publish.map(p => [p.whipUrl, !!p.sound])).toEqual([['/live-publish/src1e1e1e1e000040008000000000000014/whip', false], ['/live-publish/src1e1e1e1e000040008000000000000014a/whip', true]]);
     expect(w.get('[data-test="pc-sound-text"]').text()).toBe('Sending sound too.');
     await button(w, 'Stop sending').trigger('click');
     await flushPromises();

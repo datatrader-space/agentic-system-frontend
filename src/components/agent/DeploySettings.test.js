@@ -14,6 +14,8 @@ vi.mock('@/composables/useConfirm', () => ({ confirm, useConfirm: () => confirm 
 vi.mock('vue-router', () => ({ RouterLink: { props: ['to'], template: '<a class="rl"><slot/></a>' } }))
 
 import DeploySettings from './DeploySettings.vue'
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const SHARED_AGENT = '00000000-0000-4000-8000-000000000009'
 
 const button = (w, text) => w.findAll('button').find(b => b.text().trim().startsWith(text))
 const openPanel = async (agent) => {
@@ -32,21 +34,21 @@ beforeEach(() => { vi.clearAllMocks() })
 describe('DeploySettings access key', () => {
   it('Live Chat on: generates the first key without asking', async () => {
     api.rotateSignalApiKey.mockResolvedValue({ data: { api_key: 'sk-signal-new' } })
-    const agent = reactive({ id: 7, ws_chat_enabled: true, signal_enabled: false, signal_api_key: null })
+    const agent = reactive({ id: AGENT, ws_chat_enabled: true, signal_enabled: false, signal_api_key: null })
     const w = await openPanel(agent)
     expect(w.text()).toContain('Not generated yet')
 
     await button(w, 'Generate').trigger('click')
     await flushPromises()
     expect(confirm).not.toHaveBeenCalled()
-    expect(api.rotateSignalApiKey).toHaveBeenCalledWith(7)
+    expect(api.rotateSignalApiKey).toHaveBeenCalledWith(AGENT)
     expect(agent.signal_api_key).toBe('sk-signal-new')
     expect(w.text()).toContain('sk-signal-new')
   })
 
   it('Webhook only (Live Chat off): the key row is on the Webhook card', async () => {
     api.rotateSignalApiKey.mockResolvedValue({ data: { api_key: 'sk-signal-hook' } })
-    const agent = reactive({ id: 7, ws_chat_enabled: false, signal_enabled: true, signal_api_key: null })
+    const agent = reactive({ id: AGENT, ws_chat_enabled: false, signal_enabled: true, signal_api_key: null })
     const w = await openPanel(agent)
 
     await button(w, 'Generate').trigger('click')
@@ -56,7 +58,7 @@ describe('DeploySettings access key', () => {
 
   it('both channels on: one key row, and rotating an existing key asks first', async () => {
     confirm.mockResolvedValue(false)
-    const agent = reactive({ id: 7, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk-signal-live' })
+    const agent = reactive({ id: AGENT, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk-signal-live' })
     const w = await openPanel(agent)
     const rotate = w.findAll('button').filter(b => b.text().trim().startsWith('Rotate'))
     expect(rotate).toHaveLength(1)
@@ -70,15 +72,14 @@ describe('DeploySettings access key', () => {
 })
 
 // An outside caller names the agent by its UUID only (ADM-1458): the webhook and chat-token URLs shown to copy carry
-// `public_id`, never the agent's number.
+// the agent's `id`, which is its UUID (ADM-1452: there is no separate `public_id` any more).
 describe('DeploySettings outside URLs', () => {
   it('shows the webhook and chat-token URLs with the agent UUID', async () => {
-    const uuid = '3f1c9a2e-5b7d-4e8a-9c21-7d4e5f6a8b90'
-    const agent = reactive({ id: 7, public_id: uuid, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk-signal-x' })
+    const agent = reactive({ id: AGENT, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk-signal-x' })
     const w = await openPanel(agent)
-    expect(w.html()).toContain(`/api/agents/${uuid}/webhook/`)
-    expect(w.html()).toContain(`/api/agents/${uuid}/chat-token/`)
-    expect(w.html()).not.toContain('/api/agents/7/')
+    expect(w.html()).toContain(`/api/agents/${AGENT}/webhook/`)
+    expect(w.html()).toContain(`/api/agents/${AGENT}/chat-token/`)
+    expect(w.html()).not.toContain('AGENT_UUID')
   })
 })
 
@@ -96,9 +97,9 @@ describe('DeploySettings inline', () => {
   }
 
   it('loads at once and shows only the channel of its tab, with no close button', async () => {
-    const agent = reactive({ id: 9, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk' })
+    const agent = reactive({ id: SHARED_AGENT, ws_chat_enabled: true, signal_enabled: true, signal_api_key: 'sk' })
     const w = await mountInline(agent, 'webhook')
-    expect(api.getAgentShare).toHaveBeenCalledWith(9)
+    expect(api.getAgentShare).toHaveBeenCalledWith(SHARED_AGENT)
     expect(w.find('.di-overlay').exists()).toBe(false)
     expect(w.find('.di-backdrop').exists()).toBe(false)
     expect(w.find('.di-close').exists()).toBe(false)
@@ -113,11 +114,11 @@ describe('DeploySettings inline', () => {
 
   it('turning the widget on is written onto the agent the page shows', async () => {
     api.enableAgentShare = vi.fn().mockResolvedValue({ data: { is_public: true, public_share_token: 'tok9', public_slug: 'nine', share_settings: {} } })
-    const agent = reactive({ id: 9, is_public: false })
+    const agent = reactive({ id: SHARED_AGENT, is_public: false })
     const w = await mountInline(agent, 'widget')
     await w.find('.di-toggle').trigger('click')
     await flushPromises()
-    expect(api.enableAgentShare).toHaveBeenCalledWith(9)
+    expect(api.enableAgentShare).toHaveBeenCalledWith(SHARED_AGENT)
     expect(agent.is_public).toBe(true)
     expect(agent.public_share_token).toBe('tok9')
     expect(agent.public_slug).toBe('nine')

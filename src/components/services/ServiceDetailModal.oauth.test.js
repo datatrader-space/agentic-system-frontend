@@ -20,6 +20,7 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 
 import ServiceDetailModal from './ServiceDetailModal.vue'
 
+const SERVICE = '00000000-0000-4000-8000-000000000007'
 const blank = { template: '<div />' }
 let wrapper
 let popup
@@ -27,14 +28,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   popup = { closed: false, close: vi.fn(), location: { href: 'about:blank' } }
   vi.spyOn(window, 'open').mockImplementation(() => popup)
-  api.getService.mockResolvedValue({ data: { id: 7, name: 'Svc', slug: 'svc', auth_type: 'oauth2', category: 'developer_tools', status: 'active', created_at: '2026-01-01T00:00:00Z', base_url: 'https://api.example', description: 'd', actions_by_group: {} } })
+  api.getService.mockResolvedValue({ data: { id: SERVICE, name: 'Svc', slug: 'svc', auth_type: 'oauth2', category: 'developer_tools', status: 'active', created_at: '2026-01-01T00:00:00Z', base_url: 'https://api.example', description: 'd', actions_by_group: {} } })
   api.getServiceRepairStatus.mockResolvedValue({ data: { pending: 0 } })
   api.getOAuthStatus.mockResolvedValue({ data: { connected: false } })
   api.startOAuth.mockResolvedValue({ data: { redirect_url: 'https://provider.example/authorize' } })
 })
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); vi.useRealTimers() })
 
-function render(service = { id: 7, name: 'Svc' }) {
+function render(service = { id: SERVICE, name: 'Svc' }) {
   wrapper = mount(ServiceDetailModal, {
     props: { service },
     global: { stubs: { Icon: blank, ServiceEditModal: blank, ServiceShareModal: blank } },
@@ -47,8 +48,8 @@ describe('ServiceDetailModal OAuth connect (F-C2)', () => {
     const w = render()
     expect(w.text()).toContain('Svc')        // the header shows the row's name while loading
     await flushPromises()
-    expect(api.getService).toHaveBeenCalledWith(7)
-    expect(api.getServiceRepairStatus).toHaveBeenCalledWith(7)
+    expect(api.getService).toHaveBeenCalledWith(SERVICE)
+    expect(api.getServiceRepairStatus).toHaveBeenCalledWith(SERVICE)
     expect(w.text()).toContain('Connect Your Account')
   })
 

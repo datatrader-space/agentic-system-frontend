@@ -4,7 +4,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 
-const route = { params: { repoId: '14', port: '3000' } }
+// The project is named by its UUID (ADM-1452); the port is a number.
+const REPO = '00000000-0000-4000-8000-000000000014'
+const route = { params: { repoId: REPO, port: '3000' } }
 vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('@/services/api', () => ({ default: { getProjectPreview: vi.fn() } }))
 
@@ -23,7 +25,7 @@ describe('LetsCodePreview', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     api.getProjectPreview.mockReset()
-    route.params = { repoId: '14', port: '3000' }
+    route.params = { repoId: REPO, port: '3000' }
     replace = vi.fn()
     vi.stubGlobal('location', { ...window.location, replace })
   })
@@ -33,7 +35,8 @@ describe('LetsCodePreview', () => {
     api.getProjectPreview.mockResolvedValue({ data: { url: SIGNED } })
     const w = mountPage()
     await flushPromises()
-    expect(api.getProjectPreview).toHaveBeenCalledWith(14, 3000)
+    expect(api.getProjectPreview).toHaveBeenCalledWith(REPO, 3000)
+    expect(typeof api.getProjectPreview.mock.calls[0][0]).toBe('string')   // the UUID as it is, never a Number
     expect(replace).toHaveBeenCalledWith(SIGNED)
     w.unmount()
   })
@@ -79,11 +82,22 @@ describe('LetsCodePreview', () => {
   })
 
   it('an incomplete link asks for nothing', async () => {
-    route.params = { repoId: '14', port: 'x' }
+    route.params = { repoId: REPO, port: 'x' }
     const w = mountPage()
     await flushPromises()
     expect(api.getProjectPreview).not.toHaveBeenCalled()
     expect(w.text()).toContain('not complete')
+    w.unmount()
+  })
+
+  it('a link that names the project by an old number is not complete, and asks for nothing', async () => {
+    route.params = { repoId: '14', port: '3000' }
+    const w = mountPage()
+    await flushPromises()
+    expect(api.getProjectPreview).not.toHaveBeenCalled()
+    expect(w.text()).toContain('This preview link is not complete.')
+    expect(w.find('.lcp-btn-primary').exists()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
     w.unmount()
   })
 })

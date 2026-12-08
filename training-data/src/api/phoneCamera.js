@@ -118,26 +118,31 @@ export function preferCodecs(transceiver, Sender = globalThis.RTCRtpSender) {
   } catch { return ''; }
 }
 
+// A camera's relay path (backend media_relay.path_of, ADM-1452 phase 13d): src and the 32 lower-case hex digits of the
+// camera's public id. The path with the camera's integer key (src12, the form before) names no camera and is refused.
+const CAMERA_PATH = 'src[0-9a-f]{32}';
+
 // The session's own address, from the relay's Location answer: always under /live-publish/ on this site (the relay
-// says /src<id>/whip/<session>; AADML's nginx already gives it back under /live-publish/). '' when it is not one.
+// says /src<camera>/whip/<session>; AADML's nginx already gives it back under /live-publish/). '' when it is not one.
 export function sessionUrlOf(location, whipUrl) {
   const raw = String(location || '').trim();
   const path = raw.replace(/^https?:\/\/[^/]+/i, '').split('?')[0];
-  const m = /^(?:\/live-publish)?\/(src[1-9][0-9]{0,11}a?)\/whip\/([0-9a-fA-F-]{36})$/.exec(path);
-  const whip = /^(?:https?:\/\/[^/]+)?\/live-publish\/(src[1-9][0-9]{0,11}a?)\/whip$/.exec(String(whipUrl || ''));
+  const m = new RegExp(`^(?:/live-publish)?/(${CAMERA_PATH}a?)/whip/([0-9a-fA-F-]{36})$`).exec(path);
+  const whip = new RegExp(`^(?:https?://[^/]+)?/live-publish/(${CAMERA_PATH}a?)/whip$`).exec(String(whipUrl || ''));
   if (!m || !whip || m[1] !== whip[1]) return '';
   return `/live-publish/${m[1]}/whip/${m[2]}`;
 }
 
-// The WHIP address the phone page was told (GET phone-camera/): this site's /live-publish/src<id>/whip only.
+// The WHIP address the phone page was told (GET phone-camera/): this site's /live-publish/src<camera>/whip only.
 export function whipUrlOk(url) {
-  return /^\/live-publish\/src[1-9][0-9]{0,11}\/whip$/.test(String(url || ''));
+  return new RegExp(`^/live-publish/${CAMERA_PATH}/whip$`).test(String(url || ''));
 }
 
-// Where the phone sends its SOUND (POST phone-camera/sound/): its camera's own sound path, src<id>a, never the video's:
-// AADML records the video and viewers watch it, and neither ever gets the sound (backend media_relay.sound_path_of).
+// Where the phone sends its SOUND (POST phone-camera/sound/): its camera's own sound path, src<camera>a, never the
+// video's: AADML records the video and viewers watch it, and neither ever gets the sound (backend
+// media_relay.sound_path_of).
 export function soundWhipUrlOk(url) {
-  return /^\/live-publish\/src[1-9][0-9]{0,11}a\/whip$/.test(String(url || ''));
+  return new RegExp(`^/live-publish/${CAMERA_PATH}a/whip$`).test(String(url || ''));
 }
 
 export class PublishError extends Error {

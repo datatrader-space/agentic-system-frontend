@@ -11,7 +11,7 @@ vi.mock('@/services/api', () => ({ default: api }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: confirmMock }))
 
 import TriggerSecretField from './TriggerSecretField.vue'
-import { editorHarness } from '../wfNodeModal.testHarness'
+import { editorHarness, HARNESS_WORKFLOW_ID } from '../wfNodeModal.testHarness'
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null })
@@ -36,7 +36,7 @@ describe('TriggerSecretField', () => {
     expect(wrapper.text()).not.toContain('shh-1')
     await button('Show').trigger('click')
     await flushPromises()
-    expect(api.getWorkflowTriggerSecret).toHaveBeenCalledWith('wf_1', 'hook')
+    expect(api.getWorkflowTriggerSecret).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID, 'hook')
     expect(wrapper.text()).toContain('shh-1')
     await button('Hide').trigger('click')
     expect(wrapper.text()).not.toContain('shh-1')
@@ -51,7 +51,7 @@ describe('TriggerSecretField', () => {
     confirmMock.mockResolvedValueOnce(true)
     await button('Rotate').trigger('click')
     await flushPromises()
-    expect(api.rotateWorkflowTriggerSecret).toHaveBeenCalledWith('wf_1', 'hook')
+    expect(api.rotateWorkflowTriggerSecret).toHaveBeenCalledWith(HARNESS_WORKFLOW_ID, 'hook')
     expect(wrapper.text()).toContain('shh-2')
     expect(wrapper.text()).toContain('The old secret no longer works')
   })

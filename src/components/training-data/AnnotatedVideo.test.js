@@ -23,8 +23,9 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   };
 });
 import AnnotatedVideo from '../../../training-data/src/components/AnnotatedVideo.vue';
+const STREAM = '00000000-0000-4000-8000-000000000041';
 
-const stream = video => ({ id: 41, source: 'yard.mp4', annotated_video: video });
+const stream = video => ({ id: STREAM, source: 'yard.mp4', annotated_video: video });
 
 describe('the annotated video of a stream', () => {
   beforeEach(() => { asked.length = 0; state.answer = { url: 'https://aadml.example/media/v/41.mp4?sig=a', expires_in: 900 }; state.fail = null; });
@@ -56,7 +57,7 @@ describe('the annotated video of a stream', () => {
     expect(asked).toEqual([]);
     await w.find('[data-test="av-open"]').trigger('click');
     await flushPromises();
-    expect(asked).toEqual([41]);
+    expect(asked).toEqual([STREAM]);
     const video = w.find('[data-test="av-player"]');
     expect(video.attributes('src')).toBe('https://aadml.example/media/v/41.mp4?sig=a');
     expect(video.attributes('preload')).toBe('none');
@@ -82,7 +83,7 @@ describe('the annotated video of a stream', () => {
     el.pause = vi.fn(); el.load = vi.fn();
     await w.find('video').trigger('play');
     await flushPromises();
-    expect(asked).toEqual([41, 41]);
+    expect(asked).toEqual([STREAM, STREAM]);
     expect(el.pause).toHaveBeenCalled();
     expect(w.find('video').attributes('src')).toBe('https://aadml.example/media/v/41.mp4?sig=b');
     expect(w.find('[data-test="av-download"]').attributes('href')).toBe('https://aadml.example/media/v/41.mp4?sig=b');
@@ -97,7 +98,7 @@ describe('the annotated video of a stream', () => {
     expect(w.find('video').exists()).toBe(false);
     await w.find('[data-test="av-retry"]').trigger('click');
     await flushPromises();
-    expect(asked).toEqual([41, 41]);
+    expect(asked).toEqual([STREAM, STREAM]);
     expect(w.find('[data-test="av-player"]').exists()).toBe(true);
     expect(w.find('[role="alert"]').exists()).toBe(false);
   });

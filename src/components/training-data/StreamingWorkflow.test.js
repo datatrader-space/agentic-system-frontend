@@ -8,10 +8,13 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const started = [];
+const STREAM = '00000000-0000-4000-8000-000000000031';
+const DESK_WATCH = '00000000-0000-4000-8000-000000000012';
+const DOOR_COUNT = '00000000-0000-4000-8000-000000000014';
 const state = { workflows: [], refuse: null };
 // A row as the server sends it now: no model, detector, find, read_codes or codes.
-const ROW = { id: 31, state: 'running', inputs: {}, on_machine: false, listen: false, sound_model: '',
-  workflow: { id: 12, name: 'Desk watch', version: 3 }, project: { ref: 'p1', name: 'Office' }, source: 'Desk camera',
+const ROW = { id: STREAM, state: 'running', inputs: {}, on_machine: false, listen: false, sound_model: '',
+  workflow: { id: DESK_WATCH, name: 'Desk watch', version: 3 }, project: { ref: 'p1', name: 'Office' }, source: 'Desk camera',
   source_kind: 'saved', source_kind_label: 'Saved camera', fps: 1, frames: 4, frames_failed: 0, max_frames: 600,
   video_seconds: 4, continuous: false, has_results: true, may: { stop: true },
   last: { frame: 3, t: 3, objects: [{ class: 'person', score: 0.9, box: [0.1, 0.1, 0.2, 0.3] }], classes: { person: 1 } } };
@@ -73,7 +76,7 @@ describe('a stream answered by a workflow', () => {
   });
 
   it('lists the published frame workflows and posts the chosen one with the project, never a retired choice', async () => {
-    state.workflows = [{ id: 12, name: 'Desk watch', version: 3 }, { id: 14, name: 'Door count', version: 1 }];
+    state.workflows = [{ id: DESK_WATCH, name: 'Desk watch', version: 3 }, { id: DOOR_COUNT, name: 'Door count', version: 1 }];
     const w = await openDialog();
     // The model, ready detector, Find by name, Read barcodes and Listen for sounds choices are gone.
     for (const gone of ['#st-model', '#st-detector', '#st-find', '#st-sound-model', '[data-test="st-use-workflow"]', '[data-test="st-listen"]']) expect(w.find(gone).exists()).toBe(false);
@@ -81,19 +84,19 @@ describe('a stream answered by a workflow', () => {
     expect(w.text()).not.toContain('Ready detector');
     const select = w.find('[data-test="st-workflow"]');
     expect(select.findAll('option').map(o => o.text())).toEqual(['Choose a workflow', 'Desk watch v3', 'Door count v1']);
-    await select.setValue('14');
+    await select.setValue(DOOR_COUNT);
     await submit(w);
     expect(started).toHaveLength(0);                            // no video chosen yet: the dialog says so first
     await byAddress(w);
     await submit(w);
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ project: 'p1', workflow: '14', address: 'rtsp://cam.example.com/live' });
+    expect(started[0]).toMatchObject({ project: 'p1', workflow: DOOR_COUNT, address: 'rtsp://cam.example.com/live' });
     for (const name of RETIRED) expect(started[0]).not.toHaveProperty(name);
     w.unmount();
   });
 
   it('shows the chosen workflow\'s Inputs with their defaults, typed, and sends them as inputs', async () => {
-    state.workflows = [{ id: 12, name: 'Desk watch', version: 3, inputs: [
+    state.workflows = [{ id: DESK_WATCH, name: 'Desk watch', version: 3, inputs: [
       { name: 'classes', type: 'list', default: ['person', 'chair'] }, { name: 'threshold', type: 'number', default: 0.5 },
       { name: 'alarm', type: 'boolean', default: false }, { name: 'note', type: 'text', default: 'desk' }] }];
     const w = await openDialog();
@@ -121,7 +124,7 @@ describe('a stream answered by a workflow', () => {
   });
 
   it('an input that cannot be sent is said at its field and keeps Start off; the server\'s refusal is said under the Inputs', async () => {
-    state.workflows = [{ id: 12, name: 'Desk watch', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
+    state.workflows = [{ id: DESK_WATCH, name: 'Desk watch', version: 3, inputs: [{ name: 'note', type: 'text', default: '' }] }];
     const w = await openDialog();
     await w.find('#st-input-note').setValue('x'.repeat(2001));
     expect(w.find('#st-input-note-error').text()).toBe('note is at most 2000 characters.');
@@ -150,7 +153,7 @@ describe('a stream answered by a workflow', () => {
   });
 
   it('shows the server\'s refusal of the workflow next to its field', async () => {
-    state.workflows = [{ id: 12, name: 'Desk watch', version: 3 }];
+    state.workflows = [{ id: DESK_WATCH, name: 'Desk watch', version: 3 }];
     state.refuse = Object.assign(new Error('Find objects (find) cannot run on a frame.'), { status: 400, field: 'workflow', code: 'frame.step_not_allowed' });
     const w = await openDialog();
     await byAddress(w);
@@ -176,11 +179,11 @@ describe('a stream answered by a workflow', () => {
   // ADM-1448 Phase 2: a workflow with a Sounds heard step listens to the camera; its stream asks the listening consent
   // and sends it with no sound model of its own (the step chooses it).
   it('a workflow that listens asks the listening consent and sends it, with no sound model', async () => {
-    state.workflows = [{ id: 12, name: 'Glass watch', version: 2, listens: true }, { id: 14, name: 'Door count', version: 1 }];
+    state.workflows = [{ id: DESK_WATCH, name: 'Glass watch', version: 2, listens: true }, { id: DOOR_COUNT, name: 'Door count', version: 1 }];
     const w = await openDialog();
-    await w.find('[data-test="st-workflow"]').setValue('14');
+    await w.find('[data-test="st-workflow"]').setValue(DOOR_COUNT);
     expect(w.find('[data-test="st-workflow-consent"]').exists()).toBe(false);   // a workflow that does not listen asks nothing
-    await w.find('[data-test="st-workflow"]').setValue('12');
+    await w.find('[data-test="st-workflow"]').setValue(DESK_WATCH);
     expect(w.find('[data-test="st-workflow-listens"]').text()).toContain('Sounds heard step');
     await byAddress(w);
     await submit(w);
@@ -188,13 +191,13 @@ describe('a stream answered by a workflow', () => {
     await w.find('[data-test="st-workflow-consent"]').setValue(true);
     await submit(w);
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ workflow: '12', listenConsent: true });
+    expect(started[0]).toMatchObject({ workflow: DESK_WATCH, listenConsent: true });
     expect(started[0]).not.toHaveProperty('soundModel');
     w.unmount();
   });
 
   it('when the server says the workflow listens (field listen), the dialog asks the consent and starts again', async () => {
-    state.workflows = [{ id: 12, name: 'Glass watch', version: 2 }];
+    state.workflows = [{ id: DESK_WATCH, name: 'Glass watch', version: 2 }];
     state.refuse = Object.assign(new Error('Confirm that the people near this camera are told its sound is analysed.'), { status: 400, field: 'listen', code: 'invalid' });
     const w = await openDialog();
     await byAddress(w);
@@ -205,7 +208,7 @@ describe('a stream answered by a workflow', () => {
     await w.find('[data-test="st-workflow-consent"]').setValue(true);
     await submit(w);
     expect(started).toHaveLength(2);
-    expect(started[1]).toMatchObject({ workflow: '12', listenConsent: true });
+    expect(started[1]).toMatchObject({ workflow: DESK_WATCH, listenConsent: true });
     w.unmount();
   });
 
@@ -215,9 +218,9 @@ describe('a stream answered by a workflow', () => {
     const fetchStub = vi.fn(async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { 'content-type': 'application/json' } }); });
     vi.stubGlobal('fetch', fetchStub);
     try {
-      await real.start({ project: 'p1', fps: 1, address: 'rtsp://cam.example.com/live', workflow: '12', listenConsent: true });
+      await real.start({ project: 'p1', fps: 1, address: 'rtsp://cam.example.com/live', workflow: DESK_WATCH, listenConsent: true });
     } finally { vi.unstubAllGlobals(); }
-    expect(sent[0]).toMatchObject({ project: 'p1', workflow: 12, listen_consent: true });
+    expect(sent[0]).toMatchObject({ project: 'p1', workflow: DESK_WATCH, listen_consent: true });
     expect(sent[0]).not.toHaveProperty('listen');
     expect(sent[0]).not.toHaveProperty('sound_model');
   });

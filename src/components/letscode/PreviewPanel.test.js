@@ -9,6 +9,7 @@ vi.mock('@/services/api', () => ({ default: { getProjectPorts: vi.fn(), getProje
 import api from '@/services/api'
 import PreviewPanel from './PreviewPanel.vue'
 import BottomPanel from './BottomPanel.vue'
+const REPO = '00000000-0000-4000-8000-000000000014'
 
 const fail = (status, data) => Object.assign(new Error(String(status)), { response: { status, data } })
 const SIGNED = 'https://5173-k3j9x2signedtoken.proxy.sandbox.aadml.com'
@@ -19,7 +20,7 @@ const PORTS = [
 ]
 
 const mountPanel = async (props = {}) => {
-  const w = mount(PreviewPanel, { props: { repoId: 14, ready: true, ...props }, global: { stubs: { Icon: true } } })
+  const w = mount(PreviewPanel, { props: { repoId: REPO, ready: true, ...props }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -35,7 +36,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('the running ports', () => {
   it('lists every port: running or stopped, and the Coding Agent\'s command', async () => {
     const w = await mountPanel()
-    expect(api.getProjectPorts).toHaveBeenCalledWith(14)
+    expect(api.getProjectPorts).toHaveBeenCalledWith(REPO)
     const rows = w.findAll('.pv-row')
     expect(rows.map((r) => r.find('.pv-num').text())).toEqual(['3000', '5173', '8080'])
     expect(rows[0].text()).toContain('npm run dev -- -p 3000')
@@ -65,7 +66,7 @@ describe('an app in the panel', () => {
     const w = await mountPanel()
     await w.findAll('.pv-open')[1].trigger('click')
     await flushPromises()
-    expect(api.getProjectPreview).toHaveBeenCalledWith(14, 5173, { inspect: true })
+    expect(api.getProjectPreview).toHaveBeenCalledWith(REPO, 5173, { inspect: true })
     const frame = w.find('iframe.pv-frame')
     expect(frame.attributes('src')).toBe(SIGNED)
     expect(frame.attributes('sandbox')).toContain('allow-scripts')
@@ -83,7 +84,7 @@ describe('an app in the panel', () => {
     const win = { opener: {} }
     const open = vi.spyOn(window, 'open').mockReturnValue(win)
     await w.find('[aria-label="Open the preview in a new tab"]').trigger('click')
-    expect(open).toHaveBeenCalledWith('/preview/lets-code/14/5173', '_blank')
+    expect(open).toHaveBeenCalledWith(`/preview/lets-code/${REPO}/5173`, '_blank')
     expect(win.opener).toBe(null)
     open.mockReturnValue(null)
     await w.find('[aria-label="Open the preview in a new tab"]').trigger('click')
@@ -119,20 +120,20 @@ describe('an app in the panel', () => {
 describe('the bottom panel', () => {
   it('has a Preview tab, and the chat\'s Open preview lands on it at that port', async () => {
     const w = mount(BottomPanel, {
-      props: { repoId: 14, ready: true },
+      props: { repoId: REPO, ready: true },
       global: { stubs: { Icon: true, TerminalPanel: true } },
     })
     expect(w.findAll('.bp-tab').map((t) => t.text())).toEqual(['Log', 'Activity', 'Terminal', 'Preview'])
     await w.vm.openPreview(3000)
     await flushPromises()
     expect(w.find('.bp-tab.on').text()).toBe('Preview')
-    expect(api.getProjectPreview).toHaveBeenCalledWith(14, 3000, { inspect: true })
+    expect(api.getProjectPreview).toHaveBeenCalledWith(REPO, 3000, { inspect: true })
     expect(w.find('iframe.pv-frame').exists()).toBe(true)
   })
 
   it('a collapsed panel opens for it', async () => {
     const w = mount(BottomPanel, {
-      props: { repoId: 14, ready: true, collapsed: true },
+      props: { repoId: REPO, ready: true, collapsed: true },
       global: { stubs: { Icon: true, TerminalPanel: true } },
     })
     await w.vm.openPreview(3000)
@@ -141,7 +142,7 @@ describe('the bottom panel', () => {
 
   it("passes the Preview tab's Ask the agent on (ADM-1318)", async () => {
     const w = mount(BottomPanel, {
-      props: { repoId: 14, ready: true },
+      props: { repoId: REPO, ready: true },
       global: { stubs: { Icon: true, TerminalPanel: true } },
     })
     await w.vm.openPreview(3000)
@@ -175,7 +176,7 @@ describe('the preview tools', () => {
   }
   const openInspected = async () => {
     api.getProjectPreview.mockResolvedValue({ data: { url: INSPECTED, expires_in: 3600, inspector: true } })
-    w = mount(PreviewPanel, { props: { repoId: 14, ready: true }, global: { stubs: { Icon: true } }, attachTo: document.body })
+    w = mount(PreviewPanel, { props: { repoId: REPO, ready: true }, global: { stubs: { Icon: true } }, attachTo: document.body })
     await flushPromises()
     await w.vm.openPort(5173)
     await flushPromises()
@@ -184,7 +185,7 @@ describe('the preview tools', () => {
 
   it("asks for the inspector, for this page's origin", async () => {
     await openInspected()
-    expect(api.getProjectPreview).toHaveBeenCalledWith(14, 5173, { inspect: true })
+    expect(api.getProjectPreview).toHaveBeenCalledWith(REPO, 5173, { inspect: true })
     expect(w.find('iframe.pv-frame').attributes('src')).toBe(INSPECTED)
     expect(w.find('[aria-label="Select an element to edit"]').exists()).toBe(true)
   })
@@ -302,7 +303,7 @@ describe('the preview tools', () => {
     const posted = vi.spyOn(frameWin(), 'postMessage')
     const plain = { ...ELEMENT, tag: 'h1', id: 'hero', classes: ['title'], text: 'Welcome', html: '<h1 id="hero" class="title">', source: null, page: '/' }
     await say({ kind: 'select', element: plain })
-    expect(api.locatePreviewElement).toHaveBeenCalledWith(14, { tag: 'h1', id: 'hero', classes: ['title'], text: 'Welcome',
+    expect(api.locatePreviewElement).toHaveBeenCalledWith(REPO, { tag: 'h1', id: 'hero', classes: ['title'], text: 'Welcome',
       html: '<h1 id="hero" class="title">', page: '/' })
     const best = w.find('.pe-loc.best')
     expect(best.text()).toBe('index.html:5')
@@ -384,7 +385,7 @@ describe('the preview tools', () => {
 
   it('when the tools cannot run it says why, and the plain preview is one click away', async () => {
     api.getProjectPreview.mockRejectedValueOnce(fail(409, { error: 'The preview inspector did not start: boom', code: 'INSPECTOR_UNAVAILABLE' }))
-    w = mount(PreviewPanel, { props: { repoId: 14, ready: true }, global: { stubs: { Icon: true } } })
+    w = mount(PreviewPanel, { props: { repoId: REPO, ready: true }, global: { stubs: { Icon: true } } })
     await flushPromises()
     await w.vm.openPort(5173)
     await flushPromises()
@@ -392,7 +393,7 @@ describe('the preview tools', () => {
     api.getProjectPreview.mockResolvedValueOnce({ data: { url: SIGNED, expires_in: 3600, inspector: false } })
     await w.findAll('.pv-actions .pv-btn').find((b) => b.text() === 'Open without the tools').trigger('click')
     await flushPromises()
-    expect(api.getProjectPreview).toHaveBeenLastCalledWith(14, 5173)
+    expect(api.getProjectPreview).toHaveBeenLastCalledWith(REPO, 5173)
     expect(w.find('iframe.pv-frame').attributes('src')).toBe(SIGNED)
     expect(w.find('[aria-label="Select an element to edit"]').exists()).toBe(false)
   })

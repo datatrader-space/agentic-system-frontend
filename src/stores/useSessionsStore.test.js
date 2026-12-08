@@ -30,6 +30,9 @@ vi.mock('../services/api', () => ({
 import api from '../services/api'
 import { useSessionsStore } from './useSessionsStore'
 
+// A chat is named by its UUID (ADM-1452); CONV(7) is the chat that was 7.
+const CONV = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
 const row = (cid, state = 'working', started = '2026-11-12T10:00:00Z', extra = {}) => ({
   run_id: `r${cid}`, conversation_id: cid, state, state_label: state, title: `chat ${cid}`, summary: 's',
   started_at: started, updated_at: started, request: null, chat_url: `/dashboard/chat/${cid}`, ...extra,
@@ -50,13 +53,13 @@ beforeEach(() => {
 describe('useSessionsStore', () => {
   it('loads a page, then the next page by its cursor, without repeating a row', async () => {
     const s = useSessionsStore()
-    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(1), row(2)], next_cursor: 'c1' } })
+    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(CONV(1)), row(CONV(2))], next_cursor: 'c1' } })
     await s.load()
-    expect(s.items.map((r) => r.conversation_id)).toEqual([1, 2])
-    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(2), row(3)], next_cursor: null } })
+    expect(s.items.map((r) => r.conversation_id)).toEqual([CONV(1), CONV(2)])
+    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(CONV(2)), row(CONV(3))], next_cursor: null } })
     await s.loadMore()
     expect(api.getSessions).toHaveBeenLastCalledWith({ cursor: 'c1' })
-    expect(s.items.map((r) => r.conversation_id)).toEqual([1, 2, 3])
+    expect(s.items.map((r) => r.conversation_id)).toEqual([CONV(1), CONV(2), CONV(3)])
     expect(s.nextCursor).toBe(null)
   })
 
@@ -79,12 +82,12 @@ describe('useSessionsStore', () => {
 
   it('a live frame makes it read that chat row again, once for a burst', async () => {
     const s = useSessionsStore()
-    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(1, 'working')], next_cursor: null } })
+    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(CONV(1), 'working')], next_cursor: null } })
     await s.load()
     s.connect()
-    api.getSessionForConversation.mockResolvedValue({ data: row(1, 'needs_input', undefined, { summary: 'asks' }) })
-    handlers.onEvent({ type: 'run_state', conversation_id: '1', run_id: 'r1' })
-    handlers.onEvent({ type: 'hitl_request', conversation_id: '1', request_id: 'q', summary: 'IGNORED' })
+    api.getSessionForConversation.mockResolvedValue({ data: row(CONV(1), 'needs_input', undefined, { summary: 'asks' }) })
+    handlers.onEvent({ type: 'run_state', conversation_id: CONV(1), run_id: 'r1' })
+    handlers.onEvent({ type: 'hitl_request', conversation_id: CONV(1), request_id: 'q', summary: 'IGNORED' })
     await vi.advanceTimersByTimeAsync(500)
     expect(api.getSessionForConversation).toHaveBeenCalledTimes(1)
     expect(s.items[0].state).toBe('needs_input')
@@ -95,35 +98,35 @@ describe('useSessionsStore', () => {
 
   it('a row that no longer matches the filter, or is gone, leaves the list', async () => {
     const s = useSessionsStore()
-    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(1, 'needs_input'), row(2, 'needs_input')], next_cursor: null } })
+    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(CONV(1), 'needs_input'), row(CONV(2), 'needs_input')], next_cursor: null } })
     await s.setFilter('needs_input')
-    api.getSessionForConversation.mockResolvedValueOnce({ data: row(1, 'working') })
-    await s.refreshConversation(1)
+    api.getSessionForConversation.mockResolvedValueOnce({ data: row(CONV(1), 'working') })
+    await s.refreshConversation(CONV(1))
     api.getSessionForConversation.mockRejectedValueOnce({ response: { status: 404 } })
-    await s.refreshConversation(2)
+    await s.refreshConversation(CONV(2))
     expect(s.items).toEqual([])
   })
 
   it('a new chat row is put in order, newest first', async () => {
     const s = useSessionsStore()
-    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(1, 'done', '2026-11-12T09:00:00Z')], next_cursor: null } })
+    api.getSessions.mockResolvedValueOnce({ data: { sessions: [row(CONV(1), 'done', '2026-11-12T09:00:00Z')], next_cursor: null } })
     await s.load()
-    api.getSessionForConversation.mockResolvedValueOnce({ data: row(5, 'working', '2026-11-12T11:00:00Z') })
-    await s.refreshConversation(5)
-    expect(s.items.map((r) => r.conversation_id)).toEqual([5, 1])
+    api.getSessionForConversation.mockResolvedValueOnce({ data: row(CONV(5), 'working', '2026-11-12T11:00:00Z') })
+    await s.refreshConversation(CONV(5))
+    expect(s.items.map((r) => r.conversation_id)).toEqual([CONV(5), CONV(1)])
   })
 
   it('answers with the chat\'s hitl_response and stops with its stop_execution, for that chat', () => {
     const s = useSessionsStore()
     s.connect()
-    const r = row(7, 'needs_input')
+    const r = row(CONV(7), 'needs_input')
     s.respond(r, { request_id: 'q7', response_value: true, feedback: '' })
     s.stop(r)
     expect(sent).toEqual([
       { type: 'hitl_response', request_id: 'q7', response_value: true, feedback: '' },
-      { type: 'stop_execution', conversation_id: '7' },
+      { type: 'stop_execution', conversation_id: CONV(7) },
     ])
-    expect(s.busy['7']).toBe('stop')
+    expect(s.busy[CONV(7)]).toBe('stop')
     s.disconnect()
   })
 
@@ -137,7 +140,7 @@ describe('useSessionsStore', () => {
 })
 
 const approval = (id, extra = {}) => ({
-  id, summary: `Send report ${id}`, tool_name: 'EMAIL_SEND', kind: 'tool', source: 'mcp', conversation_id: 7,
+  id, summary: `Send report ${id}`, tool_name: 'EMAIL_SEND', kind: 'tool', source: 'mcp', conversation_id: CONV(7),
   agent_name: 'Reporter', created_at: '2026-11-12T10:00:00Z', timeout_at: null, options: null, ...extra,
 })
 
@@ -191,7 +194,7 @@ describe('waiting for you (pending approvals)', () => {
   it('a hitl_request frame reads the approvals again', async () => {
     const s = useSessionsStore()
     s.connect()
-    handlers.onEvent({ type: 'hitl_request', request_id: 'q9', conversation_id: 7 })
+    handlers.onEvent({ type: 'hitl_request', request_id: 'q9', conversation_id: CONV(7) })
     expect(api.getPendingApprovals).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(500)
     expect(api.getPendingApprovals).toHaveBeenCalledTimes(1)

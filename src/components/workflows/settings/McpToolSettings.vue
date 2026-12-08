@@ -19,7 +19,8 @@
       <p :id="`${uid}-agent-help`" class="mt-help">The call runs with this agent's connections and assigned tools.</p>
     </div>
     <dl class="mt-facts">
-      <div><dt>MCP server</dt><dd translate="no">{{ editor.data.value.server_name || (editor.data.value.server_id ? `#${editor.data.value.server_id}` : 'Not set') }}</dd></div>
+      <div><dt>MCP server</dt><dd translate="no">{{ editor.data.value.server_name || (editor.data.value.server_id ? 'Unnamed server' : 'Not set')
+ }}</dd></div>
       <div><dt>Tool</dt><dd translate="no">{{ editor.data.value.tool_name || 'Not set' }}</dd></div>
     </dl>
     <WfConnectionStatus :connection-ref="stepConnectionRef('action.mcp_tool', editor.data.value) || ''" :read-only="editor.readOnly.value" />

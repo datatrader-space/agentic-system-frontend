@@ -42,6 +42,27 @@ import SubAgentsStep from './SubAgentsStep.vue'
 import TestPublishMonitorStep from './TestPublishMonitorStep.vue'
 import WebIntelligenceCard from './WebIntelligenceCard.vue'
 import { provideEditorShell } from '../../composables/editorShell'
+const AGENT = '00000000-0000-4000-8000-000000000001'
+const AGENT_2 = '00000000-0000-4000-8000-000000000002'
+const AGENT_3 = '00000000-0000-4000-8000-000000000003'
+const AGENT_4 = '00000000-0000-4000-8000-000000000004'
+const AGENT_7 = '00000000-0000-4000-8000-000000000007'
+const AGENT_8 = '00000000-0000-4000-8000-000000000008'
+const AGENT_9 = '00000000-0000-4000-8000-000000000009'
+const AGENT_3052 = '00000000-0000-4000-8000-000000003052'
+const WS_SALES = '00000000-0000-4000-8001-000000000005'
+const WS_OPS = '00000000-0000-4000-8001-000000000006'
+const SKILL = '00000000-0000-4000-8002-000000000008'
+const KNOWLEDGE = '00000000-0000-4000-8003-000000000005'
+const BUDGET = '00000000-0000-4000-8004-000000000004'
+const CREDENTIAL = '00000000-0000-4000-8005-000000000003'
+const SERVICE = '00000000-0000-4000-8006-000000000003'
+const TOOL_3 = '00000000-0000-4000-8007-000000000003'
+const TOOL_4 = '00000000-0000-4000-8007-000000000004'
+const TOOL_40 = '00000000-0000-4000-8007-000000000040'
+const RUN = '00000000-0000-4000-8008-000000000009'
+const FILE = '00000000-0000-4000-8009-000000000011'
+const uid = (n) => `00000000-0000-4000-800a-${String(n).padStart(12, '0')}`   // a template or its tool
 
 const stubs = {
   RouterLink: { template: '<a><slot/></a>' }, 'router-link': { template: '<a><slot/></a>' },
@@ -65,9 +86,9 @@ beforeEach(() => {
 })
 
 describe('AgentIdentityStep — templates', () => {
-  const T = (id, extra = {}) => ({
-    id, name: `T${id}`, template_description: `desc ${id}`, system_prompt_template: `prompt ${id}`,
-    prompt_mode: 'replace', agent_rules: [`rule ${id}`], tools: [{ id: id * 10 }], ...extra,
+  const T = (n, extra = {}) => ({
+    id: uid(n), name: `T${n}`, template_description: `desc ${n}`, system_prompt_template: `prompt ${n}`,
+    prompt_mode: 'replace', agent_rules: [`rule ${n}`], tools: [{ id: uid(n * 10) }], ...extra,
   })
   const blank = () => reactive({ name: '', description: '', tool_ids: [], prompt_mode: 'append' })
   async function mountIdentity(agent, templates) {
@@ -105,7 +126,7 @@ describe('AgentIdentityStep — templates', () => {
 
     await card(w, 'T1').trigger('click')
     expect(agent.system_prompt_template).toBe('prompt 1')
-    expect(agent.tool_ids).toEqual([10])
+    expect(agent.tool_ids).toEqual([uid(10)])
 
     // T2 sets no mode, rules or tools of its own — T1's must not survive underneath it.
     await card(w, 'T2').trigger('click')
@@ -133,9 +154,9 @@ describe('AgentIdentityStep — templates', () => {
 })
 
 describe('AgentIdentityStep — workspace (ADM-1465)', () => {
-  const WS = [{ id: 5, name: 'Sales', org_name: 'Acme' }, { id: 6, name: 'Ops', org_name: 'Acme' }]
+  const WS = [{ id: WS_SALES, name: 'Sales', org_name: 'Acme' }, { id: WS_OPS, name: 'Ops', org_name: 'Acme' }]
   beforeEach(() => {
-    localStorage.setItem('activeWorkspaceId', '5')
+    localStorage.setItem('activeWorkspaceId', WS_SALES)
     tenancyApi.getAllWorkspaces.mockResolvedValue({ data: WS })
     api.listAgentTemplates.mockResolvedValue({ data: [] })
   })
@@ -146,19 +167,27 @@ describe('AgentIdentityStep — workspace (ADM-1465)', () => {
     const agent = reactive({ name: '', tool_ids: [] })
     const w = mount(AgentIdentityStep, { props: { agent, isNew: true }, global: { stubs } })
     await flushPromises()
-    expect(agent.workspace).toBe(5)
+    expect(agent.workspace).toBe(WS_SALES)
     expect(options(w)).toEqual(['Acme · Sales'])
     expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('A new agent belongs to the workspace you are working in.')
   })
 
+  it('an active workspace kept as an old number (before ADM-1452) is not taken for a new agent', async () => {
+    localStorage.setItem('activeWorkspaceId', '5')
+    const agent = reactive({ name: '', tool_ids: [] })
+    mount(AgentIdentityStep, { props: { agent, isNew: true }, global: { stubs } })
+    await flushPromises()
+    expect(agent.workspace ?? null).toBe(null)
+  })
+
   it('an existing agent shows its own workspace as a label and is never offered another (ADM-1418)', async () => {
     // The server refuses a save that names any workspace but the active one (AgentProfileSerializer), so the field
     // only shows the agent's own workspace, disabled: no workspace picker outside the switcher.
-    const agent = reactive({ id: 3, name: 'A', workspace: 6, tool_ids: [] })
+    const agent = reactive({ id: AGENT_3, name: 'A', workspace: WS_OPS, tool_ids: [] })
     const w = mount(AgentIdentityStep, { props: { agent, isNew: false }, global: { stubs } })
     await flushPromises()
-    expect(agent.workspace).toBe(6)
+    expect(agent.workspace).toBe(WS_OPS)
     expect(options(w)).toEqual(['Acme · Ops'])
     expect(options(w)).not.toContain('Acme · Sales')
     expect(w.find('select[aria-label="Selected Workspace"]').attributes('disabled')).toBeDefined()
@@ -167,14 +196,14 @@ describe('AgentIdentityStep — workspace (ADM-1465)', () => {
 
 describe('rendering a step does not edit the draft', () => {
   it('DefineBrainStep leaves a missing agent_policy missing', async () => {
-    const agent = reactive({ id: 1 })
+    const agent = reactive({ id: AGENT })
     mount(DefineBrainStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     expect('agent_policy' in agent).toBe(false)
   })
 
   it('AutonomySafetyStep leaves a missing agent_policy missing, and writes one on a real change', async () => {
-    const agent = reactive({ id: 1 })
+    const agent = reactive({ id: AGENT })
     const w = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     expect('agent_policy' in agent).toBe(false)
@@ -186,11 +215,11 @@ describe('rendering a step does not edit the draft', () => {
 
 describe('AutonomySafetyStep', () => {
   it('offers Code Execution to an agent, and not to the Let\'s Code Coding Agent (ADM-1188)', async () => {
-    const normal = mount(AutonomySafetyStep, { props: { agent: reactive({ id: 1, name: 'A' }) }, global: { stubs } })
+    const normal = mount(AutonomySafetyStep, { props: { agent: reactive({ id: AGENT, name: 'A' }) }, global: { stubs } })
     await flushPromises()
     expect(normal.text()).toContain('Code Execution')
     const coding = mount(AutonomySafetyStep, {
-      props: { agent: reactive({ id: 2, name: 'Coding Agent', is_builtin_agent: true, builtin_key: 'lets-code' }) },
+      props: { agent: reactive({ id: AGENT_2, name: 'Coding Agent', is_builtin_agent: true, builtin_key: 'lets-code' }) },
       global: { stubs },
     })
     await flushPromises()
@@ -198,7 +227,7 @@ describe('AutonomySafetyStep', () => {
   })
 
   it('shows the Workflows switch at the agent\'s default until chosen, and stores the choice (ADM-1358)', async () => {
-    const normal = reactive({ id: 1, name: 'A', workflows_enabled: null, workflows_default: false })
+    const normal = reactive({ id: AGENT, name: 'A', workflows_enabled: null, workflows_default: false })
     const w = mount(AutonomySafetyStep, { props: { agent: normal }, global: { stubs } })
     await flushPromises()
     const sw = w.find('#workflows-switch')
@@ -208,7 +237,7 @@ describe('AutonomySafetyStep', () => {
     expect(normal.workflows_enabled).toBe(true)
     expect(w.find('#workflows-switch').attributes('aria-checked')).toBe('true')
 
-    const superAgent = reactive({ id: 2, name: 'Super Agent', workflows_enabled: null, workflows_default: true })
+    const superAgent = reactive({ id: AGENT_2, name: 'Super Agent', workflows_enabled: null, workflows_default: true })
     const s = mount(AutonomySafetyStep, { props: { agent: superAgent }, global: { stubs } })
     await flushPromises()
     expect(s.find('#workflows-switch').attributes('aria-checked')).toBe('true')
@@ -217,7 +246,7 @@ describe('AutonomySafetyStep', () => {
   })
 
   it('shows Video Studio and Training Data off until chosen, and locked on for their built-in agents (ADM-1358)', async () => {
-    const agent = reactive({ id: 1, name: 'A', video_studio_enabled: false, training_data_enabled: false,
+    const agent = reactive({ id: AGENT, name: 'A', video_studio_enabled: false, training_data_enabled: false,
       switch_locks: { video_studio: false, training_data: false } })
     const w = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
@@ -230,7 +259,7 @@ describe('AutonomySafetyStep', () => {
     expect(w.text()).toContain('The agent has every Video Studio tool')
     expect(w.text()).toContain('The agent has every Training Data tool')
 
-    const assistant = reactive({ id: 2, name: 'Training Assistant', training_data_enabled: false,
+    const assistant = reactive({ id: AGENT_2, name: 'Training Assistant', training_data_enabled: false,
       switch_locks: { video_studio: false, training_data: true } })
     const t = mount(AutonomySafetyStep, { props: { agent: assistant }, global: { stubs } })
     await flushPromises()
@@ -242,7 +271,7 @@ describe('AutonomySafetyStep', () => {
   })
 
   it('offers only Manual and Autonomous, and shows a stored plan-review mode as its mapped mode (ADM-1306)', async () => {
-    const agent = reactive({ id: 1, name: 'A', agent_run_mode: 'plan_review_autonomous' })
+    const agent = reactive({ id: AGENT, name: 'A', agent_run_mode: 'plan_review_autonomous' })
     const w = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     const cards = w.findAll('.mode-card')
@@ -255,8 +284,8 @@ describe('AutonomySafetyStep', () => {
   })
 
   it('confirms a saved spending limit (notify was used without being imported)', async () => {
-    api.createBudget.mockResolvedValue({ data: { id: 4 } })
-    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: 1, name: 'A' }) }, global: { stubs } })
+    api.createBudget.mockResolvedValue({ data: { id: BUDGET } })
+    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: AGENT, name: 'A' }) }, global: { stubs } })
     await flushPromises()
     await button(w, 'Save limit').trigger('click')
     await flushPromises()
@@ -270,7 +299,7 @@ describe('AutonomySafetyStep', () => {
   })
 
   it('points its links at real destinations', async () => {
-    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: 1, tool_ids: [] }) }, global: { stubs } })
+    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: AGENT, tool_ids: [] }) }, global: { stubs } })
     await flushPromises()
     await button(w, 'View Autonomy Guide').trigger('click')
     expect(router.push).toHaveBeenLastCalledWith({ path: '/dashboard/help-center/docs', query: { area: 'Agents' } })
@@ -283,7 +312,7 @@ describe('AutonomySafetyStep', () => {
 
 describe('steps that need a saved agent say so', () => {
   it('CredentialsStep — Attach on an unsaved agent warns instead of doing nothing', async () => {
-    credentialsApi.listGlobal.mockResolvedValue({ data: { credentials: [{ id: 3, is_global: true, credential_name: 'Key' }] } })
+    credentialsApi.listGlobal.mockResolvedValue({ data: { credentials: [{ id: CREDENTIAL, is_global: true, credential_name: 'Key' }] } })
     const w = mount(CredentialsStep, { props: { agent: reactive({}) }, global: { stubs } })
     await flushPromises()
     await button(w, 'Attach').trigger('click')
@@ -293,7 +322,7 @@ describe('steps that need a saved agent say so', () => {
 
   it('SkillsStep — "Create & assign" without an agent reports a created, unassigned skill', async () => {
     api.get.mockResolvedValue({ data: { results: [], next: null } })
-    api.post.mockResolvedValue({ data: { id: 8, name: 'Playbook' } })
+    api.post.mockResolvedValue({ data: { id: SKILL, name: 'Playbook' } })
     const w = mount(SkillsStep, { props: { agent: reactive({}) }, global: { stubs } })
     await flushPromises()
     await button(w, 'New skill').trigger('click')
@@ -312,7 +341,7 @@ describe('SkillsStep', () => {
     api.get.mockImplementation((url, opts) => Promise.resolve({
       data: opts.params.page === 1 ? { results: pageOf(1, 100), next: 'x' } : { results: pageOf(101, 5), next: null },
     }))
-    const w = mount(SkillsStep, { props: { agent: reactive({ id: 1, skills: [] }) }, global: { stubs } })
+    const w = mount(SkillsStep, { props: { agent: reactive({ id: AGENT, skills: [] }) }, global: { stubs } })
     await flushPromises()
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(api.get).toHaveBeenNthCalledWith(1, '/skills/', { params: { page: 1, page_size: 100 } })
@@ -321,14 +350,14 @@ describe('SkillsStep', () => {
   })
 
   it('tells the editor what it saved', async () => {
-    api.get.mockResolvedValue({ data: { results: [{ id: 8, name: 'Playbook', slug: 'p', description: 'd' }], next: null } })
-    const agent = reactive({ id: 1, skills: [], skill_ids: [] })
+    api.get.mockResolvedValue({ data: { results: [{ id: SKILL, name: 'Playbook', slug: 'p', description: 'd' }], next: null } })
+    const agent = reactive({ id: AGENT, skills: [], skill_ids: [] })
     const w = mount(SkillsStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     await button(w, 'Assign').trigger('click')
     await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/agents/1/', { skill_ids: [8] })
-    expect(w.emitted('saved')).toEqual([[{ skill_ids: [8], skills: [{ id: 8, name: 'Playbook', slug: 'p', description: 'd' }] }]])
+    expect(api.patch).toHaveBeenCalledWith(`/agents/${AGENT}/`, { skill_ids: [SKILL] })
+    expect(w.emitted('saved')).toEqual([[{ skill_ids: [SKILL], skills: [{ id: SKILL, name: 'Playbook', slug: 'p', description: 'd' }] }]])
   })
 })
 
@@ -339,7 +368,7 @@ describe('KnowledgeToolsStep — attaching knowledge', () => {
     api.getLlmUsage = vi.fn().mockResolvedValue({ data: {} })
     api.getAgentKnowledgeAttachments = vi.fn().mockResolvedValue({ data: { attached: [] } })
     api.listKnowledgeSources = vi.fn().mockResolvedValue({ data: { sources: [] } })
-    api.listKnowledge = vi.fn().mockResolvedValue({ data: { resources: [{ id: 5, name: 'Handbook', kind: 'file', chunk_count: 3 }] } })
+    api.listKnowledge = vi.fn().mockResolvedValue({ data: { resources: [{ id: KNOWLEDGE, name: 'Handbook', kind: 'file', chunk_count: 3 }] } })
     api.getConnectors = vi.fn().mockResolvedValue({ data: { connectors: [] } })
     // The step opens a live-indexing socket for a saved agent; nothing here needs it to connect.
     vi.stubGlobal('WebSocket', class { static OPEN = 1; close() {} })
@@ -355,13 +384,13 @@ describe('KnowledgeToolsStep — attaching knowledge', () => {
   })
 
   it('tells the editor what it saved', async () => {
-    const agent = reactive({ id: 1, knowledge_sources: [], knowledge_source_ids: [] })
+    const agent = reactive({ id: AGENT, knowledge_sources: [], knowledge_source_ids: [] })
     const w = mount(KnowledgeToolsStep, { props: { agent }, global: { stubs: kbStubs } })
     await flushPromises()
     await button(w, 'Attach').trigger('click')
     await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/agents/1/', { knowledge_source_ids: [5] })
-    expect(w.emitted('saved')).toEqual([[{ knowledge_source_ids: [5] }]])
+    expect(api.patch).toHaveBeenCalledWith(`/agents/${AGENT}/`, { knowledge_source_ids: [KNOWLEDGE] })
+    expect(w.emitted('saved')).toEqual([[{ knowledge_source_ids: [KNOWLEDGE] }]])
   })
 })
 
@@ -369,7 +398,7 @@ describe('KnowledgeToolsStep — connectors on a shared agent (2026-12-01)', () 
   // The Platform Super Agent's row held three of one person's Kurumera tools: its editor offered that person's
   // connectors to Assign onto the row everyone shares.
   const kbStubs = { ...stubs, WebIntelligenceCard: true, ToolIcon: true, AddWebsiteSourceModal: true, WebSourcePagesModal: true, IntegrationHubModal: true }
-  const connected = [{ kind: 'service', id: 3, name: 'GitHub', connected: true, tools: [{ id: 40, name: 'GITHUB_LIST' }] }]
+  const connected = [{ kind: 'service', id: SERVICE, name: 'GitHub', connected: true, tools: [{ id: TOOL_40, name: 'GITHUB_LIST' }] }]
   beforeEach(() => {
     api.listWebSources = vi.fn().mockResolvedValue({ data: [] })
     api.getLlmUsage = vi.fn().mockResolvedValue({ data: {} })
@@ -382,19 +411,19 @@ describe('KnowledgeToolsStep — connectors on a shared agent (2026-12-01)', () 
   const assignButtons = (w) => w.findAll('button').filter((b) => b.text() === 'Assign')
 
   it('the Super Agent says each person brings their own, and offers nothing to assign', async () => {
-    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 3052, is_platform_super_agent: true, is_builtin_agent: true, includes_person_connectors: true }) }, global: { stubs: kbStubs } })
+    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT_3052, is_platform_super_agent: true, is_builtin_agent: true, includes_person_connectors: true }) }, global: { stubs: kbStubs } })
     await flushPromises()
     expect(w.find('[data-test="shared-agent-connectors"]').text()).toContain('own connectors come with this agent')
     expect(assignButtons(w)).toHaveLength(0)
   })
 
   it('another shared agent says connectors are not assigned to it; a person’s own agent still assigns', async () => {
-    let w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 7, is_builtin_agent: true }) }, global: { stubs: kbStubs } })
+    let w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT_7, is_builtin_agent: true }) }, global: { stubs: kbStubs } })
     await flushPromises()
     expect(w.find('[data-test="shared-agent-connectors"]').text()).toContain('shared by everyone')
     expect(assignButtons(w)).toHaveLength(0)
     w.unmount()
-    w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 8, tool_ids: [] }) }, global: { stubs: kbStubs } })
+    w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT_8, tool_ids: [] }) }, global: { stubs: kbStubs } })
     await flushPromises()
     expect(w.find('[data-test="shared-agent-connectors"]').exists()).toBe(false)
     expect(assignButtons(w).length).toBeGreaterThan(0)
@@ -403,20 +432,20 @@ describe('KnowledgeToolsStep — connectors on a shared agent (2026-12-01)', () 
 
 describe('SubAgentsStep', () => {
   it('tells the editor what it saved', async () => {
-    api.getAgents = vi.fn().mockResolvedValue({ data: [{ id: 1, name: 'me' }, { id: 9, name: 'Helper', is_paused: false }] })
-    const agent = reactive({ id: 1, sub_agents: [], sub_agent_ids: [] })
+    api.getAgents = vi.fn().mockResolvedValue({ data: [{ id: AGENT, name: 'me' }, { id: AGENT_9, name: 'Helper', is_paused: false }] })
+    const agent = reactive({ id: AGENT, sub_agents: [], sub_agent_ids: [] })
     const w = mount(SubAgentsStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     await button(w, 'Add to team').trigger('click')
     await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/agents/1/', { sub_agent_ids: [9] })
-    expect(w.emitted('saved')).toEqual([[{ sub_agent_ids: [9], sub_agents: [{ id: 9, name: 'Helper', is_paused: false }] }]])
+    expect(api.patch).toHaveBeenCalledWith(`/agents/${AGENT}/`, { sub_agent_ids: [AGENT_9] })
+    expect(w.emitted('saved')).toEqual([[{ sub_agent_ids: [AGENT_9], sub_agents: [{ id: AGENT_9, name: 'Helper', is_paused: false }] }]])
   })
 })
 
 describe('ScopeAssistantStep', () => {
   it('does not send set_as_assistant once Enabled is unticked', async () => {
-    const agent = reactive({ id: 1, is_builtin_agent: true, builtin_visibility: 'admin', builtin_key: 'helper', builtin_enabled: true })
+    const agent = reactive({ id: AGENT, is_builtin_agent: true, builtin_visibility: 'admin', builtin_key: 'helper', builtin_enabled: true })
     const w = mount(ScopeAssistantStep, { props: { agent }, global: { stubs } })
     const [enabled, assistant] = w.findAll('input[type="checkbox"]')
     await assistant.setValue(true)
@@ -437,10 +466,10 @@ describe('ScopeAssistantStep', () => {
 })
 
 describe('TestPublishMonitorStep', () => {
-  async function mountFinal({ publishedAt = null, saveFirst, agent = { id: 1, publish_status: 'draft' } } = {}) {
+  async function mountFinal({ publishedAt = null, saveFirst, agent = { id: AGENT, publish_status: 'draft' } } = {}) {
     api.getAgentMonitoring.mockResolvedValue({ data: { publish: { published_at: publishedAt } } })
-    api.publishAgent.mockResolvedValue({ data: { id: 1, publish_status: 'published' } })
-    api.rollbackAgent.mockResolvedValue({ data: { id: 1 } })
+    api.publishAgent.mockResolvedValue({ data: { id: AGENT, publish_status: 'published' } })
+    api.rollbackAgent.mockResolvedValue({ data: { id: AGENT } })
     const w = mount(TestPublishMonitorStep, { props: { agent: reactive(agent), saveFirst }, global: { stubs } })
     await flushPromises()
     return w
@@ -457,7 +486,7 @@ describe('TestPublishMonitorStep', () => {
     saveFirst.mockResolvedValue(true)
     await button(w, 'Publish Configuration').trigger('click')
     await flushPromises()
-    expect(api.publishAgent).toHaveBeenCalledWith(1)
+    expect(api.publishAgent).toHaveBeenCalledWith(AGENT)
     expect(w.emitted('published')).toHaveLength(1)
   })
 
@@ -471,7 +500,7 @@ describe('TestPublishMonitorStep', () => {
   })
 
   it('asks before rolling back', async () => {
-    const w = await mountFinal({ publishedAt: '2026-10-01T00:00:00Z', agent: { id: 1, publish_status: 'published' } })
+    const w = await mountFinal({ publishedAt: '2026-10-01T00:00:00Z', agent: { id: AGENT, publish_status: 'published' } })
     confirm.mockResolvedValueOnce(false)
     await button(w, 'Rollback').trigger('click')
     await flushPromises()
@@ -482,7 +511,7 @@ describe('TestPublishMonitorStep', () => {
     confirm.mockResolvedValueOnce(true)
     await button(w, 'Rollback').trigger('click')
     await flushPromises()
-    expect(api.rollbackAgent).toHaveBeenCalledWith(1)
+    expect(api.rollbackAgent).toHaveBeenCalledWith(AGENT)
   })
 })
 
@@ -501,7 +530,7 @@ describe('WebIntelligenceCard', () => {
       .mockResolvedValueOnce({ data: { models: [model(false)] } })
     api.probeWebSearchModel.mockResolvedValue({ data: { status: 'failed', detail: 'no key' } })
 
-    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: 1 }) }, global: { stubs } })
+    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: AGENT }) }, global: { stubs } })
     await flushPromises()
     const maxResults = w.find('input[type="number"]')
     await maxResults.setValue(7)                          // an edit the user has not saved
@@ -527,7 +556,7 @@ describe('WebIntelligenceCard', () => {
       { provider: 'route-abc123', model_id: 'gpt-5.1', display_name: 'gpt-5.1', search_mode: 'native',
         search_mode_label: 'Native', available: true },
     ] } })
-    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: 1 }) }, global: { stubs } })
+    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: AGENT }) }, global: { stubs } })
     await flushPromises()
     expect(w.text()).not.toContain('Preferred search engine')
     expect(w.text()).not.toContain('Test this model')
@@ -545,7 +574,7 @@ describe('WebIntelligenceCard', () => {
       search_mode: 'native', search_mode_label: 'Native', mechanism: 'm', available: true,
     }] } })
     api.updateAgentWebIntelligence.mockResolvedValue({ data: { config: {} } })
-    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: 1 }) }, global: { stubs } })
+    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: AGENT }) }, global: { stubs } })
     await flushPromises()
     await w.find('input[type="number"]').setValue(7)
     await button(w, 'Save web settings').trigger('click')
@@ -558,7 +587,7 @@ describe('WebIntelligenceCard', () => {
     api.getAgentWebIntelligence.mockResolvedValue({ data: { editable: true, config: {}, effective: { enabled: true } } })
     api.getWebSearchModels.mockResolvedValue({ data: { models: [] } })
     api.updateAgentWebIntelligence.mockResolvedValue({ data: { config: {} } })
-    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: 1 }) }, global: { stubs } })
+    const w = mount(WebIntelligenceCard, { props: { agent: reactive({ id: AGENT }) }, global: { stubs } })
     await flushPromises()
     for (const gone of ['Search mode', 'Search engine fallback', 'Searches per turn', 'Model searches per turn']) {
       expect(w.text()).not.toContain(gone)
@@ -590,18 +619,18 @@ describe('editor steps in the admin shell', () => {
   }
 
   it("keeps an agent's own pages inside the admin shell", async () => {
-    const w = inAdminShell(AutonomySafetyStep, { agent: reactive({ id: 4, tool_ids: [] }) })
+    const w = inAdminShell(AutonomySafetyStep, { agent: reactive({ id: AGENT_4, tool_ids: [] }) })
     await flushPromises()
     await button(w, 'Manage guardrails').trigger('click')
-    expect(router.push).toHaveBeenLastCalledWith('/admin-dashboard/agents/4/guardrails')
+    expect(router.push).toHaveBeenLastCalledWith(`/admin-dashboard/agents/${AGENT_4}/guardrails`)
     await button(w, 'Test these settings').trigger('click')
-    expect(router.push).toHaveBeenLastCalledWith('/admin-dashboard/agents/4/monitor')
+    expect(router.push).toHaveBeenLastCalledWith(`/admin-dashboard/agents/${AGENT_4}/monitor`)
   })
 
   it('opens a user-dashboard page in a new tab instead of leaving the editor', async () => {
     const open = vi.fn()
     vi.stubGlobal('open', open)
-    const w = inAdminShell(AutonomySafetyStep, { agent: reactive({ id: 4, tool_ids: [] }) })
+    const w = inAdminShell(AutonomySafetyStep, { agent: reactive({ id: AGENT_4, tool_ids: [] }) })
     await flushPromises()
     await button(w, 'Budgets').trigger('click')
     expect(open).toHaveBeenCalledWith('/resolved/dashboard/budgets', '_blank', 'noopener')
@@ -617,10 +646,10 @@ describe('editor steps in the admin shell', () => {
   })
 
   it('a step with no editor above it still links into the user dashboard', async () => {
-    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: 4, tool_ids: [] }) }, global: { stubs } })
+    const w = mount(AutonomySafetyStep, { props: { agent: reactive({ id: AGENT_4, tool_ids: [] }) }, global: { stubs } })
     await flushPromises()
     await button(w, 'Manage guardrails').trigger('click')
-    expect(router.push).toHaveBeenLastCalledWith('/dashboard/agents/4/guardrails')
+    expect(router.push).toHaveBeenLastCalledWith(`/dashboard/agents/${AGENT_4}/guardrails`)
     await button(w, 'Budgets').trigger('click')
     expect(router.push).toHaveBeenLastCalledWith('/dashboard/budgets')
   })
@@ -630,7 +659,7 @@ describe('TestPublishMonitorStep — only real activity (F-M9/F-H10)', () => {
   async function mountWith(monitoring) {
     if (monitoring instanceof Error) api.getAgentMonitoring.mockRejectedValue(monitoring)
     else api.getAgentMonitoring.mockResolvedValue({ data: monitoring })
-    const w = mount(TestPublishMonitorStep, { props: { agent: reactive({ id: 1, publish_status: 'draft' }) }, global: { stubs } })
+    const w = mount(TestPublishMonitorStep, { props: { agent: reactive({ id: AGENT, publish_status: 'draft' }) }, global: { stubs } })
     await flushPromises()
     return w
   }
@@ -658,7 +687,7 @@ describe('TestPublishMonitorStep — only real activity (F-M9/F-H10)', () => {
       kpis: { success_rate: 75, avg_response_ms: 2500, runs_24h: 4, cost_24h: 0.12 },
       health: { status: 'degraded', error_rate: 25, avg_latency_ms: 2500 },
       activity_timeseries: [{ count: 1 }, { count: 3 }],
-      recent_runs: [{ id: 9, status: 'error', request_source: 'chat', model: 'gpt-x', latency_ms: 2000, cost_estimate: 0.03, created_at: new Date().toISOString() }],
+      recent_runs: [{ id: RUN, status: 'error', request_source: 'chat', model: 'gpt-x', latency_ms: 2000, cost_estimate: 0.03, created_at: new Date().toISOString() }],
     })
     const text = w.text()
     expect(text).toContain('75%')
@@ -686,14 +715,14 @@ describe('TestPublishMonitorStep — only real activity (F-M9/F-H10)', () => {
     await button(w, 'Publish Configuration').trigger('click')
     await button(w, 'Updating').trigger('click')
     expect(api.publishAgent).toHaveBeenCalledTimes(1)
-    release({ data: { id: 1 } })
+    release({ data: { id: AGENT } })
     await flushPromises()
   })
 })
 
 describe('AutonomySafetyStep — tool names come from the agent record (Phase 5 item 5)', () => {
   it('does not download the tool catalog when the record names every selected tool', async () => {
-    const agent = reactive({ id: 1, tool_ids: [3], tools: [{ id: 3, name: 'SEND_EMAIL', display_name: 'Send email' }] })
+    const agent = reactive({ id: AGENT, tool_ids: [TOOL_3], tools: [{ id: TOOL_3, name: 'SEND_EMAIL', display_name: 'Send email' }] })
     const w = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
     expect(api.get.mock.calls.filter(c => String(c[0]).startsWith('/tools/definitions'))).toHaveLength(0)
@@ -702,11 +731,11 @@ describe('AutonomySafetyStep — tool names come from the agent record (Phase 5 
 
   it('falls back to the catalog once for a picked tool the record does not carry yet', async () => {
     api.get.mockImplementation((url) => Promise.resolve({ data: String(url).startsWith('/tools/definitions')
-      ? { results: [{ id: 4, name: 'WEB_SEARCH', display_name: 'Web search' }], next: null } : [] }))
-    const agent = reactive({ id: 1, tool_ids: [4], tools: [] })
+      ? { results: [{ id: TOOL_4, name: 'WEB_SEARCH', display_name: 'Web search' }], next: null } : [] }))
+    const agent = reactive({ id: AGENT, tool_ids: [TOOL_4], tools: [] })
     const w = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
-    agent.tool_ids = [4]                                  // a change must not fetch it again
+    agent.tool_ids = [TOOL_4]                                  // a change must not fetch it again
     await flushPromises()
     expect(api.get.mock.calls.filter(c => String(c[0]).startsWith('/tools/definitions'))).toHaveLength(1)
     expect(w.text()).toContain('Web search')
@@ -729,8 +758,8 @@ describe('KnowledgeToolsStep — file status poller (Phase 5 item 1)', () => {
 
   it('polls an indexing file until it is ready, and stops when the step unmounts', async () => {
     vi.useFakeTimers()
-    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/context_files/' ? [{ id: 11, filename: 'a.pdf', index_status: 'embedding' }] : [] }))
-    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 1 }) }, global: { stubs: kbStubs } })
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/context_files/' ? [{ id: FILE, filename: 'a.pdf', index_status: 'embedding' }] : [] }))
+    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT }) }, global: { stubs: kbStubs } })
     await vi.advanceTimersByTimeAsync(0)
     expect(api.getAgentFileStatus).not.toHaveBeenCalled()       // the first check waits one interval
     await vi.advanceTimersByTimeAsync(2000)
@@ -744,9 +773,9 @@ describe('KnowledgeToolsStep — file status poller (Phase 5 item 1)', () => {
 
   it('stops on a final status', async () => {
     vi.useFakeTimers()
-    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/context_files/' ? [{ id: 11, filename: 'a.pdf', index_status: 'embedding' }] : [] }))
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/context_files/' ? [{ id: FILE, filename: 'a.pdf', index_status: 'embedding' }] : [] }))
     api.getAgentFileStatus.mockResolvedValue({ data: { index_status: 'ready', chunk_count: 4 } })
-    mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 1 }) }, global: { stubs: kbStubs } })
+    mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT }) }, global: { stubs: kbStubs } })
     await vi.advanceTimersByTimeAsync(2000)
     await vi.advanceTimersByTimeAsync(20000)
     expect(api.getAgentFileStatus).toHaveBeenCalledTimes(1)
@@ -774,10 +803,10 @@ describe('KnowledgeToolsStep — live indexing socket (Phase 3)', () => {
 
   it('reconnects after a drop, and not after the step unmounts', async () => {
     vi.useFakeTimers()
-    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: 7 }) }, global: { stubs: kbStubs } })
+    const w = mount(KnowledgeToolsStep, { props: { agent: reactive({ id: AGENT_7 }) }, global: { stubs: kbStubs } })
     await vi.advanceTimersByTimeAsync(0)
     expect(sockets).toHaveLength(1)
-    expect(sockets[0].url).toContain('/ws/knowledge-index/7/')
+    expect(sockets[0].url).toContain(`/ws/knowledge-index/${AGENT_7}/`)
     sockets[0].readyState = 1; sockets[0].onopen()
     sockets[0].readyState = 3; sockets[0].onclose({ code: 1006 })
     await vi.advanceTimersByTimeAsync(1000)

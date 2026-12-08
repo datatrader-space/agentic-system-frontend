@@ -216,14 +216,14 @@
           <Icon icon="lucide:github" aria-hidden="true" /> <span class="ide-gh-t">{{ t('ide.openOnGithub') }}</span> <Icon icon="lucide:external-link" class="ext" aria-hidden="true" />
         </a>
         <!-- How the project is installed, built, tested and run: the agent fills these in, the person corrects them. -->
-        <ProjectCommands ref="projCommands" :repo-id="Number(active.repo_id)" :ready="ready" />
+        <ProjectCommands ref="projCommands" :repo-id="active.repo_id" :ready="ready" />
         <!-- The project's environment variables, for the Terminal and the Coding Agent's commands (ADM-1205 phase D). -->
-        <ProjectEnv ref="projEnv" :repo-id="Number(active.repo_id)" />
+        <ProjectEnv ref="projEnv" :repo-id="active.repo_id" />
         <!-- What the Coding Agent may do without asking (allow / ask / deny rules) and the project's hooks (ADM-1484). -->
-        <ProjectPermissions ref="projPerms" :repo-id="Number(active.repo_id)" />
+        <ProjectPermissions ref="projPerms" :repo-id="active.repo_id" />
         <!-- Background tasks that end in a pull request, and GitHub's checks and reviews coming back as fixes (ADM-1328). -->
-        <ProjectTasks ref="projTasks" :repo-id="Number(active.repo_id)" @open-chat="onOpenTaskChat" />
-        <DeployButton ref="deployBtn" :repo-id="Number(active.repo_id)" :project-name="active.name" :branch="active.branch || ''" :ready="ready" />
+        <ProjectTasks ref="projTasks" :repo-id="active.repo_id" @open-chat="onOpenTaskChat" />
+        <DeployButton ref="deployBtn" :repo-id="active.repo_id" :project-name="active.name" :branch="active.branch || ''" :ready="ready" />
       </div>
 
       <div class="ide-main">
@@ -244,7 +244,7 @@
               <span class="ide-open-s" aria-hidden="true">{{ openProgress.seconds }}&nbsp;s</span>
             </p>
             <PipelineStepper v-if="!ready" :project="active" :log="pipelineLog" :retrying="retryingId === active.repo_id" @retry="(o) => retryProject(active, o)" />
-            <CodeBrowser v-else ref="codeBrowser" :key="browserKey" :repository-id="Number(active.repo_id)" :system-id="Number(active.system_id)" :editable="true" :project-name="active.name" @published="onPublished" @branch="onBranchSeen" @ask-selection="onAskSelection" @send-review="onSendReview">
+            <CodeBrowser v-else ref="codeBrowser" :key="browserKey" :repository-id="active.repo_id" :system-id="active.system_id" :editable="true" :project-name="active.name" @published="onPublished" @branch="onBranchSeen" @ask-selection="onAskSelection" @send-review="onSendReview">
               <!-- The Coding Agent's chats are editor tabs, as Claude Code's are in VS Code (ADM-1221, owner 2026-11-12). -->
               <template #chat>
                 <UnifiedAgentChat
@@ -265,7 +265,7 @@
                  role="separator" aria-orientation="horizontal" :aria-label="t('ide.resizeBottom')" tabindex="0"
                  :aria-valuenow="bottomHeight" @mousedown="startBottomResize" @keydown="onBottomResizeKey"
                  @dblclick="setBottomHeight(BP_DEFAULT)"></div>
-            <BottomPanel ref="bottomPanel" :pipeline-log="pipelineLog" :activity="activity" :collapsed="bottomCollapsed" :repo-id="Number(active.repo_id)" :ready="ready" :agent-commands="agentCommands" :maximized="bottomPane" :pane="isPhone" :back-label="chatTabs.front ? t('ide.backToChat') : t('ide.backToEditor')" @toggle="bottomCollapsed = !bottomCollapsed" @maximize="toggleBottomMax" @ask-agent="onAskFromPreview" @open-file="onOpenFromPreview" />
+            <BottomPanel ref="bottomPanel" :pipeline-log="pipelineLog" :activity="activity" :collapsed="bottomCollapsed" :repo-id="active.repo_id" :ready="ready" :agent-commands="agentCommands" :maximized="bottomPane" :pane="isPhone" :back-label="chatTabs.front ? t('ide.backToChat') : t('ide.backToEditor')" @toggle="bottomCollapsed = !bottomCollapsed" @maximize="toggleBottomMax" @ask-agent="onAskFromPreview" @open-file="onOpenFromPreview" />
           </div>
         </div>
       </div>
@@ -334,13 +334,13 @@ provide(CODING_CHAT_TABS, chatTabs)
 provide(BACKGROUND_TASKS, createBackgroundTasks())
 // The editor's language servers and the bottom panel's Problems / References (ADM-1205 phase F item 16): one store,
 // for the project that is open; another project starts from nothing.
-const languages = createLanguageServers({ systemId: () => Number(active.value?.system_id),
-  repoId: () => Number(active.value?.repo_id) })
+const languages = createLanguageServers({ systemId: () => active.value?.system_id,
+  repoId: () => active.value?.repo_id })
 provide(LANGUAGE_SERVERS, languages)
 watch(() => active.value && active.value.repo_id, () => languages.reset())
 // The editor's debugger (ADM-1205 phase F item 17): Run and Debug, breakpoints, the Debug Console; one per project.
-const debuggerStore = createDebugger({ systemId: () => Number(active.value?.system_id),
-  repoId: () => Number(active.value?.repo_id) })
+const debuggerStore = createDebugger({ systemId: () => active.value?.system_id,
+  repoId: () => active.value?.repo_id })
 provide(DEBUGGER, debuggerStore)
 watch(() => active.value && active.value.repo_id, () => debuggerStore.reset())
 function onAskSelection(sel) { phoneView.value = 'chat'; chatTabs.showChat(); agentChat.value?.addSelection(sel) }
@@ -588,7 +588,7 @@ async function cloneRepo(r) {
 // OPENING A PROJECT, MEASURED (ADM-1326): each step to "ready" (the tree and the editor answering) is recorded, and the
 // person sees one line saying what it waits for. A project still being prepared is not measured (its stepper shows).
 const openLabel = computed(() => (active.value && openProgress.value
-  && openProgress.value.repoId === Number(active.value.repo_id) ? progressLabel(openProgress.value) : ''))
+  && openProgress.value.repoId === active.value.repo_id ? progressLabel(openProgress.value) : ''))
 
 // The pointer resting on a project's card, or its keyboard focus, wakes the project's parked sandbox early, so the
 // click finds it waking or awake. A touch opens straight away (the open asks for the wake too).

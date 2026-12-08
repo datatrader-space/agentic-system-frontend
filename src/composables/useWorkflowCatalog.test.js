@@ -5,7 +5,7 @@ vi.mock('@/services/api', () => ({ default: {} }))
 import { useWorkflowCatalog } from './useWorkflowCatalog'
 
 const tools = (n) => Array.from({ length: n }, (_, i) => ({ name: `TOOL_${i}`, category: i % 2 ? 'web' : 'data' }))
-const MCP = { enabled: true, servers: [{ id: 1, name: 'Docs', tools: [{ name: 'search' }] }] }
+const MCP = { enabled: true, servers: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Docs', tools: [{ name: 'search' }] }] }
 
 const APPS = { apps: [{ key: 'connector.github', name: 'GitHub', kind: 'connector', sections: [] }], starred: { apps: ['connector.github'], actions: [] } }
 

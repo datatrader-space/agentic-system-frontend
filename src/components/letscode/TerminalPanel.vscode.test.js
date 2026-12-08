@@ -59,6 +59,7 @@ vi.mock('@/utils/reconnectingSocket', () => ({
 globalThis.ResizeObserver = class { observe() {} disconnect() {} }
 
 import TerminalPanel from './TerminalPanel.vue'
+const REPO = '00000000-0000-4000-8000-000000000016'
 
 const ROOT = '/home/northrays/workspace/repo-16'
 const connected = (shell) => ({ data: JSON.stringify({ type: 'status', state: 'connected', shell, root: ROOT, project: 'shop' }) })
@@ -73,7 +74,7 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = '' })
 
 async function panel(props = {}) {
-  const w = mount(TerminalPanel, { attachTo: document.body, props: { repoId: 16, ready: true, ...props }, global: { stubs: { Icon: true } } })
+  const w = mount(TerminalPanel, { attachTo: document.body, props: { repoId: REPO, ready: true, ...props }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -83,7 +84,7 @@ const shellSock = () => sockets.find(s => s.url && s.url.includes('/terminal/'))
 describe('which shell', () => {
   it('a new terminal is bash; the menu opens zsh or sh, and the server is asked for that shell', async () => {
     const w = await panel()
-    expect(shellSock().url).toMatch(/\/ws\/lets-code\/16\/terminal\/1\/\?shell=bash&new=1$/)
+    expect(shellSock().url).toMatch(new RegExp(`/ws/lets-code/${REPO}/terminal/1/\\?shell=bash&new=1$`))
     await w.find('.tp-pick').trigger('click')
     await flushPromises()
     const items = [...document.querySelectorAll('.xm-item')].map(b => b.textContent.trim())
@@ -112,13 +113,13 @@ describe('which shell', () => {
   })
 
   it('a list kept before (numbers only) reopens its terminals, named once the server says', async () => {
-    localStorage.setItem('lets-code:terminals:16', JSON.stringify([2]))
+    localStorage.setItem(`lets-code:terminals:${REPO}`, JSON.stringify([2]))
     const w = await panel()
     expect(sockets.some(s => s.url && s.url.endsWith('/terminal/2/'))).toBe(true)   // no shell asked: it reattaches
     shellSock().handlers.onMessage(connected('zsh'))
     await flushPromises()
     expect(w.find('.tp-name').text()).toBe('zsh')
-    expect(JSON.parse(localStorage.getItem('lets-code:terminals:16'))).toEqual([{ n: 2, shell: 'zsh' }])
+    expect(JSON.parse(localStorage.getItem(`lets-code:terminals:${REPO}`))).toEqual([{ n: 2, shell: 'zsh' }])
   })
 })
 
@@ -132,11 +133,11 @@ describe('a new terminal is a new shell', () => {
     s.connect(s.target)                                           // the socket's own reconnect re-reads the address
     await flushPromises()
     expect(s.url).not.toContain('new=1')
-    expect(JSON.parse(localStorage.getItem('lets-code:terminals:16'))).toEqual([{ n: 1, shell: 'bash' }])
+    expect(JSON.parse(localStorage.getItem(`lets-code:terminals:${REPO}`))).toEqual([{ n: 1, shell: 'bash' }])
   })
 
   it('a reload reattaches: a kept terminal never asks for a new shell', async () => {
-    localStorage.setItem('lets-code:terminals:16', JSON.stringify([{ n: 1, shell: 'bash' }]))
+    localStorage.setItem(`lets-code:terminals:${REPO}`, JSON.stringify([{ n: 1, shell: 'bash' }]))
     await panel()
     expect(shellSock().url).toMatch(/\/terminal\/1\/\?shell=bash$/)
   })

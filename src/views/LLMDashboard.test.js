@@ -9,10 +9,14 @@ vi.mock('../utils/saveBlob', async (orig) => ({ ...(await orig()), saveBlob }))
 
 import LLMDashboard from './LLMDashboard.vue'
 
+const AGENT = '00000000-0000-4000-8000-000000000001'
+const NEWEST_RUN = '00000000-0000-4000-8000-000000000002'
+const STALE_RUN = '00000000-0000-4000-8000-000000000001'
+
 let wrapper
 beforeEach(() => {
   vi.clearAllMocks()
-  api.getAgentPicker.mockResolvedValue({ data: [{ id: 1, name: 'Writer' }] })
+  api.getAgentPicker.mockResolvedValue({ data: [{ id: AGENT, name: 'Writer' }] })
 })
 afterEach(() => wrapper?.unmount())
 
@@ -75,9 +79,9 @@ describe('Activity (LLMDashboard) — no invented data', () => {
     const newest = reqs[reqs.length - 1]
     const older = reqs[0]
     expect(older.cfg.signal.aborted).toBe(true)
-    newest.resolve({ data: { results: [{ id: 2, agent_name: 'Newest', status: 'error' }], count: 1 } })
+    newest.resolve({ data: { results: [{ id: NEWEST_RUN, agent_name: 'Newest', status: 'error' }], count: 1 } })
     await flushPromises()
-    older.resolve({ data: { results: [{ id: 1, agent_name: 'Stale', status: 'success' }], count: 1 } })
+    older.resolve({ data: { results: [{ id: STALE_RUN, agent_name: 'Stale', status: 'success' }], count: 1 } })
     await flushPromises()
     expect(wrapper.text()).toContain('Newest')
     expect(wrapper.text()).not.toContain('Stale')

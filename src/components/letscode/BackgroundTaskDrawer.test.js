@@ -15,20 +15,25 @@ vi.mock('@/composables/useNotify', () => ({ notify: { info: vi.fn(), error: vi.f
 
 import BackgroundTaskDrawer from './BackgroundTaskDrawer.vue'
 import { BACKGROUND_TASKS, createBackgroundTasks } from '@/stores/useBackgroundTasks'
+const CHAT = '00000000-0000-4000-8000-000000000077'
+const SUBAGENT_CHAT = '00000000-0000-4000-8000-000000000901'
+const SCHEDULE = '00000000-0000-4000-8000-000000000003'
+const MSG_1 = '00000000-0000-4000-8000-000000000001'
+const MSG_2 = '00000000-0000-4000-8000-000000000002'
 
 const cmd = { id: 'c1', kind: 'command', name: 'npm test', state: 'running', status: '', started_at: '2026-11-24T10:00:00Z',
   output_tail: 'PASS a\n', open: { type: 'output', handle: 'h1' } }
 const sub = { id: 's1', kind: 'subagent', name: 'Explore', state: 'running', status: 'needs_approval',
-  open: { type: 'conversation', conversation_id: '901' } }
+  open: { type: 'conversation', conversation_id: SUBAGENT_CHAT } }
 const wake = { id: 'w1', kind: 'wakeup', name: 'Check the deploy', prompt: 'See if the deploy finished and report.', state: 'running',
-  due_at: '2026-11-24T14:30:00', open: { type: 'schedule', schedule_id: 3 } }
+  due_at: '2026-11-24T14:30:00', open: { type: 'schedule', schedule_id: SCHEDULE } }
 
 let ctl
 let listApi
 function mountDrawer(task, tasks = [task]) {
   listApi = { list: vi.fn(() => Promise.resolve({ data: { tasks } })), stop: vi.fn() }
   ctl = createBackgroundTasks({ api: listApi })
-  ctl.setConversation('77')
+  ctl.setConversation(CHAT)
   ctl.open(task)
   return mount(BackgroundTaskDrawer, { global: { provide: { [BACKGROUND_TASKS]: ctl }, stubs: { teleport: true, ChatMessage: { props: ['message'], template: '<div class="cm">{{ message.content }}</div>' } } } })
 }
@@ -56,14 +61,14 @@ describe('the background-task drawer', () => {
 
   it('a subagent: its transcript, a note that it waits for you, and Open as a chat tab', async () => {
     apiMock.getConversationMessages.mockResolvedValueOnce({ data: { results: [
-      { id: 1, role: 'user', content: 'Find where auth is checked' }, { id: 2, role: 'assistant', content: 'In middleware.py.' }] } })
+      { id: MSG_1, role: 'user', content: 'Find where auth is checked' }, { id: MSG_2, role: 'assistant', content: 'In middleware.py.' }] } })
     const w = mountDrawer(sub)
     await flushPromises()
-    expect(apiMock.getConversationMessages).toHaveBeenCalledWith('901')
+    expect(apiMock.getConversationMessages).toHaveBeenCalledWith(SUBAGENT_CHAT)
     expect(w.findAll('.cm').map((x) => x.text())).toEqual(['Find where auth is checked', 'In middleware.py.'])
     expect(w.find('[data-test="bgd-needs"]').text()).toContain('waiting for you')
     await w.find('[data-test="bgd-open-chat"]').trigger('click')
-    expect(w.emitted('open-chat')).toEqual([['901']])
+    expect(w.emitted('open-chat')).toEqual([[SUBAGENT_CHAT]])
     expect(ctl.opened).toBe(null)
     w.unmount()
   })

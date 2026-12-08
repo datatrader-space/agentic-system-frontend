@@ -83,12 +83,23 @@ describe('the condition step (F3)', () => {
 })
 
 describe('the Run script step (ADM-1399 live test)', () => {
+  // A saved script is named by its UUID (ADM-1452); the old number is the last digits.
+  const SCRIPT = '00000000-0000-4000-8000-000000000012'
   it('code typed in the step is set up, as a saved script is', () => {
     expect(nodeIsConfigured('action.script', { code: "print('hi')" })).toBe(true)
-    expect(nodeIsConfigured('action.script', { script_id: 12 })).toBe(true)
+    expect(nodeIsConfigured('action.script', { script_id: SCRIPT })).toBe(true)
     expect(nodeIsConfigured('action.script', { code: '   ' })).toBe(false)
     expect(nodeConfigPreview('action.script', { code: "print('hi')" })).toBe('Python code')
-    expect(nodeConfigPreview('action.script', { script_id: 12 })).toBe('script #12')
+    expect(nodeConfigPreview('action.script', { script_id: SCRIPT })).toBe('saved script')
+  })
+})
+
+describe('the Run workflow step: never shown by its id (ADM-1452)', () => {
+  const GRAPH = '00000000-0000-4000-8000-000000000044'
+  it('names the workflow, else says "a workflow"', () => {
+    expect(nodeConfigPreview('action.subworkflow', { graph_id: GRAPH, graph_name: 'Nightly report' })).toBe('Nightly report')
+    expect(nodeConfigPreview('action.subworkflow', { graph_id: GRAPH })).toBe('a workflow')
+    expect(nodeConfigPreview('action.subworkflow', {})).toBe('')
   })
 })
 

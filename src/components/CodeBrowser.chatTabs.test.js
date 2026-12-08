@@ -5,6 +5,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { CODING_CHAT_TABS, createCodingChatTabs } from '@/stores/useCodingChatTabs'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT_91 = '00000000-0000-4000-8000-000000000091'
+const CHAT_92 = '00000000-0000-4000-8000-000000000092'
 
 vi.mock('@/utils/lazyComponent', () => ({
   lazyComponent: () => ({ props: ['value', 'language'], template: '<div class="monaco-stub">{{ value }}</div>' }),
@@ -28,8 +32,8 @@ function boundController() {
     isActive: (t) => t.key === 'a',
   }
   ctl.bind(handlers)
-  ctl.tabs.push({ key: 'a', id: '91', label: 'Add the cart', state: 'idle' })
-  ctl.tabs.push({ key: 'b', id: '92', label: 'Fix the footer', state: 'working' })
+  ctl.tabs.push({ key: 'a', id: CHAT_91, label: 'Add the cart', state: 'idle' })
+  ctl.tabs.push({ key: 'b', id: CHAT_92, label: 'Fix the footer', state: 'working' })
   ctl.front = true
   return { ctl, handlers }
 }
@@ -37,7 +41,7 @@ function boundController() {
 async function browser(ctl) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     slots: { chat: '<div class="fake-chat">the chat</div>' },
     global: {
       stubs: { Icon: true, SourceControlPanel: { template: '<div />', emits: ['open-diff', 'count'] } },
@@ -102,12 +106,12 @@ describe('CodeBrowser: the Coding Agent chats are editor tabs (ADM-1221)', () =>
 describe('CodeBrowser: a chat in its own working copy (backend phase 7b)', () => {
   it('its tab shows the branch it works on; a chat on the shared copy shows none', async () => {
     const { ctl } = boundController()
-    ctl.setBranch('92', 'aadml/chat-92')
+    ctl.setBranch(CHAT_92, 'aadml/chat-92')
     const w = await browser(ctl)
     const tabs = w.findAll('[data-test="cb-chat-tab"]')
     expect(tabs[0].find('[data-test="cb-chat-branch"]').exists()).toBe(false)
     expect(tabs[1].find('[data-test="cb-chat-branch"]').text()).toBe('aadml/chat-92')
-    ctl.setBranch('92', '')                     // merged or discarded: back on the shared copy
+    ctl.setBranch(CHAT_92, '')                     // merged or discarded: back on the shared copy
     await flushPromises()
     expect(w.findAll('[data-test="cb-chat-tab"]')[1].find('[data-test="cb-chat-branch"]').exists()).toBe(false)
     w.unmount()
@@ -118,9 +122,9 @@ describe('CodeBrowser: a chat in its own working copy (backend phase 7b)', () =>
     api.getSourceControlDiff = vi.fn(() => Promise.resolve({ data: { original: 'a', modified: 'b' } }))
     const { ctl } = boundController()
     const w = await browser(ctl)
-    await w.vm.$.setupState.openDiff({ path: 'app/page.tsx', status: 'modified', chat: '92', chatLabel: 'aadml/chat-92' })
+    await w.vm.$.setupState.openDiff({ path: 'app/page.tsx', status: 'modified', chat: CHAT_92, chatLabel: 'aadml/chat-92' })
     await flushPromises()
-    expect(api.getSourceControlDiff).toHaveBeenCalledWith(5, 4, 'app/page.tsx', { chat: '92' })
+    expect(api.getSourceControlDiff).toHaveBeenCalledWith(SYSTEM, REPO, 'app/page.tsx', { chat: CHAT_92 })
     expect(w.text()).toContain('page.tsx (aadml/chat-92)')
     w.unmount()
   })

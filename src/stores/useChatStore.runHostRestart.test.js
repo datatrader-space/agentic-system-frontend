@@ -15,16 +15,23 @@ vi.mock('../services/api', () => ({
   },
 }))
 
+const CONV = '00000000-0000-4000-8000-000000000041'
+const OTHER_CONV = '00000000-0000-4000-8000-000000000099'
+const PARKED_CONV = '00000000-0000-4000-8000-000000000077'
+const ANOTHER_TAB_CONV = '00000000-0000-4000-8000-000000001369'
+const NEW_CONV = '00000000-0000-4000-8000-000000001380'
+const AGENT = '00000000-0000-4000-8000-000000000003'
+
 const RESTART = {
   type: 'agent_status', phase: 'restarting', reason: 'RUN_HOST_RESTART',
   label: 'The service is restarting. This run continues from here in a moment.',
-  conversation_id: '41', via_user_group: true,
+  conversation_id: CONV, via_user_group: true,
 }
 
 function streaming() {
   const chat = useChatStore()
   chat._conn = { send: vi.fn(), sendIfOpen: vi.fn(), sendHitlResponse: vi.fn() }
-  chat.conversationId = '41'
+  chat.conversationId = CONV
   chat._beginAssistant()
   chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Working on it. ' })
   return chat
@@ -51,11 +58,11 @@ describe('run host restart', () => {
   it('a "nothing runs" answer during the restart neither errors nor settles the turn', () => {
     const chat = streaming()
     chat._onEvent(RESTART)
-    chat._onEvent({ type: 'turn_not_running', conversation_id: '41', interrupted: true })
+    chat._onEvent({ type: 'turn_not_running', conversation_id: CONV, interrupted: true })
     expect(chat.isStreaming).toBe(true)
     expect(chat._cur().status).toBe('streaming')
     chat._progressTimer = 1
-    chat._onEvent({ type: 'turn_progress', conversation_id: '41', progress: {}, interrupted: true })
+    chat._onEvent({ type: 'turn_progress', conversation_id: CONV, progress: {}, interrupted: true })
     expect(chat.isStreaming).toBe(true)
     expect(chat._cur().error).toBe('')
   })
@@ -88,15 +95,15 @@ describe('run host restart', () => {
     const chat = streaming()
     const bubble = chat._cur()
     chat._onEvent(RESTART)
-    chat._onEvent({ type: 'turn_resumed', conversation_id: '41', turn_id: '', status: 'Continuing after the restart',
+    chat._onEvent({ type: 'turn_resumed', conversation_id: CONV, turn_id: '', status: 'Continuing after the restart',
                     after_restart: true, via_user_group: true })
     expect(chat.runHostRestarting).toBe(false)
     expect(chat._cur()).toBe(bubble)
     expect(chat._progressTimer).toBe(null)        // nothing to poll: the host sends every frame
     chat._onEvent({ type: 'agent_status', phase: 'resuming', reason: 'RESUMED_AFTER_RESTART',
-                    label: 'Continuing after the restart, from where the run stopped', conversation_id: '41',
+                    label: 'Continuing after the restart, from where the run stopped', conversation_id: CONV,
                     via_user_group: true })
-    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Done.', conversation_id: '41', via_user_group: true })
+    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Done.', conversation_id: CONV, via_user_group: true })
     expect(bubble.content).toBe('Working on it. Done.')
     expect(chat.isStreaming).toBe(true)
   })
@@ -104,7 +111,7 @@ describe('run host restart', () => {
   it('a page that was idle when the restart status arrives gets a running bubble', () => {
     const chat = useChatStore()
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn() }
-    chat.conversationId = '41'
+    chat.conversationId = CONV
     chat._onEvent(RESTART)
     expect(chat.isStreaming).toBe(true)
     expect(chat._cur().status).toBe('streaming')
@@ -112,7 +119,7 @@ describe('run host restart', () => {
 
   it("another conversation's restart status never reaches the open chat", () => {
     const chat = streaming()
-    chat._onEvent({ ...RESTART, conversation_id: '99' })
+    chat._onEvent({ ...RESTART, conversation_id: OTHER_CONV })
     expect(chat.runHostRestarting).toBe(false)
   })
 
@@ -126,16 +133,16 @@ describe('run host restart', () => {
 
 const PARKED = {
   type: 'hitl_request', request_id: 'r1', interaction_type: 'approval', response_type: 'binary',
-  summary: 'Send the report', urgency: 'high', timeout_at: null, conversation_id: '41', agent_id: 3,
+  summary: 'Send the report', urgency: 'high', timeout_at: null, conversation_id: CONV, agent_id: AGENT,
   payload: { kind: 'tool_approval', tool_name: 'EMAIL_SEND', tool_label: 'Sending an email', parked: true,
-             session_approval: false, conversation_id: '41' },
+             session_approval: false, conversation_id: CONV },
 }
 
 describe('parked approvals', () => {
   it('shows the card for its conversation with no clock, without claiming a turn runs', () => {
     const chat = useChatStore()
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn(), sendHitlResponse: vi.fn() }
-    chat.conversationId = '41'
+    chat.conversationId = CONV
     chat._onEvent(PARKED)
     expect(chat.hitlRequests).toHaveLength(1)
     expect(chat.hitlRequests[0].parked).toBe(true)
@@ -147,8 +154,8 @@ describe('parked approvals', () => {
 
   it("a parked card for another conversation is not rendered into the open chat", () => {
     const chat = useChatStore()
-    chat.conversationId = '41'
-    chat._onEvent({ ...PARKED, conversation_id: '77', payload: { ...PARKED.payload, conversation_id: '77' } })
+    chat.conversationId = CONV
+    chat._onEvent({ ...PARKED, conversation_id: PARKED_CONV, payload: { ...PARKED.payload, conversation_id: PARKED_CONV } })
     expect(chat.hitlRequests).toHaveLength(0)
   })
 
@@ -157,7 +164,7 @@ describe('parked approvals', () => {
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn() }
     const mcp = { ...PARKED, request_id: 'm1', conversation_id: 'mcp:abc', via_user_group: true,
                   payload: { kind: 'tool_approval', tool_name: 'X', conversation_id: 'mcp:abc' } }
-    chat.conversationId = '41'
+    chat.conversationId = CONV
     chat._onEvent(mcp)
     expect(chat.hitlRequests).toHaveLength(0)
     chat.conversationId = null                        // a new chat, before its first message
@@ -171,10 +178,10 @@ describe('parked approvals', () => {
     const chat = useChatStore()
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn() }
     chat.conversationId = null
-    chat._onEvent({ type: 'assistant_message_start', conversation_id: '1369', via_user_group: true })
-    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Plan: Add CARE.md', conversation_id: '1369',
+    chat._onEvent({ type: 'assistant_message_start', conversation_id: ANOTHER_TAB_CONV, via_user_group: true })
+    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Plan: Add CARE.md', conversation_id: ANOTHER_TAB_CONV,
                     via_user_group: true })
-    chat._onEvent({ type: 'assistant_message_complete', content: 'Plan: Add CARE.md', conversation_id: '1369',
+    chat._onEvent({ type: 'assistant_message_complete', content: 'Plan: Add CARE.md', conversation_id: ANOTHER_TAB_CONV,
                     via_user_group: true })
     expect(chat.messages).toHaveLength(0)
     expect(chat.isStreaming).toBe(false)
@@ -183,9 +190,9 @@ describe('parked approvals', () => {
   it("the new chat's own turn still arrives once its conversation is made", () => {
     const chat = useChatStore()
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn() }
-    chat.conversationId = '1380'                       // set by ensureConversation before the first message
+    chat.conversationId = NEW_CONV                       // set by ensureConversation before the first message
     chat._beginAssistant()
-    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Hello', conversation_id: '1380', via_user_group: true })
+    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Hello', conversation_id: NEW_CONV, via_user_group: true })
     expect(chat._cur().content).toContain('Hello')
   })
 
@@ -200,14 +207,14 @@ describe('parked approvals', () => {
   it('is answered with the usual hitl_response, and the continuing turn gets its own bubble', () => {
     const chat = useChatStore()
     chat._conn = { send: vi.fn(), sendIfOpen: vi.fn(), sendHitlResponse: vi.fn() }
-    chat.conversationId = '41'
+    chat.conversationId = CONV
     chat.messages.push({ id: 'a0', role: 'assistant', content: 'Earlier answer', status: 'done' })
     chat._onEvent(PARKED)
     chat.respondHitl({ request_id: 'r1', response_value: true, feedback: '' })
     expect(chat._conn.sendHitlResponse).toHaveBeenCalledWith('r1', true, '')
     expect(chat.hitlRequests).toHaveLength(0)
     expect(chat.isStreaming).toBe(true)
-    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Sent.', conversation_id: '41', via_user_group: true })
+    chat._onEvent({ type: 'assistant_message_chunk', chunk: 'Sent.', conversation_id: CONV, via_user_group: true })
     expect(chat._cur().content).toBe('Sent.')
     expect(chat.messages[0].content).toBe('Earlier answer')
   })

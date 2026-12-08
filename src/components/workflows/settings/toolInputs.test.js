@@ -11,6 +11,12 @@ import { declaredKeys, paramValue, withParam } from './toolParams'
 const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: api }))
 
+// The ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const WS_A = '00000000-0000-4000-8000-000000000005'
+const WS_B = '00000000-0000-4000-8000-000000000006'
+const AGENT = '00000000-0000-4000-8000-000000000003'
+const OTHER_AGENT = '00000000-0000-4000-8000-000000000002'
+
 const VIDEO = [
   { name: 'prompt', type: 'string', required: true, description: 'What it shows', enum: null },
   { name: 'model', type: 'string', required: false, required_when: 'no_agent', enum: ['veo-3'], enum_labels: { 'veo-3': 'Veo 3' } },
@@ -28,7 +34,7 @@ describe('the inputs as the form parameters', () => {
     const [prompt, model] = inputsAsParameters(VIDEO, {})
     expect(prompt).toMatchObject({ name: 'prompt', required: true, description: 'What it shows', choices: null, wrapper: null, field: 'prompt' })
     expect(model).toMatchObject({ required: true, choices: ['veo-3'], choiceLabels: { 'veo-3': 'Veo 3' } })
-    expect(inputsAsParameters(VIDEO, { agent_id: 3 })[1].required).toBe(false)
+    expect(inputsAsParameters(VIDEO, { agent_id: AGENT })[1].required).toBe(false)
     expect(inputsAsParameters(JIRA, {})[0]).toMatchObject({ name: 'path.issueIdOrKey', wrapper: 'path', field: 'issueIdOrKey' })
   })
 
@@ -48,7 +54,7 @@ describe('what a Tool step leaves missing', () => {
     expect(missingRequired(VIDEO, { params: {} }).map((m) => m.input)).toEqual(['prompt', 'model'])
     expect(missingRequired(VIDEO, { params: { prompt: '{{nodes.a.output.prompt}}', model: 'veo-3' } })).toEqual([])
     expect(missingRequired(VIDEO, { params: { prompt: '  ', model: 'veo-3' } }).map((m) => m.input)).toEqual(['prompt'])
-    expect(missingRequired(VIDEO, { agent_id: 2, params: { prompt: 'x' } })).toEqual([])
+    expect(missingRequired(VIDEO, { agent_id: OTHER_AGENT, params: { prompt: 'x' } })).toEqual([])
     // The document's JSON text is what the step holds while it is edited.
     expect(missingRequired(JIRA, { params_json: '{ "path": { "issueIdOrKey": "A-1" } }' })).toEqual([])
     expect(missingRequired(JIRA, { params: { issueIdOrKey: 'A-1' } }).map((m) => m.input)).toEqual(['path.issueIdOrKey'])
@@ -107,14 +113,14 @@ describe('Match the next step and the card label', () => {
 describe('loading', () => {
   it('reads a tool once per workspace; a 404 says the tool is not usable and is not kept', async () => {
     api.getWorkflowToolInputs.mockResolvedValue({ data: { tool: 'GENERATE_VIDEO', inputs: VIDEO } })
-    localStorage.setItem('activeWorkspaceId', '5')
+    localStorage.setItem('activeWorkspaceId', WS_A)
     await loadToolInputs('generate_video')
     await loadToolInputs('GENERATE_VIDEO')
     expect(api.getWorkflowToolInputs).toHaveBeenCalledTimes(1)
     expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('GENERATE_VIDEO')
     expect(toolInputsState('GENERATE_VIDEO').items).toEqual(VIDEO)
     // Another workspace's list is its own (its video models may differ).
-    localStorage.setItem('activeWorkspaceId', '6')
+    localStorage.setItem('activeWorkspaceId', WS_B)
     expect(toolInputsState('GENERATE_VIDEO').items).toBe(null)
     api.getWorkflowToolInputs.mockRejectedValue({ response: { status: 404 } })
     await loadToolInputs('GENERATE_VIDEO')

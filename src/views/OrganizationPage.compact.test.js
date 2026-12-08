@@ -14,8 +14,8 @@ async function render(role, provide = {}) {
   const pinia = createPinia(); setActivePinia(pinia)
   const store = useOrganizationStore()
   store.$patch({ loaded: true, orgSlug: 'test-team', org: { slug: 'test-team', name: 'Test team', role },
-    workspaces: [{ id: 12, name: 'Team workspace', owner: 'Owner', members: 8, agents: 2 }],
-    members: Array.from({ length: 8 }, (_, i) => ({ user: i + 1, username: `Member ${i + 1}`, email: `member${i + 1}@example.test`, role: i ? 'member' : 'owner' })),
+    workspaces: [{ id: '00000000-0000-4000-8000-000000000012', name: 'Team workspace', owner: 'Owner', members: 8, agents: 2 }],
+    members: Array.from({ length: 8 }, (_, i) => ({ user: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, username: `Member ${i + 1}`, email: `member${i + 1}@example.test`, role: i ? 'member' : 'owner' })),
   })
   vi.spyOn(store, 'loadMembers').mockResolvedValue(undefined)
   wrapper = mount(OrganizationPage, { props: { compact: true }, attachTo: document.body, global: { plugins: [pinia], provide,

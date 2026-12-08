@@ -13,17 +13,20 @@ const confirm = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))
 vi.mock('@/composables/useConfirm', () => ({ confirm }))
 
 import ProjectTasks from './ProjectTasks.vue'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const CHAT_9 = '00000000-0000-4000-8000-000000000009'
+const CHAT_10 = '00000000-0000-4000-8000-000000000010'
 
 const TASK = {
   task_id: 't-1', title: 'Fix the footer', state: 'pr_open', state_label: 'Pull request open', branch: 'aadml/chat-9',
   pr_url: 'https://github.com/acme/widgets/pull/12', pr_number: 12, issue_url: null, issue_number: null,
-  fixes_used: 1, fixes_max: 3, status_reason: null, conversation_id: 9,
+  fixes_used: 1, fixes_max: 3, status_reason: null, conversation_id: CHAT_9,
 }
-const WAITING = { ...TASK, task_id: 't-2', title: 'Add dark mode', state: 'waiting', state_label: 'Waiting for you', pr_url: null, pr_number: null, conversation_id: 10 }
+const WAITING = { ...TASK, task_id: 't-2', title: 'Add dark mode', state: 'waiting', state_label: 'Waiting for you', pr_url: null, pr_number: null, conversation_id: CHAT_10 }
 
 let w
 async function openDialog() {
-  w = mount(ProjectTasks, { props: { repoId: 14 }, attachTo: document.body, global: { stubs: { Icon: true } } })
+  w = mount(ProjectTasks, { props: { repoId: REPO }, attachTo: document.body, global: { stubs: { Icon: true } } })
   await flushPromises()
   await w.get('[data-test="tasks-open"]').trigger('click')
   await flushPromises()
@@ -47,7 +50,7 @@ afterEach(() => { w?.unmount(); document.body.innerHTML = '' })
 describe('ProjectTasks', () => {
   it('lists the tasks with their state in words and the pull request link', async () => {
     await openDialog()
-    expect(tasksApi.list).toHaveBeenCalledWith(14, expect.anything())
+    expect(tasksApi.list).toHaveBeenCalledWith(REPO, expect.anything())
     expect($('[data-test="task-state-t-1"]').textContent).toContain('Pull request open')
     const pr = $('[data-test="task-t-1"] [data-test="task-pr"]')
     expect(pr.getAttribute('href')).toBe(TASK.pr_url)
@@ -69,7 +72,7 @@ describe('ProjectTasks', () => {
     await type('#pt-issue', 'https://github.com/acme/widgets/issues/5')
     $('[data-test="task-form"]').dispatchEvent(new Event('submit'))
     await flushPromises()
-    expect(tasksApi.start).toHaveBeenCalledWith(14, { text: 'Add a toggle', issue_url: 'https://github.com/acme/widgets/issues/5' })
+    expect(tasksApi.start).toHaveBeenCalledWith(REPO, { text: 'Add a toggle', issue_url: 'https://github.com/acme/widgets/issues/5' })
     expect($('[data-test="task-t-3"]')).not.toBeNull()
     expect($('#pt-text').value).toBe('')
   })
@@ -93,7 +96,7 @@ describe('ProjectTasks', () => {
     $('[data-test="task-t-1"] .pt-btn.danger').click()
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(2)
-    expect(tasksApi.stop).toHaveBeenCalledWith(14, 't-1')
+    expect(tasksApi.stop).toHaveBeenCalledWith(REPO, 't-1')
     expect($('[data-test="task-state-t-1"]').textContent).toContain('Stopped')
   })
 
@@ -101,7 +104,7 @@ describe('ProjectTasks', () => {
     await openDialog()
     $('[data-test="task-t-2"] .pt-actions .pt-btn').click()
     await flushPromises()
-    expect(w.emitted('open-chat')[0]).toEqual([10])
+    expect(w.emitted('open-chat')[0]).toEqual([CHAT_10])
     expect($('[role="dialog"]')).toBeNull()
   })
 
@@ -133,7 +136,7 @@ describe('ProjectTasks', () => {
 
 describe('ProjectTasks for the phone header', () => {
   it('reads the tasks once when the project opens, so the waiting count shows before the list is opened', async () => {
-    w = mount(ProjectTasks, { props: { repoId: 14 }, attachTo: document.body, global: { stubs: { Icon: true } } })
+    w = mount(ProjectTasks, { props: { repoId: REPO }, attachTo: document.body, global: { stubs: { Icon: true } } })
     await flushPromises()
     expect(tasksApi.list).toHaveBeenCalledTimes(1)
     expect(w.vm.waitingCount).toBe(1)

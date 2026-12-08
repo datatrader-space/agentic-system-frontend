@@ -15,16 +15,22 @@ const tick = async () => { await flushPromises(); await nextTick(); await new Pr
 const q = (sel) => document.body.querySelector(sel)
 const qa = (sel) => [...document.body.querySelectorAll(sel)]
 const button = (text) => qa('button').find((b) => b.textContent.trim() === text)
+// The workflow and the people are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000086'
+const OLGA = '00000000-0000-4000-8000-000000000001'
+const ANN_ID = '00000000-0000-4000-8000-000000000007'
+const CY_ID = '00000000-0000-4000-8000-000000000008'
+const BO_ID = '00000000-0000-4000-8000-000000000009'
 
-const OWNER = { id: 1, email: 'olga@x.test', name: 'Olga Owner' }
-const ANN = { user_id: 7, email: 'ann@x.test', name: 'Ann', role: 'viewer', added_by: 1, created_at: '2026-11-20T10:00:00Z' }
+const OWNER = { id: OLGA, email: 'olga@x.test', name: 'Olga Owner' }
+const ANN = { user_id: ANN_ID, email: 'ann@x.test', name: 'Ann', role: 'viewer', added_by: OLGA, created_at: '2026-11-20T10:00:00Z' }
 
 let api
 let wrapper
 function mountDialog() {
   const open = ref(true)
   const Host = defineComponent({
-    setup: () => () => h(WfShareDialog, { open: open.value, 'onUpdate:open': (v) => { open.value = v }, graphId: 86, name: 'Customer intake', api }),
+    setup: () => () => h(WfShareDialog, { open: open.value, 'onUpdate:open': (v) => { open.value = v }, graphId: GRAPH, name: 'Customer intake', api }),
   })
   wrapper = mount(Host, { attachTo: document.body })
   return { open }
@@ -36,7 +42,7 @@ beforeEach(() => {
   confirmMock.mockResolvedValue(true)
   api = {
     getWorkflowShares: vi.fn(async () => ({ data: { owner: OWNER, results: [ANN] } })),
-    addWorkflowShare: vi.fn(async (_id, { email, role }) => ({ data: { user_id: 9, email, name: 'Bo', role } })),
+    addWorkflowShare: vi.fn(async (_id, { email, role }) => ({ data: { user_id: BO_ID, email, name: 'Bo', role } })),
     updateWorkflowShare: vi.fn(async (_id, userId, role) => ({ data: { ...ANN, user_id: userId, role } })),
     removeWorkflowShare: vi.fn(async () => ({ data: null })),
   }
@@ -49,7 +55,7 @@ describe('WfShareDialog', () => {
     await tick()
     const dialog = q('[role="dialog"]')
     expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Share workflow')
-    expect(api.getWorkflowShares).toHaveBeenCalledWith(86)
+    expect(api.getWorkflowShares).toHaveBeenCalledWith(GRAPH)
     const rows = qa('.wfs-row')
     expect(rows[0].textContent).toContain('Olga Owner')
     expect(rows[0].textContent).toContain('Owner')
@@ -75,7 +81,7 @@ describe('WfShareDialog', () => {
     await tick()
     q('form.wfs-add').dispatchEvent(new Event('submit'))
     await tick()
-    expect(api.addWorkflowShare).toHaveBeenCalledWith(86, { email: 'bo@x.test', role: 'editor' })
+    expect(api.addWorkflowShare).toHaveBeenCalledWith(GRAPH, { email: 'bo@x.test', role: 'editor' })
     expect(qa('.wfs-row')).toHaveLength(3)
     expect(qa('.wfs-row')[2].querySelector('select').value).toBe('editor')
     expect(email.value).toBe('')
@@ -111,7 +117,7 @@ describe('WfShareDialog', () => {
     role.value = 'runner'
     role.dispatchEvent(new Event('change'))
     await tick()
-    expect(api.updateWorkflowShare).toHaveBeenCalledWith(86, 7, 'runner')
+    expect(api.updateWorkflowShare).toHaveBeenCalledWith(GRAPH, ANN_ID, 'runner')
     expect(qa('.wfs-row')[1].querySelector('select').value).toBe('runner')
 
     api.updateWorkflowShare.mockRejectedValueOnce(refusal(403, 'Only the owner can share this workflow.', 'forbidden_role'))
@@ -134,7 +140,7 @@ describe('WfShareDialog', () => {
     expect(api.removeWorkflowShare).not.toHaveBeenCalled()
     qa('.wfs-row')[1].querySelector('button').click()
     await tick()
-    expect(api.removeWorkflowShare).toHaveBeenCalledWith(86, 7)
+    expect(api.removeWorkflowShare).toHaveBeenCalledWith(GRAPH, ANN_ID)
     expect(qa('.wfs-row')).toHaveLength(1)
     expect(document.body.textContent).toContain('Not shared with anyone yet.')
     expect(nativeConfirm).not.toHaveBeenCalled()
@@ -152,7 +158,7 @@ describe('WfShareDialog', () => {
   })
 
   it('a share whose person left the workspace is shown as inactive (it grants nothing) and can be removed', async () => {
-    api.getWorkflowShares.mockResolvedValueOnce({ data: { owner: OWNER, results: [{ ...ANN, active: false }, { ...ANN, user_id: 8, name: 'Cy', email: 'cy@x.test', active: true }] } })
+    api.getWorkflowShares.mockResolvedValueOnce({ data: { owner: OWNER, results: [{ ...ANN, active: false }, { ...ANN, user_id: CY_ID, name: 'Cy', email: 'cy@x.test', active: true }] } })
     mountDialog()
     await tick()
     const [, gone, kept] = qa('.wfs-row')

@@ -33,9 +33,12 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import SourceControlPanel from './SourceControlPanel.vue'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT = '00000000-0000-4000-8000-000000000077'
 
 const mountPanel = async () => {
-  const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+  const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -53,7 +56,7 @@ describe('pull', () => {
     const w = await mountPanel()
     await btn(w, 'Pull from GitHub').trigger('click')
     await flushPromises()
-    expect(api.pullSourceControl).toHaveBeenCalledWith(5, 4)
+    expect(api.pullSourceControl).toHaveBeenCalledWith(SYSTEM, REPO)
     expect(notify.success).toHaveBeenCalledWith('Pulled 2 commits from GitHub')
   })
 
@@ -76,13 +79,13 @@ describe('pull', () => {
     api.markResolved.mockResolvedValue({ data: { ...merging, changes: [{ path: 'app.py', status: 'modified' }], resolved: 'app.py' } })
     await btn(w, "Keep GitHub's version of app.py").trigger('click')
     await flushPromises()
-    expect(api.markResolved).toHaveBeenCalledWith(5, 4, 'app.py', 'theirs')
+    expect(api.markResolved).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py', 'theirs')
     expect(notify.success).toHaveBeenCalledWith("Kept GitHub's version of app.py")
     expect(w.find('button[type="submit"]').text()).toContain('Commit the merge')
     api.abortMerge.mockResolvedValue({ data: state().data })
     await w.find('.scm-merge .scm-btn').trigger('click')
     await flushPromises()
-    expect(api.abortMerge).toHaveBeenCalledWith(5, 4)
+    expect(api.abortMerge).toHaveBeenCalledWith(SYSTEM, REPO)
     expect(w.find('.scm-merge').exists()).toBe(false)
   })
 })
@@ -97,7 +100,7 @@ describe('commit only the ticked files', () => {
     await w.find('textarea').setValue('Two of three')
     await w.find('form.scm-commit').trigger('submit')
     await flushPromises()
-    expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'Two of three', paths: ['app.py', 'new.py'] })
+    expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'Two of three', paths: ['app.py', 'new.py'] })
   })
 
   it('all ticked sends no list (every change), and a group can be unticked at once', async () => {
@@ -122,7 +125,7 @@ describe('discard all, a new branch, a pull request with a description', () => {
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard all 3 changes?', danger: true }))
     expect(confirm.mock.calls[0][0].message).toContain('.env')
-    expect(api.discardAllSourceControl).toHaveBeenCalledWith(5, 4)
+    expect(api.discardAllSourceControl).toHaveBeenCalledWith(SYSTEM, REPO)
   })
 
   it('a new branch keeps the changes', async () => {
@@ -132,7 +135,7 @@ describe('discard all, a new branch, a pull request with a description', () => {
     await w.find('#scm-newbranch').setValue('fix/login')
     await w.find('form.scm-newbranch').trigger('submit')
     await flushPromises()
-    expect(api.createBranch).toHaveBeenCalledWith(5, 4, 'fix/login')
+    expect(api.createBranch).toHaveBeenCalledWith(SYSTEM, REPO, 'fix/login')
     expect(w.find('.scm-branch').text()).toContain('fix/login')
     // The page's branch picker follows: the panel reports the branch git is on now.
     expect(w.emitted('branch').at(-1)).toEqual(['fix/login'])
@@ -148,7 +151,7 @@ describe('discard all, a new branch, a pull request with a description', () => {
     await w.find('#scm-prbody').setValue('Adds the login form.')
     await w.find('form.scm-prform').trigger('submit')
     await flushPromises()
-    expect(api.openPullRequest).toHaveBeenCalledWith(5, 4, { title: 'Login page', body: 'Adds the login form.' })
+    expect(api.openPullRequest).toHaveBeenCalledWith(SYSTEM, REPO, { title: 'Login page', body: 'Adds the login form.' })
     expect(w.find('.scm-pr').attributes('href')).toBe('https://github.com/acme/shop/pull/7')
   })
 })
@@ -170,7 +173,7 @@ describe('history', () => {
     expect(w.findAll('.scm-meta')[1].text()).toContain('years ago')
     await w.findAll('.scm-commitbtn')[0].trigger('click')
     await flushPromises()
-    expect(api.getCommitFiles).toHaveBeenCalledWith(5, 4, 'a'.repeat(40))
+    expect(api.getCommitFiles).toHaveBeenCalledWith(SYSTEM, REPO, 'a'.repeat(40))
     await w.find('.scm-cfiles .scm-row').trigger('click')
     expect(w.emitted('open-diff').at(-1)[0]).toEqual({ path: 'app.py', status: 'modified', sha: 'a'.repeat(40), short: 'aaaaaaa', from: '' })
   })
@@ -180,14 +183,14 @@ describe('history', () => {
 // same Mark resolved / Commit / Abort merge controls, and the merge banner names the chat's branch, not GitHub.
 describe("chats' branches", () => {
   it('shows each chat in its own copy, and a chat merge stopped on conflicts names that branch in the merge banner', async () => {
-    api.getChatWorktrees.mockResolvedValue({ data: { worktrees: [{ chat_id: 77, chat_title: 'Add the cart', chat_exists: true,
+    api.getChatWorktrees.mockResolvedValue({ data: { worktrees: [{ chat_id: CHAT, chat_title: 'Add the cart', chat_exists: true,
       branch: 'aadml/chat-77', ahead: 1, behind: 0, present: true, changes: 0, working: false, has_work: true }], count: 1, into: 'main' } })
     api.mergeChatWorktree.mockRejectedValue({ response: { status: 409, data: { code: 'MERGE_CONFLICT', conflicts: ['app.py'] } } })
     const w = await mountPanel()
     expect(w.find('[data-test="chat-branches"]').text()).toContain('aadml/chat-77')
     expect(w.emitted('chat-branches')[0][0]).toHaveLength(1)
     api.getSourceControlStatus.mockResolvedValue(state({ merging: true, changes: [{ path: 'app.py', status: 'conflict' }], untracked: [] }))
-    await w.find('[data-test="cbs-merge-77"]').trigger('click')
+    await w.find(`[data-test="cbs-merge-${CHAT}"]`).trigger('click')
     await flushPromises()
     expect(w.find('.scm-merge').text()).toContain("Merging the chat's branch aadml/chat-77: 1 file has a conflict")
     expect(w.find('.scm-merge').text()).toContain('Abort merge')

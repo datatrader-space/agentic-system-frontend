@@ -19,6 +19,18 @@ api.getStudioRecipes.mockImplementation(page => Promise.resolve({ data: { page, 
 await loadPresets('image'); await loadPresets('video')
 import { studioDraftKey, keepLocalDraft } from '../services/studioDrafts'
 import { provideStudioTemplates } from '../composables/useStudioTemplates'
+const STUDIO_AGENT = '00000000-0000-4000-8000-000000000900'
+const VIDEO_MODEL = '00000000-0000-4000-8000-000000000001'
+const IMAGE_MODEL = '00000000-0000-4000-8000-000000000011'
+const IMAGE_ROUTE = '00000000-0000-4000-8000-000000000501'
+const VIDEO_ROUTE = '00000000-0000-4000-8000-000000000101'
+const OWNED_REF = '00000000-0000-4000-8000-000000000042'
+const HANDOFF_REF = '00000000-0000-4000-8000-000000000099'
+const DESTINATION_REF = '00000000-0000-4000-8000-000000000100'
+const RESULT_IMAGE = '00000000-0000-4000-8000-000000000081'
+const TEMPLATE_IMAGE = '00000000-0000-4000-8000-000000000007'
+const TEMPLATE_VIDEO = '00000000-0000-4000-8000-000000000008'
+const TEMPLATE_GONE = '00000000-0000-4000-8001-000000000099'
 let wrapper, video
 const stubs = {
   StudioSettings: true,
@@ -38,8 +50,8 @@ beforeEach(() => {
     ensureConversation: vi.fn(async () => { state.chat.conversationId = 'new-owned-chat'; return 'new-owned-chat' }),
     openConversation: vi.fn(async id => { state.chat.conversationId = id }), sendMessage: vi.fn().mockResolvedValue(true),
   })
-  api.getVideoStudioAgent.mockResolvedValue({ data: { id: 900, video_model: 1, image_model: 11 } })
-  api.get.mockImplementation(async path => ({ data: path === '/video/image-capabilities/' ? { models: [{ model_id: 11, route_id: 501, name: 'Synthetic image model', shapes: ['1:1','3:4','16:9'], max_references: 4 }], default_model_id: 11 } : { routes: [{ route_id: 'r1', name: 'Synthetic video model', state: 'active', offered: ['image_to_video','first_last_frame','reference_to_video'], outputs: { durations: [5], aspect_ratios: ['16:9','1:1'], resolutions: ['720p'], audio: false } }], default_route_id: 'r1' } }))
+  api.getVideoStudioAgent.mockResolvedValue({ data: { id: STUDIO_AGENT, video_model: VIDEO_MODEL, image_model: IMAGE_MODEL } })
+  api.get.mockImplementation(async path => ({ data: path === '/video/image-capabilities/' ? { models: [{ model_id: IMAGE_MODEL, route_id: IMAGE_ROUTE, name: 'Synthetic image model', shapes: ['1:1','3:4','16:9'], max_references: 4 }], default_model_id: IMAGE_MODEL } : { routes: [{ route_id: VIDEO_ROUTE, name: 'Synthetic video model', state: 'active', offered: ['image_to_video','first_last_frame','reference_to_video'], outputs: { durations: [5], aspect_ratios: ['16:9','1:1'], resolutions: ['720p'], audio: false } }], default_route_id: VIDEO_ROUTE } }))
   api.post.mockRejectedValue(new Error('Unexpected direct write'))
   api.getStudioQuote.mockResolvedValue({ data: { estimate_usd: 0.04, max_usd: 0.04, pricing_status: 'exact' } })
   video = useVideoStore()
@@ -51,7 +63,7 @@ async function render(kind = 'image', userId = null, mode = 'manual') {
   wrapper = mount(VideoStudioGenerate, { attachTo: document.body, props: { kind }, global: { stubs, provide: { studioUser: ref(userId ? { id: userId } : null) } } })
   await flushPromises(); if (mode) { video.setStudioMode(mode); await flushPromises() }; return wrapper
 }
-function pickRequired() { const slot = wrapper.findAllComponents({ name: 'InputSlot' })[0]; const item = { attachment_id: 42, title: 'Owned reference', media_type: 'image', url: '/owned.png' }; if (slot) slot.vm.$emit('pick', [item]); else video.addExistingRef(item, video.kind === 'image' ? 'subject' : 'first_frame') }
+function pickRequired() { const slot = wrapper.findAllComponents({ name: 'InputSlot' })[0]; const item = { attachment_id: OWNED_REF, title: 'Owned reference', media_type: 'image', url: '/owned.png' }; if (slot) slot.vm.$emit('pick', [item]); else video.addExistingRef(item, video.kind === 'image' ? 'subject' : 'first_frame') }
 
 describe('Image and Video pages: per-run approval boundary', () => {
   it.each(['image','video'])('blocks the %s request while its required slot is empty', async kind => {
@@ -73,8 +85,8 @@ describe('Image and Video pages: per-run approval boundary', () => {
     const [url, body] = api.post.mock.calls[0]
     expect(url).toBe(kind === 'image' ? '/video/media/jobs/' : '/video/jobs/')
     expect(body.conversation_id).toBe('new-owned-chat')
-    expect(body.references[0]).toEqual({ attachment_id: 42, role: kind === 'image' ? 'subject' : 'first_frame' })
-    if (kind === 'image') { expect(body.operation).toBe('image'); expect(body.route_id).toBe(501); expect(body.request.prompt).toContain('supplied') }
+    expect(body.references[0]).toEqual({ attachment_id: OWNED_REF, role: kind === 'image' ? 'subject' : 'first_frame' })
+    if (kind === 'image') { expect(body.operation).toBe('image'); expect(body.route_id).toBe(IMAGE_ROUTE); expect(body.request.prompt).toContain('supplied') }
     else { expect(body.operation).toBe('generate'); expect(body.prompt).toContain('supplied') }
     expect(video.jobs.j1.state).toBe('awaiting_authorization')
     expect(video.start).not.toHaveBeenCalled()
@@ -199,13 +211,13 @@ describe('Round 2 generator flow', () => {
     await wrapper.get('[data-test="studio-write-prompt"]').trigger('click'); await flushPromises()
     expect(wrapper.get('.sg-manual textarea').element.value).toBe('Soft side light on the supplied product.')
     expect(state.chat.sendMessage.mock.calls[0][0]).toContain('Do not generate media')
-    expect(video.refs[0].attachment_id).toBe(42)
+    expect(video.refs[0].attachment_id).toBe(OWNED_REF)
     expect(video.requestImage).not.toHaveBeenCalled(); expect(video.request).not.toHaveBeenCalled(); expect(video.start).not.toHaveBeenCalled()
   })
   it('applies only supported settings from the text suggestion', async () => {
     await render('image')
     state.chat.pendingAttachments = []; state.chat.addExistingMedia = vi.fn()
-    state.chat.sendMessage.mockImplementation(async () => { state.chat.messages.push({ role: 'assistant', content: '{"model":"11","shape":"3:4","count":2,"endpoint":"unsafe"}' }); return true })
+    state.chat.sendMessage.mockImplementation(async () => { state.chat.messages.push({ role: 'assistant', content: `{"model":"${IMAGE_MODEL}","shape":"3:4","count":2,"endpoint":"unsafe"}` }); return true })
     await wrapper.get('[data-test="studio-suggest-settings"]').trigger('click'); await flushPromises()
     expect(video.image.aspect_ratio).toBe('3:4'); expect(video.image.n).toBe(2)
     expect(api.post).not.toHaveBeenCalled(); expect(video.start).not.toHaveBeenCalled()
@@ -220,11 +232,11 @@ describe('Round 2 generator flow', () => {
   })
   it('clears the preset after Use in and keeps the supplied opening frame in its slot', async () => {
     state.route.query = { useIn:'1', mode:'manual' }
-    video.addExistingRef({ attachment_id: 99, title:'Handoff', media_type:'image' }, 'first_frame'); video.refs[0].studioSlot = 'opening'
+    video.addExistingRef({ attachment_id: HANDOFF_REF, title:'Handoff', media_type:'image' }, 'first_frame'); video.refs[0].studioSlot = 'opening'
     await render('video','person')
     expect(wrapper.get('[data-test="studio-agent-preset"]').element.value).toBe('')
     expect(wrapper.findAllComponents({ name:'InputSlot' })[0].props('label')).toBe('Opening frame')
-    expect(wrapper.findAllComponents({ name:'InputSlot' })[0].props('items')[0].attachment_id).toBe(99)
+    expect(wrapper.findAllComponents({ name:'InputSlot' })[0].props('items')[0].attachment_id).toBe(HANDOFF_REF)
   })
 })
 
@@ -232,14 +244,14 @@ it('saves the source draft before a handoff and does not overwrite it with the d
   await render('image','person'); pickRequired(); await flushPromises()
   await wrapper.get('.sg-manual textarea').setValue('Keep this direction'); await flushPromises()
   window.dispatchEvent(new Event('studio-save-draft'))
-  video.refs = []; video.addExistingRef({ attachment_id:100,title:'Destination input',media_type:'image' },'first_frame'); await flushPromises()
+  video.refs = []; video.addExistingRef({ attachment_id:DESTINATION_REF,title:'Destination input',media_type:'image' },'first_frame'); await flushPromises()
   const saved = JSON.parse(sessionStorage.getItem('aadml.studio.f0.person.image.draft'))
-  expect(saved.details).toBe('Keep this direction'); expect(saved.refs.map(r => r.attachment_id)).toEqual([42])
+  expect(saved.details).toBe('Keep this direction'); expect(saved.refs.map(r => r.attachment_id)).toEqual([OWNED_REF])
 })
 
 it('shows a newly returned image in My results for the F-D7a session path, without requesting or approving another run', async () => {
   await render('image',null,null)
-  video.sessionImages = [{ attachment_id:81,url:'/synthetic-result.png',created_at:'2026-10-21' }]; await flushPromises()
+  video.sessionImages = [{ attachment_id:RESULT_IMAGE,url:'/synthetic-result.png',created_at:'2026-10-21' }]; await flushPromises()
   expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe('My results')
   expect(video.requestImage).not.toHaveBeenCalled(); expect(video.start).not.toHaveBeenCalled()
 })
@@ -268,7 +280,7 @@ describe('Agent attachments stay in the shared composer flow', () => {
     expect(wrapper.findAllComponents({name:'InputSlot'})[0].props('items')[0].key).toBe(key)
     await wrapper.get('[data-test="studio-mode-agent"]').trigger('click'); await flushPromises()
     expect(wrapper.find('[data-test="studio-reference-inputs"]').exists()).toBe(false)
-    expect(video.refs[0].attachment_id).toBe(42)
+    expect(video.refs[0].attachment_id).toBe(OWNED_REF)
     expect(video.request).not.toHaveBeenCalled(); expect(video.requestImage).not.toHaveBeenCalled(); expect(video.start).not.toHaveBeenCalled()
     expect(state.chat.sendMessage).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled()
   })
@@ -359,10 +371,10 @@ describe('Image and Video pages: the live price', () => {
   it.each(['image','video'])('%s: shows the price of the draft and asks for it with the page settings', async kind => {
     await render(kind); pickRequired(); await flushPromises(); await settle()
     // An image asks its job's own quote (kind media), with the request the job sends: the price shown is the job's.
-    expect(api.getStudioQuote).toHaveBeenCalledWith(expect.objectContaining({ kind: kind === 'image' ? 'media' : kind, references: [expect.objectContaining({ attachment_id: 42 })] }))
+    expect(api.getStudioQuote).toHaveBeenCalledWith(expect.objectContaining({ kind: kind === 'image' ? 'media' : kind, references: [expect.objectContaining({ attachment_id: OWNED_REF })] }))
     const sent = api.getStudioQuote.mock.calls.at(-1)[0]
     if (kind === 'image') {
-      expect(sent).toMatchObject({ operation: 'image', route_id: 501, request: { n: 1, aspect_ratio: '1:1' } })
+      expect(sent).toMatchObject({ operation: 'image', route_id: IMAGE_ROUTE, request: { n: 1, aspect_ratio: '1:1' } })
       expect(sent.request.prompt).toEqual(expect.any(String))
       expect(sent.request.prompt).toBe(sent.request.prompt.trim())
     } else expect(sent.prompt).toEqual(expect.any(String))
@@ -457,6 +469,31 @@ describe('Image and Video drafts on this device', () => {
     await render('image', 'person')
     expect(wrapper.get('.sg-manual textarea').element.value).toBe(''); expect(studioKeys()).toEqual([])
   })
+  // ADM-1452: a model is named by its UUID; a number kept by an older release names nothing and is never picked.
+  const videoDraft = routeId => ({ details: 'A kept video idea', settings: { duration: 5, aspect_ratio: '16:9', resolution: '720p', sound: false }, routeId })
+  it('ignores a stored draft routeId that is a number', async () => {
+    keepLocalDraft(localKey('person', 'video'), videoDraft(7))
+    const pick = vi.spyOn(video, 'pickRoute')
+    await render('video', 'person')
+    expect(pick).toHaveBeenCalledWith('')
+    expect(pick).not.toHaveBeenCalledWith(7); expect(pick).not.toHaveBeenCalledWith('7')
+    expect(video.routeId).toBe('')
+  })
+  it('restores a stored draft routeId that is a UUID', async () => {
+    keepLocalDraft(localKey('person', 'video'), videoDraft(VIDEO_ROUTE))
+    const pick = vi.spyOn(video, 'pickRoute')
+    await render('video', 'person')
+    expect(pick).toHaveBeenCalledWith(VIDEO_ROUTE)
+    expect(video.routeId).toBe(VIDEO_ROUTE)
+  })
+  it('ignores a stored draft image model id that is a number', async () => {
+    keepLocalDraft(localKey('person', 'image'), { details: 'A kept image idea', image: { modelId: 11, aspect_ratio: '1:1', n: 1 } })
+    const pick = vi.spyOn(video, 'pickImageModel')
+    await render('image', 'person')
+    expect(pick).toHaveBeenCalledWith('')
+    expect(pick).not.toHaveBeenCalledWith(11); expect(pick).not.toHaveBeenCalledWith('11')
+    expect(video.image.modelId).toBe('')
+  })
 })
 
 // "Use" on one of My templates opens the page with ?template=<id>: the page is filled in, nothing is sent.
@@ -466,7 +503,7 @@ describe('Using one of My templates', () => {
   const prompt = composePreset({ ...look, variants: [], variables: look.variables.map(field => ({ ...field, default: texts[field.label] })) })
   async function renderWithTemplates(query) {
     const base = api.get.getMockImplementation()
-    api.get.mockImplementation(async path => path === '/video/templates/' ? { data: { templates: [{ id: 7, page: 'image', base_look: 'image-look-1', title: 'Blue teapot', prompt, variables: texts, settings: { aspect_ratio: '3:4', n: 2 } }, { id: 8, page: 'video', base_look: '', title: 'Elsewhere', prompt: 'x', variables: {}, settings: {} }] } } : base(path))
+    api.get.mockImplementation(async path => path === '/video/templates/' ? { data: { templates: [{ id: TEMPLATE_IMAGE, page: 'image', base_look: 'image-look-1', title: 'Blue teapot', prompt, variables: texts, settings: { aspect_ratio: '3:4', n: 2 } }, { id: TEMPLATE_VIDEO, page: 'video', base_look: '', title: 'Elsewhere', prompt: 'x', variables: {}, settings: {} }] } } : base(path))
     state.route.path = '/dashboard/video-studio/image'; state.route.query = query
     const user = ref({ id: 'person' })
     const Host = defineComponent({ setup() { provide('studioUser', user); provideStudioTemplates(user); return () => h(VideoStudioGenerate, { kind: 'image' }) } })
@@ -474,23 +511,23 @@ describe('Using one of My templates', () => {
     await flushPromises()
   }
   it('fills the agent message, the look\'s texts and the supported settings, and sends nothing', async () => {
-    await renderWithTemplates({ template: '7', mode: 'agent' })
+    await renderWithTemplates({ template: TEMPLATE_IMAGE, mode: 'agent' })
     expect(wrapper.findComponent({ name: 'StudioAgentPanel' }).props('modelValue')).toBe(prompt)
     expect(video.image.aspect_ratio).toBe('3:4'); expect(video.image.n).toBe(2)
     expect(state.route.query.template).toBeUndefined(); expect(state.route.query.preset).toBe('image-look-1')
     expect(state.chat.sendMessage).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled(); expect(video.requestImage).not.toHaveBeenCalled()
   })
   it('fills the Manual look fields with the template texts', async () => {
-    await renderWithTemplates({ template: '7', mode: 'manual' })
+    await renderWithTemplates({ template: TEMPLATE_IMAGE, mode: 'manual' })
     expect(wrapper.findAll('.sld-fields input')[0].element.value).toBe('My blue teapot')
     expect(state.chat.sendMessage).not.toHaveBeenCalled()
   })
   it('says so when the template is not this person\'s or is for another page', async () => {
-    await renderWithTemplates({ template: '99', mode: 'agent' })
+    await renderWithTemplates({ template: TEMPLATE_GONE, mode: 'agent' })
     expect(wrapper.get('[data-test="studio-template-message"]').text()).toContain('not on your account')
     expect(wrapper.findComponent({ name: 'StudioAgentPanel' }).props('modelValue')).toBe('')
     wrapper.unmount()
-    await renderWithTemplates({ template: '8', mode: 'agent' })
+    await renderWithTemplates({ template: TEMPLATE_VIDEO, mode: 'agent' })
     expect(wrapper.get('[data-test="studio-template-message"]').text()).toContain('another page')
   })
 })

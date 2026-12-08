@@ -9,11 +9,14 @@ vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: v
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
+// The workflow and its workspace are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000009'
+const WORKSPACE = '00000000-0000-4000-8000-000000000005'
 const FOLDERS = [{ id: 'f-1', name: 'Sales' }, { id: 'f-2', name: 'Ops' }]
 const LABELS = [{ id: 'l-1', name: 'Urgent', color: 'red' }, { id: 'l-2', name: 'Weekly', color: 'blue' }]
 function fakeApi(over = {}) {
   return {
-    getWorkflowFolders: vi.fn(async () => ({ data: { workspace: { id: 5, name: 'Main' }, can_edit: true, folders: FOLDERS } })),
+    getWorkflowFolders: vi.fn(async () => ({ data: { workspace: { id: WORKSPACE, name: 'Main' }, can_edit: true, folders: FOLDERS } })),
     moveWorkflowToFolder: vi.fn(async (id, folder) => ({ data: { folder: FOLDERS.find((f) => f.id === folder) || null } })),
     getWorkflowLabels: vi.fn(async () => ({ data: { can_edit: true, colors: ['red', 'blue'], labels: LABELS } })),
     setWorkflowLabels: vi.fn(async (id, labels) => ({ data: { labels: LABELS.filter((l) => labels.includes(l.id)) } })),
@@ -22,7 +25,7 @@ function fakeApi(over = {}) {
 }
 async function mountDialog(mode, api, meta = {}) {
   const doc = { meta: reactive({ folder: null, labels: [], ...meta }) }
-  wrapper = mount(WfOrganizeDialog, { attachTo: document.body, props: { open: true, mode, graphId: 9, doc, api } })
+  wrapper = mount(WfOrganizeDialog, { attachTo: document.body, props: { open: true, mode, graphId: GRAPH, doc, api } })
   await flushPromises()
   return doc
 }
@@ -38,7 +41,7 @@ describe('WfOrganizeDialog', () => {
     rows()[2].querySelector('input').click()
     button('OK').click()
     await flushPromises()
-    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(9, 'f-2')
+    expect(api.moveWorkflowToFolder).toHaveBeenCalledWith(GRAPH, 'f-2')
     expect(wrapper.emitted('saved')).toEqual([[{ folder: { id: 'f-2', name: 'Ops' } }]])
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
@@ -51,7 +54,7 @@ describe('WfOrganizeDialog', () => {
     rows()[1].querySelector('input').click()
     button('OK').click()
     await flushPromises()
-    expect(api.setWorkflowLabels).toHaveBeenCalledWith(9, ['l-2'])
+    expect(api.setWorkflowLabels).toHaveBeenCalledWith(GRAPH, ['l-2'])
     expect(wrapper.emitted('saved')).toEqual([[{ labels: [LABELS[1]] }]])
   })
 

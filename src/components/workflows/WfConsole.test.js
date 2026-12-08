@@ -9,10 +9,20 @@ vi.mock('@/services/api', () => ({ default: {} }))
 vi.mock('@/components/studio/StudioJobList.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./WfFrameTest.vue', () => ({ default: { name: 'WfFrameTest', props: ['graphId', 'canRun'], emits: ['focus-node'], methods: { go() { this.$emit('focus-node', 'find') } }, template: '<div class="stub-frame-test" @click="go" />' } }))
 const { default: WfConsole } = await import('./WfConsole.vue')
+// Workflows, runs and people are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000005'
+const CHILD_GRAPH = '00000000-0000-4000-8000-000000000012'
+const RUN = '00000000-0000-4000-8000-000000000041'
+const OTHER_RUN = '00000000-0000-4000-8000-000000000002'
+const LISTED_RUN = '00000000-0000-4000-8001-000000000001'
+const SUB_RUN = '00000000-0000-4000-8000-000000000077'
+const ANN = '00000000-0000-4000-8000-000000000007'
+const BO = '00000000-0000-4000-8000-000000000009'
+const OWNER = '00000000-0000-4000-8000-000000000001'
 
 function makeRun({ status = 'waiting', states = {}, waitingOn = null } = {}) {
   return {
-    live: shallowRef({ id: 41, status }), viewed: shallowRef(null), viewingPast: ref(false), running: ref(true),
+    live: shallowRef({ id: RUN, status }), viewed: shallowRef(null), viewingPast: ref(false), running: ref(true),
     nodeStates: ref(states), waitingOn: ref(waitingOn), log: ref([]), deciding: ref(false), shownRun: ref(null),
     decide: vi.fn(), openRun: vi.fn(), closeRun: vi.fn(),
   }
@@ -20,25 +30,25 @@ function makeRun({ status = 'waiting', states = {}, waitingOn = null } = {}) {
 const doc = {
   nodes: ref([
     { id: 'ok', type: 'logic.approval', position: { x: 0, y: 0 }, data: { label: 'Manager OK', message: 'm' } },
-    { id: 'child', type: 'action.subworkflow', position: { x: 0, y: 0 }, data: { graph_id: 12 } },
+    { id: 'child', type: 'action.subworkflow', position: { x: 0, y: 0 }, data: { graph_id: CHILD_GRAPH } },
     { id: 'img', type: 'media.generate', position: { x: 0, y: 0 }, data: { label: 'Poster', operation: 'image' } },
   ]),
   meta: reactive({ lastRun: null, owner: null }),
 }
 function mountConsole(run, api = {}, extra = {}) {
   return mount(WfConsole, {
-    props: { run, doc, graphId: 5, open: false, api, ...extra },
+    props: { run, doc, graphId: GRAPH, open: false, api, ...extra },
     global: { stubs: { Icon: true, AppSheet: true, RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' } } },
   })
 }
 
 describe('WfConsole strip', () => {
   it('a run waiting on a sub-workflow shows the child run and a link, and no approval prompt', () => {
-    const run = makeRun({ states: { child: { status: 'waiting' } }, waitingOn: { approval: false, subworkflow: true, subRunIds: [77], resumeAt: null } })
+    const run = makeRun({ states: { child: { status: 'waiting' } }, waitingOn: { approval: false, subworkflow: true, subRunIds: [SUB_RUN], resumeAt: null } })
     const w = mountConsole(run)
-    expect(w.text()).toContain('Waiting for sub-workflow run #77')
-    expect(JSON.parse(w.find('a').attributes('data-to'))).toEqual({ name: 'dashboard-workflow-runs', query: { run: 77 } })
-    expect(w.find('a').text()).toBe('Open run #77')
+    expect(w.text()).toContain(`Waiting for sub-workflow run #${SUB_RUN}`)
+    expect(JSON.parse(w.find('a').attributes('data-to'))).toEqual({ name: 'dashboard-workflow-runs', query: { run: SUB_RUN } })
+    expect(w.find('a').text()).toBe(`Open run #${SUB_RUN}`)
     expect(w.text()).not.toContain('Approve')
   })
 
@@ -63,7 +73,7 @@ describe('WfConsole strip', () => {
   })
 
   it('anyone else is told who decides, with no Approve or Reject', () => {
-    const output = { can_decide: false, approvers: [{ user_id: 7, name: 'Ann', email: 'ann@x.test' }, { user_id: 9, name: '', email: 'bo@x.test' }] }
+    const output = { can_decide: false, approvers: [{ user_id: ANN, name: 'Ann', email: 'ann@x.test' }, { user_id: BO, name: '', email: 'bo@x.test' }] }
     const run = makeRun({ states: { ok: { status: 'waiting', output } }, waitingOn: approvalWait })
     const w = mountConsole(run)
     expect(w.text()).toContain('Manager OK: Waiting for Ann or bo@x.test to decide.')
@@ -71,7 +81,7 @@ describe('WfConsole strip', () => {
   })
 
   it('no approvers: the owner decides, named when the server sent the owner', () => {
-    doc.meta.owner = { id: 1, name: 'Olga Owner', email: 'o@x.test' }
+    doc.meta.owner = { id: OWNER, name: 'Olga Owner', email: 'o@x.test' }
     try {
       const run = makeRun({ states: { ok: { status: 'waiting', output: { can_decide: false, approvers: [] } } }, waitingOn: approvalWait })
       expect(mountConsole(run).text()).toContain('Waiting for the owner, Olga Owner, to decide.')
@@ -102,7 +112,7 @@ describe('WfConsole strip', () => {
 
 describe('WfConsole runs', () => {
   it('a failed run offers the re-run only to a person who may run (ADM-1339)', async () => {
-    const failed = { id: 41, status: 'failed', node_runs: [], timeline: [] }
+    const failed = { id: RUN, status: 'failed', node_runs: [], timeline: [] }
     for (const [canRun, shown] of [[true, true], [false, false]]) {
       const run = makeRun({ status: 'failed' })
       run.running.value = false
@@ -119,7 +129,7 @@ describe('WfConsole runs', () => {
   it('a Generate media try that only waited for the card says so; the try that made the media says Succeeded', async () => {
     const run = makeRun({ status: 'success' })
     run.running.value = false
-    run.shownRun.value = { id: 41, status: 'success', node_runs: [], timeline: [
+    run.shownRun.value = { id: RUN, status: 'success', node_runs: [], timeline: [
       { node_id: 'img', attempt: 1, status: 'succeeded', superseded: true, duration_ms: 233000, output: { awaiting_media_job: true, job_id: 'j1', decision: 'approve' } },
       { node_id: 'img', attempt: 2, status: 'succeeded', superseded: false, duration_ms: 134, output: { url: 'https://x/y.png' } },
     ] }
@@ -150,7 +160,7 @@ describe('WfConsole runs', () => {
   it('says "try N" only for a step retried within the same item, never for its next items', async () => {
     const run = makeRun({ status: 'success' })
     run.running.value = false
-    run.shownRun.value = { id: 2, status: 'success', node_runs: [], timeline: [
+    run.shownRun.value = { id: OTHER_RUN, status: 'success', node_runs: [], timeline: [
       { node_id: 'route', attempt: 1, status: 'succeeded', iteration: 1, iteration_of: 'it' },
       { node_id: 'route', attempt: 2, status: 'succeeded', iteration: 2, iteration_of: 'it' },
       { node_id: 'route', attempt: 3, status: 'failed', iteration: 3, iteration_of: 'it' },
@@ -173,7 +183,7 @@ describe('WfConsole runs', () => {
     const run = makeRun({ status: 'success' })
     run.running.value = false
     const step = (node, i) => ({ node_id: node, attempt: 1, status: 'succeeded', iteration: i, iteration_of: 'loop' })
-    run.shownRun.value = { id: 41, status: 'success', node_runs: [
+    run.shownRun.value = { id: RUN, status: 'success', node_runs: [
       { node_id: 'loop', status: 'succeeded', iteration: null, iteration_of: null, output: { total: 3, text: '3 items' } },
       { ...step('child', 3), iterations: 3 },
     ], timeline: [
@@ -205,7 +215,7 @@ describe('WfConsole runs', () => {
 
   it('reads cursor pages and refuses a plain list', async () => {
     const api = {
-      getWorkflowGraphRuns: vi.fn().mockResolvedValueOnce({ data: [{ id: 1 }] }),
+      getWorkflowGraphRuns: vi.fn().mockResolvedValueOnce({ data: [{ id: LISTED_RUN }] }),
       getWorkflowGraphMetrics: vi.fn().mockResolvedValue({ data: null }),
     }
     const run = makeRun({ status: 'success' })
@@ -213,7 +223,7 @@ describe('WfConsole runs', () => {
     await w.setProps({ open: true })
     await w.findAll('[role="tab"]').find((t) => t.text() === 'Runs').trigger('click')
     await flushPromises()
-    expect(api.getWorkflowGraphRuns).toHaveBeenCalledWith(5, { limit: 50 })
+    expect(api.getWorkflowGraphRuns).toHaveBeenCalledWith(GRAPH, { limit: 50 })
     expect(w.find('[role="alert"]').text()).toContain('a shape this page does not read')
   })
 })

@@ -14,7 +14,11 @@ const stubs = { global: { stubs: { AppDialog } } }
 let wrapper
 afterEach(() => { wrapper?.unmount(); vi.clearAllMocks(); document.body.innerHTML = '' })
 
-const person = { id: 7, username: 'alex', email: 'alex@example.test', name: 'Alex Doe', is_active: true, email_verified: false, is_staff: false, is_superuser: false, date_joined: '2026-10-01T00:00:00Z', last_login: null }
+const USER = '00000000-0000-4000-8000-000000000007'
+const ATTEMPT_1 = '00000000-0000-4000-8000-000000000001'
+const ATTEMPT_2 = '00000000-0000-4000-8000-000000000002'
+
+const person = { id: USER, username: 'alex', email: 'alex@example.test', name: 'Alex Doe', is_active: true, email_verified: false, is_staff: false, is_superuser: false, date_joined: '2026-10-01T00:00:00Z', last_login: null }
 
 describe('Create user', () => {
   it('posts the form and reports the created account', async () => {
@@ -53,7 +57,7 @@ describe('Manage user', () => {
     expect(wrapper.text()).toContain('Active')
     expect(wrapper.text()).toContain('Not verified')
     await wrapper.get('[data-act=active]').trigger('click'); await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/admin/users/7/account/', { is_active: false })
+    expect(api.patch).toHaveBeenCalledWith(`/admin/users/${USER}/account/`, { is_active: false })
     expect(wrapper.emitted('changed')[0][0].is_active).toBe(false)
   })
   it('marks verified and resends verification', async () => {
@@ -61,9 +65,9 @@ describe('Manage user', () => {
     api.post.mockResolvedValue({ data: { sent: true } })
     wrapper = render()
     await wrapper.get('[data-act=verified]').trigger('click'); await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/admin/users/7/account/', { email_verified: true })
+    expect(api.patch).toHaveBeenCalledWith(`/admin/users/${USER}/account/`, { email_verified: true })
     await wrapper.get('[data-act=resend]').trigger('click'); await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/admin/users/7/resend-verification/')
+    expect(api.post).toHaveBeenCalledWith(`/admin/users/${USER}/resend-verification/`)
     expect(wrapper.get('[role=status]').text()).toContain('Verification email sent')
   })
   it('deletes only after the username is typed', async () => {
@@ -74,7 +78,7 @@ describe('Manage user', () => {
     await wrapper.get('input[name=confirm-delete]').setValue('alex')
     expect(del.attributes('disabled')).toBeUndefined()
     await del.element.form.dispatchEvent(new Event('submit')); await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/admin/users/7/delete/', { confirm: 'alex' })
+    expect(api.post).toHaveBeenCalledWith(`/admin/users/${USER}/delete/`, { confirm: 'alex' })
     expect(wrapper.emitted('deleted')).toHaveLength(1)
   })
   it('shows a refusal from the server (self-protection)', async () => {
@@ -89,14 +93,14 @@ describe('Manage user', () => {
     wrapper = render()
     await wrapper.get('input[name=new-password]').setValue('Str0ng-pass-1451')
     await wrapper.get('input[name=new-password]').element.form.dispatchEvent(new Event('submit')); await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/admin/users/7/password/', { password: 'Str0ng-pass-1451' })
+    expect(api.post).toHaveBeenCalledWith(`/admin/users/${USER}/password/`, { password: 'Str0ng-pass-1451' })
   })
 })
 
 describe('Sign-in report', () => {
   const report = { summary: { total: 2, successful: 1, failed: 1, by_reason: [{ reason: 'wrong_password', label: 'Wrong password', count: 1 }] }, total: 2, attempts: [
-    { id: 2, created_at: '2026-12-03T10:00:00Z', identifier: 'alex', username: 'alex', ip_address: '10.0.0.1', user_agent: 'Firefox', success: false, reason: 'wrong_password', reason_label: 'Wrong password' },
-    { id: 1, created_at: '2026-12-03T09:00:00Z', identifier: 'alex', username: 'alex', ip_address: '10.0.0.1', user_agent: 'Firefox', success: true, reason: '', reason_label: '' },
+    { id: ATTEMPT_2, created_at: '2026-12-03T10:00:00Z', identifier: 'alex', username: 'alex', ip_address: '10.0.0.1', user_agent: 'Firefox', success: false, reason: 'wrong_password', reason_label: 'Wrong password' },
+    { id: ATTEMPT_1, created_at: '2026-12-03T09:00:00Z', identifier: 'alex', username: 'alex', ip_address: '10.0.0.1', user_agent: 'Firefox', success: true, reason: '', reason_label: '' },
   ] }
   it('lists attempts with result and reason, and filters by a reason chip', async () => {
     api.get.mockResolvedValue({ data: report })

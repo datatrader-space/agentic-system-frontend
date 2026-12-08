@@ -15,6 +15,11 @@ import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import ReviewChanges from './ReviewChanges.vue'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT = '00000000-0000-4000-8000-000000000031'
+const MSG_77 = '00000000-0000-4000-8000-000000000077'
+const MSG_78 = '00000000-0000-4000-8000-000000000078'
 
 const SHA = 'a'.repeat(64)
 const BEFORE = 'one\ntwo\nthree\nfour\nfive\n'
@@ -34,7 +39,7 @@ const DiffStub = { props: ['value', 'original', 'language', 'options'], emits: [
 
 function mountReview(props = {}) {
   return mount(ReviewChanges, {
-    props: { systemId: 5, repoId: 4, messageId: 77, conversationId: 31, diffEditor: DiffStub, ...props },
+    props: { systemId: SYSTEM, repoId: REPO, messageId: MSG_77, conversationId: CHAT, diffEditor: DiffStub, ...props },
     global: { stubs: { Icon: true } },
   })
 }
@@ -50,7 +55,7 @@ const label = (w) => w.find('[data-test="review-hunk-label"]').text()
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
-  api.getLetsCodeMessageReview.mockImplementation(() => Promise.resolve({ data: { message_id: 77, checkpoint: 'c1', files: FILES() } }))
+  api.getLetsCodeMessageReview.mockImplementation(() => Promise.resolve({ data: { message_id: MSG_77, checkpoint: 'c1', files: FILES() } }))
   api.saveFileContent.mockResolvedValue({ data: { success: true } })
   api.deleteRepositoryEntry.mockResolvedValue({ data: { success: true } })
   confirm.mockResolvedValue(true)
@@ -59,7 +64,7 @@ beforeEach(() => {
 describe('ReviewChanges: the files and their sides', () => {
   it('loads the review of that message and lists each file with its status and open changes', async () => {
     const w = await loaded()
-    expect(api.getLetsCodeMessageReview).toHaveBeenCalledWith(4, 77)
+    expect(api.getLetsCodeMessageReview).toHaveBeenCalledWith(REPO, MSG_77)
     expect(w.emitted('loaded')).toEqual([[5]])
     const rows = w.findAll('[data-test="review-file"]')
     expect(rows.map((r) => r.attributes('title'))).toEqual(['src/app.py', 'src/new.py', 'old.txt', 'logo.png', '.env'])
@@ -124,7 +129,7 @@ describe('ReviewChanges: the files and their sides', () => {
   })
 
   it('when every file is as before the message it says so, with no Keep all (live, 2026-11-20)', async () => {
-    api.getLetsCodeMessageReview.mockResolvedValueOnce({ data: { message_id: 77, checkpoint: 'c1', files: [] } })
+    api.getLetsCodeMessageReview.mockResolvedValueOnce({ data: { message_id: MSG_77, checkpoint: 'c1', files: [] } })
     const w = await loaded()
     expect(w.find('[data-test="review-nothing"]').text()).toContain('No files differ from before this message')
     expect(w.text()).toContain('Nothing to review: every file is as it was before this message.')
@@ -142,7 +147,7 @@ describe('ReviewChanges: Undo', () => {
     await w.find('[data-test="review-undo"]').trigger('click')
     await flushPromises()
     expect(api.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(api.saveFileContent).toHaveBeenCalledWith(5, 4, 'src/app.py', 'one\nTWO\nthree\nfour\nfive\n', SHA)
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'src/app.py', 'one\nTWO\nthree\nfour\nfive\n', SHA)
     expect(notify.success).toHaveBeenCalledWith('Change undone')
     expect(w.emitted('written')).toEqual([['src/app.py']])
     expect(api.getLetsCodeMessageReview).toHaveBeenCalledTimes(2)              // the review read again
@@ -167,7 +172,7 @@ describe('ReviewChanges: Undo', () => {
     const w = await loaded()
     await w.find('[data-test="review-undo-file"]').trigger('click')
     await flushPromises()
-    expect(api.saveFileContent).toHaveBeenLastCalledWith(5, 4, 'src/app.py', BEFORE, SHA)
+    expect(api.saveFileContent).toHaveBeenLastCalledWith(SYSTEM, REPO, 'src/app.py', BEFORE, SHA)
 
     await pick(w, 'src/new.py')
     confirm.mockResolvedValueOnce(false)
@@ -177,12 +182,12 @@ describe('ReviewChanges: Undo', () => {
     expect(api.deleteRepositoryEntry).not.toHaveBeenCalled()
     await w.find('[data-test="review-undo"]').trigger('click')                // its one change is the whole file
     await flushPromises()
-    expect(api.deleteRepositoryEntry).toHaveBeenCalledWith(5, 4, 'src/new.py', 'b'.repeat(64))
+    expect(api.deleteRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'src/new.py', 'b'.repeat(64))
 
     await pick(w, 'old.txt')
     await w.find('[data-test="review-undo-file"]').trigger('click')
     await flushPromises()
-    expect(api.saveFileContent).toHaveBeenLastCalledWith(5, 4, 'old.txt', 'gone\n', undefined, { newFile: true })
+    expect(api.saveFileContent).toHaveBeenLastCalledWith(SYSTEM, REPO, 'old.txt', 'gone\n', undefined, { newFile: true })
     expect(api.saveFileContent).toHaveBeenCalledTimes(2)
     w.unmount()
   })
@@ -222,7 +227,7 @@ describe('ReviewChanges: Keep', () => {
     w = await loaded()
     expect(w.find('[data-test="review-all-done"]').exists()).toBe(true)
     w.unmount()
-    w = await loaded({ messageId: 78 })                                          // another message starts open
+    w = await loaded({ messageId: MSG_78 })                                          // another message starts open
     expect(w.find('[data-test="review-all-done"]').exists()).toBe(false)
     w.unmount()
   })
@@ -283,7 +288,7 @@ describe('ReviewChanges: comments go to the agent as one message (ADM-1329)', ()
     await flushPromises()
     expect(send).toHaveBeenCalledTimes(1)
     const { conversationId, text } = send.mock.calls[0][0]
-    expect(conversationId).toBe(31)
+    expect(conversationId).toBe(CHAT)
     expect(text).toBe([
       'I reviewed your changes and left 2 comments. Please address them:',
       'src/app.py:2\nUse the constant MAX_TRIES.\n```\n1 | one\n2 | TWO\n3 | three\n4 | four\n```',

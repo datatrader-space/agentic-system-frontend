@@ -9,11 +9,14 @@ import { voiceReplyOf } from '../utils/voiceNotes'
 
 vi.mock('../services/api', () => ({
   default: {
-    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: 9, attachment_id: 'u-voice' } })),
+    uploadConversationFile: vi.fn(() => Promise.resolve({ data: { id: '00000000-0000-4000-8000-000000000009', attachment_id: 'u-voice' } })),
     startAgentChat: vi.fn(),
     getAgents: vi.fn(() => Promise.resolve({ data: [] })),
   },
 }))
+
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const MESSAGE = '00000000-0000-4000-8000-000000000055'
 
 beforeEach(() => {
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} })
@@ -28,7 +31,7 @@ function ready(chat) {
   const sendMessage = vi.fn()
   chat._conn = { sendMessage }
   chat.conversationId = 'c1'
-  chat.selectedAgentId = 7
+  chat.selectedAgentId = AGENT
   return sendMessage
 }
 
@@ -38,7 +41,7 @@ describe('sending a voice note', () => {
     const send = ready(chat)
     expect(await chat.sendMessage('', { voiceNote: note() })).toBe(true)
     expect(api.uploadConversationFile).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'voice-note.webm' }))
-    expect(send).toHaveBeenCalledWith('', 7, null, expect.objectContaining({
+    expect(send).toHaveBeenCalledWith('', AGENT, null, expect.objectContaining({
       voiceNote: true, attachmentIds: ['u-voice'], clientMessageId: expect.any(String) }))
     const bubble = chat.messages.find((m) => m.role === 'user')
     expect(bubble.content).toBe('')
@@ -66,7 +69,7 @@ describe('sending a voice note', () => {
     const send = ready(chat)
     chat.isStreaming = true
     await chat.sendMessage('', { voiceNote: note() })
-    expect(send).toHaveBeenCalledWith('', 7, null, expect.objectContaining({ voiceNote: true }))
+    expect(send).toHaveBeenCalledWith('', AGENT, null, expect.objectContaining({ voiceNote: true }))
     expect(chat.messages.find((m) => m.role === 'user').queued).toBe(true)
   })
 })
@@ -74,16 +77,16 @@ describe('sending a voice note', () => {
 describe('the answer spoken back', () => {
   function answered(chat) {
     chat.conversationId = 'c1'
-    chat.messages.push({ id: 'a1', role: 'assistant', content: 'Booked.', status: 'done', serverId: 55 })
+    chat.messages.push({ id: 'a1', role: 'assistant', content: 'Booked.', status: 'done', serverId: MESSAGE })
     return chat.messages[chat.messages.length - 1]
   }
 
   it('shows recording, then the playable note', () => {
     const chat = useChatStore()
     const a = answered(chat)
-    chat._onEvent({ type: 'voice_reply', state: 'pending', message_id: 55, conversation_id: 'c1' })
+    chat._onEvent({ type: 'voice_reply', state: 'pending', message_id: MESSAGE, conversation_id: 'c1' })
     expect(a.voiceReply).toEqual({ state: 'pending' })
-    chat._onEvent({ type: 'voice_reply', state: 'ready', message_id: 55, conversation_id: 'c1',
+    chat._onEvent({ type: 'voice_reply', state: 'ready', message_id: MESSAGE, conversation_id: 'c1',
       artifact: { file_url: '/media/r.mp3', mime_type: 'audio/mpeg' } })
     expect(a.voiceReply).toEqual({ state: 'ready', url: '/media/r.mp3', mime: 'audio/mpeg' })
   })
@@ -91,7 +94,7 @@ describe('the answer spoken back', () => {
   it('says why there is none', () => {
     const chat = useChatStore()
     const a = answered(chat)
-    chat._onEvent({ type: 'voice_reply', state: 'failed', message_id: 55, conversation_id: 'c1',
+    chat._onEvent({ type: 'voice_reply', state: 'failed', message_id: MESSAGE, conversation_id: 'c1',
       code: 'BALANCE_TOO_LOW', message: 'Top up to hear replies.' })
     expect(a.voiceReply).toEqual({ state: 'failed', message: 'Top up to hear replies.' })
   })
@@ -99,7 +102,7 @@ describe('the answer spoken back', () => {
   it("another conversation's answer is not touched", () => {
     const chat = useChatStore()
     const a = answered(chat)
-    chat._onEvent({ type: 'voice_reply', state: 'pending', message_id: 55, conversation_id: 'c2' })
+    chat._onEvent({ type: 'voice_reply', state: 'pending', message_id: MESSAGE, conversation_id: 'c2' })
     expect(a.voiceReply).toBeUndefined()
   })
 

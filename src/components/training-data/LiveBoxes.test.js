@@ -60,10 +60,10 @@ describe('openLiveResults', () => {
     const frames = []; const states = [];
     const close = openLiveResults(7, {
       onFrame: f => frames.push(f), onState: s => states.push(s), Socket,
-      fetchToken: async () => ({ token: 'tok', socket: '/ws/training/stream/7/', renew_after: 240 }),
+      fetchToken: async () => ({ token: 'tok', socket: '/ws/training/stream/7a7a7a7a-0000-4000-8000-000000000007/', renew_after: 240 }),
     });
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
-    expect(sockets[0].url).toMatch(/\/ws\/training\/stream\/7\/$/);
+    expect(sockets[0].url).toMatch(/\/ws\/training\/stream\/7a7a7a7a-0000-4000-8000-000000000007\/$/);
     sockets[0].onopen();
     expect(sockets[0].sent).toEqual([{ token: 'tok' }]);
     sockets[0].onmessage({ data: JSON.stringify({ type: 'ready' }) });

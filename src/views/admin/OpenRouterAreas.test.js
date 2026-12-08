@@ -257,14 +257,17 @@ const REPORT = {
   models: [{ model: 'anthropic/claude-sonnet-4.6', openrouter_usd: '19.80', openrouter_requests: 434, recorded_usd: '0', recorded_calls: 0,
     billed_cost_usd: '0', charged_usd: '0', earned_usd: '0', charges: 0, unaccounted_usd: '19.80' }],
 }
-const CHARGE = (id) => ({ id, created_at: '2026-11-30T10:00:00Z', email: 'person@x.test', username: 'p', description: 'AI model: openai/gpt-x',
+// A ledger entry is named by its UUID (ADM-1452); the older page is read from the last one shown.
+const ENTRY = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const USER = '00000000-0000-4000-8000-000000000007'
+const CHARGE = (n) => ({ id: ENTRY(n), created_at: '2026-11-30T10:00:00Z', email: 'person@x.test', username: 'p', description: 'AI model: openai/gpt-x',
   model: 'openai/gpt-x', provider: 'openrouter', provider_cost_usd: '1.000000', amount_usd: '-1.200000' })
 
 describe('usage: every OpenRouter usage traced', () => {
   beforeEach(() => {
     api.openRouterManagementUsageReport.mockResolvedValue({ data: REPORT })
-    api.billingAdminSpendSummary.mockResolvedValue({ data: { groups: [{ key: { wallet__user_id: 7, wallet__user__email: 'person@x.test' }, count: 2, cost_usd: '1.0', charged_usd: '1.2', margin_usd: '0.2' }] } })
-    api.billingAdminCharges.mockImplementation(async (params) => ({ data: params.before ? { charges: [CHARGE(1)], next_before: null } : { charges: [CHARGE(2)], next_before: 2 } }))
+    api.billingAdminSpendSummary.mockResolvedValue({ data: { groups: [{ key: { wallet__user_id: USER, wallet__user__email: 'person@x.test' }, count: 2, cost_usd: '1.0', charged_usd: '1.2', margin_usd: '0.2' }] } })
+    api.billingAdminCharges.mockImplementation(async (params) => ({ data: params.before ? { charges: [CHARGE(1)], next_before: null } : { charges: [CHARGE(2)], next_before: ENTRY(2) } }))
   })
 
   it('shows the cards: OpenRouter charged, recorded, charged to people, earned and what is not accounted for', async () => {
@@ -294,7 +297,7 @@ describe('usage: every OpenRouter usage traced', () => {
     expect(w.find('[data-test="oru-people"]').text()).toContain('person@x.test')
     expect(w.findAll('[data-test="oru-charge-rows"] tbody tr').length).toBe(1)
     await w.find('[data-test="oru-more"]').trigger('click'); await flushPromises()
-    expect(api.billingAdminCharges).toHaveBeenLastCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30', before: 2 })
+    expect(api.billingAdminCharges).toHaveBeenLastCalledWith({ provider_family: 'openrouter', date_from: '2026-11-01', date_to: '2026-11-30', before: ENTRY(2) })
     expect(w.findAll('[data-test="oru-charge-rows"] tbody tr').length).toBe(2)
     expect(w.find('[data-test="oru-more"]').exists()).toBe(false)
     expect(w.find('[data-test="oru-charge-rows"]').text()).toContain('$0.20')
@@ -340,7 +343,7 @@ describe('usage: every OpenRouter usage traced', () => {
 })
 
 describe('the page', () => {
-  const connection = { id: 15, name: 'sajid', is_active: true }
+  const connection = { id: '00000000-0000-4000-8000-000000000015', name: 'sajid', is_active: true }
   const added = { connection, has_key: true, added_at: '2026-11-30T10:00:00Z', expires_on: null, checked_at: '2026-11-30T10:00:00Z', account: 'personal', balance: { total_credits: '1', total_usage: '1', balance_usd: '0' } }
   it('puts every area in a tab of the same page; arrow keys move between tabs and a tab is built when first opened', async () => {
     api.openRouterManagementStatus.mockResolvedValue({ data: added })

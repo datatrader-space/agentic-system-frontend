@@ -11,6 +11,10 @@ vi.mock('../composables/useNotify', () => ({ notify: { success: vi.fn(), error: 
 import OrganizationModulePage from './OrganizationModulePage.vue'
 import { useOrganizationStore } from '../stores/useOrganizationStore'
 
+const WORKSPACE = '00000000-0000-4000-8000-000000000003'
+const AGENT = '00000000-0000-4000-8000-000000000011'
+const UNNAMED_AGENT = '00000000-0000-4000-8000-000000000012'
+
 let wrapper
 async function render(module) {
   const pinia = createPinia(); setActivePinia(pinia)
@@ -60,10 +64,21 @@ describe('organization modules with no backend yet', () => {
   })
 
   it('a live module still shows what the backend returned, not the empty state', async () => {
-    tenancy.getOrgOverview.mockResolvedValue({ data: { workspaces: [{ id: 3, name: 'Real workspace', owner: 'Owner', members: 2, agents: 1 }], metrics: { workspaces: 1 } } })
+    tenancy.getOrgOverview.mockResolvedValue({ data: { workspaces: [{ id: WORKSPACE, name: 'Real workspace', owner: 'Owner', members: 2, agents: 1 }], metrics: { workspaces: 1 } } })
     const w = await render('workspaces')
     expect(w.find('.placeholder-card').exists()).toBe(false)
     expect(w.text()).toContain('Real workspace')
     expect(w.findAll('.metric-card')[0].text()).toContain('1')
+  })
+
+  it('names the top agents by their name, or "Unnamed agent", never by their id (ADM-1452)', async () => {
+    api.getBudgetsSummary.mockResolvedValue({ data: { metrics: { current_spend: 7 }, by_agent: {
+      [AGENT]: { cost: 5, name: 'Support bot' }, [UNNAMED_AGENT]: { cost: 2 } } } })
+    const w = await render('usage-insights')
+    const top = w.findAll('.opportunity-list li').map((li) => li.text())
+    expect(top[0]).toContain('Support bot')
+    expect(top[1]).toContain('Unnamed agent')
+    expect(w.text()).not.toContain(UNNAMED_AGENT)
+    expect(w.text()).not.toContain('Agent 0')
   })
 })

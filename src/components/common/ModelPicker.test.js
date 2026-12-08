@@ -8,11 +8,14 @@ import { nextTick } from 'vue'
 
 import ModelPicker from './ModelPicker.vue'
 
+// A model row is named by its UUID (ADM-1452); M(7) is the row that was id 7.
+const M = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
 const MODELS = [
-  { id: 1, name: 'Kling v3.0 Pro', model_id: 'kwaivgi/kling-v3.0-pro', metadata: {} },
-  { id: 2, name: 'Veo 3.1', model_id: 'google/veo-3.1', metadata: {} },
-  { id: 3, name: 'Seedance 2.0', model_id: 'bytedance/seedance-2.0', metadata: {} },
-  { id: 4, name: 'Qwen3 14B', model_id: 'qwen/qwen3-14b', metadata: { description: 'Chat model with tool use' } },
+  { id: M(1), name: 'Kling v3.0 Pro', model_id: 'kwaivgi/kling-v3.0-pro', metadata: {} },
+  { id: M(2), name: 'Veo 3.1', model_id: 'google/veo-3.1', metadata: {} },
+  { id: M(3), name: 'Seedance 2.0', model_id: 'bytedance/seedance-2.0', metadata: {} },
+  { id: M(4), name: 'Qwen3 14B', model_id: 'qwen/qwen3-14b', metadata: { description: 'Chat model with tool use' } },
 ]
 
 async function open(props) {
@@ -64,11 +67,11 @@ describe('ModelPicker search finds a model by the words of its name, across ever
 
 describe('ModelPicker providers: Free first, a connection tag for an administrator only', () => {
   const ADMIN_ROWS = [
-    { id: 10, name: 'GPT-X', model_id: 'openai/gpt-x', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
-    { id: 11, name: 'GPT-X direct', model_id: 'gpt-x', provider_type: 'openai', metadata: { vendor: 'openai' }, kind: 'chat', slots: ['default_model'] },
-    { id: 12, name: 'Gemma free', model_id: 'google/gemma:free', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
-    { id: 13, name: 'Batch copy', model_id: 'openai/gpt-x:batch', provider_type: 'openrouter', kind: 'batch', slots: [], metadata: {} },
-    { id: 14, name: 'Flux', model_id: 'fal-ai/flux', provider_type: 'fal', kind: 'image', slots: [], metadata: {} },
+    { id: M(10), name: 'GPT-X', model_id: 'openai/gpt-x', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: M(11), name: 'GPT-X direct', model_id: 'gpt-x', provider_type: 'openai', metadata: { vendor: 'openai' }, kind: 'chat', slots: ['default_model'] },
+    { id: M(12), name: 'Gemma free', model_id: 'google/gemma:free', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: M(13), name: 'Batch copy', model_id: 'openai/gpt-x:batch', provider_type: 'openrouter', kind: 'batch', slots: [], metadata: {} },
+    { id: M(14), name: 'Flux', model_id: 'fal-ai/flux', provider_type: 'fal', kind: 'image', slots: [], metadata: {} },
   ]
 
   it('orders Free, then Standalone, then OpenRouter, each with its tag, and never lists a :batch copy', async () => {
@@ -80,7 +83,7 @@ describe('ModelPicker providers: Free first, a connection tag for an administrat
       ['Free', '', '1 of 1 fit'], ['Fal', 'Standalone', '0 of 1 fit'], ['OpenAI', 'Standalone', '1 of 1 fit'],
       ['Google', 'OpenRouter', '1 of 1 fit'], ['OpenAI', 'OpenRouter', '1 of 1 fit'],
     ])
-    expect(w.vm.available.map((m) => m.id)).not.toContain(13)
+    expect(w.vm.available.map((m) => m.id)).not.toContain(M(13))
     w.unmount()
   })
 
@@ -95,13 +98,13 @@ describe('ModelPicker providers: Free first, a connection tag for an administrat
 
 describe('ModelPicker: Free is only the free models of OpenRouter; an alias "~maker" joins its maker', () => {
   const ROWS = [
-    { id: 30, name: 'Gemma free', model_id: 'google/gemma:free', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'],
+    { id: M(30), name: 'Gemma free', model_id: 'google/gemma:free', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'],
       metadata: { pricing_input: '0', pricing_output: '0', capabilities: ['free'] } },
     // OpenRouter lists a video model with token prices "0" (it is billed per second): paid, never Free
-    { id: 31, name: 'Veo', model_id: 'google/veo-3.1', provider_type: 'openrouter', kind: 'video', slots: ['video_model'],
+    { id: M(31), name: 'Veo', model_id: 'google/veo-3.1', provider_type: 'openrouter', kind: 'video', slots: ['video_model'],
       metadata: { pricing_input: '0', pricing_output: '0', capabilities: ['free'] } },
-    { id: 32, name: 'Claude latest', model_id: '~anthropic/claude-sonnet-latest', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
-    { id: 33, name: 'Claude', model_id: 'anthropic/claude-sonnet', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: M(32), name: 'Claude latest', model_id: '~anthropic/claude-sonnet-latest', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: M(33), name: 'Claude', model_id: 'anthropic/claude-sonnet', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
   ]
 
   it('puts only the :free model in Free and never tags a 0-priced video model Free', async () => {
@@ -110,12 +113,12 @@ describe('ModelPicker: Free is only the free models of OpenRouter; an alias "~ma
     expect(rows).toEqual(['Free', 'Anthropic', 'Google'])
     await w.find('[data-test="model-group-free"]').trigger('click')
     await nextTick()
-    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual(['model-option-30'])
+    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual([`model-option-${M(30)}`])
     w.unmount()
     const v = await open({ models: ROWS, forSlot: 'video_model' })
     await v.find('[data-test="model-picker-search"]').setValue('veo')
     await nextTick()
-    const veo = v.find('[data-test="model-option-31"]')
+    const veo = v.find(`[data-test="model-option-${M(31)}"]`)
     expect(veo.text()).not.toMatch(/Free/)
     v.unmount()
   })
@@ -130,13 +133,13 @@ describe('ModelPicker: Free is only the free models of OpenRouter; an alias "~ma
 })
 
 describe('ModelPicker while the page is still reading the models', () => {
-  const SELECTED = { id: 40, name: 'GPT-X', model_id: 'openai/gpt-x', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }
+  const SELECTED = { id: M(40), name: 'GPT-X', model_id: 'openai/gpt-x', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }
   const ALL = [SELECTED,
-    { id: 41, name: 'GPT-Y', model_id: 'openai/gpt-y', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
-    { id: 42, name: 'Claude', model_id: 'anthropic/claude', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }]
+    { id: M(41), name: 'GPT-Y', model_id: 'openai/gpt-y', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} },
+    { id: M(42), name: 'Claude', model_id: 'anthropic/claude', provider_type: 'openrouter', kind: 'chat', slots: ['default_model'], metadata: {} }]
 
   it('says "Loading every model" instead of showing the part it has, then opens on the pick when the list arrives', async () => {
-    const w = await open({ models: [SELECTED], modelValue: 40, forSlot: 'default_model', loading: true })
+    const w = await open({ models: [SELECTED], modelValue: M(40), forSlot: 'default_model', loading: true })
     expect(w.find('[data-test="model-picker-loading"]').text()).toContain('Loading every model')
     expect(w.find('[role="listbox"]').attributes('aria-busy')).toBe('true')
     expect(w.findAll('[data-test^="model-group-"]')).toHaveLength(0)
@@ -147,44 +150,44 @@ describe('ModelPicker while the page is still reading the models', () => {
     await nextTick()
     expect(w.find('[data-test="model-picker-loading"]').exists()).toBe(false)
     expect(w.find('[data-test="model-picker-group-head"]').text()).toContain('OpenAI')
-    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual(['model-option-40', 'model-option-41'])
+    expect(w.findAll('[data-test^="model-option-"]').map((o) => o.attributes('data-test'))).toEqual([`model-option-${M(40)}`, `model-option-${M(41)}`])
     w.unmount()
   })
 })
 
 describe('ModelPicker with a slot: only the models that fit can be picked; the others say why', () => {
   const ROWS = [
-    { id: 20, name: 'Chat Pro', model_id: 'openai/chat-pro', kind: 'chat', supports_tools: true, slots: ['default_model', 'summarize_model_id'], metadata: {} },
-    { id: 21, name: 'Plain Chat', model_id: 'openai/plain', kind: 'chat', supports_tools: false, slots: ['summarize_model_id'], metadata: {} },
-    { id: 22, name: 'Sora', model_id: 'openai/sora', kind: 'video', slots: ['video_model'], metadata: {} },
-    { id: 23, name: 'Embed 3', model_id: 'openai/embed-3', kind: 'embedding', is_embedding: true, slots: ['embedding_model_id'], metadata: {} },
+    { id: M(20), name: 'Chat Pro', model_id: 'openai/chat-pro', kind: 'chat', supports_tools: true, slots: ['default_model', 'summarize_model_id'], metadata: {} },
+    { id: M(21), name: 'Plain Chat', model_id: 'openai/plain', kind: 'chat', supports_tools: false, slots: ['summarize_model_id'], metadata: {} },
+    { id: M(22), name: 'Sora', model_id: 'openai/sora', kind: 'video', slots: ['video_model'], metadata: {} },
+    { id: M(23), name: 'Embed 3', model_id: 'openai/embed-3', kind: 'embedding', is_embedding: true, slots: ['embedding_model_id'], metadata: {} },
   ]
 
   it('lists every model of the provider with its kind; the others are under "Other kinds", greyed out, with the reason', async () => {
     const w = await open({ models: ROWS, forSlot: 'default_model' })
     await w.get('[data-test="model-group-:openai"]').trigger('click')
     expect(w.get('[data-test="model-picker-group-head"]').text()).toContain('OpenAI')
-    expect(w.get('[data-test="model-kind-20"]').text()).toBe('Chat')
-    expect(w.find('[data-test="model-option-22"]').exists()).toBe(false)        // collapsed at first
+    expect(w.get(`[data-test="model-kind-${M(20)}"]`).text()).toBe('Chat')
+    expect(w.find(`[data-test="model-option-${M(22)}"]`).exists()).toBe(false)        // collapsed at first
     const other = w.get('[data-test="model-picker-other"]')
     expect(other.text()).toContain('Other kinds (3)')
     await other.trigger('click')
-    expect(w.get('[data-test="model-option-22"]').attributes('disabled')).toBeDefined()
-    expect(w.get('[data-test="model-kind-22"]').text()).toBe('Video')
-    expect(w.get('[data-test="model-why-22"]').text()).toBe('Video model: this needs a chat model that can use tools')
-    expect(w.get('[data-test="model-why-21"]').text()).toBe("Can't use tools, so an agent can't work on it")
-    expect(w.get('[data-test="model-kind-23"]').text()).toBe('Embedding')    // embedders listed too, greyed
-    await w.get('[data-test="model-option-22"]').trigger('click')
+    expect(w.get(`[data-test="model-option-${M(22)}"]`).attributes('disabled')).toBeDefined()
+    expect(w.get(`[data-test="model-kind-${M(22)}"]`).text()).toBe('Video')
+    expect(w.get(`[data-test="model-why-${M(22)}"]`).text()).toBe('Video model: this needs a chat model that can use tools')
+    expect(w.get(`[data-test="model-why-${M(21)}"]`).text()).toBe("Can't use tools, so an agent can't work on it")
+    expect(w.get(`[data-test="model-kind-${M(23)}"]`).text()).toBe('Embedding')    // embedders listed too, greyed
+    await w.get(`[data-test="model-option-${M(22)}"]`).trigger('click')
     expect(w.emitted('update:modelValue')).toBeFalsy()
-    await w.get('[data-test="model-option-20"]').trigger('click')
-    expect(w.emitted('update:modelValue')[0]).toEqual([20])
+    await w.get(`[data-test="model-option-${M(20)}"]`).trigger('click')
+    expect(w.emitted('update:modelValue')[0]).toEqual([M(20)])
     w.unmount()
   })
 
   it('the embedding slot takes the embedder and greys out the chat models', async () => {
     const w = await open({ models: ROWS, forSlot: 'embedding_model_id' })
     await w.get('[data-test="model-group-:openai"]').trigger('click')
-    expect(w.get('[data-test="model-option-23"]').attributes('disabled')).toBeUndefined()
+    expect(w.get(`[data-test="model-option-${M(23)}"]`).attributes('disabled')).toBeUndefined()
     expect(w.get('[data-test="model-picker-other"]').text()).toContain('Other kinds (3)')
     w.unmount()
   })
@@ -209,7 +212,7 @@ describe('ModelPicker with a slot: only the models that fit can be picked; the o
   })
 
   it('a long provider list renders in pieces, and every model stays reachable', async () => {
-    const many = Array.from({ length: 130 }, (_, i) => ({ id: 100 + i, name: `M ${String(i).padStart(3, '0')}`,
+    const many = Array.from({ length: 130 }, (_, i) => ({ id: M(100 + i), name: `M ${String(i).padStart(3, '0')}`,
       model_id: `openai/m-${i}`, kind: 'chat', supports_tools: true, slots: ['default_model'], metadata: {} }))
     const w = await open({ models: many, forSlot: 'default_model' })
     await w.get('[data-test="model-group-:openai"]').trigger('click')
@@ -224,9 +227,9 @@ describe('ModelPicker with a slot: only the models that fit can be picked; the o
 
 describe('ModelPicker is accessible and keyboard-driven (owner, 2026-10-29: names no provider to people)', () => {
   const ROUTED = [
-    { id: 1, name: 'OpenAI: GPT-6 Luna', model_id: 'openai/gpt-6-luna', metadata: {} },
-    { id: 2, name: 'Flux LoRA', model_id: 'fal-ai/flux-lora', metadata: {} },
-    { id: 3, name: 'Claude Opus', model_id: 'anthropic/claude-opus', metadata: {} },
+    { id: M(1), name: 'OpenAI: GPT-6 Luna', model_id: 'openai/gpt-6-luna', metadata: {} },
+    { id: M(2), name: 'Flux LoRA', model_id: 'fal-ai/flux-lora', metadata: {} },
+    { id: M(3), name: 'Claude Opus', model_id: 'anthropic/claude-opus', metadata: {} },
   ]
 
   it('groups by the model maker, and a model id that starts with a route groups under Other', async () => {
@@ -238,7 +241,7 @@ describe('ModelPicker is accessible and keyboard-driven (owner, 2026-10-29: name
   })
 
   it('names the field and the pick, opens on the pick\'s provider, and walks it with the arrow keys and Enter', async () => {
-    const w = mount(ModelPicker, { props: { models: ROUTED, modelValue: 1, ariaLabel: 'Main model' }, attachTo: document.body })
+    const w = mount(ModelPicker, { props: { models: ROUTED, modelValue: M(1), ariaLabel: 'Main model' }, attachTo: document.body })
     const trigger = w.get('[data-test="model-picker-trigger"]')
     expect(trigger.attributes('aria-label')).toBe('Main model: OpenAI: GPT-6 Luna')
     expect(trigger.attributes('aria-haspopup')).toBe('listbox')
@@ -266,8 +269,8 @@ describe('ModelPicker is accessible and keyboard-driven (owner, 2026-10-29: name
 
 describe('ModelPicker theming and capability chips', () => {
   const CAPABLE = [
-    { id: 1, name: 'Seer', model_id: 'openai/seer', metadata: { capabilities: ['image_input', 'reasoning'] } },
-    { id: 2, name: 'Plain', model_id: 'openai/plain', metadata: {} },
+    { id: M(1), name: 'Seer', model_id: 'openai/seer', metadata: { capabilities: ['image_input', 'reasoning'] } },
+    { id: M(2), name: 'Plain', model_id: 'openai/plain', metadata: {} },
   ]
 
   it('uses no emoji: chips and capability badges carry Lucide icons, hidden from assistive tech', async () => {
@@ -280,7 +283,7 @@ describe('ModelPicker theming and capability chips', () => {
       expect(chip.attributes('aria-label')).toMatch(/^Only .+ models$/)
       expect(chip.get('svg').attributes('aria-hidden')).toBe('true')
     }
-    expect(w.findAll('[data-test="model-option-1"] .mp-cap svg')).toHaveLength(2)
+    expect(w.findAll(`[data-test="model-option-${M(1)}"] .mp-cap svg`)).toHaveLength(2)
     w.unmount()
   })
 
@@ -291,8 +294,8 @@ describe('ModelPicker theming and capability chips', () => {
     expect(vision.attributes('aria-pressed')).toBe('false')
     await vision.trigger('click')
     expect(vision.attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-test="model-option-2"]').exists()).toBe(false)
-    expect(w.find('[data-test="model-option-1"]').exists()).toBe(true)
+    expect(w.find(`[data-test="model-option-${M(2)}"]`).exists()).toBe(false)
+    expect(w.find(`[data-test="model-option-${M(1)}"]`).exists()).toBe(true)
     w.unmount()
   })
 
@@ -308,10 +311,10 @@ describe('ModelPicker theming and capability chips', () => {
 
 describe('ModelPicker lists AADML hosted models whether they run or not (ADM-1365)', () => {
   const HOSTED = [
-    { id: 30, name: 'Qwen3 0.6B (AADML)', model_id: 'qwen3-0-6b', supports_tools: true,
+    { id: M(30), name: 'Qwen3 0.6B (AADML)', model_id: 'qwen3-0-6b', supports_tools: true,
       metadata: { ready_model: 'qwen3-0-6b', running: false, why_not: 'Qwen3 0.6B is not running now. AADML starts it.',
                   price_per_1000_tokens: '0.0005' } },
-    { id: 31, name: 'Qwen3-VL (AADML)', model_id: 'qwen3-vl', supports_vision: true,
+    { id: M(31), name: 'Qwen3-VL (AADML)', model_id: 'qwen3-vl', supports_vision: true,
       metadata: { ready_model: 'qwen3-vl', running: true, vision: true, price_per_1000_tokens: '0.001' } },
   ]
 
@@ -319,14 +322,14 @@ describe('ModelPicker lists AADML hosted models whether they run or not (ADM-136
     const w = await open({ models: HOSTED })
     expect(w.text()).toContain('AADML')
     await w.get('[data-test="model-group-:aadml"]').trigger('click')
-    const off = w.get('[data-test="model-option-30"]')
+    const off = w.get(`[data-test="model-option-${M(30)}"]`)
     expect(off.attributes('disabled')).toBeDefined()
-    expect(w.get('[data-test="model-why-30"]').text()).toContain('not running now')
+    expect(w.get(`[data-test="model-why-${M(30)}"]`).text()).toContain('not running now')
     expect(off.text()).toContain('$0.0005 per 1K tokens')
     w.vm.select(HOSTED[0])
     expect(w.emitted('update:modelValue')).toBeUndefined()
-    await w.get('[data-test="model-option-31"]').trigger('click')
-    expect(w.emitted('update:modelValue')[0]).toEqual([31])
+    await w.get(`[data-test="model-option-${M(31)}"]`).trigger('click')
+    expect(w.emitted('update:modelValue')[0]).toEqual([M(31)])
     w.unmount()
   })
 })

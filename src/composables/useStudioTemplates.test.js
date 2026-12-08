@@ -11,7 +11,9 @@ import { provideStudioTemplates, useStudioTemplates, templateLook, templateSetti
 import { studioLooks } from '../services/studioLooks'
 import { composePreset } from '../services/studioPresets'
 
-const row = (id, extra = {}) => ({ id, page: 'image', base_look: 'image-look-1', title: `Template ${id}`, prompt: `Prompt ${id}`, variables: { Subject: 'A teapot' }, settings: { aspect_ratio: '1:1', n: 2 }, created_at: '2026-11-04T10:00:00Z', updated_at: '2026-11-04T10:00:00Z', ...extra })
+// A template is named by its UUID (ADM-1452); `n` is the old number, kept as the last digits and in its title.
+const tpl = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const row = (n, extra = {}) => ({ id: tpl(n), page: 'image', base_look: 'image-look-1', title: `Template ${n}`, prompt: `Prompt ${n}`, variables: { Subject: 'A teapot' }, settings: { aspect_ratio: '1:1', n: 2 }, created_at: '2026-11-04T10:00:00Z', updated_at: '2026-11-04T10:00:00Z', ...extra })
 const refused = (status, code, message, field = '') => Object.assign(new Error(message), { response: { status, data: { error: { code, message, field } } } })
 function setup(user = ref({ id: 'one' })) {
   let used, provided
@@ -25,7 +27,7 @@ it('loads every template of the signed-in person, newest first as the server sen
   api.get.mockResolvedValue({ data: { templates: [row(2), row(1), { nope: true }] } })
   const t = setup(); expect(t.used.loading.value).toBe(true); await flushPromises()
   expect(api.get).toHaveBeenCalledWith('/video/templates/')
-  expect(t.used.templates.value.map(x => x.id)).toEqual([2, 1]); expect(t.used.ready.value).toBe(true)
+  expect(t.used.templates.value.map(x => x.id)).toEqual([tpl(2), tpl(1)]); expect(t.used.ready.value).toBe(true)
   expect(t.w.text()).toBe('Template 2,Template 1'); t.w.unmount()
 })
 
@@ -42,11 +44,11 @@ it('shows the server\'s message when the list cannot be loaded', async () => {
 
 it('creates a template with only the settings the backend keeps and puts it first', async () => {
   api.get.mockResolvedValue({ data: { templates: [row(1)] } })
-  api.post.mockImplementation((_, body) => Promise.resolve({ status: 201, data: { ...body, id: 5, created_at: 'now', updated_at: 'now' } }))
+  api.post.mockImplementation((_, body) => Promise.resolve({ status: 201, data: { ...body, id: tpl(5), created_at: 'now', updated_at: 'now' } }))
   const t = setup(); await flushPromises()
   const result = await t.used.create({ page: 'image', base_look: 'image-look-1', title: '  My portrait ', prompt: 'A clean portrait', variables: { Subject: 'Me' }, settings: { aspect_ratio: '3:4', n: 2, resolution: '', token: 'x', duration: NaN } })
   expect(api.post).toHaveBeenCalledWith('/video/templates/', { page: 'image', base_look: 'image-look-1', title: 'My portrait', prompt: 'A clean portrait', variables: { Subject: 'Me' }, settings: { aspect_ratio: '3:4', n: 2 } })
-  expect(result.ok).toBe(true); expect(t.provided.templates.value.map(x => x.id)).toEqual([5, 1])   // the sidebar count follows it
+  expect(result.ok).toBe(true); expect(t.provided.templates.value.map(x => x.id)).toEqual([tpl(5), tpl(1)])   // the sidebar count follows it
   t.w.unmount()
 })
 
@@ -66,8 +68,8 @@ it('renames a template in place', async () => {
   api.get.mockResolvedValue({ data: { templates: [row(2), row(1)] } })
   api.patch.mockImplementation((url, body) => Promise.resolve({ data: { ...row(1), ...body } }))
   const t = setup(); await flushPromises()
-  expect((await t.used.rename(1, ' Renamed ')).ok).toBe(true)
-  expect(api.patch).toHaveBeenCalledWith('/video/templates/1/', { title: 'Renamed' })
+  expect((await t.used.rename(tpl(1), ' Renamed ')).ok).toBe(true)
+  expect(api.patch).toHaveBeenCalledWith(`/video/templates/${tpl(1)}/`, { title: 'Renamed' })
   expect(t.used.templates.value.map(x => x.title)).toEqual(['Template 2', 'Renamed']); t.w.unmount()
 })
 
@@ -75,11 +77,11 @@ it('deletes a template, and treats another person\'s (404) template as gone from
   api.get.mockResolvedValue({ data: { templates: [row(3), row(2), row(1)] } })
   api.delete.mockResolvedValueOnce({ status: 204 })
   const t = setup(); await flushPromises()
-  expect((await t.used.remove(3)).ok).toBe(true); expect(api.delete).toHaveBeenCalledWith('/video/templates/3/')
+  expect((await t.used.remove(tpl(3))).ok).toBe(true); expect(api.delete).toHaveBeenCalledWith(`/video/templates/${tpl(3)}/`)
   api.delete.mockRejectedValueOnce(refused(404, 'not_found', 'Not found.'))
-  expect((await t.used.remove(2)).ok).toBe(true)
+  expect((await t.used.remove(tpl(2))).ok).toBe(true)
   api.patch.mockRejectedValueOnce(refused(404, 'not_found', 'Not found.'))
-  const renamed = await t.used.rename(1, 'Mine now')
+  const renamed = await t.used.rename(tpl(1), 'Mine now')
   expect(renamed.ok).toBe(false); expect(renamed.error).toBe('This template is no longer on your account.')
   expect(t.used.templates.value).toEqual([]); t.w.unmount()
 })
@@ -88,7 +90,7 @@ it('keeps a template when deleting it fails for another reason, and says why', a
   api.get.mockResolvedValue({ data: { templates: [row(1)] } })
   api.delete.mockRejectedValue(refused(500, 'server_error', 'Try again in a minute.'))
   const t = setup(); await flushPromises()
-  expect(await t.used.remove(1)).toEqual({ ok: false, error: 'Try again in a minute.', field: '' })
+  expect(await t.used.remove(tpl(1))).toEqual({ ok: false, error: 'Try again in a minute.', field: '' })
   expect(t.used.templates.value).toHaveLength(1); t.w.unmount()
 })
 

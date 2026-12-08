@@ -20,6 +20,8 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 
 import api from '../services/api'
 import { notify } from '@/composables/useNotify'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const hunk = (n, start) => ({ header: `@@ -${start},3 +${start},3 @@`, patch: `@@ -${start},3 +${start},3 @@\n a\n-b${n}\n+B${n}\n c\n`,
   old_start: start, old_lines: 3, new_start: start, new_lines: 3 })
@@ -28,7 +30,7 @@ const HUNKS = { path: 'a.py', index: 'f'.repeat(40), unstaged: { hunks: [hunk(1,
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count', 'open-merge'] } } },
   })
   await flushPromises()
@@ -46,11 +48,11 @@ describe('CodeBrowser: one change staged from its diff', () => {
     const w = await browser()
     await w.vm.$.setupState.openDiff({ path: 'a.py' })
     await flushPromises()
-    expect(api.getSourceControlHunks).toHaveBeenCalledWith(5, 4, 'a.py')
+    expect(api.getSourceControlHunks).toHaveBeenCalledWith(SYSTEM, REPO, 'a.py')
     expect(w.findAll('.hunk-go').map((b) => b.text())).toEqual(['lines 1–3', 'lines 20–22'])
     await w.find('[aria-label="Stage change 2, lines 20–22"]').trigger('click')
     await flushPromises()
-    expect(api.stageSourceControlChange).toHaveBeenCalledWith(5, 4, { path: 'a.py', patch: hunk(2, 20).patch, index: 'f'.repeat(40), unstage: false })
+    expect(api.stageSourceControlChange).toHaveBeenCalledWith(SYSTEM, REPO, { path: 'a.py', patch: hunk(2, 20).patch, index: 'f'.repeat(40), unstage: false })
     expect(w.find('[aria-label="Unstage change 1, lines 20–22"]').exists()).toBe(true)
     expect(notify.success).toHaveBeenCalledWith('Staged a change in a.py')
     w.unmount()
@@ -90,7 +92,7 @@ describe('CodeBrowser: the merge editor and blame', () => {
     st.openMerge('src/app.py')
     await flushPromises()
     expect(st.openTabs.filter((t) => t.type === 'merge').map((t) => t.name)).toEqual(['app.py (merge)'])
-    expect(api.getMergeSides).toHaveBeenCalledWith(5, 4, 'src/app.py')
+    expect(api.getMergeSides).toHaveBeenCalledWith(SYSTEM, REPO, 'src/app.py')
     // A result not saved yet is never closed unasked.
     const { confirm } = await import('@/composables/useConfirm')
     const tab = st.openTabs.find((t) => t.type === 'merge')
@@ -118,7 +120,7 @@ describe('CodeBrowser: the merge editor and blame', () => {
     st.onEditorChange('a\n')                                   // as on disk again: read once
     await flushPromises()
     expect(api.getSourceControlBlame).toHaveBeenCalledTimes(1)
-    expect(api.getSourceControlBlame).toHaveBeenCalledWith(5, 4, 'a.py')
+    expect(api.getSourceControlBlame).toHaveBeenCalledWith(SYSTEM, REPO, 'a.py')
     st.onEditorChange('a\nc\n')
     await flushPromises()
     st.onEditorChange('a\n')                                   // the blame read before is used, not read again

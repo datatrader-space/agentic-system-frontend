@@ -4,6 +4,7 @@
 // (DedicatedDeployments.vue, BatchTab.vue) shown for this project; Cloud Streaming is linked there; MCP says what exists.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { readFileSync } from 'node:fs';
 import { DEPLOY_OPTIONS } from '../src/api/deploy.js';
 import { dedicatedOfProject, projectStartProblem, PROJECT_NOT_STARTABLE } from '../src/api/workspace.js';
@@ -64,20 +65,20 @@ test('a dedicated deployment can go on one of the workspace\'s own machines or o
 
 test("a project's page lists its own deployments and the workspace's open models', never another project's", () => {
   const rows = [
-    { id: 1, source: 'model', project: { ref: 'walls' } },
-    { id: 2, source: 'model', project: { ref: '~9' } },
-    { id: 3, source: 'open_model', project: null, open_model: { id: 4 } },
+    { id: U(1), source: 'model', project: { ref: 'walls' } },
+    { id: U(2), source: 'model', project: { ref: U(9) } },
+    { id: U(3), source: 'open_model', project: null, open_model: { id: U(4) } },
   ];
-  assert.deepEqual(dedicatedOfProject(rows, 'walls').map(r => r.id), [1, 3]);
-  assert.deepEqual(dedicatedOfProject(rows, '~9').map(r => r.id), [2, 3]);
-  assert.deepEqual(dedicatedOfProject(rows, '').map(r => r.id), [1, 2, 3]);       // the workspace page: all of them
+  assert.deepEqual(dedicatedOfProject(rows, 'walls').map(r => r.id), [U(1), U(3)]);
+  assert.deepEqual(dedicatedOfProject(rows, U(9)).map(r => r.id), [U(2), U(3)]);
+  assert.deepEqual(dedicatedOfProject(rows, '').map(r => r.id), [U(1), U(2), U(3)]);       // the workspace page: all of them
   assert.deepEqual(dedicatedOfProject(null, 'walls'), []);
 });
 
 test("a project not offered for a start (no Train right, another workspace) is refused in words, before the backend's own check", () => {
   const options = { projects: [{ ref: 'walls', name: 'Walls' }] };
   assert.equal(projectStartProblem(options, 'walls'), '');
-  assert.equal(projectStartProblem(options, '~9'), PROJECT_NOT_STARTABLE);
+  assert.equal(projectStartProblem(options, U(9)), PROJECT_NOT_STARTABLE);
   assert.equal(projectStartProblem({}, 'walls'), PROJECT_NOT_STARTABLE);
   assert.equal(projectStartProblem(options, ''), '');                           // the workspace page chooses a project
   assert.match(PROJECT_NOT_STARTABLE, /Train right/);
@@ -87,11 +88,11 @@ test("a project not offered for a start (no Train right, another workspace) is r
 });
 
 test("a project's batches only, and a start for that project only", () => {
-  const rows = [{ id: 1, project: { ref: 'walls' } }, { id: 2, project: { ref: '~9' } }];
-  assert.deepEqual(batchesOfProject(rows, 'walls').map(r => r.id), [1]);
-  assert.deepEqual(batchesOfProject(rows, '').map(r => r.id), [1, 2]);
+  const rows = [{ id: U(1), project: { ref: 'walls' } }, { id: U(2), project: { ref: U(9) } }];
+  assert.deepEqual(batchesOfProject(rows, 'walls').map(r => r.id), [U(1)]);
+  assert.deepEqual(batchesOfProject(rows, '').map(r => r.id), [U(1), U(2)]);
   assert.equal(batchProjectProblem({ projects: [{ ref: 'walls' }] }, 'walls'), '');
-  assert.equal(batchProjectProblem({ projects: [{ ref: 'walls' }] }, '~9'), BATCH_PROJECT_NOT_LISTED);
+  assert.equal(batchProjectProblem({ projects: [{ ref: 'walls' }] }, U(9)), BATCH_PROJECT_NOT_LISTED);
   assert.equal(batchProjectProblem(undefined, ''), '');
   assert.match(batchTab, /const props = defineProps\(\{ projectRef: \{ type: String, default: '' \} \}\);/);
   assert.match(batchTab, /const why = computed\(\(\) => projectProblem\.value \|\| startProblem\(/);

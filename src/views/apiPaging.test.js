@@ -32,11 +32,16 @@ beforeEach(() => {
   api.getLlmModels.mockResolvedValue({ data: [] })
 })
 
+// A workflow is named by its UUID (ADM-1452).
+const FLOW_A = '00000000-0000-4000-8000-000000000001'
+const FLOW_B = '00000000-0000-4000-8000-000000000002'
+const FLOW_C = '00000000-0000-4000-8000-000000000003'
+
 describe('WorkflowsList', () => {
   it('asks for one page, and Load more asks for the rows after those on screen', async () => {
     api.getWorkflowGraphs
-      .mockResolvedValueOnce({ data: { count: 3, next: 'n', results: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] } })
-      .mockResolvedValueOnce({ data: { count: 3, next: null, results: [{ id: 2, name: 'B' }, { id: 3, name: 'C' }] } })
+      .mockResolvedValueOnce({ data: { count: 3, next: 'n', results: [{ id: FLOW_A, name: 'A' }, { id: FLOW_B, name: 'B' }] } })
+      .mockResolvedValueOnce({ data: { count: 3, next: null, results: [{ id: FLOW_B, name: 'B' }, { id: FLOW_C, name: 'C' }] } })
     const w = mount(WorkflowsList, { global: { stubs } })
     await flushPromises()
     expect(api.getWorkflowGraphs).toHaveBeenLastCalledWith({ limit: 30, offset: 0 })
@@ -50,7 +55,7 @@ describe('WorkflowsList', () => {
   })
 
   it('still reads a server that answers a plain list', async () => {
-    api.getWorkflowGraphs.mockResolvedValueOnce({ data: [{ id: 1, name: 'Only' }] })
+    api.getWorkflowGraphs.mockResolvedValueOnce({ data: [{ id: FLOW_A, name: 'Only' }] })
     const w = mount(WorkflowsList, { global: { stubs } })
     await flushPromises()
     expect(w.text()).toContain('Only')

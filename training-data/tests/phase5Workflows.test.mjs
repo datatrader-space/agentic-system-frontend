@@ -17,6 +17,10 @@ import {
 } from '../src/api/workflowApps.js';
 import { streamingApi, machineCamera, runsOnMachine } from '../src/api/streaming.js';
 import { api as annotateApi } from '../src/api/annotate.js';
+import { U } from './uuid.mjs';
+
+// A workflow source is named wf<the workflow's UUID> (ADM-1452).
+const WF7 = `wf${U(7)}`; const WF9 = `wf${U(9)}`;
 
 // ── fetch stub ─────────────────────────────────────────────────────────────────────────────────────
 async function capture(run, answer = '{"ok":true}', status = 200) {
@@ -36,28 +40,29 @@ const wf = (id, name, version, price) => ({
 });
 const SOURCES = [
   { id: 'sam3', name: 'SAM 3 (Polygons)', family: 'SAM 3', maker: 'Meta', labels: 'polygons', tab: 'ai' },
-  wf(7, 'Helmet check', 2, 0.004), wf(9, 'Pallet count', 1, 0.0125),
+  wf(U(7), 'Helmet check', 2, 0.004), wf(U(9), 'Pallet count', 1, 0.0125),
 ];
 
 test('each published workflow is its own row under "Your workflows", never one "Workflows" row', () => {
   const groups = groupSources(SOURCES);
   const mine = groups.find(g => g.maker === 'Your workflows');
   assert.deepEqual(mine.families.map(f => [f.name, f.ids.polygons]),
-    [['Helmet check (workflow, version 2)', 'wf7'], ['Pallet count (workflow, version 1)', 'wf9']]);
-  assert.equal(idFor(familyOfId(groups, 'wf9'), 'polygons'), 'wf9');
+    [['Helmet check (workflow, version 2)', WF7], ['Pallet count (workflow, version 1)', WF9]]);
+  assert.equal(idFor(familyOfId(groups, WF9), 'polygons'), WF9);
 });
 
-test('a workflow source is told apart by its wf<id> and workflow, and its detail is its price', () => {
+test('a workflow source is told apart by its wf<UUID> and workflow, and its detail is its price', () => {
   assert.equal(isWorkflowSource(SOURCES[1]), true);
   assert.equal(isWorkflowSource(SOURCES[0]), false);
-  assert.equal(isWorkflowSource({ id: 'wf7' }), false);              // no workflow object: not guessed
-  assert.equal(isWorkflowSource({ id: 'm2', workflow: { id: 2 } }), false);
+  assert.equal(isWorkflowSource({ id: WF7 }), false);              // no workflow object: not guessed
+  assert.equal(isWorkflowSource({ id: 'm2', workflow: { id: U(2) } }), false);
+  assert.equal(isWorkflowSource({ id: 'wf7', workflow: { id: U(7) } }), false);    // wf<number> is no workflow (ADM-1452)
   assert.match(costOf(SOURCES[1]), /\$0\.0040 a photo/);
   assert.equal(costOf({ id: 'm2', detail: 'As AADML published it' }), '');
 });
 
 test('the estimate is said from the server answer, its note as it is', () => {
-  const body = { source: 'wf7', workflow: { id: 7, name: 'Helmet check', version: 2 }, photos: 3, price_usd: 0.004, estimate_usd: 0.012,
+  const body = { source: WF7, workflow: { id: U(7), name: 'Helmet check', version: 2 }, photos: 3, price_usd: 0.004, estimate_usd: 0.012,
     note: 'At least this: a step that runs more than once on a photo is charged each time it runs.' };
   assert.deepEqual(workflowEstimateWords(body), {
     text: 'Helmet check (version 2) costs at least $0.0040 a photo, so at least $0.0120 for 3 photos, paid from your balance.',
@@ -72,9 +77,10 @@ test('the estimate is said from the server answer, its note as it is', () => {
 });
 
 test('the estimate is asked with GET detect-estimate, the source and a whole number of photos', async () => {
-  const calls = await capture(() => annotateApi.detectEstimate('proj 1', 'wf7', 3.6));
+  const calls = await capture(() => annotateApi.detectEstimate('proj 1', WF7, 3.6));
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\/training-data\/app\/projects\/proj%201\/detect-estimate\/\?source=wf7&photos=4$/);
+  assert.match(calls[0].url, /\/training-data\/app\/projects\/proj%201\/detect-estimate\/\?/);
+  assert.ok(calls[0].url.endsWith(`?source=${WF7}&photos=4`), calls[0].url);
   assert.equal(calls[0].init.method || 'GET', 'GET');
 });
 
@@ -82,7 +88,7 @@ test('a refused estimate comes back in the server words', async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ error: 'That model is not offered here any more.', code: 'invalid', field: 'source' }),
     { status: 400, headers: { 'content-type': 'application/json' } });
-  try { await assert.rejects(annotateApi.detectEstimate('p', 'wf99', 1), { message: 'That model is not offered here any more.' }); }
+  try { await assert.rejects(annotateApi.detectEstimate('p', `wf${U(99)}`, 1), { message: 'That model is not offered here any more.' }); }
   finally { globalThis.fetch = real; }
 });
 
@@ -94,7 +100,7 @@ const project = {
     { name: 'train_val-v1', title: 'Spring', kind_label: 'Train and validation', photos: 200, labelled: 0 },
   ],
 };
-const workflows = [{ id: '7', label: 'Helmet check v2' }];
+const workflows = [{ id: U(7), label: 'Helmet check v2' }];
 
 test('an evaluation measures against the versions with labelled photos only, counted by them', () => {
   assert.deepEqual(evaluationChoices(project).map(c => [c.value, c.photos, c.all]), [['version:test-v2', 60, 80]]);
@@ -116,17 +122,17 @@ test('why an evaluation cannot start, in the order a person fixes it', () => {
 });
 
 test('an evaluation is sent with purpose evaluate and its version; a run sends no purpose', () => {
-  assert.deepEqual(startBody({ project: 'yard', workflow: '7', source: 'version', version: 'test-v2', purpose: EVALUATE }),
-    { project: 'yard', workflow: 7, source: 'version', version: 'test-v2', purpose: 'evaluate' });
-  assert.deepEqual(startBody({ project: 'yard', workflow: '7', source: 'all', purpose: 'answer' }), { project: 'yard', workflow: 7, source: 'all' });
+  assert.deepEqual(startBody({ project: 'yard', workflow: U(7), source: 'version', version: 'test-v2', purpose: EVALUATE }),
+    { project: 'yard', workflow: U(7), source: 'version', version: 'test-v2', purpose: 'evaluate' });
+  assert.deepEqual(startBody({ project: 'yard', workflow: U(7), source: 'all', purpose: 'answer' }), { project: 'yard', workflow: U(7), source: 'all' });
 });
 
 test('the estimate is POSTed to workspace/batches/estimate/ with the same body as a start', async () => {
-  const calls = await capture(() => batchApi.estimate({ project: 'yard', workflow: '7', source: 'version', version: 'test-v2', purpose: EVALUATE }));
+  const calls = await capture(() => batchApi.estimate({ project: 'yard', workflow: U(7), source: 'version', version: 'test-v2', purpose: EVALUATE }));
   assert.match(calls[0].url, /\/training-data\/app\/workspace\/batches\/estimate\/$/);
   assert.equal(calls[0].init.method, 'POST');
-  assert.deepEqual(sent(calls[0]), { project: 'yard', workflow: 7, source: 'version', version: 'test-v2', purpose: 'evaluate' });
-  const start = await capture(() => batchApi.start({ project: 'yard', workflow: '7', source: 'version', version: 'test-v2', purpose: EVALUATE }), '{}', 201);
+  assert.deepEqual(sent(calls[0]), { project: 'yard', workflow: U(7), source: 'version', version: 'test-v2', purpose: 'evaluate' });
+  const start = await capture(() => batchApi.start({ project: 'yard', workflow: U(7), source: 'version', version: 'test-v2', purpose: EVALUATE }), '{}', 201);
   assert.equal(sent(start[0]).purpose, 'evaluate');
 });
 
@@ -142,7 +148,7 @@ test('the estimate and the evaluation summary are said in words', () => {
 
 // As workflow_evaluation.report writes it.
 const METRICS = {
-  schema: 'aadml.workflow-eval.v1', iou: 0.5, workflow: { id: 7, version: 2 }, dataset_version: 'test-v2',
+  schema: 'aadml.workflow-eval.v1', iou: 0.5, workflow: { id: U(7), version: 2 }, dataset_version: 'test-v2',
   candidate: { test: {
     photos: 57, true_objects: 120, predicted_objects: 110, matched_objects: 99, precision: 0.9, recall: 0.825, map50: 0.8123,
     per_class: { helmet: { true: 80, predicted: 75, matched: 70, precision: 0.9333, recall: 0.875, ap50: 0.86 },
@@ -176,9 +182,9 @@ test('a measure that could not be made is "Not measured", never 0', () => {
 
 // ── 3. App keys: scopes, and the video and stream routes ───────────────────────────────────────────
 const appsBody = {
-  apps: [{ id: 3, name: 'Yard server', disabled: false }],
-  workflows: [{ id: 12, name: 'Desk check', published_version: 3, path: '/api/training-data/v1/workflows/12/infer' }],
-  grants: [{ id: 70, app: { id: 3, name: 'Yard server' }, workflow: { id: 12, name: 'Desk check' }, scopes: ['image', 'stream'], may: { revoke: true } }],
+  apps: [{ id: U(3), name: 'Yard server', disabled: false }],
+  workflows: [{ id: U(12), name: 'Desk check', published_version: 3, path: `/api/training-data/v1/workflows/${U(12)}/infer` }],
+  grants: [{ id: U(70), app: { id: U(3), name: 'Yard server' }, workflow: { id: U(12), name: 'Desk check' }, scopes: ['image', 'stream'], may: { revoke: true } }],
   infer: { path: '/api/training-data/v1/workflows/{id}/infer', note: 'Send one image.' },
   video: { path: '/api/training-data/v1/workflows/{id}/videos', note: 'Send one video.', scope: 'video' },
   stream: { path: '/api/training-data/v1/workflows/{id}/streams', note: 'Start a stream.', scope: 'stream' },
@@ -194,31 +200,31 @@ test('the scopes are the server three, in its order, with plain names', () => {
 
 test('an existing access takes new scopes; the same again, or none, is refused', () => {
   const page = pageOf(appsBody);
-  assert.equal(grantOf(page, { app: '3', workflow: '12' }).id, 70);
-  assert.equal(giveProblem(page, { app: '3', workflow: '12', scopes: ['stream', 'image'] }), 'Yard server may already call Desk check with pictures, live streams.');
-  assert.equal(giveProblem(page, { app: '3', workflow: '12', scopes: ['image', 'video', 'stream'] }), '');
-  assert.equal(giveProblem(page, { app: '3', workflow: '12', scopes: [] }), 'Tick what the app may send: pictures, videos or live streams.');
+  assert.equal(grantOf(page, { app: U(3), workflow: U(12) }).id, U(70));
+  assert.equal(giveProblem(page, { app: U(3), workflow: U(12), scopes: ['stream', 'image'] }), 'Yard server may already call Desk check with pictures, live streams.');
+  assert.equal(giveProblem(page, { app: U(3), workflow: U(12), scopes: ['image', 'video', 'stream'] }), '');
+  assert.equal(giveProblem(page, { app: U(3), workflow: U(12), scopes: [] }), 'Tick what the app may send: pictures, videos or live streams.');
 });
 
 test('giving access sends the scopes', async () => {
-  const calls = await capture(() => workflowAppsApi.give({ app: '3', workflow: '12', scopes: ['video', 'image'] }), '{}', 201);
-  assert.deepEqual(sent(calls[0]), { app: 3, workflow: 12, scopes: ['image', 'video'] });
+  const calls = await capture(() => workflowAppsApi.give({ app: U(3), workflow: U(12), scopes: ['video', 'image'] }), '{}', 201);
+  assert.deepEqual(sent(calls[0]), { app: U(3), workflow: U(12), scopes: ['image', 'video'] });
 });
 
 test('the video and stream routes have copyable examples with the key never filled in', () => {
   const page = pageOf(appsBody);
   assert.equal(page.video.note, 'Send one video.');
-  const videoPath = routePath(page.video.path, 12);
-  assert.equal(videoPath, '/api/training-data/v1/workflows/12/videos');
+  const videoPath = routePath(page.video.path, U(12));
+  assert.equal(videoPath, `/api/training-data/v1/workflows/${U(12)}/videos`);
   assert.equal(routePath(page.stream.path, ''), '/api/training-data/v1/workflows/{id}/streams');
   const video = routeExamples('video', 'https://aadml.com/', videoPath);
   assert.deepEqual(video.map(x => x.command), [
-    `curl -X POST https://aadml.com/api/training-data/v1/workflows/12/videos -H "Authorization: Bearer ${KEY_PLACEHOLDER}" -F file=@video.mp4 -F fps=1`,
-    `curl https://aadml.com/api/training-data/v1/workflows/12/videos/<job id> -H "Authorization: Bearer ${KEY_PLACEHOLDER}"`,
+    `curl -X POST https://aadml.com/api/training-data/v1/workflows/${U(12)}/videos -H "Authorization: Bearer ${KEY_PLACEHOLDER}" -F file=@video.mp4 -F fps=1`,
+    `curl https://aadml.com/api/training-data/v1/workflows/${U(12)}/videos/<job id> -H "Authorization: Bearer ${KEY_PLACEHOLDER}"`,
   ]);
-  const stream = routeExamples('stream', 'https://aadml.com', routePath(page.stream.path, 12));
+  const stream = routeExamples('stream', 'https://aadml.com', routePath(page.stream.path, U(12)));
   assert.equal(stream.length, 3);
-  assert.match(stream[0].command, /-d '\{"source": <camera id>, "fps": 1, "continuous": false\}'/);
+  assert.match(stream[0].command, /-d '\{"source": "<camera id>", "fps": 1, "continuous": false\}'/);
   assert.match(stream[2].command, /streams\/<stream id>\/stop /);
   for (const x of [...video, ...stream]) assert.doesNotMatch(x.command, /aadml_app_[A-Za-z0-9]/);
   assert.deepEqual(routeExamples('image', 'x', '/p'), []);
@@ -226,14 +232,14 @@ test('the video and stream routes have copyable examples with the key never fill
 
 // ── 4. Run on the machine ──────────────────────────────────────────────────────────────────────────
 test('a workflow on a connector camera is started with on_machine and nothing else chosen', async () => {
-  const calls = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, continuous: true, workflow: '7',
+  const calls = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: U(5), continuous: true, workflow: U(7),
     onMachine: true, skipStill: true, listenConsent: true }), '{}', 201);
-  assert.deepEqual(sent(calls[0]), { project: 'yard', fps: 1, source: 5, workflow: 7, on_machine: true });
-  const plain = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, continuous: true, workflow: '7' }), '{}', 201);
+  assert.deepEqual(sent(calls[0]), { project: 'yard', fps: 1, source: U(5), workflow: U(7), on_machine: true });
+  const plain = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: U(5), continuous: true, workflow: U(7) }), '{}', 201);
   assert.equal('on_machine' in sent(plain[0]), false);
   // The workflow's Inputs go with it (ADM-1448 Phase 4).
-  const valued = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: 5, workflow: '7', onMachine: true, inputs: { min: 2 } }), '{}', 201);
-  assert.deepEqual(sent(valued[0]), { project: 'yard', fps: 1, source: 5, workflow: 7, on_machine: true, inputs: { min: 2 } });
+  const valued = await capture(() => streamingApi.start({ project: 'yard', fps: 1, source: U(5), workflow: U(7), onMachine: true, inputs: { min: 2 } }), '{}', 201);
+  assert.deepEqual(sent(valued[0]), { project: 'yard', fps: 1, source: U(5), workflow: U(7), on_machine: true, inputs: { min: 2 } });
 });
 
 test('the offer is for a connector camera only, and a row says it runs on the machine when the server says so', () => {

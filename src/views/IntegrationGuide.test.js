@@ -16,10 +16,12 @@ vi.mock('vue-router', () => ({ useRoute: () => routeBox.route, useRouter: () => 
 
 import IntegrationGuide from './IntegrationGuide.vue'
 
+const AGENT = '00000000-0000-4000-8000-000000003418'
+
 const DeploySettings = { name: 'DeploySettings', props: { modelValue: Boolean, agent: Object, inline: Boolean, section: String }, emits: ['update:modelValue'], template: '<div class="deploy-stub" />' }
 const button = (w, text) => w.findAll('button').find(b => b.text().trim().startsWith(text))
 const open = async (agent, tab = 'websocket') => {
-  routeBox.route = reactive({ params: { agentId: '3418' }, query: { tab } })
+  routeBox.route = reactive({ params: { agentId: AGENT }, query: { tab } })
   api.get.mockResolvedValue({ data: agent })
   const w = mount(IntegrationGuide, { global: { stubs: { DeploySettings } } })
   await flushPromises()
@@ -32,39 +34,46 @@ describe('IntegrationGuide', () => {
   for (const tab of ['websocket', 'webhook']) {
     it(`generates the first key on the ${tab} tab and shows it at once`, async () => {
       api.rotateSignalApiKey.mockResolvedValue({ data: { api_key: 'sk-signal-new' } })
-      const w = await open({ id: 3418, name: 'A', is_owner: true, signal_api_key: null, signal_enabled: true }, tab)
+      const w = await open({ id: AGENT, name: 'A', is_owner: true, signal_api_key: null, signal_enabled: true }, tab)
       expect(w.text()).toContain('<YOUR_API_KEY>')
 
       await button(w, 'Generate key').trigger('click')
       await flushPromises()
 
-      expect(api.rotateSignalApiKey).toHaveBeenCalledWith(3418)
+      expect(api.rotateSignalApiKey).toHaveBeenCalledWith(AGENT)
       expect(w.text()).toContain('sk-signal-new')
       expect(w.text()).not.toContain('<YOUR_API_KEY>')        // the code samples carry it too
       expect(button(w, 'Generate key')).toBeUndefined()       // an existing key is never regenerated from here
     })
   }
 
+  it('reads the agent by its route UUID and names it by its id in every URL shown (ADM-1452)', async () => {
+    const w = await open({ id: AGENT, name: 'A', is_owner: true, signal_api_key: 'sk-signal-live' }, 'webhook')
+    expect(api.get).toHaveBeenCalledWith(`/agents/${AGENT}/`)
+    expect(w.text()).toContain(`/api/agents/${AGENT}/webhook/`)
+    expect(w.text()).not.toContain('<AGENT_UUID>')
+  })
+
   it('a key that exists is shown, with no generate button', async () => {
-    const w = await open({ id: 3418, is_owner: true, signal_api_key: 'sk-signal-live' })
+    const w = await open({ id: AGENT, is_owner: true, signal_api_key: 'sk-signal-live' })
     expect(w.text()).toContain('sk-signal-live')
     expect(button(w, 'Generate key')).toBeUndefined()
   })
 
   it('an agent the user does not own offers neither the key button nor Deploy settings', async () => {
-    const w = await open({ id: 3418, name: 'Shared', is_owner: false })
+    const w = await open({ id: AGENT, name: 'Shared', is_owner: false })
     expect(button(w, 'Generate key')).toBeUndefined()
     expect(button(w, 'Deploy settings')).toBeUndefined()
     expect(w.findComponent(DeploySettings).exists()).toBe(false)
   })
 
   it('the settings of the open tab are on the page, and turning the widget on shows its embed code', async () => {
-    const w = await open({ id: 3418, is_owner: true, is_public: false, public_share_token: 'tok' }, 'widget')
+    const w = await open({ id: AGENT, is_owner: true, is_public: false, public_share_token: 'tok' }, 'widget')
     expect(button(w, 'Deploy settings')).toBeUndefined()          // no drawer behind a button any more
     const panel = w.findComponent(DeploySettings)
     expect(panel.props('inline')).toBe(true)
     expect(panel.props('section')).toBe('widget')
-    expect(panel.props('agent').id).toBe(3418)
+    expect(panel.props('agent').id).toBe(AGENT)
     // The token is still on the agent, but the widget is switched off.
     expect(w.text()).toContain("The public share link isn't enabled yet")
 

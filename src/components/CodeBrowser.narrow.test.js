@@ -22,6 +22,8 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 
 import api from '../services/api'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 let w
 let listeners
@@ -37,7 +39,7 @@ async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, RouterLink: RouterLinkStub, SourceControlPanel: { name: 'SourceControlPanel', emits: ['branch'], template: '<div class="scm-stub" />' } } },
   })
   await flushPromises()

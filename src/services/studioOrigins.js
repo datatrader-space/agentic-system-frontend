@@ -1,8 +1,11 @@
 // A navigation hint, never authorization. All media/conversation reads still use owner-scoped APIs.
 // Only opaque IDs and allowlisted feature IDs are stored; no media URLs, prompts or file content.
 import { getStudioFeature } from './studioFeatures'
+import { isPublicId } from '../utils/publicId'
 const keyFor = person => person ? `aadml.studio.origins.${person}` : ''
-function read(person) { try { const value = JSON.parse(localStorage.getItem(keyFor(person)) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {} } catch { return {} } }
+// An entry kept from before ADM-1452 names its conversation or attachment by a number, which names nothing now: dropped.
+const current = ([key]) => isPublicId(key.slice(key.indexOf(':') + 1))
+function read(person) { try { const value = JSON.parse(localStorage.getItem(keyFor(person)) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(current)) : {} } catch { return {} } }
 export function rememberStudioOrigin(person, type, id, page) {
   if (!person || !id || !['conversation','attachment'].includes(type) || !getStudioFeature(page)) return
   try {

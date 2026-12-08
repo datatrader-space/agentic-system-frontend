@@ -11,7 +11,12 @@ vi.mock('@/composables/useNotify', () => ({ notify }))
 
 import AdminBuiltinSkills from './AdminBuiltinSkills.vue'
 
-const ROW = { id: 9, name: 'Release Checklist', description: 'Use when shipping.', visibility: 'system',
+const SKILL = '00000000-0000-4000-8000-000000000009'
+const OFF_SKILL = '00000000-0000-4000-8000-000000000011'
+const ON_SKILL = '00000000-0000-4000-8000-000000000012'
+const UNTRUSTED_SKILL = '00000000-0000-4000-8000-000000000013'
+
+const ROW = { id: SKILL, name: 'Release Checklist', description: 'Use when shipping.', visibility: 'system',
               category: 'ops', trust_status: 'trusted', files: [], lint: [] }   // a list row: no body
 const BODY = 'Tag, build, verify from outside.'
 
@@ -35,7 +40,7 @@ const saveButton = (w) => w.findAll('button').find(b => b.text() === 'Save chang
 describe('AdminBuiltinSkills — Edit', () => {
   it('reads the detail, shows it loading, then fills the form and saves the real body', async () => {
     const w = await openEdit()
-    expect(api.get).toHaveBeenCalledWith('/skills/9/')
+    expect(api.get).toHaveBeenCalledWith(`/skills/${SKILL}/`)
     expect(w.text()).toContain('Loading the skill')
     expect(saveButton(w).attributes('disabled')).toBeDefined()
 
@@ -47,7 +52,7 @@ describe('AdminBuiltinSkills — Edit', () => {
     api.patch.mockResolvedValue({ data: { ...ROW, body: BODY } })
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(api.patch).toHaveBeenCalledWith('/skills/9/', { name: ROW.name, description: ROW.description, body: BODY })
+    expect(api.patch).toHaveBeenCalledWith(`/skills/${SKILL}/`, { name: ROW.name, description: ROW.description, body: BODY })
   })
 
   it('a failed read shows the error and never saves an empty body', async () => {
@@ -65,9 +70,9 @@ describe('AdminBuiltinSkills — Edit', () => {
 
 // ADM-1429: only a built-in skill an admin switches on is synced into AADML Code, and only while it is trusted.
 describe('AdminBuiltinSkills — Sync to AADML Code', () => {
-  const OFF = { ...ROW, id: 11, name: 'Deploy Guide', sync_to_aadml_code: false }
-  const ON = { ...ROW, id: 12, name: 'Review Guide', sync_to_aadml_code: true }
-  const UNTRUSTED = { ...ROW, id: 13, name: 'Imported Skill', trust_status: 'untrusted', sync_to_aadml_code: false }
+  const OFF = { ...ROW, id: OFF_SKILL, name: 'Deploy Guide', sync_to_aadml_code: false }
+  const ON = { ...ROW, id: ON_SKILL, name: 'Review Guide', sync_to_aadml_code: true }
+  const UNTRUSTED = { ...ROW, id: UNTRUSTED_SKILL, name: 'Imported Skill', trust_status: 'untrusted', sync_to_aadml_code: false }
 
   async function mountList(list) {
     api.get.mockImplementation(() => Promise.resolve({ data: { results: list, next: null } }))
@@ -95,7 +100,7 @@ describe('AdminBuiltinSkills — Sync to AADML Code', () => {
     api.post.mockResolvedValue({ data: { ...OFF, sync_to_aadml_code: true } })
     await toggle(w, 'Deploy Guide').trigger('click')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/skills/11/aadml-code-sync/', { sync: true })
+    expect(api.post).toHaveBeenCalledWith(`/skills/${OFF_SKILL}/aadml-code-sync/`, { sync: true })
     expect(pill(w, 'Deploy Guide').text()).toBe('Syncs')
     expect(toggle(w, 'Deploy Guide').attributes('aria-pressed')).toBe('true')
     expect(w.find('.sync-count').text()).toBe('1 of 1 sync to AADML Code')
@@ -107,7 +112,7 @@ describe('AdminBuiltinSkills — Sync to AADML Code', () => {
     api.post.mockResolvedValue({ data: { ...ON, sync_to_aadml_code: false } })
     await toggle(w, 'Review Guide').trigger('click')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/skills/12/aadml-code-sync/', { sync: false })
+    expect(api.post).toHaveBeenCalledWith(`/skills/${ON_SKILL}/aadml-code-sync/`, { sync: false })
     expect(pill(w, 'Review Guide').text()).toBe('Off')
     expect(toggle(w, 'Review Guide').attributes('aria-pressed')).toBe('false')
     expect(w.find('.sync-count').text()).toBe('0 of 1 sync to AADML Code')

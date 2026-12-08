@@ -9,9 +9,11 @@ vi.mock('../services/api', () => ({ default: { get: vi.fn() } }))
 import api from '../services/api'
 import AssetLibraryPage from './AssetLibraryPage.vue'
 
+const CONV = '00000000-0000-4000-8000-000000000041'
+
 const photo = {
   attachment_id: 'a1', source: 'uploaded', media_type: 'image', title: 'kitchen.jpg', ext: 'jpg', size_bytes: 2048,
-  url: 'https://aadml.com/media/context_files/2026/10/20/kitchen.jpg', conversation_id: 41, created_at: '2026-10-20T10:00:00Z',
+  url: 'https://aadml.com/media/context_files/2026/10/20/kitchen.jpg', conversation_id: CONV, created_at: '2026-10-20T10:00:00Z',
 }
 const made = {
   attachment_id: 'a2', source: 'generated', media_type: 'document', title: 'Launch plan', ext: 'pdf', size_bytes: 0,
@@ -67,7 +69,7 @@ describe('AssetLibraryPage', () => {
     expect(cards).toHaveLength(2)
     // The card shows the thumbnail; the whole file opens only in the preview (MEDIA_THUMBNAILS_EVERYWHERE_PLAN.md).
     expect(cards[0].find('img').attributes('src')).toBe(`/api/library/${photo.attachment_id}/thumbnail/`)
-    expect(cards[0].find('a[href="/dashboard/chat/41"]').exists()).toBe(true)
+    expect(cards[0].find(`a[href="/dashboard/chat/${CONV}"]`).exists()).toBe(true)
     expect(cards[0].find('a[aria-label="Download kitchen.jpg"]').attributes('href')).toBe('/media-dl/context_files/2026/10/20/kitchen.jpg')
     expect(cards[1].text()).toContain('Made by an agent')
     expect(cards[1].find('a[aria-label^="Download"]').exists()).toBe(false)   // another site's address is never used

@@ -158,7 +158,8 @@ const makeLink = () => run(async () => {
   const { data } = await sharing.createLink(props.projectId, { permission: linkPermission.value, audience: linkAudience.value, expires_in_days: linkDays.value })
   newLink.value = data.url; copied.value = false; await load(); await nextTick(); urlInput.value?.focus?.()
 }, 'Link created.')
-const transfer = () => run(async () => { access.value = (await sharing.transfer(props.projectId, Number(transferTo.value))).data; transferTo.value = ''; confirmTransfer.value = false }, 'Ownership transferred.')
+const transfer = () => run(async () => { access.value = (await sharing.transfer(props.projectId, String(transferTo.value))
+).data; transferTo.value = ''; confirmTransfer.value = false }, 'Ownership transferred.')
 async function copy() {
   try { await navigator.clipboard.writeText(newLink.value); copied.value = true }
   catch { urlInput.value?.select?.(); error.value = 'Copy did not work here. The link is selected: copy it with your keyboard.' }

@@ -11,7 +11,7 @@
     <template v-if="isReport">
       <p v-if="sentNumber !== null" ref="doneEl" class="rcd-done" role="status" tabindex="-1" data-test="report-sent">
         <CircleCheck :size="18" aria-hidden="true" />
-        {{ kind === 'feedback' ? `Feedback #${sentNumber} sent. Thank you.` : `Report #${sentNumber} sent. The AADML team will look at it.` }}
+        {{ kind === 'feedback' ? `Feedback ${sentNumber} sent. Thank you.` : `Report ${sentNumber} sent. The AADML team will look at it.` }}
       </p>
       <form v-else :id="formId" class="rcd-form" novalidate data-test="report-form" @submit.prevent="sendReport">
         <div class="rcd-field">
@@ -187,7 +187,7 @@ async function sendReport() {
   if (includeChat.value && props.chat) body.transcript = reportTranscript(props.chat)
   try {
     const { data } = await api.post('/code/remote/reports/', body)
-    sentNumber.value = data.number
+    sentNumber.value = data.reference          // the report's random reference, e.g. RPT-7KQ2M9XD (ADM-1452)
     focusDone()
   } catch (e) {
     error.value = requestErrorText(e, 'The report was not sent.')

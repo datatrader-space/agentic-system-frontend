@@ -4,14 +4,18 @@
 // says so with its download; an Admin deletes one after confirming.
 import { mount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const DOCK = '00000000-0000-4000-8000-000000000009';
+const GATE = '00000000-0000-4000-8000-000000000004';
 
-const REC = (id, source, removed = false, minute = 10) => ({
-  id, source: { id: source, name: source === 4 ? 'Gate' : 'Dock', removed },
+// A recording and a camera are named by their UUIDs (ADM-1452); `n` is the old number, kept in the links' file names.
+const recId = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const REC = (n, source, removed = false, minute = 10) => ({
+  id: recId(n), source: { id: source, name: source === GATE ? 'Gate' : 'Dock', removed },
   started_at: `2026-11-18T14:${minute}:00+00:00`, ended_at: `2026-11-18T14:${minute + 5}:00+00:00`, seconds: 300,
   bytes: 80 * 1024 ** 2, kept_until: '2026-11-25T14:10:00+00:00',
-  play_url: `https://bucket.example/rec-${id}.mp4?sig=${calls.list.length}`, download_url: `https://bucket.example/rec-${id}.mp4?dl=1`,
-  thumbnail_url: id === 3 ? 'https://bucket.example/rec-3.jpg?sig=1' : null,
-  motion: id === 2,                                         // a burst of motion (ADM-1350), not a 5-minute window
+  play_url: `https://bucket.example/rec-${n}.mp4?sig=${calls.list.length}`, download_url: `https://bucket.example/rec-${n}.mp4?dl=1`,
+  thumbnail_url: n === 3 ? 'https://bucket.example/rec-3.jpg?sig=1' : null,
+  motion: n === 2,                                         // a burst of motion (ADM-1350), not a 5-minute window
 });
 const calls = { list: [], removed: [], restored: [] };
 let mayDelete = true;
@@ -21,14 +25,14 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   return { ...actual, recordingsApi: {
     list: vi.fn(async options => {
       calls.list.push(options);
-      const all = [REC(3, 9, false, 20), REC(2, 4, true, 15), REC(1, 4, true, 10)].map(r => (
+      const all = [REC(3, DOCK, false, 20), REC(2, GATE, true, 15), REC(1, GATE, true, 10)].map(r => (
         calls.removed.includes(r.id) && !calls.restored.includes(r.id)
           ? { ...r, deletion: { on: '2026-12-03T08:00:00+00:00', since: '2026-11-19T08:00:00+00:00', reason: 'deleted' } } : { ...r, deletion: null }));
       let rows = options.source ? all.filter(r => String(r.source.id) === String(options.source)) : all;
       if (options.state === 'scheduled') rows = rows.filter(r => r.deletion);
       return { recordings: rows, count: rows.length, offset: 0, stored_bytes: 240 * 1024 ** 2, limit_bytes: 50 * 1024 ** 3,
         grace_days: 14, scheduled: all.filter(r => r.deletion).length,
-        cameras: [{ id: 9, name: 'Dock', removed: false, recordings: 1, bytes: 1 }, { id: 4, name: 'Gate', removed: true, recordings: 2, bytes: 2 }],
+        cameras: [{ id: DOCK, name: 'Dock', removed: false, recordings: 1, bytes: 1 }, { id: GATE, name: 'Gate', removed: true, recordings: 2, bytes: 2 }],
         may: { delete: mayDelete }, live: making ? [making] : [], recording_cameras: making ? 1 : 0 };
     }),
     remove: vi.fn(async id => { calls.removed.push(id); return { deleted: id, said: 'The recording is deleted on 03 Dec 2026. Until then it can be restored.' }; }),
@@ -58,9 +62,9 @@ describe('the Recordings tab', () => {
     expect(w.text()).toContain('240.0 MB of 50.0 GB kept');
     const options = w.findAll('select')[0].findAll('option').map(o => o.text());
     expect(options).toEqual(['All cameras', 'Dock: 1 recording', 'Gate (removed): 2 recordings']);
-    await w.find('select').setValue('4');
+    await w.find('select').setValue(GATE);
     await flushPromises();
-    expect(calls.list.at(-1).source).toBe('4');
+    expect(calls.list.at(-1).source).toBe(GATE);
     expect(w.findAll('.recs-list li')).toHaveLength(2);
   });
 
@@ -100,7 +104,7 @@ describe('the Recordings tab', () => {
     expect(del().text()).toContain('Delete? Kept 14 days first');
     await del().trigger('click');
     await flushPromises();
-    expect(calls.removed).toEqual([3]);
+    expect(calls.removed).toEqual([recId(3)]);
     expect(w.text()).toContain('Until then it can be restored');
     const items = w.findAll('.recs-list li');
     expect(items).toHaveLength(3);                                          // still listed
@@ -114,7 +118,7 @@ describe('the Recordings tab', () => {
     expect(w.findAll('.recs-list li')).toHaveLength(1);
     await w.find('.recs-restore').trigger('click');
     await flushPromises();
-    expect(calls.restored).toEqual([3]);
+    expect(calls.restored).toEqual([recId(3)]);
     expect(w.text()).toContain('The recording is restored.');
     mayDelete = false;
     const other = mount(CameraRecordings);
@@ -125,10 +129,10 @@ describe('the Recordings tab', () => {
   it('shows each recording as a video card: its picture, its length, and a silent preview while pointed at', async () => {
     const w = mount(CameraRecordings);
     await flushPromises();
-    const card = w.get('[data-test="rec-card-3"]');
+    const card = w.get(`[data-test="rec-card-${recId(3)}"]`);
     expect(card.get('[data-test="rec-picture"]').attributes('src')).toBe('https://bucket.example/rec-3.jpg?sig=1');
     expect(card.get('[data-test="rec-length"]').text()).toBe('5:00');
-    expect(w.get('[data-test="rec-card-2"]').find('[data-test="rec-picture"]').exists()).toBe(false);   // none yet: a plain card
+    expect(w.get(`[data-test="rec-card-${recId(2)}"]`).find('[data-test="rec-picture"]').exists()).toBe(false);   // none yet: a plain card
     expect(card.find('[data-test="rec-preview"]').exists()).toBe(false);
     await card.get('button.recs-thumb').trigger('mouseenter');
     const preview = card.get('[data-test="rec-preview"]');
@@ -157,13 +161,13 @@ describe('the Recordings tab', () => {
 
   it('lists the recording being made first, its length growing, and asks again every few seconds while it is made', async () => {
     vi.useFakeTimers();
-    making = { id: 'live-9', live: true, source: { id: 9, name: 'Dock', removed: false }, started_at: '2026-11-24T06:40:00+00:00',
+    making = { id: `live-${DOCK}`, live: true, source: { id: DOCK, name: 'Dock', removed: false }, started_at: '2026-11-24T06:40:00+00:00',
       ended_at: '2026-11-24T06:40:10+00:00', seconds: 10, motion: true, deletion: null, thumbnail_url: null,
       play_url: '/api/training-data/app/workspace/recordings/live/t1/' };
     const w = mount(CameraRecordings);
     await flushPromises();
-    let card = w.get('[data-test="rec-card-live-9"]');
-    expect(w.findAll('.recs-list li')[0].attributes('data-test')).toBe('rec-card-live-9');   // first
+    let card = w.get(`[data-test="rec-card-live-${DOCK}"]`);
+    expect(w.findAll('.recs-list li')[0].attributes('data-test')).toBe(`rec-card-live-${DOCK}`);   // first
     expect(card.get('[data-test="rec-live"]').text()).toBe('Recording');
     expect(card.get('[data-test="rec-length"]').text()).toBe('0:10');
     expect(card.text()).toContain('06:40 UTC to now');
@@ -175,7 +179,7 @@ describe('the Recordings tab', () => {
     vi.advanceTimersByTime(5000);
     await flushPromises();
     expect(calls.list.length).toBe(asked + 1);
-    card = w.get('[data-test="rec-card-live-9"]');
+    card = w.get(`[data-test="rec-card-live-${DOCK}"]`);
     expect(card.get('[data-test="rec-length"]').text()).toBe('0:20');
     // Played: what is recorded so far; it keeps playing when the list asks again.
     await card.get('button.recs-thumb').trigger('click');
@@ -184,7 +188,7 @@ describe('the Recordings tab', () => {
     making = null;                                              // it ended: kept, and no camera records any more
     vi.advanceTimersByTime(5000);
     await flushPromises();
-    expect(w.find('[data-test="rec-card-live-9"]').exists()).toBe(false);
+    expect(w.find(`[data-test="rec-card-live-${DOCK}"]`).exists()).toBe(false);
     expect(w.find('.recs-player video').exists()).toBe(true);
     const after = calls.list.length;
     vi.advanceTimersByTime(30000);

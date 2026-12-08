@@ -6,10 +6,39 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const PREVIOUS_AGENT = '00000000-0000-4000-8000-000000000007'
+const CODING_AGENT = '00000000-0000-4000-8000-000000003527'
+const CHAT_5 = '00000000-0000-4000-8000-000000000005'
+const CHAT_6 = '00000000-0000-4000-8000-000000000006'
+const CHAT_31 = '00000000-0000-4000-8000-000000000031'
+const CHAT_40 = '00000000-0000-4000-8000-000000000040'
+const CHAT_55 = '00000000-0000-4000-8000-000000000055'
+const CHAT_60 = '00000000-0000-4000-8000-000000000060'
+const CHAT_70 = '00000000-0000-4000-8000-000000000070'
+const CHAT_77 = '00000000-0000-4000-8000-000000000077'
+const CHAT_78 = '00000000-0000-4000-8000-000000000078'
+const CHAT_80 = '00000000-0000-4000-8000-000000000080'
+const CHAT_88 = '00000000-0000-4000-8000-000000000088'
+const CHAT_91 = '00000000-0000-4000-8000-000000000091'
+const CHAT_92 = '00000000-0000-4000-8000-000000000092'
+const CHAT_93 = '00000000-0000-4000-8000-000000000093'
+const CHAT_94 = '00000000-0000-4000-8000-000000000094'
+const CHAT_999 = '00000000-0000-4000-8000-000000000999'
+const MSG_9 = '00000000-0000-4000-8000-000000000009'
+const MSG_500 = '00000000-0000-4000-8000-000000000500'
+const MSG_501 = '00000000-0000-4000-8000-000000000501'
+const MSG_502 = '00000000-0000-4000-8000-000000000502'
+const MSG_503 = '00000000-0000-4000-8000-000000000503'
+const MSG_504 = '00000000-0000-4000-8000-000000000504'
+const MSG_610 = '00000000-0000-4000-8000-000000000610'
+const MSG_902 = '00000000-0000-4000-8000-000000000902'
+const DIFF_9 = '00000000-0000-4000-8001-000000000009'
 
 const chat = reactive({
   messages: [], hitlRequests: [], isBusy: false, connectionLost: false, conversationId: null,
-  repoId: 0, newChatRepoId: null, selectedAgentId: '7', surfaceHandler: null, todos: [],
+  repoId: 0, newChatRepoId: null, selectedAgentId: PREVIOUS_AGENT, surfaceHandler: null, todos: [],
   parkedRuns: {}, parkedFrameHandler: null, keepRunsOnLeave: false,
   reset: vi.fn(function () { chat.messages = [] }), setAgent: vi.fn((id) => { chat.selectedAgentId = id }),
   sendMessage: vi.fn(() => Promise.resolve(true)), sendRaw: vi.fn(), stop: vi.fn(), openConversation: vi.fn(),
@@ -23,7 +52,7 @@ const chat = reactive({
 vi.mock('@/stores/useChatStore', () => ({ useChatStore: () => chat }))
 vi.mock('@/services/api', () => ({
   default: {
-    unifiedConfig: vi.fn(() => Promise.resolve({ data: { agent_id: 3527 } })),
+    unifiedConfig: vi.fn(() => Promise.resolve({ data: { agent_id: CODING_AGENT } })),
     getProjectPreview: vi.fn(() => Promise.resolve({ data: { url: 'https://3000-abcdefgh12345678.proxy.x' } })),
     getConversations: vi.fn(() => Promise.resolve({ data: [] })),
     getChatWorktrees: vi.fn(() => Promise.resolve({ data: { worktrees: [], count: 0, into: 'main' } })),
@@ -55,7 +84,7 @@ async function mountChat(opts = {}) {
   const Chat = (await import('./UnifiedAgentChat.vue')).default
   const { CODING_CHAT_TABS, createCodingChatTabs } = await import('@/stores/useCodingChatTabs')
   ctl = createCodingChatTabs()
-  const w = mount(Chat, { props: { systemId: 5, repoId: 14, crsReady: true }, ...opts,
+  const w = mount(Chat, { props: { systemId: SYSTEM, repoId: REPO, crsReady: true }, ...opts,
                           global: { stubs, provide: { [CODING_CHAT_TABS]: ctl } } })
   await flushPromises()
   return w
@@ -66,22 +95,22 @@ async function mountChat(opts = {}) {
 beforeAll(async () => { await import('./UnifiedAgentChat.vue') }, 120000)
 
 beforeEach(() => {
-  chat.messages = []; chat.repoId = 0; chat.selectedAgentId = '7'; chat.surfaceHandler = null; chat.pendingAttachments = []
+  chat.messages = []; chat.repoId = 0; chat.selectedAgentId = PREVIOUS_AGENT; chat.surfaceHandler = null; chat.pendingAttachments = []
   vi.clearAllMocks()
 })
 
 describe('UnifiedAgentChat on the shared chat', () => {
   it('points the shared chat at the project and the shared Coding Agent, and gives it back on close', async () => {
     const w = await mountChat()
-    expect(chat.repoId).toBe(14)
-    expect(chat.newChatRepoId).toBe(14)
-    expect(chat.setAgent).toHaveBeenCalledWith('3527')
+    expect(chat.repoId).toBe(REPO)
+    expect(chat.newChatRepoId).toBe(REPO)
+    expect(chat.setAgent).toHaveBeenCalledWith(CODING_AGENT)
     expect(typeof chat.surfaceHandler).toBe('function')
     w.unmount()
     expect(chat.surfaceHandler).toBe(null)
     expect(chat.repoId).toBe(0)
     expect(chat.newChatRepoId).toBe(null)
-    expect(chat.selectedAgentId).toBe('7')
+    expect(chat.selectedAgentId).toBe(PREVIOUS_AGENT)
   })
 
   it('sends through the shared chat, with no mode of its own', async () => {
@@ -111,7 +140,7 @@ describe('UnifiedAgentChat on the shared chat', () => {
     expect(chat.surfaceHandler({ type: 'lets_code_changes', files, total: 2 })).toBe(true)
     expect(chat.surfaceHandler({ type: 'lets_code_preview', port: 3000 })).toBe(true)
     expect(chat.surfaceHandler({ type: 'assistant_message_chunk', chunk: 'x' })).toBe(false)
-    expect(chat.surfaceHandler({ type: 'proposed_diff', proposed_diff_id: 9 })).toBe(false)
+    expect(chat.surfaceHandler({ type: 'proposed_diff', proposed_diff_id: DIFF_9 })).toBe(false)
     await flushPromises()
     expect(w.find('.ai-changes-text').text()).toBe('Changed 2 files: page.tsx, new.tsx')
     expect(w.text()).toContain('The app is running on port 3000')
@@ -162,7 +191,7 @@ describe('UnifiedAgentChat on the shared chat', () => {
     await flushPromises()
     const card = () => w.findComponent(PermissionCardStub).props('requests')
     expect(card().map((r) => r.expired)).toEqual([false])
-    expect(chat.surfaceHandler({ type: 'turn_started', conversation_id: '5', message_id: 9 })).toBe(false)
+    expect(chat.surfaceHandler({ type: 'turn_started', conversation_id: CHAT_5, message_id: MSG_9 })).toBe(false)
     await flushPromises()
     expect(card().map((r) => r.expired)).toEqual([true])
     w.unmount()
@@ -201,11 +230,11 @@ describe('UnifiedAgentChat: reopening a project continues its last chat (ADM-120
 
   it('opens the newest of this project\'s chats', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValueOnce({ data: [{ id: 88 }, { id: 70 }] })
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: CHAT_70 }] })
     const w = await mountChat()
-    expect(api.getConversations).toHaveBeenCalledWith({ repository: 14 })
-    expect(chat.openConversation).toHaveBeenCalledWith(88)
-    expect(chat.repoId).toBe(14)                     // the chat stays on this project's socket
+    expect(api.getConversations).toHaveBeenCalledWith({ repository: REPO })
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_88)
+    expect(chat.repoId).toBe(REPO)                     // the chat stays on this project's socket
     w.unmount()
   })
 
@@ -223,7 +252,7 @@ describe('UnifiedAgentChat: reopening a project continues its last chat (ADM-120
     api.getConversations.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
     const w = await mountChat()
     ctl.newChat()                                    // the editor's New chat button
-    resolve({ data: [{ id: 88 }] })
+    resolve({ data: [{ id: CHAT_88 }] })
     await flushPromises()
     expect(chat.openConversation).not.toHaveBeenCalled()
     w.unmount()
@@ -231,7 +260,7 @@ describe('UnifiedAgentChat: reopening a project continues its last chat (ADM-120
     api.getConversations.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
     const w2 = await mountChat()
     chat.messages = [{ id: 1, role: 'user', content: 'hi' }]        // the person already sent something
-    resolve({ data: [{ id: 88 }] })
+    resolve({ data: [{ id: CHAT_88 }] })
     await flushPromises()
     expect(chat.openConversation).not.toHaveBeenCalled()
     w2.unmount()
@@ -250,9 +279,9 @@ describe('UnifiedAgentChat: restore to before a message (AGENT_ENGINE_CAPABILITI
   const apiOf = async () => (await import('@/services/api')).default
   const notifyOf = async () => (await import('@/composables/useNotify')).notify
   const thread = () => [
-    { id: 'u1', serverId: 501, role: 'user', content: 'add a route', restoreCheckpointId: 'cp-1' },
-    { id: 'a1', serverId: 502, role: 'assistant', content: 'Added.' },
-    { id: 'u2', serverId: 503, role: 'user', content: 'thanks' },
+    { id: 'u1', serverId: MSG_501, role: 'user', content: 'add a route', restoreCheckpointId: 'cp-1' },
+    { id: 'a1', serverId: MSG_502, role: 'assistant', content: 'Added.' },
+    { id: 'u2', serverId: MSG_503, role: 'user', content: 'thanks' },
   ]
 
   beforeEach(() => { chat.conversationId = null; chat.isBusy = false; chat.todos = [] })
@@ -269,14 +298,14 @@ describe('UnifiedAgentChat: restore to before a message (AGENT_ENGINE_CAPABILITI
 
   it('offers Review changes beside it, kept after a reload (no turn card needed, ADM-1314)', async () => {
     const w = await mountChat()
-    chat.conversationId = 31
+    chat.conversationId = CHAT_31
     chat.messages = thread()                                     // as read back from history: no lcCard anywhere
     await flushPromises()
     const review = w.findAll('[data-test="review-message"]')
     expect(review).toHaveLength(1)
     expect(review[0].text()).toBe('Review changes')
     await review[0].trigger('click')
-    expect(w.emitted('review-changes')).toEqual([[{ messageId: 501, conversationId: 31, count: null }]])
+    expect(w.emitted('review-changes')).toEqual([[{ messageId: MSG_501, conversationId: CHAT_31, count: null }]])
     w.unmount()
   })
 
@@ -305,7 +334,7 @@ describe('UnifiedAgentChat: restore to before a message (AGENT_ENGINE_CAPABILITI
     await flushPromises()
     await w.get('[data-test="restore-message"]').trigger('click')
     await flushPromises()
-    expect(api.restoreLetsCodeMessage).toHaveBeenCalledExactlyOnceWith(14, 501)
+    expect(api.restoreLetsCodeMessage).toHaveBeenCalledExactlyOnceWith(REPO, MSG_501)
     expect(notify.success).toHaveBeenCalledWith('Restored')
     expect(w.emitted('changes')).toHaveLength(1)        // LetsCode.vue's onChanges: codeBrowser.refresh()
     w.unmount()
@@ -420,7 +449,7 @@ describe('UnifiedAgentChat: @ mentions and the selection reach the agent as code
     await typeInBox(w, 'explain @views')
     await new Promise((r) => setTimeout(r, 160))
     await flushPromises()
-    expect(api.getRepositoryFiles).toHaveBeenCalledWith(5, 14, { search: 'views' })
+    expect(api.getRepositoryFiles).toHaveBeenCalledWith(SYSTEM, REPO, { search: 'views' })
     // The Composer's `@` menu lists the project's files, under its heading.
     expect(w.findAll('.cp-menu-row').map((li) => li.text())).toEqual([expect.stringContaining('views.py')])
     expect(w.get('.cp-menu-head').text()).toBe('Files and context')
@@ -485,7 +514,7 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
 
   it('New chat opens a new tab and never stops the chat that is running', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValueOnce({ data: [{ id: 88, title: 'Add the cart' }] })
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88, title: 'Add the cart' }] })
     const w = await mountChat()
     chat.isBusy = true
     ctl.newChat()
@@ -500,20 +529,20 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
 
   it('a tab opens its chat, and a chat from Chat history gets a tab of its own, in front', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValue({ data: [{ id: 88, title: 'Add the cart' }, { id: 70, title: 'Fix the footer' }] })
+    api.getConversations.mockResolvedValue({ data: [{ id: CHAT_88, title: 'Add the cart' }, { id: CHAT_70, title: 'Fix the footer' }] })
     const w = await mountChat()
-    expect(chat.openConversation).toHaveBeenCalledWith(88)
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_88)
     ctl.showFiles()
     await w.find('button[aria-label="Chat history"]').trigger('click')
     await flushPromises()
     await w.findAll('.uac-hitem').find((b) => b.text().includes('Fix the footer')).trigger('click')
     await flushPromises()
-    expect(chat.openConversation).toHaveBeenLastCalledWith(70)
+    expect(chat.openConversation).toHaveBeenLastCalledWith(CHAT_70)
     expect(ctl.front).toBe(true)
     expect(ctl.tabs.map((t) => ctl.title(t))).toEqual(['Add the cart', 'Fix the footer'])
     await ctl.select(ctl.tabs[0])
     await flushPromises()
-    expect(chat.openConversation).toHaveBeenLastCalledWith('88')
+    expect(chat.openConversation).toHaveBeenLastCalledWith(CHAT_88)
     expect(ctl.isActive(ctl.tabs[0])).toBe(true)
     api.getConversations.mockReset()
     api.getConversations.mockImplementation(() => Promise.resolve({ data: [] }))
@@ -522,10 +551,10 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
 
   it('a chat running in the background shows its state on its tab', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValueOnce({ data: [{ id: 88 }, { id: 70 }] })
-    localStorage.setItem('aadml.lc.tabs.14', JSON.stringify({ ids: ['70', '88'], active: '88' }))
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: CHAT_70 }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: [CHAT_70, CHAT_88], active: CHAT_88 }))
     const w = await mountChat()
-    chat.parkedRuns = { 70: 'needs_input' }
+    chat.parkedRuns = { [CHAT_70]: 'needs_input' }
     expect(ctl.state(ctl.tabs[0])).toBe('needs_input')
     expect(ctl.stateLabel(ctl.tabs[0])).toBe('Needs your answer')
     chat.isBusy = true
@@ -535,41 +564,65 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
 
   it('the tabs a project had open are opened again, on the one that was active', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValueOnce({ data: [{ id: 88 }, { id: 70 }, { id: 60 }] })
-    localStorage.setItem('aadml.lc.tabs.14', JSON.stringify({ ids: ['70', '60', '999'], active: '60' }))
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: CHAT_70 }, { id: CHAT_60 }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: [CHAT_70, CHAT_60, CHAT_999], active: CHAT_60 }))
     const w = await mountChat()
-    expect(chat.openConversation).toHaveBeenCalledWith('60')
-    expect(ctl.tabs.map((t) => t.id)).toEqual(['70', '60'])            // 999 is no longer in its history
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_60)
+    expect(ctl.tabs.map((t) => t.id)).toEqual([CHAT_70, CHAT_60])            // 999 is no longer in its history
+    w.unmount()
+  })
+
+  // ADM-1452: a chat is named by its UUID. Tabs kept from before name chats by a number, which names nothing now.
+  it('a kept tab or active chat named by an old number is dropped, never opened, even if a number came back', async () => {
+    const api = await open()
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: 70 }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: ['70', CHAT_88], active: '70' }))
+    const w = await mountChat()
+    expect(chat.openConversation).toHaveBeenCalledTimes(1)
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_88)
+    expect(ctl.tabs.map((t) => t.id)).toEqual([CHAT_88])
+    w.unmount()
+  })
+
+  it('kept tabs that are all old numbers open the newest chat, and are written back as UUIDs only', async () => {
+    const api = await open()
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: CHAT_70 }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: ['70', 88], active: 88 }))
+    const w = await mountChat()
+    expect(chat.openConversation).toHaveBeenCalledTimes(1)
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_88)
+    expect(ctl.tabs.map((t) => t.id)).toEqual([CHAT_88])
+    expect(JSON.parse(localStorage.getItem(`aadml.lc.tabs.${REPO}`))).toMatchObject({ ids: [CHAT_88], active: CHAT_88 })
     w.unmount()
   })
 
   it('a reopened tab keeps its words, and the server\'s "Chat with <agent>" never names a chat (phase 8 run 5)', async () => {
     const api = await open()
     api.getConversations.mockResolvedValueOnce({ data: [
-      { id: 88, title: 'Chat with Coding Agent', last_message: { content: 'Done: RUNNING.md added' } },
-      { id: 70, title: 'Chat with Coding Agent' }] })
-    localStorage.setItem('aadml.lc.tabs.14', JSON.stringify({ ids: ['70', '88'], labels: { 70: 'Build the store' }, active: '88' }))
+      { id: CHAT_88, title: 'Chat with Coding Agent', last_message: { content: 'Done: RUNNING.md added' } },
+      { id: CHAT_70, title: 'Chat with Coding Agent' }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: [CHAT_70, CHAT_88], labels: { [CHAT_70]: 'Build the store' }, active: CHAT_88 }))
     const w = await mountChat()
     expect(ctl.title(ctl.tabs[0])).toBe('Build the store')               // kept with the tab
-    chat.conversationId = '70'                                             // another tab in front: 88 is named by history
+    chat.conversationId = CHAT_70                                             // another tab in front: 88 is named by history
     expect(ctl.title(ctl.tabs[1])).toBe('Done: RUNNING.md added')
     ctl.tabs[1].label = 'Add a RUNNING.md'
     await ctl.select(ctl.tabs[1])
     await flushPromises()
-    expect(JSON.parse(localStorage.getItem('aadml.lc.tabs.14')).labels).toEqual({ 70: 'Build the store', 88: 'Add a RUNNING.md' })
+    expect(JSON.parse(localStorage.getItem(`aadml.lc.tabs.${REPO}`)).labels).toEqual({ [CHAT_70]: 'Build the store', [CHAT_88]: 'Add a RUNNING.md' })
     w.unmount()
   })
 
   it('closing a tab never stops its chat; closing the last one puts the files in front', async () => {
     const api = await open()
-    api.getConversations.mockResolvedValueOnce({ data: [{ id: 88 }, { id: 70 }] })
-    localStorage.setItem('aadml.lc.tabs.14', JSON.stringify({ ids: ['70', '88'], active: '88' }))
+    api.getConversations.mockResolvedValueOnce({ data: [{ id: CHAT_88 }, { id: CHAT_70 }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: [CHAT_70, CHAT_88], active: CHAT_88 }))
     const w = await mountChat()
     chat.isBusy = true
     await ctl.close(ctl.tabs[1])
     await flushPromises()
     expect(chat.stop).not.toHaveBeenCalled()
-    expect(chat.openConversation).toHaveBeenLastCalledWith('70')
+    expect(chat.openConversation).toHaveBeenLastCalledWith(CHAT_70)
     await ctl.close(ctl.tabs[0])
     expect(ctl.tabs).toHaveLength(0)
     expect(ctl.front).toBe(false)
@@ -581,7 +634,7 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
 
   it("a background chat's changed files reload the project's files, as this one's do", async () => {
     const w = await mountChat()
-    chat.parkedFrameHandler('70', { type: 'lets_code_changes', files: [] })
+    chat.parkedFrameHandler(CHAT_70, { type: 'lets_code_changes', files: [] })
     expect(w.emitted('changes')).toBeTruthy()
     w.unmount()
     expect(chat.parkedFrameHandler).toBe(null)
@@ -590,7 +643,7 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
   it('a tab left for another keeps the first message it was opened with', async () => {
     const w = await mountChat()
     chat.messages = [{ id: 1, role: 'user', content: 'Look up the latest Next.js' }]
-    chat.conversationId = '91'
+    chat.conversationId = CHAT_91
     await flushPromises()
     ctl.newChat()
     chat.messages = []
@@ -604,8 +657,8 @@ describe('UnifiedAgentChat: the chats are editor tabs, several running at once (
   it('the server\'s "New Conversation" is no title: the last message names the chat', async () => {
     const api = await open()
     api.getConversations.mockResolvedValueOnce({ data: [
-      { id: 88, title: 'New Conversation', last_message: { content: 'Fix the footer links' } }] })
-    localStorage.setItem('aadml.lc.tabs.14', JSON.stringify({ ids: ['88'], active: '88' }))
+      { id: CHAT_88, title: 'New Conversation', last_message: { content: 'Fix the footer links' } }] })
+    localStorage.setItem(`aadml.lc.tabs.${REPO}`, JSON.stringify({ ids: [CHAT_88], active: CHAT_88 }))
     const w = await mountChat()
     chat.conversationId = null
     expect(ctl.title(ctl.tabs[0])).toBe('Fix the footer links')
@@ -626,38 +679,38 @@ describe('UnifiedAgentChat: running chats are kept only for the Coding Agent (ow
 describe('a chat in its own working copy', () => {
   it("the turn's lets_code_changes names the chat's branch, and that chat's tab shows it", async () => {
     await mountChat()
-    chat.surfaceHandler({ type: 'lets_code_changes', files: [], total: 0, worktree: { chat_id: 77, branch: 'aadml/chat-77' } })
-    expect(ctl.branches['77']).toBe('aadml/chat-77')
-    expect(ctl.branch({ id: '77' })).toBe('aadml/chat-77')
-    expect(ctl.branch({ id: '78' })).toBe('')
+    chat.surfaceHandler({ type: 'lets_code_changes', files: [], total: 0, worktree: { chat_id: CHAT_77, branch: 'aadml/chat-77' } })
+    expect(ctl.branches[CHAT_77]).toBe('aadml/chat-77')
+    expect(ctl.branch({ id: CHAT_77 })).toBe('aadml/chat-77')
+    expect(ctl.branch({ id: CHAT_78 })).toBe('')
   })
 
   it('a chat left running names its branch too', async () => {
     await mountChat()
-    chat.parkedFrameHandler('80', { type: 'lets_code_changes', files: [], worktree: { chat_id: 80, branch: 'aadml/chat-80' } })
-    expect(ctl.branches['80']).toBe('aadml/chat-80')
+    chat.parkedFrameHandler(CHAT_80, { type: 'lets_code_changes', files: [], worktree: { chat_id: CHAT_80, branch: 'aadml/chat-80' } })
+    expect(ctl.branches[CHAT_80]).toBe('aadml/chat-80')
   })
 
   it('on opening the project the chats already in their own copy are read, so their tabs show it at once', async () => {
     const api = (await import('@/services/api')).default
     api.getChatWorktrees.mockResolvedValueOnce({ data: { worktrees: [
-      { chat_id: 5, branch: 'aadml/chat-5', present: true }, { chat_id: 6, branch: 'aadml/chat-6', present: false }] } })
+      { chat_id: CHAT_5, branch: 'aadml/chat-5', present: true }, { chat_id: CHAT_6, branch: 'aadml/chat-6', present: false }] } })
     await mountChat()
-    expect(api.getChatWorktrees).toHaveBeenCalledWith(5, 14)
-    expect(ctl.branches).toEqual({ 5: 'aadml/chat-5' })
+    expect(api.getChatWorktrees).toHaveBeenCalledWith(SYSTEM, REPO)
+    expect(ctl.branches).toEqual({ [CHAT_5]: 'aadml/chat-5' })
   })
 })
 
 describe('UnifiedAgentChat: review the changes one at a time, and send review comments (ADM-1314, ADM-1329)', () => {
   const notifyOf = async () => (await import('@/composables/useNotify')).notify
   const turn = () => [
-    { id: 'u0', serverId: 500, role: 'user', content: 'first' },
-    { id: 'a0', serverId: 501, role: 'assistant', content: 'ok' },
-    { id: 'u1', serverId: 502, role: 'user', content: 'add a route', restoreCheckpointId: 'cp-1' },
-    { id: 's1', serverId: 503, role: 'user', content: 'and a test' },            // sent while it worked: same turn
-    { id: 'a1', serverId: 504, role: 'assistant', content: 'Added.' },
+    { id: 'u0', serverId: MSG_500, role: 'user', content: 'first' },
+    { id: 'a0', serverId: MSG_501, role: 'assistant', content: 'ok' },
+    { id: 'u1', serverId: MSG_502, role: 'user', content: 'add a route', restoreCheckpointId: 'cp-1' },
+    { id: 's1', serverId: MSG_503, role: 'user', content: 'and a test' },            // sent while it worked: same turn
+    { id: 'a1', serverId: MSG_504, role: 'assistant', content: 'Added.' },
   ]
-  beforeEach(() => { chat.conversationId = '31'; chat.isBusy = false; chat.todos = [] })
+  beforeEach(() => { chat.conversationId = CHAT_31; chat.isBusy = false; chat.todos = [] })
 
   it("shows Review changes beside View changes, for the turn's own message, in this chat", async () => {
     const w = await mountChat()
@@ -667,7 +720,7 @@ describe('UnifiedAgentChat: review the changes one at a time, and send review co
     expect(w.find('.ai-changes-open').text()).toBe('View changes')             // kept
     await w.find('[data-test="review-changes"]').trigger('click')
     await flushPromises()
-    expect(w.emitted('review-changes')).toEqual([[{ messageId: 502, conversationId: '31', count: 2 }]])
+    expect(w.emitted('review-changes')).toEqual([[{ messageId: MSG_502, conversationId: CHAT_31, count: 2 }]])
     w.unmount()
   })
 
@@ -681,11 +734,11 @@ describe('UnifiedAgentChat: review the changes one at a time, and send review co
     chat.messages = [{ id: 'u9', serverId: null, role: 'user', content: 'go' }, { id: 'a9', role: 'assistant', content: 'done' }]
     chat.surfaceHandler({ type: 'lets_code_changes', files: [{ path: 'a.py', status: 'modified' }], total: 1 })
     await flushPromises()
-    chat.refreshRestorePoints.mockImplementationOnce(async () => { chat.messages[0].serverId = 610 })
+    chat.refreshRestorePoints.mockImplementationOnce(async () => { chat.messages[0].serverId = MSG_610 })
     await w.find('[data-test="review-changes"]').trigger('click')
     await flushPromises()
     expect(chat.refreshRestorePoints).toHaveBeenCalled()
-    expect(w.emitted('review-changes')).toEqual([[{ messageId: 610, conversationId: '31', count: 1 }]])
+    expect(w.emitted('review-changes')).toEqual([[{ messageId: MSG_610, conversationId: CHAT_31, count: 1 }]])
 
     chat.messages[0].serverId = null
     await w.find('[data-test="review-changes"]').trigger('click')
@@ -697,16 +750,16 @@ describe('UnifiedAgentChat: review the changes one at a time, and send review co
 
   it("sends the comments as ONE message in the chat that made the change, opening it; the box keeps the person's draft", async () => {
     const w = await mountChat()
-    chat.conversationId = '40'
+    chat.conversationId = CHAT_40
     chat.openConversation.mockImplementationOnce(async (id) => { chat.conversationId = String(id) })
     await w.find('textarea').setValue('my own draft')
     chat.pendingAttachments = []
-    expect(await w.vm.sendReview({ conversationId: 31, text: '  ' })).toBe(false)
+    expect(await w.vm.sendReview({ conversationId: CHAT_31, text: '  ' })).toBe(false)
     expect(chat.sendMessage).not.toHaveBeenCalled()
-    const ok = await w.vm.sendReview({ conversationId: 31, text: 'I reviewed your changes...\n\na.py:2\nWhy?' })
+    const ok = await w.vm.sendReview({ conversationId: CHAT_31, text: 'I reviewed your changes...\n\na.py:2\nWhy?' })
     expect(ok).toBe(true)
-    expect(chat.openConversation).toHaveBeenCalledWith('31')
-    expect(ctl.tabs.some((t) => t.id === '31')).toBe(true)
+    expect(chat.openConversation).toHaveBeenCalledWith(CHAT_31)
+    expect(ctl.tabs.some((t) => t.id === CHAT_31)).toBe(true)
     expect(ctl.front).toBe(true)
     expect(chat.sendMessage).toHaveBeenCalledTimes(1)
     expect(chat.sendMessage).toHaveBeenCalledWith('I reviewed your changes...\n\na.py:2\nWhy?')
@@ -716,11 +769,11 @@ describe('UnifiedAgentChat: review the changes one at a time, and send review co
 
   it("the files waiting in the box are not sent with the comments, and stay for the person's message", async () => {
     const w = await mountChat()
-    chat.conversationId = '31'
+    chat.conversationId = CHAT_31
     chat.pendingAttachments = [{ name: 'shot.png' }]
     let sentWith = null
     chat.sendMessage.mockImplementationOnce(async () => { sentWith = chat.pendingAttachments.slice(); return true })
-    expect(await w.vm.sendReview({ conversationId: '31', text: 'a.py:1\nFix' })).toBe(true)
+    expect(await w.vm.sendReview({ conversationId: CHAT_31, text: 'a.py:1\nFix' })).toBe(true)
     expect(chat.openConversation).not.toHaveBeenCalled()                         // already the chat in front
     expect(sentWith).toEqual([])
     expect(chat.pendingAttachments).toEqual([{ name: 'shot.png' }])
@@ -729,7 +782,7 @@ describe('UnifiedAgentChat: review the changes one at a time, and send review co
 
   it("the Preview tab's picture goes with ITS message only (ADM-1318); one the chat did not take is not left in the box", async () => {
     const w = await mountChat()
-    chat.conversationId = '31'
+    chat.conversationId = CHAT_31
     chat.pendingAttachments = [{ name: 'mine.png' }]
     const pic = new File(['x'], 'preview-port-5173.png', { type: 'image/png' })
     let sentWith = null
@@ -774,9 +827,9 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
     expect(chat.sendMessage).toHaveBeenCalledWith('add a cart', { ownBranch: true })
-    chat.conversationId = '91'
+    chat.conversationId = CHAT_91
     await flushPromises()
-    expect(ctl.branches['91']).toBe('lets-code/91')
+    expect(ctl.branches[CHAT_91]).toBe(`lets-code/${CHAT_91}`)
     // The option belongs to the chat's start: a chat with an id offers it no more, and a new chat starts with it off.
     expect(w.find('[data-test="uac-own-branch"]').exists()).toBe(false)
     chat.conversationId = null
@@ -792,18 +845,18 @@ describe('UnifiedAgentChat: a new chat may start on its own branch (ADM-1327)', 
     await w.find('textarea').setValue('x')
     await w.find('[data-test="composer-send"]').trigger('click')
     await flushPromises()
-    chat.conversationId = '92'
+    chat.conversationId = CHAT_92
     await flushPromises()
-    expect(ctl.branches['92']).toBeUndefined()
+    expect(ctl.branches[CHAT_92]).toBeUndefined()
     w.unmount()
   })
 
   it('the turn-end branch frame names the branch on the tab, for this chat and a chat left running', async () => {
     const w = await mountChat()
-    expect(chat.surfaceHandler({ type: 'lets_code_branch', chat_id: 93, branch: 'lets-code/93', own_branch: true })).toBe(true)
-    expect(ctl.branches['93']).toBe('lets-code/93')
-    chat.parkedFrameHandler('94', { type: 'lets_code_branch', chat_id: 94, branch: 'lets-code/94', own_branch: true })
-    expect(ctl.branches['94']).toBe('lets-code/94')
+    expect(chat.surfaceHandler({ type: 'lets_code_branch', chat_id: CHAT_93, branch: 'lets-code/93', own_branch: true })).toBe(true)
+    expect(ctl.branches[CHAT_93]).toBe('lets-code/93')
+    chat.parkedFrameHandler(CHAT_94, { type: 'lets_code_branch', chat_id: CHAT_94, branch: 'lets-code/94', own_branch: true })
+    expect(ctl.branches[CHAT_94]).toBe('lets-code/94')
     w.unmount()
   })
 })
@@ -905,10 +958,10 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
   // with its branch when it works on its own; the prompt typed after /fork is its first message there.
   it('/fork opens the copy in a new tab and sends the prompt there; this chat keeps its tab', async () => {
     const api = (await import('@/services/api')).default
-    api.post = vi.fn(() => Promise.resolve({ data: { id: 90, title: 'Fix the cart (fork)', repository: 14, messages: 2,
+    api.post = vi.fn(() => Promise.resolve({ data: { id: '9a0f0000-0000-4000-8000-000000000090', title: 'Fix the cart (fork)', repository: '14000000-0000-4000-8000-000000000014', messages: 2,
                                                      working_copy: 'own_branch', branch: 'lets-code/90', start: 'lets-code/61' } }))
-    chat.conversationId = 61
-    chat.openConversation = vi.fn((id) => { chat.conversationId = Number(id); return Promise.resolve() })
+    chat.conversationId = '61000000-0000-4000-8000-000000000061'
+    chat.openConversation = vi.fn((id) => { chat.conversationId = String(id); return Promise.resolve() })
     const w = await mountChat()
     chat.messages = [{ id: 'u1', role: 'user', content: 'Fix the cart', status: 'done', serverId: 41 }]
     await flushPromises()
@@ -916,12 +969,12 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     await box.setValue('/fork try the other approach')
     await w.get('[data-test="composer-send"]').trigger('click')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/fork/', {})
-    expect(chat.openConversation).toHaveBeenCalledWith('90')
-    const forkTab = ctl.tabs.find((x) => x.id === '90')
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61000000-0000-4000-8000-000000000061/fork/', {})
+    expect(chat.openConversation).toHaveBeenCalledWith('9a0f0000-0000-4000-8000-000000000090')
+    const forkTab = ctl.tabs.find((x) => x.id === '9a0f0000-0000-4000-8000-000000000090')
     expect(forkTab).toMatchObject({ label: 'Fix the cart (fork)', named: true })
     expect(ctl.tabs.length).toBeGreaterThan(1)                       // a tab of its own, beside the one it came from
-    expect(ctl.branches['90']).toBe('lets-code/90')
+    expect(ctl.branches['9a0f0000-0000-4000-8000-000000000090']).toBe('lets-code/90')
     expect(chat.sendMessage).toHaveBeenCalledWith('try the other approach')
     const { notify } = await import('@/composables/useNotify')
     expect(notify.success.mock.calls[0][0]).toContain('lets-code/90')
@@ -977,12 +1030,12 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
 // chat's own parts in the Transcript's `after-entry` slot.
 describe('UnifiedAgentChat keeps every message action of the main chat (no regression)', () => {
   beforeEach(() => {
-    chat.conversationId = '55'; chat.isBusy = false; chat.isStreaming = false; chat.todos = []; chat.messages = []
+    chat.conversationId = CHAT_55; chat.isBusy = false; chat.isStreaming = false; chat.todos = []; chat.messages = []
     chat.shareOpen = false; chat.shareAnchorId = null
     chat.editAndResend = vi.fn(); chat.setFeedback = vi.fn(); chat.openShare = vi.fn(); chat.closeShare = vi.fn()
     chat.regenerate = vi.fn()
   })
-  const answer = (extra = {}) => ({ id: 'a1', role: 'assistant', content: 'Done.', status: 'done', serverId: 902, ...extra })
+  const answer = (extra = {}) => ({ id: 'a1', role: 'assistant', content: 'Done.', status: 'done', serverId: MSG_902, ...extra })
 
   it('1. edit and resend: the main chat editor, then editAndResend with the new words', async () => {
     const w = await mountChat()
@@ -1003,10 +1056,10 @@ describe('UnifiedAgentChat keeps every message action of the main chat (no regre
     chat.messages = [answer()]
     await flushPromises()
     await w.get('[data-test="share"]').trigger('click')
-    expect(chat.openShare).toHaveBeenCalledWith(902)
-    chat.shareOpen = true; chat.shareAnchorId = 902
+    expect(chat.openShare).toHaveBeenCalledWith(MSG_902)
+    chat.shareOpen = true; chat.shareAnchorId = MSG_902
     await vi.waitFor(() => expect(w.findComponent(ShareModalStub).exists()).toBe(true), { timeout: 20000 })
-    expect(w.findComponent(ShareModalStub).props()).toMatchObject({ open: true, conversationId: '55', upToMessageId: 902 })
+    expect(w.findComponent(ShareModalStub).props()).toMatchObject({ open: true, conversationId: CHAT_55, upToMessageId: MSG_902 })
     w.findComponent(ShareModalStub).vm.$emit('close')
     expect(chat.closeShare).toHaveBeenCalled()
     w.unmount()
@@ -1051,11 +1104,11 @@ describe('UnifiedAgentChat keeps every message action of the main chat (no regre
     const api = (await import('@/services/api')).default
     api.get = vi.fn(() => Promise.resolve({ data: { content: 'The whole long answer, every line.' } }))
     const w = await mountChat()
-    chat.messages = [answer({ content: 'The whole long', isLongResponse: true, longAnswerRef: 'la-1', conversationId: 55 })]
+    chat.messages = [answer({ content: 'The whole long', isLongResponse: true, longAnswerRef: 'la-1', conversationId: CHAT_55 })]
     await flushPromises()
     await w.get('[data-test="show-full"]').trigger('click')
     await flushPromises()
-    expect(api.get).toHaveBeenCalledWith('/conversations/55/long-answer/', { params: { ref: 'la-1' } })
+    expect(api.get).toHaveBeenCalledWith(`/conversations/${CHAT_55}/long-answer/`, { params: { ref: 'la-1' } })
     expect(w.text()).toContain('The whole long answer, every line.')
     expect(w.find('[data-test="show-full"]').exists()).toBe(false)
     w.unmount()

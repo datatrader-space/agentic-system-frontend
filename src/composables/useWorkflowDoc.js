@@ -254,7 +254,8 @@ export function useWorkflowDoc(graphId, {
   // `workspace` is the workflow's own workspace id (ADM-1363): its Data Tables and database connections are the ones
   // its steps may use, so the builder's pickers read that workspace's, never the one the page happens to be in.
   const meta = reactive({
-    id: null, publicId: null, version: 1, etag: '', status: 'draft', triggers: [], lastRun: null, publishedVersionId: null,
+    id: null, version: 1,
+ etag: '', status: 'draft', triggers: [], lastRun: null, publishedVersionId: null,
     myRole: 'viewer', owner: null, workspace: null,
     // Workflow settings (ADM-1413 plan §10.2), saved with PATCH by updateSettings, never with the draft.
     settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null },
@@ -354,7 +355,6 @@ export function useWorkflowDoc(graphId, {
       const { data } = await api.getWorkflowGraphBundle(graphId)
       const g = data.graph
       meta.id = g.id
-      meta.publicId = g.public_id || null
       meta.version = g.version || 1
       meta.etag = g.etag || ''
       meta.status = g.status || 'draft'

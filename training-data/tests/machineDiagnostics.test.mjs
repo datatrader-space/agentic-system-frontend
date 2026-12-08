@@ -2,12 +2,13 @@
 // the wait for the machine's answer. The backend checks every request; these helpers only show it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   diagnoseWhy, runDiagnostic, diagnosticWords, containerState, containerWhat, endedLine, systemLines, DIAGNOSE_AGENT,
   DIAGNOSE_LINES, DIAGNOSE_DEFAULT_LINES, cleanupWhy, cleanupPlan, bytesWords, imageName, removalLine, MAINTAIN_AGENT,
 } from '../src/api/machines.js';
 
-const online = { id: 9, name: 'machine 9', state: 'online', agent_version: '1.9.7', diagnostics: true, diagnostics_agent: '1.9.7' };
+const online = { id: U(9), name: 'machine 9', state: 'online', agent_version: '1.9.7', diagnostics: true, diagnostics_agent: '1.9.7' };
 
 test('a machine is asked only when it is online and its agent answers diagnostics', () => {
   assert.equal(diagnoseWhy(online), '');
@@ -88,12 +89,12 @@ test('the two calls go to the machine\'s own routes, the request with the CSRF t
     return { ok: true, status: 202, headers: { get: () => 'application/json' }, json: async () => ({}) };
   };
   try {
-    await machinesApi.diagnose(9, 'logs', { container: 'aadml-try-292', lines: 200 });
-    await machinesApi.diagnosis(9, '4a3b2c1d-0000-4000-8000-000000000001');
+    await machinesApi.diagnose(U(9), 'logs', { container: 'aadml-try-292', lines: 200 });
+    await machinesApi.diagnosis(U(9), '4a3b2c1d-0000-4000-8000-000000000001');
   } finally { globalThis.fetch = original; delete globalThis.document; }
   assert.deepEqual(seen.map(s => [s.init.method, s.url]), [
-    ['POST', '/api/training-data/app/workspace/machines/9/diagnose/'],
-    ['GET', '/api/training-data/app/workspace/machines/9/diagnose/4a3b2c1d-0000-4000-8000-000000000001/'],
+    ['POST', `/api/training-data/app/workspace/machines/${U(9)}/diagnose/`],
+    ['GET', `/api/training-data/app/workspace/machines/${U(9)}/diagnose/4a3b2c1d-0000-4000-8000-000000000001/`],
   ]);
   assert.deepEqual(JSON.parse(seen[0].init.body), { action: 'logs', arguments: { container: 'aadml-try-292', lines: 200 } });
   assert.equal(seen[0].init.headers['X-CSRFToken'], 'tok');

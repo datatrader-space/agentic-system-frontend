@@ -53,7 +53,7 @@ import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 
-const props = defineProps({ repoId: { type: Number, required: true } })
+const props = defineProps({ repoId: { type: String, required: true } })
 const domains = ref([])
 const loading = ref(false)
 const name = ref('')

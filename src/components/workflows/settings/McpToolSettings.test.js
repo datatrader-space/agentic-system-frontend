@@ -19,15 +19,18 @@ const SCHEMA = {
     tags: { type: 'array', items: { type: 'string' } },
   },
 }
-const SERVERS = [{ id: 7, slug: 'docs', name: 'Docs', tools: [{ name: 'search', description: 'Search the docs.', input_schema: SCHEMA }, { name: 'ping', input_schema: null }] }]
+// Every id is a UUID, as the API names it (ADM-1452); the old number is the last digits.
+const DOCS_SERVER = '00000000-0000-4000-8000-000000000007'
+const HELPER = '00000000-0000-4000-8000-000000000001'
+const SERVERS = [{ id: DOCS_SERVER, slug: 'docs', name: 'Docs', tools: [{ name: 'search', description: 'Search the docs.', input_schema: SCHEMA }, { name: 'ping', input_schema: null }] }]
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
 
 function mountMcp(data, { readOnly = false } = {}) {
   const ctx = editorHarness({
-    nodeId: 'm', nodes: [{ id: 'm', type: 'action.mcp_tool', data: { agent_id: 1, server_id: 7, server_name: 'Docs', params_json: '{}', ...data } }],
-    agents: [{ id: 1, name: 'Helper' }], mcpServers: SERVERS, readOnly, render: () => h(McpToolSettings),
+    nodeId: 'm', nodes: [{ id: 'm', type: 'action.mcp_tool', data: { agent_id: HELPER, server_id: DOCS_SERVER, server_name: 'Docs', params_json: '{}', ...data } }],
+    agents: [{ id: HELPER, name: 'Helper' }], mcpServers: SERVERS, readOnly, render: () => h(McpToolSettings),
   })
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
@@ -75,6 +78,15 @@ describe('McpToolSettings: the tool input_schema as fields', () => {
     wrapper.unmount()
     mountMcp({ tool_name: 'gone' })
     expect(wrapper.text()).toContain('This tool is not in the MCP list yet')
+  })
+
+  it('names the server, else a generic word: never its id', () => {
+    mountMcp({ tool_name: 'search' })
+    expect(wrapper.get('.mt-facts').text()).toContain('Docs')
+    wrapper.unmount()
+    mountMcp({ tool_name: 'search', server_name: '' })
+    expect(wrapper.get('.mt-facts').text()).toContain('Unnamed server')
+    expect(wrapper.get('.mt-facts').text()).not.toContain(DOCS_SERVER)
   })
 
   it('a viewer writes nothing', async () => {

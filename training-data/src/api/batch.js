@@ -32,7 +32,7 @@ export const batchApi = {
 export const EVALUATE = 'evaluate';
 export function startBody({ project, model, workflow, source, version, purpose, inputs }) {
   const byWorkflow = workflow !== null && workflow !== undefined && workflow !== '';
-  const head = byWorkflow ? { project, workflow: Number(workflow) } : { project, model };
+  const head = byWorkflow ? { project, workflow: String(workflow) } : { project, model };
   const values = byWorkflow && inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? inputs : null;
   return { ...head, source, ...(source === 'version' ? { version } : {}), ...(purpose === EVALUATE ? { purpose: EVALUATE } : {}),
     ...(values ? { inputs: values } : {}) };
@@ -159,7 +159,7 @@ export function batchProjectProblem(options, ref) {
 export const modelLabel = m => (m ? `${m.name} ${m.version}${m.smoke ? ' (smoke test)' : ''}` : '');
 // What answers a batch's photos, as its row says it: "walls 2.0.0" or "Workflow: Desk check v3".
 export function batchWhat(b) {
-  if (b?.workflow) return `Workflow: ${b.workflow.name || `Workflow ${b.workflow.id}`} v${b.workflow.version}`;
+  if (b?.workflow) return `Workflow: ${b.workflow.name || 'A workflow'} v${b.workflow.version}`;
   return modelLabel(b?.model);
 }
 

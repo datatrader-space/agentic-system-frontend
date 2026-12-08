@@ -1,7 +1,7 @@
 // The apps picker's model (ADM-1413, plan §3, §9.2): reading the apps, the sections, the search with its best card,
 // trigger mode, the quick steps and what each item is. Nothing is ever cut short.
 import { describe, it, expect } from 'vitest'
-import { RAW_APPS } from '@/test/wfAppsFixture'
+import { FIXTURE_MCP_SERVER, RAW_APPS } from '@/test/wfAppsFixture'
 import {
   NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, agentToolItems, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
   itemsById, matchingActions, mcpServerItem, quickSteps, readApps, recentItems, searchPicker, sectionApps,
@@ -14,14 +14,14 @@ const apps = () => readApps(RAW_APPS)
 describe('readApps', () => {
   it('reads every app it can, with its actions and their kinds; rows without a key or name are skipped', () => {
     const list = apps()
-    expect(list.map((a) => a.key)).toEqual(['connector.github', 'connector.gmail', 'mcp.7', 'builtin.web'])
+    expect(list.map((a) => a.key)).toEqual(['connector.github', 'connector.gmail', `mcp.${FIXTURE_MCP_SERVER}`, 'builtin.web'])
     const gh = list[0]
     expect(gh).toMatchObject({ name: 'GitHub', icon: 'simple-icons:github', connected: true, popularity: 12, actionCount: 6 })
     expect(gh.sections.map((s) => s.title)).toEqual(['Repositories', 'Issues'])
     expect(gh.sections[1].actions[4]).toMatchObject({ tool: 'GITHUB_DELETE_REPO', kind: 'tool', enabled: true })
     expect('approvalRequired' in gh.sections[1].actions[4]).toBe(false)
     expect(gh.sections[1].actions[3]).toMatchObject({ tool: 'GITHUB_LOCK_ISSUE', enabled: false })
-    expect(list[2].sections[0].actions[0]).toMatchObject({ kind: 'mcp', tool: 'MCP_FIXTURE_FIXTURE_READ', serverId: 7, toolName: 'fixture_read' })
+    expect(list[2].sections[0].actions[0]).toMatchObject({ kind: 'mcp', tool: 'MCP_FIXTURE_FIXTURE_READ', serverId: FIXTURE_MCP_SERVER, toolName: 'fixture_read' })
     expect(readApps(null)).toEqual([])
   })
   it('names the connection state', () => {
@@ -42,10 +42,10 @@ describe('items', () => {
     expect(actionItem(gh, gh.sections[1].actions[3])).toMatchObject({ disabled: true, reason: SWITCHED_OFF_REASON })
     // The step names the MCP tool by its full name (the one the executor keys on), and keeps the server's own name.
     expect(actionItem(mcp, mcp.sections[0].actions[0])).toMatchObject({
-      id: 'mcptool:7:MCP_FIXTURE_FIXTURE_READ', kind: 'mcp-tool', serverId: 7, serverName: 'Fixture MCP',
+      id: `mcptool:${FIXTURE_MCP_SERVER}:MCP_FIXTURE_FIXTURE_READ`, kind: 'mcp-tool', serverId: FIXTURE_MCP_SERVER, serverName: 'Fixture MCP',
       toolName: 'MCP_FIXTURE_FIXTURE_READ', rawName: 'fixture_read', label: 'Read fixture',
     })
-    expect(mcpServerItem(mcp)).toMatchObject({ id: 'mcpsrv:7', kind: 'mcp-server', serverId: 7 })
+    expect(mcpServerItem(mcp)).toMatchObject({ id: `mcpsrv:${FIXTURE_MCP_SERVER}`, kind: 'mcp-server', serverId: FIXTURE_MCP_SERVER })
     expect(mcpServerItem(gh)).toBeNull()
   })
   it('in a frame workflow, an action or a step a frame cannot run is disabled with the reason (ADM-1351)', () => {
@@ -154,8 +154,8 @@ describe('searchPicker', () => {
 describe('recent', () => {
   it('finds recent items again by id, and drops ones that are gone', () => {
     const list = apps()
-    expect(recentItems(['tool:GMAIL_SEND', 'node:logic.delay', 'gone', 'mcpsrv:7'], list).map((i) => i.id)).toEqual(['tool:GMAIL_SEND', 'node:logic.delay', 'mcpsrv:7'])
-    expect(itemsById(list).get('mcptool:7:MCP_FIXTURE_FIXTURE_READ').kind).toBe('mcp-tool')
+    expect(recentItems(['tool:GMAIL_SEND', 'node:logic.delay', 'gone', `mcpsrv:${FIXTURE_MCP_SERVER}`], list).map((i) => i.id)).toEqual(['tool:GMAIL_SEND', 'node:logic.delay', `mcpsrv:${FIXTURE_MCP_SERVER}`])
+    expect(itemsById(list).get(`mcptool:${FIXTURE_MCP_SERVER}:MCP_FIXTURE_FIXTURE_READ`).kind).toBe('mcp-tool')
   })
 })
 

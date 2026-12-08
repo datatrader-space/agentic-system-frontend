@@ -14,12 +14,20 @@ vi.mock('../composables/useNotify', () => ({
   notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), show: vi.fn() },
 }))
 
+const CONV = '00000000-0000-4000-8000-000000000042'
+const ANCHOR_MESSAGE = '00000000-0000-4000-8000-000000001234'
+const OTHER_ANCHOR = '00000000-0000-4000-8000-000000000099'
+const MESSAGE = '00000000-0000-4000-8000-000000000077'
+const SAVED_MESSAGE = '00000000-0000-4000-8000-000000000501'
+const MESSAGE_1 = '00000000-0000-4000-8000-000000000001'
+const MESSAGE_2 = '00000000-0000-4000-8000-000000000002'
+
 describe('useChatStore — share sheet', () => {
   beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
 
   it('opens the sheet for the whole thread', () => {
     const chat = useChatStore()
-    chat.conversationId = '42'
+    chat.conversationId = CONV
     chat.openShare()
     expect(chat.shareOpen).toBe(true)
     expect(chat.shareAnchorId).toBeNull()
@@ -27,10 +35,10 @@ describe('useChatStore — share sheet', () => {
 
   it('carries the anchor when opened from one message ("share up to here")', () => {
     const chat = useChatStore()
-    chat.conversationId = '42'
-    chat.openShare(1234)
+    chat.conversationId = CONV
+    chat.openShare(ANCHOR_MESSAGE)
     expect(chat.shareOpen).toBe(true)
-    expect(chat.shareAnchorId).toBe(1234)
+    expect(chat.shareAnchorId).toBe(ANCHOR_MESSAGE)
   })
 
   it('refuses to open on a thread that was never saved', () => {
@@ -42,8 +50,8 @@ describe('useChatStore — share sheet', () => {
 
   it('clears the anchor on close so the next open is not anchored by accident', () => {
     const chat = useChatStore()
-    chat.conversationId = '42'
-    chat.openShare(99)
+    chat.conversationId = CONV
+    chat.openShare(OTHER_ANCHOR)
     chat.closeShare()
     expect(chat.shareOpen).toBe(false)
     expect(chat.shareAnchorId).toBeNull()
@@ -54,7 +62,7 @@ describe('useChatStore — message feedback', () => {
   beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
 
   const seed = (chat, extra = {}) => {
-    chat.messages = [{ id: 'a1', role: 'assistant', content: 'answer', serverId: 77, feedback: null, ...extra }]
+    chat.messages = [{ id: 'a1', role: 'assistant', content: 'answer', serverId: MESSAGE, feedback: null, ...extra }]
     return chat.messages[0]
   }
 
@@ -63,7 +71,7 @@ describe('useChatStore — message feedback', () => {
     const m = seed(chat)
     await chat.setFeedback('a1', 'up')
     expect(m.feedback).toBe('up')
-    expect(api.setMessageFeedback).toHaveBeenCalledWith(77, { value: 'up', reasons: [], comment: '' })
+    expect(api.setMessageFeedback).toHaveBeenCalledWith(MESSAGE, { value: 'up', reasons: [], comment: '' })
   })
 
   it('clicking the active thumb again clears it (value null)', async () => {
@@ -71,7 +79,7 @@ describe('useChatStore — message feedback', () => {
     const m = seed(chat, { feedback: 'up' })
     await chat.setFeedback('a1', 'up')
     expect(m.feedback).toBeNull()
-    expect(api.setMessageFeedback).toHaveBeenCalledWith(77, { value: null, reasons: [], comment: '' })
+    expect(api.setMessageFeedback).toHaveBeenCalledWith(MESSAGE, { value: null, reasons: [], comment: '' })
   })
 
   it('sends reasons + comment from the thumbs-down sheet, and does NOT toggle off', async () => {
@@ -79,7 +87,7 @@ describe('useChatStore — message feedback', () => {
     const m = seed(chat, { feedback: 'down' })
     await chat.setFeedback('a1', 'down', { reasons: ['incorrect'], comment: 'made up a flag' })
     expect(m.feedback).toBe('down')       // detail submit must not clear the thumb
-    expect(api.setMessageFeedback).toHaveBeenCalledWith(77, {
+    expect(api.setMessageFeedback).toHaveBeenCalledWith(MESSAGE, {
       value: 'down', reasons: ['incorrect'], comment: 'made up a flag',
     })
   })
@@ -115,30 +123,30 @@ describe('useChatStore — message feedback', () => {
     api.getConversation = vi.fn(() => Promise.resolve({
       data: {
         messages: [
-          { id: 1, role: 'user', content: '<img src=x onerror=alert(1)>',
+          { id: MESSAGE_1, role: 'user', content: '<img src=x onerror=alert(1)>',
             model_info: { from_shared_conversation: 'tok', untrusted_content: true } },
-          { id: 2, role: 'assistant', content: 'normal answer', model_info: {} },
+          { id: MESSAGE_2, role: 'assistant', content: 'normal answer', model_info: {} },
         ],
       },
     }))
     const chat = useChatStore()
     chat._connect = vi.fn()
     chat._hydratePlanAnchors = vi.fn()
-    await chat.openConversation(42)
+    await chat.openConversation(CONV)
     expect(chat.messages[0].untrusted).toBe(true)
     expect(chat.messages[1].untrusted).toBe(false)
   })
 
   it('adopts the DB pk from the message_saved event so thumbs become sendable', () => {
     const chat = useChatStore()
-    chat.conversationId = 42
+    chat.conversationId = CONV
     chat._beginAssistant()
     const cur = chat.messages[chat.messages.length - 1]
     expect(cur.serverId).toBeNull()
     // The answer is saved before it is told done: its frame names the row, which message_saved then binds.
-    chat._onEvent({ type: 'assistant_message_complete', full_message: 'Done.', conversation_id: 42,
-                    saved_message_id: 501 })
-    chat._onEvent({ type: 'message_saved', message_id: 501, conversation_id: 42 })
-    expect(cur.serverId).toBe(501)
+    chat._onEvent({ type: 'assistant_message_complete', full_message: 'Done.', conversation_id: CONV,
+                    saved_message_id: SAVED_MESSAGE })
+    chat._onEvent({ type: 'message_saved', message_id: SAVED_MESSAGE, conversation_id: CONV })
+    expect(cur.serverId).toBe(SAVED_MESSAGE)
   })
 })

@@ -14,6 +14,11 @@ vi.mock('@/services/api', () => ({ default: {} }))
 const { default: WfFrameTest } = await import('./WfFrameTest.vue')
 
 const PIC = 'data:image/jpeg;base64,AA'
+// The workflow, the preview tests and the camera are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000009'
+const VIDEO_TEST = '00000000-0000-4000-8000-000000000007'
+const STREAM_TEST = '00000000-0000-4000-8000-000000000008'
+const CAMERA = '00000000-0000-4000-8000-000000000003'
 const FRAME = (n, extra = {}) => ({
   frame: n, t: n / 2, error: '', step: '', objects: [{ class: 'person' }], values: { count: 1 },
   steps: { find: { count: 1 }, out: { picture: { kind: 'image', width: 64, height: 36, picture: PIC }, values: { count: 1 } } }, ...extra,
@@ -33,11 +38,11 @@ let api
 beforeEach(() => {
   api = {
     previewWorkflowPhoto: vi.fn(async () => ({ data: { test: 'photo', frame: FRAME(0), cost_usd: 0.002, note: 'test: events are not raised' } })),
-    previewWorkflowVideo: vi.fn(async () => ({ data: { test: { id: 7, state: 'running', frames: 1 }, frames: [FRAME(0)] } })),
-    previewWorkflowStream: vi.fn(async () => ({ data: { test: { id: 8, state: 'queued', frames: 0 }, frames: [] } })),
-    getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: 7, state: 'done', frames: 2 }, frames: [FRAME(1)] } })),
-    stopWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: 8, state: 'cancelled', frames: 0 }, frames: [] } })),
-    getWorkflowPreviewCameras: vi.fn(async () => ({ data: { cameras: [{ id: 3, name: 'Gate', state: 'ok' }], seconds: 120 } })),
+    previewWorkflowVideo: vi.fn(async () => ({ data: { test: { id: VIDEO_TEST, state: 'running', frames: 1 }, frames: [FRAME(0)] } })),
+    previewWorkflowStream: vi.fn(async () => ({ data: { test: { id: STREAM_TEST, state: 'queued', frames: 0 }, frames: [] } })),
+    getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: VIDEO_TEST, state: 'done', frames: 2 }, frames: [FRAME(1)] } })),
+    stopWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: STREAM_TEST, state: 'cancelled', frames: 0 }, frames: [] } })),
+    getWorkflowPreviewCameras: vi.fn(async () => ({ data: { cameras: [{ id: CAMERA, name: 'Gate', state: 'ok' }], seconds: 120 } })),
     openWorkflowPreviewSession: vi.fn(async () => ({ data: { session: 's1', max_fps: 2, max_bytes: 1000 } })),
     sendWorkflowPreviewFrame: vi.fn(async () => ({ data: { test: 'webcam', frame: FRAME(0), cost_usd: 0.001 } })),
     closeWorkflowPreviewSession: vi.fn(async () => ({})),
@@ -48,7 +53,7 @@ afterEach(() => { wrapper?.unmount(); wrapper = null; vi.useRealTimers(); docume
 
 function mountPanel(nodes = BASE_NODES) {
   const doc = makeDoc(nodes)
-  wrapper = mount(WfFrameTest, { props: { graphId: 9, doc, api }, attachTo: document.body })
+  wrapper = mount(WfFrameTest, { props: { graphId: GRAPH, doc, api }, attachTo: document.body })
   return doc
 }
 async function chooseFile(file) {
@@ -67,7 +72,7 @@ describe('File: a photo', () => {
     await startBtn().trigger('click')
     await flushPromises()
     const [id, body] = api.previewWorkflowPhoto.mock.calls[0]
-    expect(id).toBe(9)
+    expect(id).toBe(GRAPH)
     expect(body.graph).toEqual(doc.currentGraph.mock.results[0].value)
     expect(body.inputs).toEqual({ classes: ['person', 'car'], min: 0.4 })
     expect(wrapper.text()).toContain('Cost so far: $0.002')
@@ -109,7 +114,7 @@ describe('File: a video', () => {
     expect(api.previewWorkflowVideo.mock.calls[0][1]).toMatchObject({ fps: 1, inputs: { classes: ['person'], min: 0.4 } })
     await vi.advanceTimersByTimeAsync(1600)
     await flushPromises()
-    expect(api.getWorkflowPreviewTest).toHaveBeenCalledWith(9, 7, 0)
+    expect(api.getWorkflowPreviewTest).toHaveBeenCalledWith(GRAPH, VIDEO_TEST, 0)
     expect(wrapper.text()).toContain('Done: 2 frames.')
     const range = wrapper.get('input[type="range"]')
     expect(range.attributes('max')).toBe('1')
@@ -123,7 +128,7 @@ describe('Stream: a camera', () => {
     mountPanel([...BASE_NODES, { id: 'snd', type: 'vision.sounds', data: {} }])
     await wrapper.get('#wft-tab-stream').trigger('click')
     await flushPromises()
-    expect(wrapper.get('#wft-source').element.value).toBe('3')
+    expect(wrapper.get('#wft-source').element.value).toBe(CAMERA)
     await startBtn().trigger('click')
     await flushPromises()
     expect(api.previewWorkflowStream).not.toHaveBeenCalled()
@@ -131,10 +136,10 @@ describe('Stream: a camera', () => {
     await wrapper.get('input[name="listen_consent"]').setValue(true)
     await startBtn().trigger('click')
     await flushPromises()
-    expect(api.previewWorkflowStream.mock.calls[0][1]).toMatchObject({ source: '3', listenConsent: true })
+    expect(api.previewWorkflowStream.mock.calls[0][1]).toMatchObject({ source: CAMERA, listenConsent: true })
     await wrapper.findAll('button').find((b) => b.text() === 'Stop').trigger('click')
     await flushPromises()
-    expect(api.stopWorkflowPreviewTest).toHaveBeenCalledWith(9, 8)
+    expect(api.stopWorkflowPreviewTest).toHaveBeenCalledWith(GRAPH, STREAM_TEST)
     expect(wrapper.text()).toContain('Stopped after 0 frames.')
   })
 })
@@ -155,7 +160,7 @@ describe('Webcam', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Cost so far: $0.001'))
     wrapper.unmount(); wrapper = null
     await flushPromises()
-    expect(api.closeWorkflowPreviewSession).toHaveBeenCalledWith(9, 's1')
+    expect(api.closeWorkflowPreviewSession).toHaveBeenCalledWith(GRAPH, 's1')
     expect(stopTrack).toHaveBeenCalled()
     delete navigator.mediaDevices
   })

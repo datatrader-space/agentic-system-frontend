@@ -222,7 +222,6 @@ function setTab(id) {
   router.replace({ query: { ...route.query, tab: id } })
 }
 
-const agentId = computed(() => route.params.agentId || '<AGENT_ID>')
 // The agent as the server returned it. The settings above write a new key straight onto this object,
 // so everything below is derived from it and the page follows without a refresh.
 const agent = ref(null)
@@ -241,8 +240,9 @@ const generatingKey = ref(false)
 const publicOrigin = window.location.origin
 const apiBase = (import.meta.env.VITE_PUBLIC_API_BASE || window.location.origin).replace(/\/+$/, '')
 
-// An outside caller names the agent by its UUID only (ADM-1458): every URL shown for one carries `public_id`.
-const agentUuid = computed(() => agent.value?.public_id || '<AGENT_UUID>')
+// An outside caller names the agent by its UUID only (ADM-1458): every URL shown for one carries its `id` (ADM-1452).
+const agentUuid = computed(() => agent.value?.id || '<AGENT_UUID>')
+
 const webhookUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/webhook/`)
 const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/chat-token/`)
 const resultUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/signals/<SIGNAL_ID>/`)
@@ -313,7 +313,7 @@ const curlWh = computed(() => `curl -X POST "${webhookUrl.value}" \\
   -H "Authorization: Bearer ${apiKey.value}" \\
   -H "Content-Type: application/json" \\
   -d '{"signal_type":"order.created","payload":{"order_id":987}}'
-# -> 202 { "signal_id": 123, "result_url": "/api/agents/${agentUuid.value}/signals/123/" }`)
+# -> 202 { "signal_id": "<SIGNAL_ID>", "result_url": "/api/agents/${agentUuid.value}/signals/<SIGNAL_ID>/" }`)
 
 const curlWhFlow = computed(() => `# Reuse the SAME flow_key every turn -> the agent keeps context.
 curl -X POST "${webhookUrl.value}" \\

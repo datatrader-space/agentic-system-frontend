@@ -11,17 +11,19 @@ vi.mock('../composables/useConfirm', () => ({ confirm: vi.fn() }))
 import api from '../services/api'
 import KnowledgeRag from './KnowledgeRag.vue'
 
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`   // a resource's UUID (ADM-1452)
+
 const website = {
-  id: 1, name: 'Docs site', kind: 'website', status: 'partial', root_url: 'https://ex.com',
+  id: id(1), name: 'Docs site', kind: 'website', status: 'partial', root_url: 'https://ex.com',
   chunk_count: 40, cost_usd: 0, assigned_agent_count: 0,
   discovered_count: 12, indexed_count: 9, failed_count: 3, error: '3 pages returned HTTP 403',
 }
 const file = {
-  id: 2, name: 'handbook.pdf', kind: 'file', status: 'failed', chunk_count: 0, cost_usd: 0,
+  id: id(2), name: 'handbook.pdf', kind: 'file', status: 'failed', chunk_count: 0, cost_usd: 0,
   assigned_agent_count: 0, error: 'PDF is password protected',
 }
 const healthy = {
-  id: 3, name: 'notes.txt', kind: 'file', status: 'ready', chunk_count: 4, cost_usd: 0,
+  id: id(3), name: 'notes.txt', kind: 'file', status: 'ready', chunk_count: 4, cost_usd: 0,
   assigned_agent_count: 1, error: '',
 }
 
@@ -92,9 +94,9 @@ describe('KnowledgeRag — load failures and scope switches', () => {
     await flushPromises()
     const conv = answers.find((a) => a.scope === 'conversation')
     const user = answers.find((a) => a.scope === 'user')
-    conv.resolve({ data: { resources: [{ ...healthy, id: 30, name: 'chat-upload.pdf' }] } })
+    conv.resolve({ data: { resources: [{ ...healthy, id: id(30), name: 'chat-upload.pdf' }] } })
     await flushPromises()
-    user.resolve({ data: { resources: [{ ...healthy, id: 31, name: 'my-own.pdf' }] } })
+    user.resolve({ data: { resources: [{ ...healthy, id: id(31), name: 'my-own.pdf' }] } })
     await flushPromises()
     expect(wrapper.text()).toContain('chat-upload.pdf')
     expect(wrapper.text()).not.toContain('my-own.pdf')

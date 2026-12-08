@@ -15,7 +15,10 @@ vi.mock('../../composables/useConfirm', () => ({ confirm, useConfirm: () => conf
 
 import AdminPartnerKeys from './AdminPartnerKeys.vue'
 
-const KEY = { id: 3, name: 'Kurumera', key_hint: '…ab12', revoked: false, request_count: 5, user_id: 213,
+const PARTNER_KEY = '00000000-0000-4000-8000-000000000003'
+const PARTNER = '00000000-0000-4000-8000-000000000213'
+
+const KEY = { id: PARTNER_KEY, name: 'Kurumera', key_hint: '…ab12', revoked: false, request_count: 5, user_id: PARTNER,
               user_label: 'waqar@example.test', is_partner_account: false, allowed_return_origins: [] }
 
 const mountPage = async (key = KEY) => {
@@ -46,7 +49,7 @@ describe('own sign-ins per agent', () => {
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(confirm.mock.calls[0][0].confirmText).toBe('Turn on')
-    expect(api.setPartnerAccountSwitch).toHaveBeenCalledWith(213, true)
+    expect(api.setPartnerAccountSwitch).toHaveBeenCalledWith(PARTNER, true)
     expect(notify.success).toHaveBeenCalled()
   })
 
@@ -66,7 +69,7 @@ describe('own sign-ins per agent', () => {
     await w.get('[role="switch"]').trigger('click')
     await flushPromises()
     expect(confirm.mock.calls[0][0].danger).toBe(true)
-    expect(api.setPartnerAccountSwitch).toHaveBeenCalledWith(213, false)
+    expect(api.setPartnerAccountSwitch).toHaveBeenCalledWith(PARTNER, false)
   })
 })
 
@@ -78,7 +81,7 @@ describe('return addresses', () => {
     await w.get('textarea').setValue(' https://*.kurumera.com \n\nhttps://shop.example.com\n')
     await button(w, 'Save addresses').trigger('click')
     await flushPromises()
-    expect(api.setPartnerReturnOrigins).toHaveBeenCalledWith(3, ['https://*.kurumera.com', 'https://shop.example.com'])
+    expect(api.setPartnerReturnOrigins).toHaveBeenCalledWith(PARTNER_KEY, ['https://*.kurumera.com', 'https://shop.example.com'])
     expect(w.find('[role="dialog"]').exists()).toBe(false)
   })
 

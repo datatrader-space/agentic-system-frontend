@@ -15,23 +15,29 @@ vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: v
 import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import ChatBranchBar from './ChatBranchBar.vue'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const CHAT_42 = '00000000-0000-4000-8000-000000000042'
+const CHAT_43 = '00000000-0000-4000-8000-000000000043'
+const CHAT_99 = '00000000-0000-4000-8000-000000000099'
+const DEPLOYMENT = '00000000-0000-4000-8000-000000000009'
 
 const row = (over = {}) => ({
-  chat_id: 42, chat_title: 'Add the cart', chat_exists: true, branch: 'lets-code/42', base: 'main', ahead: 2, behind: 0,
+  chat_id: CHAT_42, chat_title: 'Add the cart', chat_exists: true, branch: 'lets-code/42', base: 'main', ahead: 2, behind: 0,
   present: true, changes: 0, working: false, own_branch: true, on_remote: false, unpushed: 2, pull_request_url: '',
   preview: null, ...over,
 })
 const list = (items) => ({ data: { worktrees: items, count: items.length, into: 'main' } })
 
 async function mountBar(props = {}) {
-  const w = mount(ChatBranchBar, { props: { systemId: 5, repoId: 4, chatId: '42', ...props }, global: { stubs: { Icon: true } } })
+  const w = mount(ChatBranchBar, { props: { systemId: SYSTEM, repoId: REPO, chatId: CHAT_42, ...props }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.getChatWorktrees.mockResolvedValue(list([row(), row({ chat_id: 43, branch: 'lets-code/43' })]))
+  api.getChatWorktrees.mockResolvedValue(list([row(), row({ chat_id: CHAT_43, branch: 'lets-code/43' })]))
   api.getVercelConnection.mockResolvedValue({ data: { connected: false } })
 })
 
@@ -40,8 +46,8 @@ describe('ChatBranchBar', () => {
     const w = await mountBar()
     expect(w.find('.cbb-branch').text()).toBe('lets-code/42')
     expect(w.find('[data-test="cbb-facts"]').text()).toBe('2 commits · Not on GitHub yet')
-    expect(w.emitted('branch')[0][0]).toEqual({ chatId: '42', branch: 'lets-code/42' })
-    const none = await mountBar({ chatId: '99' })
+    expect(w.emitted('branch')[0][0]).toEqual({ chatId: CHAT_42, branch: 'lets-code/42' })
+    const none = await mountBar({ chatId: CHAT_99 })
     expect(none.find('[data-test="chat-branch-bar"]').exists()).toBe(false)
   })
 
@@ -51,9 +57,9 @@ describe('ChatBranchBar', () => {
     const w = await mountBar()
     await w.find('[data-test="cbb-open-pr"]').trigger('click')
     await flushPromises()
-    expect(api.post.mock.calls[0]).toEqual(['/systems/5/repositories/4/source-control/push/', {}, { params: { chat: 42 } }])
-    expect(api.post.mock.calls[1]).toEqual(['/systems/5/repositories/4/source-control/pull-request/',
-      { title: 'Add the cart', body: 'Opened from the Let\'s Code chat "Add the cart".' }, { params: { chat: 42 } }])
+    expect(api.post.mock.calls[0]).toEqual([`/systems/${SYSTEM}/repositories/${REPO}/source-control/push/`, {}, { params: { chat: CHAT_42 } }])
+    expect(api.post.mock.calls[1]).toEqual([`/systems/${SYSTEM}/repositories/${REPO}/source-control/pull-request/`,
+      { title: 'Add the cart', body: 'Opened from the Let\'s Code chat "Add the cart".' }, { params: { chat: CHAT_42 } }])
     expect(notify.success).toHaveBeenCalledWith('Opened a pull request from lets-code/42')
     expect(api.getChatWorktrees).toHaveBeenCalledTimes(2)              // read again after it opened
   })
@@ -65,7 +71,7 @@ describe('ChatBranchBar', () => {
     await w.find('[data-test="cbb-open-pr"]').trigger('click')
     await flushPromises()
     expect(api.post).toHaveBeenCalledTimes(1)
-    expect(api.post.mock.calls[0][0]).toBe('/systems/5/repositories/4/source-control/pull-request/')
+    expect(api.post.mock.calls[0][0]).toBe(`/systems/${SYSTEM}/repositories/${REPO}/source-control/pull-request/`)
   })
 
   it('cannot open a pull request with nothing committed, and says why', async () => {
@@ -88,21 +94,21 @@ describe('ChatBranchBar', () => {
     expect(push.attributes('aria-label')).toBe('Push 1 commit to the pull request')
     await push.trigger('click')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/systems/5/repositories/4/source-control/push/', {}, { params: { chat: 42 } })
+    expect(api.post).toHaveBeenCalledWith(`/systems/${SYSTEM}/repositories/${REPO}/source-control/push/`, {}, { params: { chat: CHAT_42 } })
   })
 
   it('offers a preview only with Vercel connected, deploys THIS chat’s copy, and links it when ready', async () => {
     let w = await mountBar()
     expect(w.find('[data-test="cbb-deploy-preview"]').exists()).toBe(false)
     api.getVercelConnection.mockResolvedValue({ data: { connected: true } })
-    api.post.mockResolvedValueOnce({ status: 202, data: { id: 9, state: 'PREPARING' } })
+    api.post.mockResolvedValueOnce({ status: 202, data: { id: DEPLOYMENT, state: 'PREPARING' } })
     w = await mountBar()
     const deploy = w.find('[data-test="cbb-deploy-preview"]')
     expect(deploy.attributes('aria-label')).toBe('Deploy a Vercel preview of lets-code/42')
     await deploy.trigger('click')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/lets-code/projects/4/vercel/deploy/', { target: 'preview', chat_id: 42 })
-    api.getChatWorktrees.mockResolvedValue(list([row({ preview: { id: 9, state: 'READY', url: 'https://x-git.vercel.app', active: false } })]))
+    expect(api.post).toHaveBeenCalledWith(`/lets-code/projects/${REPO}/vercel/deploy/`, { target: 'preview', chat_id: CHAT_42 })
+    api.getChatWorktrees.mockResolvedValue(list([row({ preview: { id: DEPLOYMENT, state: 'READY', url: 'https://x-git.vercel.app', active: false } })]))
     await w.setProps({ refreshKey: 1 })
     await flushPromises()
     expect(w.find('[data-test="cbb-preview-link"]').attributes('href')).toBe('https://x-git.vercel.app')

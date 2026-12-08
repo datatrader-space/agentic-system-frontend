@@ -5,6 +5,9 @@ import {
   EXAMPLE_GROUPS, copiedMessage, copyErrorText, filterExamples, frameFirst, groupExamples, openCopiedExample, orderedNodes, previewSteps, requiresList, roleLabel,
   stepsSentence, toSetRows,
 } from './workflowExamples'
+// The workflows made are named by their UUIDs (ADM-1452).
+const FIRST = '00000000-0000-4000-8000-000000000001'
+const SECOND = '00000000-0000-4000-8000-000000000002'
 
 const ex = (key, group) => ({ key, name: key, group, requires: {}, workflows: [] })
 
@@ -84,11 +87,11 @@ describe('the preview', () => {
 
 describe('copiedMessage', () => {
   it('names one workflow', () => {
-    expect(copiedMessage({ name: 'Detect and draw' }, [{ id: 1, name: 'Detect and draw' }]))
+    expect(copiedMessage({ name: 'Detect and draw' }, [{ id: FIRST, name: 'Detect and draw' }]))
       .toBe('Made 1 workflow from the example “Detect and draw”: “Detect and draw”. Set what it asks for, then publish it.')
   })
   it('names both, says the first is open and the second is in the Workflows list', () => {
-    const m = copiedMessage({ name: 'Restricted area' }, [{ id: 1, name: 'Restricted area - intrusion' }, { id: 2, name: 'Intrusion - verify and alert' }])
+    const m = copiedMessage({ name: 'Restricted area' }, [{ id: FIRST, name: 'Restricted area - intrusion' }, { id: SECOND, name: 'Intrusion - verify and alert' }])
     expect(m).toContain('Made 2 workflows from the example “Restricted area”')
     expect(m).toContain('“Restricted area - intrusion” is open now')
     expect(m).toContain('“Intrusion - verify and alert” is in your Workflows list')

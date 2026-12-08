@@ -10,6 +10,7 @@ import { certificateRows, pinsServerCertificate } from './databaseConnectionForm
 import api from '@/services/api'
 import { confirm } from '@/composables/useConfirm'
 import { notify } from '@/composables/useNotify'
+const CONNECTION = '00000000-0000-4000-8000-000000000005'
 
 vi.mock('@/services/api', () => ({
   default: {
@@ -47,8 +48,8 @@ describe('the certificate helpers', () => {
 
 describe('the certificate card', () => {
   it('shows the fingerprint and what trusting accepts, asks first, and sends the shown fingerprint', async () => {
-    api.trustDatabaseCertificate.mockResolvedValue({ data: { connection: { id: 5, has_trusted_certificate: true } } })
-    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: 5, name: 'Rfam', certificate: CERT }, attachTo: document.body })
+    api.trustDatabaseCertificate.mockResolvedValue({ data: { connection: { id: CONNECTION, has_trusted_certificate: true } } })
+    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: CONNECTION, name: 'Rfam', certificate: CERT }, attachTo: document.body })
     const text = wrapper.text()
     expect(text).toContain('AADML does not trust this server\'s certificate.')
     expect(text).toContain(FP_ROOT)
@@ -59,13 +60,13 @@ describe('the certificate card', () => {
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(confirm.mock.calls[0][0].message).toContain(FP_ROOT)
-    expect(api.trustDatabaseCertificate).toHaveBeenCalledWith(5, FP_ROOT)
-    expect(wrapper.emitted('trusted')[0][0]).toEqual({ id: 5, has_trusted_certificate: true })
+    expect(api.trustDatabaseCertificate).toHaveBeenCalledWith(CONNECTION, FP_ROOT)
+    expect(wrapper.emitted('trusted')[0][0]).toEqual({ id: CONNECTION, has_trusted_certificate: true })
   })
 
   it('trusts nothing when the person cancels', async () => {
     confirm.mockResolvedValueOnce(false)
-    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: 5, certificate: CERT } })
+    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: CONNECTION, certificate: CERT } })
     await wrapper.find('.tp-btn--primary').trigger('click')
     await flushPromises()
     expect(api.trustDatabaseCertificate).not.toHaveBeenCalled()
@@ -74,7 +75,7 @@ describe('the certificate card', () => {
   it('reports a certificate that changed since it was shown, and trusts nothing', async () => {
     const now = { ...CERT, fingerprint: 'CC:DD' }
     api.trustDatabaseCertificate.mockRejectedValue({ response: { status: 409, data: { error: 'The server now shows a different certificate', code: 'certificate_changed', certificate: now } } })
-    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: 5, certificate: CERT } })
+    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: CONNECTION, certificate: CERT } })
     await wrapper.find('.tp-btn--primary').trigger('click')
     await flushPromises()
     expect(wrapper.emitted('changed')[0][0]).toEqual(now)
@@ -84,14 +85,14 @@ describe('the certificate card', () => {
 
   it('gives the reason and no button when the certificate cannot be pinned', () => {
     const cert = { ...CERT, pinnable: false, fingerprint: null, pin: null, reason: 'Paste that authority\'s certificate in CA certificate instead.' }
-    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: 5, certificate: cert } })
+    wrapper = mount(DatabaseCertificateOffer, { props: { connectionId: CONNECTION, certificate: cert } })
     expect(wrapper.text()).toContain('Paste that authority')
     expect(wrapper.find('.tp-btn--primary').exists()).toBe(false)
   })
 })
 
 describe('the Databases list', () => {
-  const MINE = { id: 5, name: 'Rfam', engine: 'mysql', engine_label: 'MySQL / MariaDB', access: 'read_only', encryption: 'verified', has_ca_certificate: false, has_trusted_certificate: false, mine: true, can_manage: true, last_test: null }
+  const MINE = { id: CONNECTION, name: 'Rfam', engine: 'mysql', engine_label: 'MySQL / MariaDB', access: 'read_only', encryption: 'verified', has_ca_certificate: false, has_trusted_certificate: false, mine: true, can_manage: true, last_test: null }
   beforeEach(() => { api.getDatabaseConnections.mockResolvedValue({ data: { connections: [MINE] } }) })
 
   it('shows the card after a failed test, and after trusting tests again and says so on the chip', async () => {

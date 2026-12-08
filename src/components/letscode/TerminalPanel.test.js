@@ -67,6 +67,8 @@ import { terminalShortcut } from './terminalKeys'
 import ProjectTerminal from './ProjectTerminal.vue'
 import TerminalPanel from './TerminalPanel.vue'
 import BottomPanel from './BottomPanel.vue'
+const REPO = '00000000-0000-4000-8000-000000000016'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000017'
 
 const status = (state, extra = {}) => ({ data: JSON.stringify({ type: 'status', state, ...extra }) })
 
@@ -74,14 +76,14 @@ beforeEach(() => { terms.length = 0; searches.length = 0; sockets.length = 0; lo
 
 describe('ProjectTerminal: the person\'s shell', () => {
   async function shell() {
-    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: 16, n: 2 }, global: { stubs: { Icon: true } } })
+    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: REPO, n: 2 }, global: { stubs: { Icon: true } } })
     await flushPromises()
     return { w, term: terms[terms.length - 1], sock: sockets[sockets.length - 1] }
   }
 
   it('connects to AADML for this project and terminal number, never to the sandbox', async () => {
     const { w, sock } = await shell()
-    expect(sock.url).toMatch(/^wss?:\/\/[^/]+\/ws\/lets-code\/16\/terminal\/2\/$/)
+    expect(sock.url).toMatch(new RegExp(`^wss?://[^/]+/ws/lets-code/${REPO}/terminal/2/$`))
     w.unmount()
   })
 
@@ -150,7 +152,7 @@ describe('ProjectTerminal: the person\'s shell', () => {
 describe('ProjectTerminal: the Coding Agent\'s commands', () => {
   it('each command shows with its output and how it ended, read-only, and never opens a socket', async () => {
     const entries = [{ command: 'npm test', output: 'ok\n2 passed', ok: true, exit_code: 0, elapsed_s: 3.1 }]
-    const w = mount(ProjectTerminal, { props: { mode: 'agent', repoId: 16, entries }, global: { stubs: { Icon: true } } })
+    const w = mount(ProjectTerminal, { props: { mode: 'agent', repoId: REPO, entries }, global: { stubs: { Icon: true } } })
     await flushPromises()
     const term = terms[0]
     expect(term.opts.disableStdin).toBe(true)
@@ -169,7 +171,7 @@ describe('ProjectTerminal: the Coding Agent\'s commands', () => {
 
 describe('TerminalPanel', () => {
   it('opens a bash terminal when the project is ready, adds up to the server\'s limit, and ends one with its close button', async () => {
-    const w = mount(TerminalPanel, { props: { repoId: 16, ready: true }, global: { stubs: { Icon: true } } })
+    const w = mount(TerminalPanel, { props: { repoId: REPO, ready: true }, global: { stubs: { Icon: true } } })
     await flushPromises()
     expect(w.findAll('.tp-name').map(n => n.text())).toEqual(['bash'])
     sockets.find(s => s.url && s.url.includes('/terminal/1/')).handlers.onMessage(status('connected', { max_terminals: 3 }))
@@ -194,7 +196,7 @@ describe('TerminalPanel', () => {
     const opts = { global: { stubs: { Icon: true, ProjectTerminal: Stub } } }
     const shellsOf = (w) => w.findAllComponents(Stub).filter(c => c.props('mode') === 'shell').map(c => c.props('n')).sort()
 
-    const first = mount(TerminalPanel, { props: { repoId: 16, ready: true }, ...opts })
+    const first = mount(TerminalPanel, { props: { repoId: REPO, ready: true }, ...opts })
     await flushPromises()
     await first.find('.tp-add').trigger('click')
     await first.find('.tp-add').trigger('click')
@@ -203,28 +205,28 @@ describe('TerminalPanel', () => {
     expect(shellsOf(first)).toEqual([2, 3])
     first.unmount()
 
-    const again = mount(TerminalPanel, { props: { repoId: 16, ready: true }, ...opts })
+    const again = mount(TerminalPanel, { props: { repoId: REPO, ready: true }, ...opts })
     await flushPromises()
     expect(shellsOf(again)).toEqual([2, 3])
     again.unmount()
 
-    const other = mount(TerminalPanel, { props: { repoId: 17, ready: true }, ...opts })
+    const other = mount(TerminalPanel, { props: { repoId: OTHER_REPO, ready: true }, ...opts })
     await flushPromises()
     expect(shellsOf(other)).toEqual([1])                          // another project: its own terminals
     other.unmount()
   })
 
   it('a broken or blocked store still opens Terminal 1', async () => {
-    localStorage.setItem('lets-code:terminals:16', 'not json')
+    localStorage.setItem(`lets-code:terminals:${REPO}`, 'not json')
     const Stub = { name: 'ProjectTerminal', props: ['mode', 'repoId', 'n', 'active', 'entries'], template: '<div />' }
-    const w = mount(TerminalPanel, { props: { repoId: 16, ready: true }, global: { stubs: { Icon: true, ProjectTerminal: Stub } } })
+    const w = mount(TerminalPanel, { props: { repoId: REPO, ready: true }, global: { stubs: { Icon: true, ProjectTerminal: Stub } } })
     await flushPromises()
     expect(w.findAllComponents(Stub).filter(c => c.props('mode') === 'shell').map(c => c.props('n'))).toEqual([1])
     w.unmount()
   })
 
   it('a project that is not ready opens no shell', async () => {
-    const w = mount(TerminalPanel, { props: { repoId: 16, ready: false }, global: { stubs: { Icon: true } } })
+    const w = mount(TerminalPanel, { props: { repoId: REPO, ready: false }, global: { stubs: { Icon: true } } })
     await flushPromises()
     expect(sockets.filter(s => s.url)).toHaveLength(0)
     expect(w.text()).toContain('opens when the project is ready')
@@ -234,7 +236,7 @@ describe('TerminalPanel', () => {
 
 describe('BottomPanel: the Terminal tab', () => {
   it('sits beside Log and Activity, is built on first open and kept when switching back', async () => {
-    const w = mount(BottomPanel, { props: { repoId: 16, ready: true }, global: { stubs: { Icon: true, TerminalPanel: { template: '<div class="tp-stub" />' } } } })
+    const w = mount(BottomPanel, { props: { repoId: REPO, ready: true }, global: { stubs: { Icon: true, TerminalPanel: { template: '<div class="tp-stub" />' } } } })
     expect(w.findAll('.bp-tab').map(t => t.text())).toEqual(['Log', 'Activity', 'Terminal', 'Preview'])   // Preview: ADM-1205 phase D
     expect(w.find('.tp-stub').exists()).toBe(false)
     await w.findAll('.bp-tab')[2].trigger('click')
@@ -253,7 +255,7 @@ describe('BottomPanel: the Terminal tab', () => {
 
 // ── ADM-1325: the limit from the server, split panes, Ctrl+` and Ctrl+Shift+` ───────────────────────────────────
 const panelOf = async (props = {}) => {
-  const w = mount(TerminalPanel, { attachTo: document.body, props: { repoId: 16, ready: true, ...props }, global: { stubs: { Icon: true } } })
+  const w = mount(TerminalPanel, { attachTo: document.body, props: { repoId: REPO, ready: true, ...props }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -289,7 +291,7 @@ describe('ADM-1325: how many terminals', () => {
   })
 
   it('a terminal reports the limit from any status, and the server\'s refusal of the eleventh is shown in its words', async () => {
-    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: 16, n: 11 }, global: { stubs: { Icon: true } } })
+    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: REPO, n: 11 }, global: { stubs: { Icon: true } } })
     await flushPromises()
     const sock = sockets[sockets.length - 1]
     sock.handlers.onMessage(status('error', { max_terminals: 10, error: LIMIT_TEXT }))
@@ -303,7 +305,7 @@ describe('ADM-1325: how many terminals', () => {
   })
 
   it('a list kept with numbers above three reopens all of them', async () => {
-    localStorage.setItem('lets-code:terminals:16', JSON.stringify([{ n: 7, shell: 'zsh' }, { n: 4, shell: 'bash' }, { n: 0 }, { n: 'x' }]))
+    localStorage.setItem(`lets-code:terminals:${REPO}`, JSON.stringify([{ n: 7, shell: 'zsh' }, { n: 4, shell: 'bash' }, { n: 0 }, { n: 'x' }]))
     const w = await panelOf()
     expect(w.findAllComponents(ProjectTerminal).filter(c => c.props('mode') === 'shell').map(c => c.props('n'))).toEqual([4, 7])
   })
@@ -343,7 +345,7 @@ describe('ADM-1325: split', () => {
   })
 
   it('a split starts the same shell as the one it is beside, and is never offered on the Coding Agent\'s tab', async () => {
-    localStorage.setItem('lets-code:terminals:16', JSON.stringify([{ n: 1, shell: 'zsh' }]))
+    localStorage.setItem(`lets-code:terminals:${REPO}`, JSON.stringify([{ n: 1, shell: 'zsh' }]))
     const w = await panelOf()
     await splitBtn(w).trigger('click')
     await flushPromises()
@@ -373,7 +375,7 @@ describe('ADM-1325: split', () => {
     await again.findAll('.tp-tab')[1].trigger('click')
     expect(shown(again)).toEqual([1, 2])
     again.unmount()
-    const other = await panelOf({ repoId: 17 })
+    const other = await panelOf({ repoId: OTHER_REPO })
     expect(other.find('.tp-body').classes()).not.toContain('split')
   })
 
@@ -392,7 +394,7 @@ describe('ADM-1325: Ctrl+` and Ctrl+Shift+`', () => {
     return e
   }
   const Stub = { name: 'TerminalPanel', template: '<div class="tp-stub" />', methods: { addShell: vi.fn(), focus: vi.fn() } }
-  const bottom = (props = {}) => mount(BottomPanel, { attachTo: document.body, props: { repoId: 16, ready: true, ...props }, global: { stubs: { Icon: true, TerminalPanel: Stub } } })
+  const bottom = (props = {}) => mount(BottomPanel, { attachTo: document.body, props: { repoId: REPO, ready: true, ...props }, global: { stubs: { Icon: true, TerminalPanel: Stub } } })
 
   it('which keys they are: by the key\'s place, Shift for a new shell, never with Alt or without Ctrl', () => {
     expect(terminalShortcut({ ctrlKey: true, code: 'Backquote', key: '`' })).toBe('toggle')
@@ -454,7 +456,7 @@ describe('ADM-1325: Ctrl+` and Ctrl+Shift+`', () => {
   })
 
   it('inside a terminal only these two leave the shell; every other Ctrl key still reaches it', async () => {
-    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: 16, n: 1 }, global: { stubs: { Icon: true } } })
+    const w = mount(ProjectTerminal, { props: { mode: 'shell', repoId: REPO, n: 1 }, global: { stubs: { Icon: true } } })
     await flushPromises()
     const term = terms[terms.length - 1]
     const ev = (extra) => ({ type: 'keydown', key: '`', code: 'Backquote', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, preventDefault: vi.fn(), ...extra })

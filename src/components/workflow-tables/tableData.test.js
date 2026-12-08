@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import {
   apiErrorText, columnKeyProblem, csvErrorLines, displayCell, editText, formatBytes, formatUsd, keyFromLabel, parseCell, rowChanges, usageLevel,
 } from './tableData'
+// A row is named by its UUID (ADM-1452).
+const ROW = '00000000-0000-4000-8000-000000000001'
 
 describe('column keys', () => {
   it.each([
@@ -62,7 +64,7 @@ describe('rowChanges', () => {
   const columns = [{ key: 'email', type: 'text', required: true }, { key: 'age', type: 'number' }, { key: 'tags', type: 'json' }]
 
   it('sends only the changed values, and null for a cleared one', () => {
-    const row = { id: 1, email: 'a@x.com', age: 30, tags: ['a'] }
+    const row = { id: ROW, email: 'a@x.com', age: 30, tags: ['a'] }
     const texts = { email: 'a@x.com', age: '', tags: '["a"]' }
     expect(rowChanges(columns, row, texts)).toEqual({ values: { age: null }, errors: {} })
   })

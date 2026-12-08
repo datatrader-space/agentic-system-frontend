@@ -30,6 +30,8 @@ import { confirm } from '@/composables/useConfirm'
 import { projectCache } from '@/services/projectCache'
 import { _reloadEditorSettings } from '@/composables/useEditorSettings'
 import { LANGUAGE_SERVERS } from '@/stores/useLanguageServers'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const SHA1 = '1'.repeat(64)
 const SHA2 = '2'.repeat(64)
@@ -44,7 +46,7 @@ async function editorOn(path, selection) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: {
       stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } },
       provide: { [LANGUAGE_SERVERS]: { bind: vi.fn(() => () => {}), canFormat: () => false } },
@@ -91,7 +93,7 @@ describe('CodeBrowser: inline edit (ADM-1315)', () => {
       price_usd: 0.0024 } })
     await st.sendInlineEdit('Use const')
     const [sys, repo, body] = api.inlineEditSelection.mock.calls[0]
-    expect([sys, repo]).toEqual([5, 4])
+    expect([sys, repo]).toEqual([SYSTEM, REPO])
     expect(body).toMatchObject({ path: 'src/app.ts', start_line: 3, end_line: 4, text: 'let a = 1\nlet b = 2',
       instruction: 'Use const', before: 'import x from "x"\n\n' })
     expect(st.inlineEdit.state).toBe('ready')
@@ -101,7 +103,7 @@ describe('CodeBrowser: inline edit (ADM-1315)', () => {
     await st.acceptInlineEdit()
     await flushPromises()
     const saved = 'import x from "x"\n\nconst a = 1\nconst b = 2\nexport { a, b }\n'
-    expect(lastSave()).toEqual([5, 4, 'src/app.ts', saved, SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'src/app.ts', saved, SHA1])
     expect(tab).toMatchObject({ content: saved, original: saved, diskSha: SHA2 })
     expect(st.inlineEdit).toBeNull()
     expect(ed.zones.size).toBe(0)

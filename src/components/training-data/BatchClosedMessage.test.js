@@ -4,11 +4,13 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import ProjectStudio from '../../../training-data/src/components/ProjectStudio.vue';
+const PROJECT = '00000000-0000-4000-8000-000000000001';
+const LABELLER = '00000000-0000-4000-8001-000000000002';
 
 const STUBS = { UiDialog: { props: ['open', 'title'], template: '<div v-if="open" class="stub-dialog"><slot/></div>' }, RoomArt: true,
   AnnotationJob: true, AnnotationEditor: true };
 const row = state => ({ number: 3, code: 'BABC12', name: 'Batch 3', given_name: 'Batch 3', state, state_label: state === 'sent' ? 'With the labeller' : 'Rejected',
-  column: state === 'sent' ? 'Annotating' : 'Rejected', labeller: { id: 2, name: 'Sajid' }, second_labeller: null, instructions: '',
+  column: state === 'sent' ? 'Annotating' : 'Rejected', labeller: { id: LABELLER, name: 'Sajid' }, second_labeller: null, instructions: '',
   total: state === 'sent' ? 1 : 0, done: 0, mine: true, agreement: null, agreement_mask_iou: null, agreement_photos: 0 });
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -25,7 +27,7 @@ it('the batch closed by its last Send to Unannotated: back on the board, told wh
     if (path.includes('/classes/')) return answer({ classes: [], can_change: false, locked: false });
     return answer({});
   }));
-  const w = mount(ProjectStudio, { props: { page: 'annotate', project: { ref: '~1', id: 1 }, openAssignment: 3 }, global: { stubs: STUBS } });
+  const w = mount(ProjectStudio, { props: { page: 'annotate', project: { ref: PROJECT, id: PROJECT }, openAssignment: 3 }, global: { stubs: STUBS } });
   await flushPromises();
   w.findComponent({ name: 'AnnotationJob' }).vm.$emit('edit');
   await flushPromises();
@@ -48,7 +50,7 @@ it('an ordinary close of the editor says nothing about a closed batch', async ()
     if (path.includes('/classes/')) return answer({ classes: [], can_change: false, locked: false });
     return answer({});
   }));
-  const w = mount(ProjectStudio, { props: { page: 'annotate', project: { ref: '~1', id: 1 }, openAssignment: 3 }, global: { stubs: STUBS } });
+  const w = mount(ProjectStudio, { props: { page: 'annotate', project: { ref: PROJECT, id: PROJECT }, openAssignment: 3 }, global: { stubs: STUBS } });
   await flushPromises();
   w.findComponent({ name: 'AnnotationJob' }).vm.$emit('edit');
   await flushPromises();

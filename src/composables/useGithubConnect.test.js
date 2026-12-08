@@ -14,11 +14,16 @@ vi.mock('@/composables/useOAuthPopup', () => ({
 
 import { connectGithubService, disconnectGithubService, findGithubService, githubConnectionStatus } from './useGithubConnect'
 
+// Object ids are UUIDs (ADM-1452); the old number is kept as the last digits.
+const MCP_GITHUB = '00000000-0000-4000-8000-000000000003'
+const SERVICE_GITHUB_CUSTOM = '00000000-0000-4000-8001-000000000040'
+const SERVICE_GITHUB = '00000000-0000-4000-8001-000000000021'
+const SERVICE_NOTION = '00000000-0000-4000-8001-000000000009'
 const rows = [
-  { kind: 'mcp', id: 3, slug: 'github' },
-  { kind: 'service', id: 40, slug: 'github', is_builtin: false },
-  { kind: 'service', id: 21, slug: 'github', is_builtin: true },
-  { kind: 'service', id: 9, slug: 'notion', is_builtin: true },
+  { kind: 'mcp', id: MCP_GITHUB, slug: 'github' },
+  { kind: 'service', id: SERVICE_GITHUB_CUSTOM, slug: 'github', is_builtin: false },
+  { kind: 'service', id: SERVICE_GITHUB, slug: 'github', is_builtin: true },
+  { kind: 'service', id: SERVICE_NOTION, slug: 'notion', is_builtin: true },
 ]
 const apiWith = (list) => ({
   getConnectors: vi.fn(async () => ({ data: { connectors: list } })),
@@ -33,16 +38,16 @@ describe('connectGithubService', () => {
   it('starts the built-in GitHub service sign-in and checks that service, never the old provider flow', async () => {
     const api = apiWith(rows)
     await expect(connectGithubService(api)).resolves.toBe(true)
-    expect(api.startOAuth).toHaveBeenCalledWith(21)
-    expect(popup.url).toContain('s=21')
+    expect(api.startOAuth).toHaveBeenCalledWith(SERVICE_GITHUB)
+    expect(popup.url).toContain(`s=${SERVICE_GITHUB}`)
     expect(popup.opts.messageTypes).toEqual(['oauth_result'])
     expect(popup.verified).toBe(true)
-    expect(api.getOAuthStatus).toHaveBeenCalledWith(21)
+    expect(api.getOAuthStatus).toHaveBeenCalledWith(SERVICE_GITHUB)
     expect(api.startConnection).not.toHaveBeenCalled()
   })
 
   it('says GitHub is not set up when there is no GitHub service, and starts nothing', async () => {
-    const api = apiWith([{ kind: 'service', id: 9, slug: 'notion' }])
+    const api = apiWith([{ kind: 'service', id: SERVICE_NOTION, slug: 'notion' }])
     await expect(connectGithubService(api)).rejects.toThrow('GitHub is not set up on this platform')
     expect(api.startOAuth).not.toHaveBeenCalled()
     expect(api.startConnection).not.toHaveBeenCalled()
@@ -58,7 +63,7 @@ describe('connectGithubService', () => {
   it('Switch account asks GitHub for its account picker; a plain connect does not', async () => {
     await connectGithubService(apiWith(rows), { switchAccount: true })
     expect(new URL(popup.url).searchParams.get('prompt')).toBe('select_account')
-    expect(new URL(popup.url).searchParams.get('s')).toBe('21')
+    expect(new URL(popup.url).searchParams.get('s')).toBe(SERVICE_GITHUB)
     await connectGithubService(apiWith(rows))
     expect(new URL(popup.url).searchParams.get('prompt')).toBeNull()
   })
@@ -66,7 +71,7 @@ describe('connectGithubService', () => {
   it('Disconnect removes the GitHub service credential, as the Connectors page does', async () => {
     const api = { ...apiWith(rows), disconnectOAuth: vi.fn(async () => ({ data: { disconnected: true } })) }
     await disconnectGithubService(api)
-    expect(api.disconnectOAuth).toHaveBeenCalledWith(21)
+    expect(api.disconnectOAuth).toHaveBeenCalledWith(SERVICE_GITHUB)
     const failing = { ...apiWith(rows), disconnectOAuth: vi.fn(async () => { throw { response: { data: { error: 'Service not found' } } } }) }
     await expect(disconnectGithubService(failing)).rejects.toThrow('Service not found')
     await expect(disconnectGithubService(apiWith([]))).rejects.toThrow('GitHub is not set up')
@@ -74,7 +79,7 @@ describe('connectGithubService', () => {
 
   it('finds the service in a plain list too', async () => {
     const api = { getConnectors: vi.fn(async () => ({ data: rows })) }
-    expect((await findGithubService(api)).id).toBe(21)
+    expect((await findGithubService(api)).id).toBe(SERVICE_GITHUB)
   })
 })
 

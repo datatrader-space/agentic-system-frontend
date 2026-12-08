@@ -10,6 +10,8 @@ vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: v
 import api from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import MergeEditor from './MergeEditor.vue'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const Diff = { props: ['value', 'original'], template: '<div class="diff-stub">{{ original }}|{{ value }}</div>' }
 const Editor = { props: ['value'], emits: ['change', 'editorDidMount'], template: '<textarea class="result-stub" :value="value" @input="$emit(\'change\', $event.target.value)" />' }
@@ -17,7 +19,7 @@ const RESULT = 'top\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\nmiddle\
 
 const mountEditor = async () => {
   const w = mount(MergeEditor, {
-    props: { systemId: 5, repoId: 4, path: 'app.py', editor: Editor, diffEditor: Diff },
+    props: { systemId: SYSTEM, repoId: REPO, path: 'app.py', editor: Editor, diffEditor: Diff },
     global: { stubs: { Icon: true } },
   })
   await flushPromises()
@@ -32,7 +34,7 @@ beforeEach(() => {
 describe('MergeEditor', () => {
   it('compares yours and theirs, or either with the base', async () => {
     const w = await mountEditor()
-    expect(api.getMergeSides).toHaveBeenCalledWith(5, 4, 'app.py')
+    expect(api.getMergeSides).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py')
     expect(w.find('.diff-stub').element.textContent).toBe('mine\n|theirs\n')
     await w.find('#mrg-compare').setValue('base-theirs')
     expect(w.find('.diff-stub').element.textContent).toBe('base\n|theirs\n')
@@ -52,7 +54,7 @@ describe('MergeEditor', () => {
     expect(resolve().attributes('disabled')).toBeUndefined()
     await resolve().trigger('click')
     await flushPromises()
-    expect(api.resolveWithContent).toHaveBeenCalledWith(5, 4, 'app.py', 'top\ntheirs\nmiddle\nm2\nt2\n')
+    expect(api.resolveWithContent).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py', 'top\ntheirs\nmiddle\nm2\nt2\n')
     expect(w.emitted('resolved')[0][0].path).toBe('app.py')
     expect(notify.success).toHaveBeenCalledWith('app.py is resolved')
   })
@@ -64,7 +66,7 @@ describe('MergeEditor', () => {
     expect(w.find('.mrg-count').text()).toBe('No conflicts left')
     await w.findAll('.mrg-btn.primary')[0].trigger('click')
     await flushPromises()
-    expect(api.resolveWithContent).toHaveBeenCalledWith(5, 4, 'app.py', 'written by hand\n')
+    expect(api.resolveWithContent).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py', 'written by hand\n')
     expect(notify.error).toHaveBeenCalledWith('app.py still has conflict markers.')
     expect(w.emitted('resolved')).toBeUndefined()
   })

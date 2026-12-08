@@ -7,6 +7,7 @@ import { provideStudioTemplates } from '../../composables/useStudioTemplates'
 import { studioLooks } from '../../services/studioLooks'
 // The Image page's looks are served by the Recipe API (F-D4): a copy of what it serves.
 import SERVED from '../../services/__fixtures__/studioPresets.json'
+const TEMPLATE = '00000000-0000-4000-8000-000000000012'
 
 describe('Every approved look is editable before it reaches the Agent', () => {
   it.each([...SERVED.filter(look => look.clientOnly), ...studioLooks])('$id exposes its real variables and applies visible text without submitting', async look => {
@@ -42,7 +43,7 @@ describe('Save as my template', () => {
   beforeEach(() => { api.get.mockReset().mockResolvedValue({ data: { templates: [] } }); api.post.mockReset() })
   it('asks for a name in the page and saves the page, the look, the edited prompt, its texts and the page settings', async () => {
     const prompt = vi.spyOn(window, 'prompt')
-    api.post.mockImplementation((_, body) => Promise.resolve({ data: { ...body, id: 12 } }))
+    api.post.mockImplementation((_, body) => Promise.resolve({ data: { ...body, id: TEMPLATE } }))
     const look = SERVED.find(item => item.id === 'image-look-1')
     const w = withTemplates({ look, settings: { aspect_ratio: '3:4', n: 2, resolution: '' } }); await flushPromises()
     await w.findAll('.sld-fields input')[0].setValue('My teapot')

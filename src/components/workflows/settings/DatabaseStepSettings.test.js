@@ -12,14 +12,20 @@ import api from '@/services/api'
 
 vi.mock('@/services/api', () => ({ default: { getDatabaseConnections: vi.fn(), getDatabaseConnectionSchema: vi.fn() } }))
 
+// The ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const ORDERS = '00000000-0000-4000-8000-000000000001'
+const SHOP = '00000000-0000-4000-8000-000000000002'
+const CACHE = '00000000-0000-4000-8000-000000000003'
+const WS = '00000000-0000-4000-8000-000000000005'
+
 const CONNECTIONS = [
-  { id: 1, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', last_test: { at: '2026-11-25T08:00:00Z', ok: true } },
-  { id: 2, name: 'Shop', engine: 'mysql', engine_label: 'MySQL', access: 'read_write', last_test: null },
-  { id: 3, name: 'Cache', engine: 'redis', engine_label: 'Redis', access: 'read_only' },
+  { id: ORDERS, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', last_test: { at: '2026-11-25T08:00:00Z', ok: true } },
+  { id: SHOP, name: 'Shop', engine: 'mysql', engine_label: 'MySQL', access: 'read_write', last_test: null },
+  { id: CACHE, name: 'Cache', engine: 'redis', engine_label: 'Redis', access: 'read_only' },
 ]
 const SCHEMA = {
-  1: [{ name: 'public.orders', schema: 'public', table: 'orders', kind: 'table', columns: [{ name: 'id', type: 'integer' }, { name: 'status', type: 'text' }] }],
-  2: [{ name: 'customers', schema: '', table: 'customers', kind: 'table', columns: [{ name: 'email', type: 'varchar' }] }],
+  [ORDERS]: [{ name: 'public.orders', schema: 'public', table: 'orders', kind: 'table', columns: [{ name: 'id', type: 'integer' }, { name: 'status', type: 'text' }] }],
+  [SHOP]: [{ name: 'customers', schema: '', table: 'customers', kind: 'table', columns: [{ name: 'email', type: 'varchar' }] }],
 }
 
 let wrapper
@@ -32,7 +38,7 @@ afterEach(() => { wrapper?.unmount(); wrapper = null; vi.clearAllMocks() })
 
 async function mountStep(type, data) {
   const ctx = editorHarness({ nodeId: 's1', nodes: [{ id: 's1', type, position: { x: 0, y: 0 }, data }], edges: [], render: () => h(DatabaseStepSettings) })
-  ctx.doc.meta.workspace = 5
+  ctx.doc.meta.workspace = WS
   wrapper = mount(ctx.Host, { attachTo: document.body, global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
   await flushPromises()
   return ctx
@@ -43,7 +49,7 @@ const selectWith = (text) => wrapper.findAll('select').find((s) => s.findAll('op
 describe('DatabaseStepSettings (ADM-1363)', () => {
   it('offers only the SQL connections, with their access, from the workflow\'s workspace', async () => {
     await mountStep('data.sql', { connection: '', operation: 'select', table: '' })
-    expect(api.getDatabaseConnections).toHaveBeenCalledWith({ workspace: 5 })
+    expect(api.getDatabaseConnections).toHaveBeenCalledWith({ workspace: WS })
     const conn = selectWith('Orders')
     const labels = conn.findAll('option').map((o) => o.text())
     expect(labels).toContain('Orders (PostgreSQL, read only)')
@@ -52,17 +58,17 @@ describe('DatabaseStepSettings (ADM-1363)', () => {
   })
 
   it('flags a write on a Read only connection, never a read', async () => {
-    await mountStep('data.sql', { connection: 1, operation: 'select', table: 'public.orders' })
+    await mountStep('data.sql', { connection: ORDERS, operation: 'select', table: 'public.orders' })
     expect(wrapper.text()).toContain('Read only')
     expect(wrapper.text()).not.toContain('refused by the database. Choose')
     wrapper.unmount()
-    await mountStep('data.sql', { connection: 1, operation: 'insert', table: 'public.orders', values: [] })
+    await mountStep('data.sql', { connection: ORDERS, operation: 'insert', table: 'public.orders', values: [] })
     expect(wrapper.text()).toContain('This connection is Read only, so this operation is refused by the database')
   })
 
   it('tables and columns come from the schema; a new connection clears them in one entry', async () => {
-    const ctx = await mountStep('data.sql', { connection: 1, operation: 'select', table: 'public.orders', columns: 'status', filters: [] })
-    expect(api.getDatabaseConnectionSchema).toHaveBeenCalledWith(1, { fresh: false })
+    const ctx = await mountStep('data.sql', { connection: ORDERS, operation: 'select', table: 'public.orders', columns: 'status', filters: [] })
+    expect(api.getDatabaseConnectionSchema).toHaveBeenCalledWith(ORDERS, { fresh: false })
     expect(selectWith('public.orders')).toBeTruthy()
     const chips = wrapper.findAll('.wcp-chip').map((c) => c.text())
     expect(chips).toEqual(['id', 'status'])
@@ -71,19 +77,19 @@ describe('DatabaseStepSettings (ADM-1363)', () => {
     const conn = selectWith('Orders')
     const shopIndex = conn.findAll('option').findIndex((o) => o.text().startsWith('Shop'))
     await conn.setValue(conn.findAll('option')[shopIndex].element.value)
-    expect(stepData(ctx)).toMatchObject({ connection: 2, table: '', columns: '' })
+    expect(stepData(ctx)).toMatchObject({ connection: SHOP, table: '', columns: '' })
     ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
-    expect(ctx.doc.nodes.value[0].data).toMatchObject({ connection: 2, table: '', columns: '' })
+    expect(ctx.doc.nodes.value[0].data).toMatchObject({ connection: SHOP, table: '', columns: '' })
   })
 
   it('a table the schema does not have is said', async () => {
-    await mountStep('data.sql', { connection: 1, operation: 'select', table: 'public.gone' })
+    await mountStep('data.sql', { connection: ORDERS, operation: 'select', table: 'public.gone' })
     expect(wrapper.text()).toContain('public.gone is not in the database\'s schema')
   })
 
   it('a raw query: {{ }} is refused in the text, and missing parameters are added as $n rows', async () => {
-    const ctx = await mountStep('data.sql', { connection: 1, operation: 'query', query: 'SELECT * FROM t WHERE a = $1 AND b = $2', params: [] })
+    const ctx = await mountStep('data.sql', { connection: ORDERS, operation: 'query', query: 'SELECT * FROM t WHERE a = $1 AND b = $2', params: [] })
     expect(wrapper.text()).toContain('The query uses $1, $2 without a parameter.')
     expect(wrapper.text()).toContain('never written into the SQL text')
     await wrapper.findAll('button').find((b) => b.text() === 'Add them').trigger('click')
@@ -98,7 +104,7 @@ describe('DatabaseStepSettings (ADM-1363)', () => {
   })
 
   it('a database trigger picks its cursor column from the table', async () => {
-    const ctx = await mountStep('trigger.database', { connection: 1, table: 'public.orders', cursor_column: '', every: 5, mode: 'per_row' })
+    const ctx = await mountStep('trigger.database', { connection: ORDERS, table: 'public.orders', cursor_column: '', every: 5, mode: 'per_row' })
     const cursor = selectWith('Choose a column')
     expect(cursor.findAll('option').map((o) => o.text())).toEqual(['Choose a column…', 'id · integer', 'status · text'])
     await cursor.setValue('id')

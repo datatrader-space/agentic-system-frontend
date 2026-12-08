@@ -26,6 +26,8 @@ import { notify } from '@/composables/useNotify'
 import { projectCache } from '@/services/projectCache'
 import { useEditorSettings, _reloadEditorSettings } from '@/composables/useEditorSettings'
 import { LANGUAGE_SERVERS } from '@/stores/useLanguageServers'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const ROOT = [{ name: 'app.py', path: 'app.py', type: 'file' }, { name: 'README.md', path: 'README.md', type: 'file' }]
 const SHA1 = '1'.repeat(64)
@@ -36,7 +38,7 @@ let languages
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: {
       stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } },
       provide: { [LANGUAGE_SERVERS]: languages },
@@ -79,7 +81,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
     const { w, st } = await editedPython()
     await st.saveActive()
     expect(languages.formatEdits).not.toHaveBeenCalled()
-    expect(lastSave()).toEqual([5, 4, 'app.py', 'x=2', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'app.py', 'x=2', SHA1])
     w.unmount()
   })
 
@@ -89,7 +91,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
     const { w, st } = await editedPython()
     await st.saveActive()
     expect(languages.formatEdits).toHaveBeenCalledWith('app.py', 'x=2')
-    expect(lastSave()).toEqual([5, 4, 'app.py', 'x = 2\n', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'app.py', 'x = 2\n', SHA1])
     expect(fileTab(st, 'app.py')).toMatchObject({ content: 'x = 2\n', original: 'x = 2\n', diskSha: SHA2 })
     expect(notify.warning).not.toHaveBeenCalled()
     w.unmount()
@@ -100,7 +102,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
     languages.formatEdits.mockRejectedValueOnce(new Error('Cannot parse app.py: line 1.'))
     const { w, st } = await editedPython()
     await st.saveActive()
-    expect(lastSave()).toEqual([5, 4, 'app.py', 'x=2', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'app.py', 'x=2', SHA1])
     expect(notify.warning).toHaveBeenCalledTimes(1)
     expect(notify.warning).toHaveBeenCalledWith('app.py was saved without formatting: Cannot parse app.py: line 1.')
     expect(notify.success).toHaveBeenCalledWith('Saved app.py')
@@ -114,7 +116,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
       { preparing: true, retryAfter: 30 }))
     const { w, st } = await editedPython()
     await st.saveActive()
-    expect(lastSave()).toEqual([5, 4, 'app.py', 'x=2', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'app.py', 'x=2', SHA1])
     expect(fileTab(st, 'app.py')).toMatchObject({ content: 'x=2', original: 'x=2', diskSha: SHA2 })
     expect(notify.info).toHaveBeenCalledTimes(1)
     expect(notify.info).toHaveBeenCalledWith('app.py was saved without formatting: Python formatting is being set up in '
@@ -131,7 +133,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
       new Error("Python formatting could not be set up in your project's sandbox."), { setupLog: 'ERROR: no ruff\n' }))
     const { w, st } = await editedPython()
     await st.saveActive()
-    expect(lastSave()).toEqual([5, 4, 'app.py', 'x=2', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'app.py', 'x=2', SHA1])
     expect(notify.warning).toHaveBeenCalledTimes(1)
     expect(notify.warning).toHaveBeenCalledWith("app.py was saved without formatting: Python formatting could not be set "
       + "up in your project's sandbox. Click this notification to copy the setup log.",
@@ -149,7 +151,7 @@ describe('CodeBrowser: format on save (ADM-1319)', () => {
     st.onEditorChange('# hi')
     await st.saveActive()
     expect(languages.formatEdits).not.toHaveBeenCalled()
-    expect(lastSave()).toEqual([5, 4, 'README.md', '# hi', SHA1])
+    expect(lastSave()).toEqual([SYSTEM, REPO, 'README.md', '# hi', SHA1])
     w.unmount()
   })
 })

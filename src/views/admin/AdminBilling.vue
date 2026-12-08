@@ -484,7 +484,8 @@ function groupLabel(g) {
   if (groupBy.value === 'organization') return k.wallet__organization__name || `Organization ${k.wallet__organization_id}`
   if (groupBy.value === 'workspace') return k.workspace__name || 'No workspace'
   if (groupBy.value === 'model') return `${k.model_name || '—'} · ${k.provider_type || '—'}`
-  if (groupBy.value === 'agent') return k.agent_name || (k.agent_id ? `Agent ${k.agent_id}` : 'No agent')
+  if (groupBy.value === 'agent') return k.agent_name || (k.agent_id ? 'Unnamed agent' : 'No agent')
+
   if (groupBy.value === 'conversation') return k.conversation_id ? `Chat ${k.conversation_id}` : 'No chat'
   return Object.values(k)[0] || '—'
 }

@@ -797,7 +797,8 @@ async function act(m, kind, call, okWords, opts) {
 
 function start(m) {
   const pick = hostPick[m.key] || 'runpod'
-  const body = pick === 'runpod' ? { host: 'runpod' } : { host: 'machine', machine: Number(pick.slice('machine:'.length)) }
+  const body = pick === 'runpod' ? { host: 'runpod' } : { host: 'machine', machine: pick.slice('machine:'.length) }
+
   return act(m, 'start', () => api.readyModelStart(m.key, body), `Starting ${m.name || m.key}.`)
 }
 async function askStop(m) {

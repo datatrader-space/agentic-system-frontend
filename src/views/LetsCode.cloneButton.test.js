@@ -20,7 +20,7 @@ vi.mock('../services/api', () => {
       }
       if (k === 'createProject') {
         return (t[k] ||= vi.fn(() => new Promise((resolve, reject) => {
-          releaseCreate = (ok) => (ok ? resolve({ data: { repo_id: 99, name: 'shop' } })
+          releaseCreate = (ok) => (ok ? resolve({ data: { repo_id: NEW_REPO, name: 'shop' } })
             : reject(Object.assign(new Error('409'), { response: { data: { error: 'That repository is already a project.' } } })))
         })))
       }
@@ -33,6 +33,7 @@ vi.mock('../services/api', () => {
 import api from '../services/api'
 import LetsCode from './LetsCode.vue'
 import { setActivePinia, createPinia } from 'pinia'
+const NEW_REPO = '00000000-0000-4000-8000-000000000099'
 
 // The page reads the chat store (the plan under review opens in its editor), as it does in the app.
 beforeEach(() => { setActivePinia(createPinia()) })

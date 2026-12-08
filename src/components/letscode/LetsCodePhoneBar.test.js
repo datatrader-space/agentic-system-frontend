@@ -9,11 +9,14 @@ vi.mock('@iconify/vue', () => ({ Icon: { props: ['icon'], template: '<i class="i
 import LetsCodePhoneBar from './LetsCodePhoneBar.vue'
 import { CODING_CHAT_TABS } from '@/stores/useCodingChatTabs'
 import { returnFocus } from './returnFocus'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const CHAT_77 = '00000000-0000-4000-8000-000000000077'
+const CHAT_78 = '00000000-0000-4000-8000-000000000078'
 
-const project = { repo_id: 14, name: 'shop', phase: 'ready', clone_ready: true, branch: 'main', is_new: false }
+const project = { repo_id: REPO, name: 'shop', phase: 'ready', clone_ready: true, branch: 'main', is_new: false }
 function chatTabs() {
   const tabs = reactive({
-    tabs: [{ key: 'a', id: '77', label: 'Fix the totals' }, { key: 'b', id: null, label: 'Draft chat' }],
+    tabs: [{ key: 'a', id: CHAT_77, label: 'Fix the totals' }, { key: 'b', id: null, label: 'Draft chat' }],
     active: 'a',
   })
   return Object.assign(tabs, {
@@ -29,7 +32,7 @@ function bar(props = {}) {
     attachTo: document.body,
     props: { project, ready: true, branches: ['main', 'feature/a'], githubUrl: 'https://github.com/o/shop',
       panelTabs: [{ id: 'problems', label: 'Problems (2)', icon: 'lucide:circle-alert' }, { id: 'log', label: 'Log', icon: 'lucide:scroll-text' }],
-      history: [{ id: '77', title: 'Fix the totals' }, { id: '78', title: 'The login page' }], ...props },
+      history: [{ id: CHAT_77, title: 'Fix the totals' }, { id: CHAT_78, title: 'The login page' }], ...props },
     global: { provide: { [CODING_CHAT_TABS]: chatTabs() } },
   })
   return w
@@ -144,7 +147,7 @@ describe('the Chats menu', () => {
     await pick(await open('lpb-chats'), 'Needs you')
     expect(w.emitted('chat')[0][0].key).toBe('b')
     await pick(await open('lpb-chats'), 'The login page')
-    expect(w.emitted('open-conversation')[0][0]).toEqual({ id: '78', title: 'The login page' })
+    expect(w.emitted('open-conversation')[0][0]).toEqual({ id: CHAT_78, title: 'The login page' })
     await pick(await open('lpb-chats'), 'New chat')
     expect(w.emitted('new-chat')).toHaveLength(1)
   })

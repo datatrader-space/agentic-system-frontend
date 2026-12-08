@@ -11,7 +11,8 @@
       </div>
       <form class="flex items-center gap-2" @submit.prevent="load">
         <input aria-label="Conversation"
-          v-model.number="conversationId" type="number" min="1" placeholder="Conversation ID"
+          v-model.trim="conversationId" type="text" placeholder="Conversation ID"
+
           class="bg-white text-slate-700 rounded-[10px] px-3 py-2 text-[14px] font-medium border border-slate-200 focus:ring-1 focus:ring-slate-900 focus:border-slate-900 outline-none shadow-sm w-44" />
         <button type="submit"
           class="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-[10px] text-[14px] font-semibold shadow-md flex items-center gap-2">
@@ -187,7 +188,8 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const res = await api.get(`/admin/conversations/${conversationId.value}/steps/`)
+    const res = await api.get(`/admin/conversations/${encodeURIComponent(conversationId.value)}/steps/`)
+
     steps.value = res.data?.steps || []
     loadedId.value = res.data?.conversation_id
     page.value = 1

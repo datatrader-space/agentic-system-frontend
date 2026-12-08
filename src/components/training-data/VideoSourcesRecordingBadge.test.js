@@ -4,14 +4,17 @@
 // happened.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+const PHONE_CAMERA = '00000000-0000-4000-8000-000000000009';
+const GATE_CAMERA = '00000000-0000-4000-8000-000000000010';
+const GONE_CAMERA = '00000000-0000-4000-8000-000000000099';
 
-const ROW = { id: 9, name: 'sajidphone', kind: 'phone', kind_label: 'Phone camera', state: 'online', state_label: 'Online',
+const ROW = { id: PHONE_CAMERA, name: 'sajidphone', kind: 'phone', kind_label: 'Phone camera', state: 'online', state_label: 'Online',
   address: '', public: false, shared: false, recording_on: true, may: { change: true, remove: true, check: true } };
 const get = vi.fn(async () => ({ source: { ...ROW, recording: { on: true, days: 1, stored_bytes: 10, consent_text: '' }, streams: [] } }));
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   const actual = await real();
   return { ...actual, videoSources: { ...actual.videoSources,
-    list: vi.fn(async () => ({ sources: [ROW, { ...ROW, id: 10, name: 'Gate', recording_on: false }], summary: {},
+    list: vi.fn(async () => ({ sources: [ROW, { ...ROW, id: GATE_CAMERA, name: 'Gate', recording_on: false }], summary: {},
       limits: { sources: 10, streams: 2 }, may: { add: true } })),
     get: (...a) => get(...a) } };
 });
@@ -34,17 +37,17 @@ describe('a recording camera after a reload', () => {
   });
 
   it('opens again the camera that was open in this tab, and forgets it once closed', async () => {
-    sessionStorage.setItem('tmd.videoSources.open', '9');
+    sessionStorage.setItem('tmd.videoSources.open', PHONE_CAMERA);
     const w = mount(VideoSources, { global: { stubs: STUBS } });
     await flushPromises();
-    expect(get).toHaveBeenCalledWith(9);
+    expect(get).toHaveBeenCalledWith(PHONE_CAMERA);
     expect(w.find('.page-stub').text()).toBe('sajidphone');
     w.vm.closeDetail();
     expect(sessionStorage.getItem('tmd.videoSources.open')).toBeNull();
   });
 
   it('a camera no longer in the list is forgotten, not opened', async () => {
-    sessionStorage.setItem('tmd.videoSources.open', '99');
+    sessionStorage.setItem('tmd.videoSources.open', GONE_CAMERA);
     mount(VideoSources, { global: { stubs: STUBS } });
     await flushPromises();
     expect(get).not.toHaveBeenCalled();

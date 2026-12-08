@@ -35,7 +35,7 @@ async function create() {
   if (!(Number(form.size) >= 1)) { formError.value = 'Give at least one item.'; return; }
   busy.value = true;
   try {
-    const row = await itemsApi.assign(props.project.ref, { labeller: Number(form.labeller), size: Number(form.size), name: form.name.trim(), instructions: form.instructions.trim(), shuffle: form.shuffle ? '1' : '' });
+    const row = await itemsApi.assign(props.project.ref, { labeller: form.labeller, size: Number(form.size), name: form.name.trim(), instructions: form.instructions.trim(), shuffle: form.shuffle ? '1' : '' });
     form.name = ''; form.instructions = ''; await load(); await openOne(row);
   } catch (e) { formError.value = e.message; } finally { busy.value = false; }
 }

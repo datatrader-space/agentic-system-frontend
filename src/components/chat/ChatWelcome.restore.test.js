@@ -29,6 +29,8 @@ vi.mock('../../services/api', () => ({
 
 import ChatWelcome from './ChatWelcome.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const VIDEO_MODEL = '00000000-0000-4000-8000-000000000086'
 
 const stubs = {
   AgentModePicker: { template: '<div />' },
@@ -67,8 +69,8 @@ describe('the new-chat box gives back a message that was not sent', () => {
 describe('No video mode on the welcome screen', () => {
   it('offers no Create video entry: Video Studio is its own dashboard', async () => {
     const chat = useChatStore()
-    chat.agents = [{ id: 7, name: 'Video expert', video_model: 86 }]
-    chat.selectedAgentId = '7'
+    chat.agents = [{ id: AGENT, name: 'Video expert', video_model: VIDEO_MODEL }]
+    chat.selectedAgentId = AGENT
     chat.loadAgents = vi.fn().mockResolvedValue()
     const wrapper = mountW()
     await wrapper.get('[data-test="welcome-plus"]').trigger('click')

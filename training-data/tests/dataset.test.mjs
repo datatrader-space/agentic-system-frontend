@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { query, recipeOf, FILTERS, nextVersionTitle } from '../src/api/dataset.js';
 import { readFile } from 'node:fs/promises';
 
@@ -101,20 +102,21 @@ test('"Deleted on request" is read a page at a time at the project\'s address', 
   const { datasetApi, pageQuery } = await import('../src/api/dataset.js');
   const { asked, opts } = fake({ deletions: [], more: false, next: null });
   await datasetApi.deletions('walls', null, opts);
-  await datasetApi.deletions('walls', { before: '2026-11-10T09:00:00+00:00', before_id: 41 }, opts);
+  await datasetApi.deletions('walls', { before: '2026-11-10T09:00:00+00:00', before_id: U(41) }, opts);
   assert.deepEqual(asked.map(a => a.url), ['/api/training-data/app/projects/walls/deletions/',
-    '/api/training-data/app/projects/walls/deletions/?before=2026-11-10T09%3A00%3A00%2B00%3A00&before_id=41']);
+    `/api/training-data/app/projects/walls/deletions/?before=2026-11-10T09%3A00%3A00%2B00%3A00&before_id=${U(41)}`]);
   assert.equal(pageQuery({ before: 'x' }), '?before=x');
   assert.equal(pageQuery(undefined), '');
 });
 
-test('a deletion row shows the sha256 shortened and keeps the whole value for its title; an example row its numbers', async () => {
+test('a deletion row shows the sha256 shortened and keeps the whole value for its title; an example row never a number', async () => {
   const { deletionRow, shortSha } = await import('../src/api/dataset.js');
   const sha = 'ab'.repeat(32);
-  const photo = deletionRow({ id: 3, sha256: sha, deleted_at: '2026-11-10T09:00:00+00:00', by: 'Sajid', reason: 'Asked', versions: ['train_val-v2'] });
-  assert.deepEqual(photo, { id: 3, at: '2026-11-10T09:00:00+00:00', by: 'Sajid', reason: 'Asked', versions: ['train_val-v2'], what: `${sha.slice(0, 12)}…`, full: sha });
-  const example = deletionRow({ id: 4, example_ref: 17, record_ref: 'r-1', reason: '', by: '', at: '2026-11-09T09:00:00+00:00', versions: [] }, 'example');
-  assert.deepEqual(example, { id: 4, at: '2026-11-09T09:00:00+00:00', by: 'A person who left', reason: '', versions: [], what: 'Example 17', full: 'From record r-1' });
+  const photo = deletionRow({ id: U(3), sha256: sha, deleted_at: '2026-11-10T09:00:00+00:00', by: 'Sajid', reason: 'Asked', versions: ['train_val-v2'] });
+  assert.deepEqual(photo, { id: U(3), at: '2026-11-10T09:00:00+00:00', by: 'Sajid', reason: 'Asked', versions: ['train_val-v2'], what: `${sha.slice(0, 12)}…`, full: sha });
+  const example = deletionRow({ id: U(4), example_ref: 17, record_ref: 'r-1', reason: '', by: '', at: '2026-11-09T09:00:00+00:00', versions: [] }, 'example');
+  assert.deepEqual(example, { id: U(4), at: '2026-11-09T09:00:00+00:00', by: 'A person who left', reason: '', versions: [], what: 'An example', full: 'From record r-1' });
+  assert.equal(deletionRow({ id: U(5), example_ref: 17 }, 'example').full, 'An example');   // the deleted example's own key is never shown
   assert.equal(shortSha('abc'), 'abc');
 });
 

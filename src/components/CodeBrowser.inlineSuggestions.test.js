@@ -64,13 +64,15 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 import api from '../services/api'
 import { projectCache } from '@/services/projectCache'
 import { _resetInlineSuggestions } from '@/composables/useInlineSuggestions'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 let w
 async function browser(props = {}) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true, ...props },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true, ...props },
     global: { stubs: { Icon: true, RouterLink: RouterLinkStub, SourceControlPanel: { template: '<div />' } } },
   })
   await settle()
@@ -113,7 +115,7 @@ describe('inline suggestions in the editor', () => {
     const out = await m.providers[0].provider.provideInlineCompletions(m.model, { lineNumber: 2, column: 3 }, {}, token())
     expect(api.requestInlineCompletion).toHaveBeenCalledTimes(1)
     const [repoId, body] = api.requestInlineCompletion.mock.calls[0]
-    expect(repoId).toBe(4)
+    expect(repoId).toBe(REPO)
     expect(body).toMatchObject({ path: 'src/app.ts', language: 'typescript', suffix: '\n}\n' })
     expect(out.items[0].insertText).toBe('return a + b')
   })

@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const SECRET = 'Web_cam-0123456789xyzABCDEFGHIJKLMNOPQRSTUV';
 const SECRET2 = 'Web_cam-second-token-ABCDEFGHIJKLMNOPQRSTU';
 const SESSION = '0b6c1a2e-1111-4222-8333-944455556666';
-const WEBCAM = token => ({ whip: '/live-publish/src15/whip', token, expires_at: '2026-12-04T09:00:00Z', video: {}, note: '' });
+const WEBCAM = token => ({ whip: '/live-publish/src5f5f5f5f000040008000000000000015/whip', token, expires_at: '2026-12-04T09:00:00Z', video: {}, note: '' });
 const added = []; const restarted = [];
+const WEBCAM_CAMERA = '00000000-0000-4000-8000-000000000015';
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   const actual = await real();
   return {
@@ -21,7 +22,7 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
       list: vi.fn(async () => ({ sources: [], summary: {}, limits: { sources: 10, streams: 2 }, may: { add: true } })),
       add: vi.fn(async body => {
         added.push(body);
-        return { said: 'Desk webcam is saved.', source: { id: 15, name: 'Desk webcam', kind: 'phone', device: 'webcam', webcam: WEBCAM(SECRET) } };
+        return { said: 'Desk webcam is saved.', source: { id: WEBCAM_CAMERA, name: 'Desk webcam', kind: 'phone', device: 'webcam', webcam: WEBCAM(SECRET) } };
       }),
     },
   };
@@ -31,7 +32,7 @@ vi.mock('../../../training-data/src/api/client.js', async (real) => ({
   ...(await real()),
   apiFetch: vi.fn(async (path, init) => {
     restarted.push({ path, method: init?.method });
-    return { said: 'Started.', source: { id: 15, name: 'Desk webcam', kind: 'phone', device: 'webcam', webcam: WEBCAM(SECRET2) } };
+    return { said: 'Started.', source: { id: WEBCAM_CAMERA, name: 'Desk webcam', kind: 'phone', device: 'webcam', webcam: WEBCAM(SECRET2) } };
   }),
 }));
 vi.mock('../../../training-data/src/api/machines.js', async (real) => ({
@@ -74,7 +75,7 @@ function fakeBrowser({ refuse = false } = {}) {
   }
   b.fetch = vi.fn(async (url, init) => {
     b.calls.push({ url, init });
-    return { status: 201, text: async () => 'v=0\r\na=rtpmap:96 H264/90000\r\n', headers: { get: n => (n === 'Location' ? `/live-publish/src15/whip/${SESSION}` : null) } };
+    return { status: 201, text: async () => 'v=0\r\na=rtpmap:96 H264/90000\r\n', headers: { get: n => (n === 'Location' ? `/live-publish/src5f5f5f5f000040008000000000000015/whip/${SESSION}` : null) } };
   });
   Object.defineProperty(globalThis.navigator, 'mediaDevices', { value: b.mediaDevices, configurable: true });
   vi.stubGlobal('RTCPeerConnection', PC);
@@ -126,7 +127,7 @@ describe('adding a webcam', () => {
     expect(restarted).toEqual([]);                                         // the add answered the first token
     // The real publish(): the offer goes to the camera's WHIP address with the camera's token as the Bearer credential.
     const [post] = browser.calls;
-    expect(post.url).toBe('/live-publish/src15/whip');
+    expect(post.url).toBe('/live-publish/src5f5f5f5f000040008000000000000015/whip');
     expect(post.init).toMatchObject({ method: 'POST', body: 'OFFER', credentials: 'omit', headers: { Authorization: `Bearer ${SECRET}` } });
     const [pc] = browser.pcs;
     expect(pc.track.id).toBe('cam-b');
@@ -143,7 +144,7 @@ describe('adding a webcam', () => {
     await stopButton(w).trigger('click');
     await flushPromises();
     expect(pc.closed).toBe(true);
-    expect(browser.calls[1]).toMatchObject({ url: `/live-publish/src15/whip/${SESSION}`, init: { method: 'DELETE' } });
+    expect(browser.calls[1]).toMatchObject({ url: `/live-publish/src5f5f5f5f000040008000000000000015/whip/${SESSION}`, init: { method: 'DELETE' } });
     expect(browser.stopped.map(t => t.id)).toEqual(['cam-b']);
     expect(w.text()).toContain('Stopped. Nothing is sent.');
 
@@ -151,7 +152,7 @@ describe('adding a webcam', () => {
     await startButton(w).trigger('click');
     await flushPromises();
     expect(added).toHaveLength(1);
-    expect(restarted).toEqual([{ path: '/training-data/app/workspace/video-sources/15/webcam/', method: 'POST' }]);
+    expect(restarted).toEqual([{ path: `/training-data/app/workspace/video-sources/${WEBCAM_CAMERA}/webcam/`, method: 'POST' }]);
     expect(browser.pcs).toHaveLength(2);
     expect(browser.calls[2].init.headers).toMatchObject({ Authorization: `Bearer ${SECRET2}` });
     w.unmount();
@@ -194,9 +195,9 @@ describe('adding a webcam', () => {
 describe('the webcam\'s one API place', () => {
   it('adds the phone kind with device "webcam", and sends with the webcam whip and token of the answer only', () => {
     expect(webcamBody({ name: ' Desk ', consent: true, project: 'p1' })).toEqual({ name: 'Desk', kind: 'phone', device: 'webcam', project: 'p1', consent: true });
-    expect(webcamTargetOf({ webcam: WEBCAM(SECRET) })).toEqual({ whipUrl: '/live-publish/src15/whip', secret: SECRET });
+    expect(webcamTargetOf({ webcam: WEBCAM(SECRET) })).toEqual({ whipUrl: '/live-publish/src5f5f5f5f000040008000000000000015/whip', secret: SECRET });
     expect(webcamTargetOf({ webcam: { ...WEBCAM(SECRET), whip: 'https://evil.example.com/whip' } })).toBeNull();
-    expect(webcamTargetOf({ webcam: { whip: '/live-publish/src15/whip' } })).toBeNull();
+    expect(webcamTargetOf({ webcam: { whip: '/live-publish/src5f5f5f5f000040008000000000000015/whip' } })).toBeNull();
     expect(webcamTargetOf({})).toBeNull();
   });
 });

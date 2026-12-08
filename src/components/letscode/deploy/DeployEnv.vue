@@ -55,7 +55,7 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 
 const props = defineProps({
-  repoId: { type: Number, required: true },
+  repoId: { type: String, required: true },
   skippedPaths: { type: Array, default: () => [] },
 })
 const env = ref([])

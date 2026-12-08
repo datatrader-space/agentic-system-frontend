@@ -32,9 +32,10 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { fetchPreviewLink } from '@/utils/previewLink'
+import { isPublicId } from '@/utils/publicId'
 
 const route = useRoute()
-const repoId = Number(route.params.repoId)
+const repoId = String(route.params.repoId || '')   // the project's UUID (ADM-1452); a number names nothing
 const port = Number(route.params.port)
 
 const state = ref('working')        // 'working' | 'error'
@@ -58,7 +59,8 @@ async function open() {
 }
 
 onMounted(() => {
-  if (!Number.isInteger(repoId) || !(port >= 1 && port <= 65535)) {
+  if (!isPublicId(repoId) || !(port >= 1 && port <= 65535)) {
+
     state.value = 'error'
     retryable.value = false
     message.value = 'This preview link is not complete.'

@@ -9,6 +9,12 @@ import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { useBrowserStore, POLL_MS } from './useBrowserStore'
 
+const CONV = '00000000-0000-4000-8000-000000000042'
+const CONV_2 = '00000000-0000-4000-8000-000000000043'
+const CONV_3 = '00000000-0000-4000-8000-000000000044'
+const NEW_CONV = '00000000-0000-4000-8000-000000002636'
+const REMOUNTED_CONV = '00000000-0000-4000-8000-000000002638'
+
 const card = (over = {}) => ({
   session_id: 'bs_1', state: 'ACTIVE', site: 'shop.example', address: 'https://shop.example/cart',
   watchable: true, action_count: 3, control: { holder: 'agent', epoch: 1, mine: false }, ...over,
@@ -25,9 +31,9 @@ describe('which browser a conversation is using', () => {
   it('is asked for when the conversation opens', async () => {
     api.get.mockResolvedValue({ data: { session: card() } })
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     await vi.waitFor(() => expect(browser.hasSession).toBe(true))
-    expect(api.get).toHaveBeenCalledWith('/browser/sessions/current/', { params: { conversation_id: 42 }, noCache: true })
+    expect(api.get).toHaveBeenCalledWith('/browser/sessions/current/', { params: { conversation_id: CONV }, noCache: true })
     expect(browser.label).toBe('Idle')                // no turn is running in this chat
     browser.follow(true)
     expect(browser.label).toBe('Working')
@@ -39,7 +45,7 @@ describe('which browser a conversation is using', () => {
   it('is empty for a conversation that never browsed, and no card is shown', async () => {
     api.get.mockResolvedValue({ data: { session: null } })
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     await vi.waitFor(() => expect(api.get).toHaveBeenCalled())
     expect(browser.hasSession).toBe(false)
     expect(browser.thumbUrl).toBe('')
@@ -48,11 +54,11 @@ describe('which browser a conversation is using', () => {
   it('does not carry one chat\'s browser into the next', async () => {
     api.get.mockResolvedValueOnce({ data: { session: card() } })
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     await vi.waitFor(() => expect(browser.hasSession).toBe(true))
     browser.show()
     api.get.mockResolvedValueOnce({ data: { session: null } })
-    browser.bind(43)
+    browser.bind(CONV_2)
     expect(browser.session).toBeNull()
     expect(browser.open).toBe(false)
   })
@@ -61,8 +67,8 @@ describe('which browser a conversation is using', () => {
     let answer
     api.get.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
     const browser = useBrowserStore()
-    browser.bind(42)
-    browser.conversationId = 43                      // the user moved on while the request was out
+    browser.bind(CONV)
+    browser.conversationId = CONV_2                      // the user moved on while the request was out
     answer({ data: { session: card() } })
     await Promise.resolve(); await Promise.resolve()
     expect(browser.hasSession).toBe(false)
@@ -73,7 +79,7 @@ describe('polling', () => {
   it('happens only while a turn is running', async () => {
     api.get.mockResolvedValue({ data: { session: null } })
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
 
     await vi.advanceTimersByTimeAsync(POLL_MS * 3)
@@ -103,7 +109,7 @@ describe('polling', () => {
     await vi.advanceTimersByTimeAsync(POLL_MS * 2)
     expect(api.get).not.toHaveBeenCalled()
 
-    browser.bind(2636)                               // the id arrives
+    browser.bind(NEW_CONV)                               // the id arrives
     await vi.advanceTimersByTimeAsync(50)
     expect(api.get).toHaveBeenCalledTimes(1)
     api.get.mockResolvedValue({ data: { session: card() } })   // the agent opens its browser
@@ -114,17 +120,17 @@ describe('polling', () => {
   it('keeps asking when the user switches to another chat while a turn runs, and stops when it ends', async () => {
     api.get.mockResolvedValue({ data: { session: null } })
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     browser.follow(true)
-    browser.bind(43)
+    browser.bind(CONV_2)
     await vi.advanceTimersByTimeAsync(POLL_MS + 50)
-    const asked = api.get.mock.calls.filter(([, o]) => o.params.conversation_id === 43).length
+    const asked = api.get.mock.calls.filter(([, o]) => o.params.conversation_id === CONV_2).length
     expect(asked).toBeGreaterThanOrEqual(2)
 
     browser.follow(false)
     await vi.advanceTimersByTimeAsync(50)
     const settled = api.get.mock.calls.length
-    browser.bind(44)                                 // an idle chat is asked about once, never polled
+    browser.bind(CONV_3)                                 // an idle chat is asked about once, never polled
     await vi.advanceTimersByTimeAsync(POLL_MS * 3)
     expect(api.get).toHaveBeenCalledTimes(settled + 1)
   })
@@ -136,10 +142,10 @@ describe('polling', () => {
     const browser = useBrowserStore()
     const oldView = browser.attach()
     browser.follow(true)                             // the turn begins in the new chat
-    browser.bind(2638)                               // its id arrives; the address changes
+    browser.bind(REMOUNTED_CONV)                               // its id arrives; the address changes
     const newView = browser.attach()                 // the new view is set up first…
     expect(newView).not.toBe(oldView)
-    browser.bind(2638)
+    browser.bind(REMOUNTED_CONV)
     browser.follow(true)
     browser.show()
     browser.detach(oldView)                          // …and only then is the old one cleaned up
@@ -155,7 +161,7 @@ describe('polling', () => {
     api.get.mockResolvedValue({ data: { session: card() } })
     const browser = useBrowserStore()
     const view = browser.attach()
-    browser.bind(42)
+    browser.bind(CONV)
     browser.follow(true)
     await vi.waitFor(() => expect(browser.hasSession).toBe(true))
     browser.show()
@@ -309,7 +315,7 @@ describe('looking back', () => {
   it('goes back to the live page when the pane closes or the chat changes', async () => {
     answering(steps())
     const browser = useBrowserStore()
-    browser.bind(42)
+    browser.bind(CONV)
     await vi.waitFor(() => expect(browser.hasSession).toBe(true))
     browser.show()
     await vi.waitFor(() => expect(browser.timeline).toHaveLength(3))
@@ -318,7 +324,7 @@ describe('looking back', () => {
     expect(browser.viewing).toBeNull()
     browser.show()
     browser.view('a1')
-    browser.bind(43)
+    browser.bind(CONV_2)
     expect([browser.viewing, browser.timeline]).toEqual([null, []])
   })
 

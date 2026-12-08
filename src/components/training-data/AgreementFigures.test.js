@@ -7,10 +7,11 @@ import AnnotationJob from '../../../training-data/src/components/AnnotationJob.v
 import ProjectStudio from '../../../training-data/src/components/ProjectStudio.vue';
 import { agreementOf } from '../../../training-data/src/agreementWords.js';
 import { applyStep } from '../../../training-data/src/api/annotate.js';
+const PROJECT = '00000000-0000-4000-8000-000000000001';
 
 const STUBS = { UiDialog: { props: ['open', 'title'], template: '<div v-if="open" class="stub-dialog"><slot/></div>' }, RoomArt: true };
 function job(row) {
-  const state = { live: true, ref: '~1', labellers: [], images: [] };
+  const state = { live: true, ref: PROJECT, labellers: [], images: [] };
   return mount(AnnotationJob, { props: { batch: { id: 'a1', number: 1, name: 'Batch 1', may: {}, timeline: [], agreement: agreementOf(row) }, state },
     global: { stubs: STUBS } });
 }
@@ -48,7 +49,7 @@ describe('a dataset version says how closely its labellers agreed', () => {
   it('shows the figures that exist on each card, and nothing on a card without them', async () => {
     const versions = [version('v1', { agreement: 0.0081, agreement_mask_iou: 0.7856 }), version('v2', { agreement: null, agreement_mask_iou: 0.5 }), version('v3', { agreement: null })];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ versions, kinds: [], sizes: [], can_publish: false, refused: '' }), { status: 200, headers: { 'content-type': 'application/json' } })));
-    const w = mount(ProjectStudio, { props: { page: 'versions', project: { ref: '~1', id: 1 } }, global: { stubs: { ...STUBS, AnnotationEditor: true } } });
+    const w = mount(ProjectStudio, { props: { page: 'versions', project: { ref: PROJECT, id: PROJECT } }, global: { stubs: { ...STUBS, AnnotationEditor: true } } });
     await flushPromises();
     const cards = w.findAll('article.panel');
     expect(cards).toHaveLength(3);

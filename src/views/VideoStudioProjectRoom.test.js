@@ -8,8 +8,12 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
 vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 import api from '../services/api'
 import VideoStudioProjectRoom from './VideoStudioProjectRoom.vue'
+const ANA = '00000000-0000-4000-8000-000000000001'
+const BEN = '00000000-0000-4000-8000-000000000002'
+const CY = '00000000-0000-4000-8000-000000000003'
+const DEE = '00000000-0000-4000-8000-000000000004'
 
-const project = (abilities, extra = {}) => ({ project_id: 'p1', title: 'Launch film', my_role: 'editor', owner: { id: 1, name: 'Ana' }, review_status: 'in_review', abilities,
+const project = (abilities, extra = {}) => ({ project_id: 'p1', title: 'Launch film', my_role: 'editor', owner: { id: ANA, name: 'Ana' }, review_status: 'in_review', abilities,
   scenes: [{ scene_id: 's1', title: 'Opening' }], ...extra })
 const stubs = {
   RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' },
@@ -18,7 +22,7 @@ const stubs = {
 }
 function route(p) {
   return (url) => url.endsWith('/versions/') ? Promise.resolve({ data: { versions: [{ attachment_id: 'a1', version: 2, title: 'Take' }] } })
-    : url.endsWith('/usage/') ? Promise.resolve({ data: { members: [{ user: { id: 2, name: 'Ben' }, jobs: 3, spent_usd: '1.20' }], total_usd: '1.20' } })
+    : url.endsWith('/usage/') ? Promise.resolve({ data: { members: [{ user: { id: BEN, name: 'Ben' }, jobs: 3, spent_usd: '1.20' }], total_usd: '1.20' } })
       : Promise.resolve({ data: p })
 }
 
@@ -63,11 +67,11 @@ it('names people on the Spend tab: "You" for the signed-in person, a name before
   const { ref } = await import('vue')
   api.get.mockImplementation(url => url.endsWith('/versions/') ? Promise.resolve({ data: { versions: [] } })
     : url.endsWith('/usage/') ? Promise.resolve({ data: { members: [
-      { user: { id: 2, name: 'ben@acme.com' }, jobs: 3, spent_usd: '1.20' },
-      { user: { id: 3, name: 'Cy Lee', email: 'cy@acme.com' }, jobs: 1, spent_usd: '0.40' },
-      { user: { id: 4, name: 'dee@acme.com' }, jobs: 1, spent_usd: '0.10' }], total_usd: '1.70' } })
+      { user: { id: BEN, name: 'ben@acme.com' }, jobs: 3, spent_usd: '1.20' },
+      { user: { id: CY, name: 'Cy Lee', email: 'cy@acme.com' }, jobs: 1, spent_usd: '0.40' },
+      { user: { id: DEE, name: 'dee@acme.com' }, jobs: 1, spent_usd: '0.10' }], total_usd: '1.70' } })
       : Promise.resolve({ data: project({ view: true, usage: true }, { my_role: 'manager' }) }))
-  const w = mount(VideoStudioProjectRoom, { props: { projectId: 'p1', tab: 'usage' }, global: { stubs, provide: { studioUser: ref({ id: 2, email: 'ben@acme.com' }) } } }); await flushPromises()
+  const w = mount(VideoStudioProjectRoom, { props: { projectId: 'p1', tab: 'usage' }, global: { stubs, provide: { studioUser: ref({ id: BEN, email: 'ben@acme.com' }) } } }); await flushPromises()
   const people = w.findAll('[data-test="usage-person"]').map(p => p.text())
   expect(people).toEqual(['You', 'Cy Lee', 'dee@acme.com'])
   expect(w.findAll('tbody th')[1].text()).toBe('Cy Leecy@acme.com')

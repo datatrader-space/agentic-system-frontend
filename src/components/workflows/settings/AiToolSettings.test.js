@@ -11,7 +11,19 @@ import { resetToolInputs } from './toolInputs'
 import { resetConnectionStatuses, setConnectionsGraph } from '../wfConnections'
 import { resetDataLists } from './dataLists'
 import AiCheckList from './AiCheckList.vue'
-import { RAW_APPS } from '@/test/wfAppsFixture'
+import { FIXTURE_MCP_SERVER, RAW_APPS } from '@/test/wfAppsFixture'
+
+// The objects' ids, UUIDs as the API names them (ADM-1452); the old number is the last digits.
+const GRAPH = '00000000-0000-4000-8000-000000000007'
+const AGENT = '00000000-0000-4000-8000-000000000003'
+const JIRA_SERVICE = '00000000-0000-4000-8000-000000000004'
+const SHOP_SERVER = '00000000-0000-4000-8000-000000000104'
+const WS_TEAM = '00000000-0000-4000-8000-000000000005'
+const WS_OTHER = '00000000-0000-4000-8000-000000000009'
+const KB_HANDBOOK = '00000000-0000-4000-8000-000000000203'
+const KB_HELP = '00000000-0000-4000-8000-000000000209'
+const KB_OLD = '00000000-0000-4000-8000-000000000244'
+const GONE_SERVER = '00000000-0000-4000-8000-000000000099'
 
 const INPUTS = [
   { name: 'path.issueIdOrKey', type: 'string', required: true, description: 'The issue', wrapper: 'path', enum: null, default: null },
@@ -44,18 +56,18 @@ beforeEach(() => {
   api.getWorkflowToolInputs.mockImplementation(async (tool) => ({ data: { tool, inputs: tool === JIRA_NODE.data.tool ? JQL_INPUTS : INPUTS } }))
   // Part C's status of the node's app, judged by the server in the workflow's workspace (wfConnections.js).
   resetConnectionStatuses()
-  setConnectionsGraph('7')
+  setConnectionsGraph(GRAPH)
   api.getWorkflowConnections.mockReset()
   api.getWorkflowConnections.mockImplementation(async (_graph, refs) => ({
     data: { refs: Object.fromEntries(refs.map((r) => [r, {
       app: { key: 'connector.jira', name: 'Jira', kind: 'connector' }, state: 'not_connected', connected: false,
-      connect: { service: 'jira', service_id: 4, auth: 'oauth' }, message: 'Jira is not connected. Connect it to use it in this workflow.',
+      connect: { service: 'jira', service_id: JIRA_SERVICE, auth: 'oauth' }, message: 'Jira is not connected. Connect it to use it in this workflow.',
     }])) },
   }))
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
 
-const agent = { id: 'agent', type: 'agent.run', data: { prompt: 'p', agent_id: 3, label: 'Triage' } }
+const agent = { id: 'agent', type: 'agent.run', data: { prompt: 'p', agent_id: AGENT, label: 'Triage' } }
 const plug = (source, port) => ({ id: `p_${source}`, source, target: 'agent', sourceHandle: 'attach', targetHandle: port })
 
 async function mountNode(node, { attached = true, agentData = agent.data, validation = null } = {}) {
@@ -80,7 +92,7 @@ describe('a Tool node', () => {
     expect(switches().every((r) => !r.find('input[role="switch"]').element.checked)).toBe(true)
     expect(wrapper.find('.at-fixed-set').exists()).toBe(false)
     // Its connection: part C's status for the node's tool, with Connect (nothing stored on the node).
-    expect(api.getWorkflowConnections).toHaveBeenCalledWith('7', ['JIRA_GET_ISSUE'])
+    expect(api.getWorkflowConnections).toHaveBeenCalledWith(GRAPH, ['JIRA_GET_ISSUE'])
     expect(wrapper.text()).toContain('Jira is not connected.')
     expect(wrapper.find('button[aria-label="Connect Jira"]').exists()).toBe(true)
   })
@@ -146,8 +158,8 @@ describe('a Tool node', () => {
   })
 
   it('an MCP tool reads its inputs with its server; a sub-workflow tool has no inputs, only its workflow', async () => {
-    await mountNode({ id: 'tool', type: 'ai.tool', data: { tool_type: 'action.mcp_tool', server_id: 4, server_name: 'Shop', tool_name: 'list_orders', params: {} } })
-    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('list_orders', 4)
+    await mountNode({ id: 'tool', type: 'ai.tool', data: { tool_type: 'action.mcp_tool', server_id: SHOP_SERVER, server_name: 'Shop', tool_name: 'list_orders', params: {} } })
+    expect(api.getWorkflowToolInputs).toHaveBeenCalledWith('list_orders', SHOP_SERVER)
     expect(wrapper.text()).toContain('Shop: list_orders')
     wrapper.unmount()
     const ctx = await mountNode({ id: 'wf', type: 'ai.tool', data: { tool_type: 'action.subworkflow', workflow_id: null } })
@@ -189,8 +201,8 @@ describe('an attached node\'s window', () => {
 
 // ── ADM-1471: a whole resource on the Tools port ──
 const KBS = [
-  { id: 3, name: 'Handbook', kind: 'file', status: 'completed', chunk_count: 120 },
-  { id: 9, name: 'Help site', kind: 'website', status: 'crawling', chunk_count: 0 },
+  { id: KB_HANDBOOK, name: 'Handbook', kind: 'file', status: 'completed', chunk_count: 120 },
+  { id: KB_HELP, name: 'Help site', kind: 'website', status: 'crawling', chunk_count: 0 },
 ]
 const CONNECTIONS = [
   { id: 'c1', name: 'Orders DB', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only' },
@@ -216,7 +228,7 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
   })
   afterEach(() => { localStorage.clear() })
 
-  async function mountResource(data, { validation = null, workspace = 5, apps = RAW_APPS } = {}) {
+  async function mountResource(data, { validation = null, workspace = WS_TEAM, apps = RAW_APPS } = {}) {
     const node = { id: 'res', type: 'ai.tool', data }
     const ctx = editorHarness({
       nodeId: node.id, nodes: [agent, node], edges: [plug(node.id, 'ai_tool')], validation, workspace, apps,
@@ -238,22 +250,22 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
       expect(boxes().map((r) => r.text())).toEqual(['HandbookFile, 120 passages', 'Help siteWebsite, crawling, nothing indexed yet'])
       await box('Help site').setValue(true)
       await box('Handbook').setValue(true)
-      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [3, 9], kb_names: ['Handbook', 'Help site'] })
+      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [KB_HANDBOOK, KB_HELP], kb_names: ['Handbook', 'Help site'] })
       await box('Help site').setValue(false)
-      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [3], kb_names: ['Handbook'] })
+      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [KB_HANDBOOK], kb_names: ['Handbook'] })
       // a knowledge base calls no app: no connection status
       expect(wrapper.find('.ac').exists()).toBe(false)
     })
 
     it('one the person can no longer use stays ticked and marked, with the server\'s finding', async () => {
-      const ctx = await mountResource({ tool_type: 'kb', kb_ids: [3, 44], kb_names: ['Handbook', 'Old notes'] }, {
-        validation: { errors: [{ node_id: 'res', path: 'nodes.res.data.kb_ids', code: 'kb.unknown', kb_id: 44, message: 'Knowledge base 44 is not one you can use.' }] },
+      const ctx = await mountResource({ tool_type: 'kb', kb_ids: [KB_HANDBOOK, KB_OLD], kb_names: ['Handbook', 'Old notes'] }, {
+        validation: { errors: [{ node_id: 'res', path: 'nodes.res.data.kb_ids', code: 'kb.unknown', kb_id: KB_OLD, message: 'Knowledge base 44 is not one you can use.' }] },
       })
       expect(wrapper.text()).toContain('Knowledge base 44 is not one you can use.')
       const gone = wrapper.find('.acl-row.is-unknown')
       expect(gone.text()).toContain('Old notes')
       await gone.find('input').setValue(false)
-      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [3], kb_names: ['Handbook'] })
+      expect(ctx.editor.data.value).toMatchObject({ kb_ids: [KB_HANDBOOK], kb_names: ['Handbook'] })
     })
 
     it('none yet: a link to the Knowledge page and Check again', async () => {
@@ -268,8 +280,8 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
     })
 
     it('a workflow of another workspace lists none of this workspace\'s knowledge bases', async () => {
-      localStorage.setItem('activeWorkspaceId', '5')
-      await mountResource({ tool_type: 'kb', kb_ids: [], kb_names: [] }, { workspace: 9 })
+      localStorage.setItem('activeWorkspaceId', WS_TEAM)
+      await mountResource({ tool_type: 'kb', kb_ids: [], kb_names: [] }, { workspace: WS_OTHER })
       expect(api.listKnowledge).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain('This workflow is in another workspace.')
       expect(wrapper.find('.acl-row').exists()).toBe(false)
@@ -279,7 +291,7 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
   describe('a database', () => {
     it('reads the workflow\'s workspace\'s connections; a Redis one is listed but cannot be chosen', async () => {
       await mountResource({ tool_type: 'database', label: 'Database', connection_id: null, connection_name: '', engine: '', tables: [], allow_writes: false })
-      expect(api.getDatabaseConnections).toHaveBeenCalledWith({ workspace: 5 })
+      expect(api.getDatabaseConnections).toHaveBeenCalledWith({ workspace: WS_TEAM })
       const options = wrapper.findAll('select[name="connection"] option')
       expect(options.map((o) => [o.text(), o.element.disabled])).toEqual([
         ['Choose a connection…', true],
@@ -300,7 +312,7 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
       await flushPromises()
       expect(ctx.editor.data.value).toMatchObject({ connection_id: 'c1', connection_name: 'Orders DB', engine: 'postgres', tables: [], allow_writes: false })
       expect(api.getDatabaseConnectionSchema).toHaveBeenCalledWith('c1', { fresh: false })
-      expect(api.getWorkflowConnections).toHaveBeenCalledWith('7', ['database.c1'])
+      expect(api.getWorkflowConnections).toHaveBeenCalledWith(GRAPH, ['database.c1'])
       expect(boxes().map((r) => r.text())).toEqual(['users', 'sales.ordersView'])
       expect(wrapper.text()).toContain('It cannot send a raw SQL query, which could reach any table.')
       await box('sales.orders').setValue(true)
@@ -347,10 +359,10 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
       const options = wrapper.findAll('select[name="mcp-server"] option')
       expect(options.map((o) => o.text())).toEqual(['Choose an MCP server…', 'Fixture MCP'])
       expect(wrapper.find('fieldset.am-tools').exists()).toBe(false)
-      await wrapper.find('select[name="mcp-server"]').setValue('7')
+      await wrapper.find('select[name="mcp-server"]').setValue(FIXTURE_MCP_SERVER)
       await flushPromises()
-      expect(ctx.editor.data.value).toMatchObject({ server_id: 7, server_name: 'Fixture MCP', tools: 'all' })
-      expect(api.getWorkflowConnections).toHaveBeenCalledWith('7', ['mcp.7'])
+      expect(ctx.editor.data.value).toMatchObject({ server_id: FIXTURE_MCP_SERVER, server_name: 'Fixture MCP', tools: 'all' })
+      expect(api.getWorkflowConnections).toHaveBeenCalledWith(GRAPH, [`mcp.${FIXTURE_MCP_SERVER}`])
       expect(wrapper.find('input[type="radio"][value="all"]').element.checked).toBe(true)
       expect(wrapper.find('.acl').exists()).toBe(false)
       await wrapper.find('input[type="radio"][value="some"]').setValue(true)
@@ -363,13 +375,13 @@ describe('a knowledge base, database or MCP server Tool node (ADM-1471)', () => 
     })
 
     it('the server\'s findings show at their fields; a server that is gone says so', async () => {
-      await mountResource({ tool_type: 'mcp_server', server_id: 7, server_name: 'Fixture MCP', tools: ['fixture_read', 'old_tool'] }, {
+      await mountResource({ tool_type: 'mcp_server', server_id: FIXTURE_MCP_SERVER, server_name: 'Fixture MCP', tools: ['fixture_read', 'old_tool'] }, {
         validation: { errors: [{ node_id: 'res', path: 'nodes.res.data.tools', code: 'mcp.unknown_tool', tool: 'old_tool', message: 'old_tool is not one of its tools.' }] },
       })
       expect(wrapper.text()).toContain('old_tool is not one of its tools.')
       expect(wrapper.find('.acl-row.is-unknown').text()).toContain('old_tool')
       wrapper.unmount()
-      await mountResource({ tool_type: 'mcp_server', server_id: 99, server_name: 'Gone server', tools: 'all' }, {
+      await mountResource({ tool_type: 'mcp_server', server_id: GONE_SERVER, server_name: 'Gone server', tools: 'all' }, {
         validation: { errors: [{ node_id: 'res', path: 'nodes.res.data.server_id', code: 'mcp.unknown_server', message: 'That MCP server is not one you can use.' }] },
       })
       expect(wrapper.text()).toContain('That MCP server is not one you can use.')

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { anySnippet, callCostText, catalogue, mayEvaluate, measureText, meets, modelsTabs, MODELS_TABS, msText, pythonLiteral, useSnippet, USE_LANGUAGES, SDK_INSTALL } from '../src/api/models.js';
 
 test('a share reads as a percentage and a corner error as a share of the diagonal', () => {
@@ -87,14 +88,14 @@ test('the evaluation clients ask the project\'s evaluations, one evaluation, and
   const { asked, opts } = fake({ evaluations: [], more: false });
   await evaluationsApi.list('walls', { model: 3 }, opts);
   await evaluationsApi.list('walls', { model: 3, before: 51 }, opts);
-  await evaluationsApi.list('~4', {}, opts);
+  await evaluationsApi.list(U(4), {}, opts);
   await evaluationsApi.get('walls', 7, opts);
   await evaluationsApi.cancel('walls', 7, opts);
   await evaluationsApi.retry('walls', 7, opts);
   assert.deepEqual(asked.map(a => `${a.method} ${a.url}`), [
     'GET /api/training-data/app/projects/walls/evaluations/?model=3',
     'GET /api/training-data/app/projects/walls/evaluations/?model=3&before=51',
-    'GET /api/training-data/app/projects/~4/evaluations/',
+    `GET /api/training-data/app/projects/${U(4)}/evaluations/`,
     'GET /api/training-data/app/projects/walls/evaluations/7/',
     'POST /api/training-data/app/projects/walls/evaluations/7/cancel/',
     'POST /api/training-data/app/projects/walls/evaluations/7/retry/',

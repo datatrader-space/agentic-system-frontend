@@ -16,6 +16,9 @@ import { studioLooks } from '../services/studioLooks'
 import { composePreset } from '../services/studioPresets'
 import { provideStudioTemplates } from '../composables/useStudioTemplates'
 import { studioDraftKey } from '../services/studioDrafts'
+const TEMPLATE_MUSIC = '00000000-0000-4000-8000-000000000004'
+const TEMPLATE_IMAGE = '00000000-0000-4000-8000-000000000005'
+const TEMPLATE_GONE = '00000000-0000-4000-8000-000000000404'
 
 const panel = { name: 'StudioAgentPanel', props: ['modelValue', 'label', 'ready', 'look'], emits: ['update:modelValue', 'sent', 'new'], template: '<section data-test="agent-panel"><textarea :value="modelValue" /></section>' }
 const stubs = { RouterLink: { props: ['to'], template: '<a><slot /></a>' }, StudioJobList: true, AgentMadeMedia: true, StudioVersions: true, StudioAgentPanel: panel, StudioLookMedia: true, StudioCreativeCanvas: true }
@@ -39,12 +42,12 @@ beforeEach(() => {
   state.freshStart = vi.fn().mockResolvedValue(true)
   for (const call of ['getMediaRoutes', 'getStudioRecipes', 'getCharacterTraits', 'getIdentities', 'getStudioElements', 'getStudioRoutes', 'getCinemaControls']) api[call].mockResolvedValue({ data: {} })
   api.getStudioFeatures.mockResolvedValue({ data: { features: [{ id: 'music', status: 'live', ready: true }] } })
-  api.get.mockImplementation(async path => ({ data: path === '/video/templates/' ? { templates: [{ id: 4, page: 'music', base_look: look.id, title: 'My loop', prompt, variables: texts, settings: {} }, { id: 5, page: 'image', base_look: '', title: 'Elsewhere', prompt: 'x', variables: {}, settings: {} }] } : {} }))
+  api.get.mockImplementation(async path => ({ data: path === '/video/templates/' ? { templates: [{ id: TEMPLATE_MUSIC, page: 'music', base_look: look.id, title: 'My loop', prompt, variables: texts, settings: {} }, { id: TEMPLATE_IMAGE, page: 'image', base_look: '', title: 'Elsewhere', prompt: 'x', variables: {}, settings: {} }] } : {} }))
 })
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = '' })
 
 it('Use fills the agent message and the look\'s texts, then leaves the URL on the look; nothing is sent', async () => {
-  await mountPage({ template: '4', mode: 'agent' })
+  await mountPage({ template: TEMPLATE_MUSIC, mode: 'agent' })
   expect(wrapper.findComponent(panel).props('modelValue')).toBe(prompt)
   expect(wrapper.findComponent(panel).props('look').id).toBe(look.id)
   expect(wrapper.findAll('.sld-fields input')[0].element.value).toBe('My own words')
@@ -53,11 +56,11 @@ it('Use fills the agent message and the look\'s texts, then leaves the URL on th
 })
 
 it('says so for a template that is not this person\'s or is for another page', async () => {
-  await mountPage({ template: '404', mode: 'agent' })
+  await mountPage({ template: TEMPLATE_GONE, mode: 'agent' })
   expect(wrapper.get('[data-test="studio-template-message"]').text()).toContain('not on your account')
   expect(wrapper.findComponent(panel).props('modelValue')).toBe('')
   wrapper.unmount()
-  await mountPage({ template: '5', mode: 'agent' })
+  await mountPage({ template: TEMPLATE_IMAGE, mode: 'agent' })
   expect(wrapper.get('[data-test="studio-template-message"]').text()).toContain('another page')
 })
 

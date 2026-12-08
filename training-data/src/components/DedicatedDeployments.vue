@@ -169,7 +169,7 @@ async function startDeployment() {
   if (!checkName() || startWhy.value || starting.value) return;
   starting.value = true;
   try {
-    const body = await workspaceApi.startDedicated({ ...form.value, model: Number(form.value.model), open_model: Number(form.value.open_model) });
+    const body = await workspaceApi.startDedicated({ ...form.value, model: Number(form.value.model), open_model: String(form.value.open_model || '') });
     takePage(body);
     dedSaid.value = body?.said || `${form.value.name} is starting.`;
     announce.value = dedSaid.value;

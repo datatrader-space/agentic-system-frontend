@@ -24,7 +24,10 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 import AgentLibrary from './AgentLibrary.vue'
 
 const stubs = { Icon: true, OwnerFilter: true }
-const page = (names) => ({ data: { count: names.length, results: names.map((n, i) => ({ id: i + 1, name: n })) } })
+// An agent is named by its UUID (ADM-1452); AGENT(1) is the first card of a page.
+const AGENT = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const COPY = AGENT(42)
+const page = (names) => ({ data: { count: names.length, results: names.map((n, i) => ({ id: AGENT(i + 1), name: n })) } })
 
 // A GET that answers only when the test says so, and rejects like axios when its signal aborts.
 function controllableGet() {
@@ -80,7 +83,7 @@ describe('AgentLibrary — Duplicate', () => {
     expect(listLoads()).toBe(1)
 
     // Open the card menu and press Duplicate twice.
-    w.vm.toggleMenu(1)
+    w.vm.toggleMenu(AGENT(1))
     await flushPromises()
     const dup = () => w.findAll('button').find(b => /Duplicat/.test(b.text()))
     await dup().trigger('click')
@@ -88,14 +91,14 @@ describe('AgentLibrary — Duplicate', () => {
     await dup().trigger('click')
     await flushPromises()
     expect(api.post).toHaveBeenCalledTimes(1)
-    expect(api.post).toHaveBeenCalledWith('/agents/1/duplicate/', {})
+    expect(api.post).toHaveBeenCalledWith(`/agents/${AGENT(1)}/duplicate/`, {})
     // The agent is no longer read first to build a copy in the browser.
-    expect(api.get.mock.calls.filter(c => c[0] === '/agents/1/')).toHaveLength(0)
+    expect(api.get.mock.calls.filter(c => c[0] === `/agents/${AGENT(1)}/`)).toHaveLength(0)
     expect(dup().text()).toContain('Duplicating')
 
-    release({ data: { id: 42 } })
+    release({ data: { id: COPY } })
     await flushPromises()
-    expect(router.push).toHaveBeenCalledWith('/dashboard/agents/42/editor')
+    expect(router.push).toHaveBeenCalledWith(`/dashboard/agents/${COPY}/editor`)
     expect(listLoads()).toBe(1)                             // no full reload before leaving
   })
 
@@ -105,7 +108,7 @@ describe('AgentLibrary — Duplicate', () => {
     api.post.mockRejectedValue({ response: { status: 404, data: { detail: 'Not found.' } } })
     const w = mount(AgentLibrary, { global: { stubs } })
     await flushPromises()
-    w.vm.toggleMenu(1)
+    w.vm.toggleMenu(AGENT(1))
     await flushPromises()
     await w.findAll('button').find(b => /Duplicat/.test(b.text())).trigger('click')
     await flushPromises()

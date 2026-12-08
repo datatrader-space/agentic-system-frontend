@@ -275,8 +275,9 @@ const shareToken = computed(() => share.value.public_share_token || '')
 const shareUrl = computed(() => (shareToken.value ? `${publicOrigin}/a/${share.value.public_slug || shareToken.value}` : ''))
 const embedUrl = computed(() => (shareToken.value ? `${publicOrigin}/embed/${shareToken.value}` : ''))
 const widgetSrc = computed(() => `${publicOrigin}/webchat/widget.js`)
-// An outside caller names the agent by its UUID only (ADM-1458): the URLs shown for one carry `public_id`.
-const agentUuid = computed(() => (props.agent && props.agent.public_id) || '<AGENT_UUID>')
+// An outside caller names the agent by its UUID only (ADM-1458): the URLs shown for one carry its `id` (ADM-1452).
+const agentUuid = computed(() => (props.agent && props.agent.id) || '<AGENT_UUID>')
+
 const webhookUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/webhook/`)
 const chatTokenUrl = computed(() => `${apiBase}/api/agents/${agentUuid.value}/chat-token/`)
 const wsChatUrl = computed(() => {

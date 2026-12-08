@@ -346,6 +346,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import { isPublicId } from '@/utils/publicId'
 import '@/components/workflows/workflow-builder.css'
 import WfCanvas from '@/components/workflows/WfCanvas.vue'
 import WfHeaderCards from '@/components/workflows/WfHeaderCards.vue'
@@ -521,8 +522,9 @@ async function openLinkedRun() {
 
 // A run opened by its id in the console's Timeline: a link's ?run=, or a test run the AI builder started (ADM-1467).
 async function openRunInConsole(runId) {
-  const id = Number(runId)
-  if (!Number.isInteger(id) || id <= 0) return
+  const id = String(runId ?? '')                 // the run's UUID (ADM-1452); a number names no run
+  if (!isPublicId(id)) return
+
   if (!(await run.openRun(id))) return
   if (consoleAsSheet.value) setConsoleOpen(true)
   else consoleOpen.value = true

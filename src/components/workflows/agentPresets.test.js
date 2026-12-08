@@ -10,9 +10,15 @@ import { createNode } from './wfPickerItems'
 import { nodeBadge, nodeIcon, nodeTitle } from './wfNodeData'
 import { nodeIsConfigured } from '@/utils/wfNodeView'
 import { buildSources } from './wfNodeModalModel'
+// Routes, agents, code projects and training projects are named by their UUIDs (ADM-1452).
+const ROUTE_ID = '00000000-0000-4000-8000-000000000004'
+const AGENT = '00000000-0000-4000-8000-000000000003'
+const OTHER_AGENT = '00000000-0000-4000-8000-000000000001'
+const CODE_PROJECT = '00000000-0000-4000-8000-000000000011'
+const TRAINING_PROJECT = '00000000-0000-4000-8000-000000000007'
 
 const ROUTE = {
-  kind: 'video', route_id: 4, model: 'kwaivgi/kling-v3.0-pro', name: 'Kling 3.0 Pro', price_label: '~$0.67 for 5 s at 720p',
+  kind: 'video', route_id: ROUTE_ID, model: 'kwaivgi/kling-v3.0-pro', name: 'Kling 3.0 Pro', price_label: '~$0.67 for 5 s at 720p',
   price_usd: 0.672, schema: { properties: { duration: { enum: [5, 10] }, resolution: { enum: ['720p'] }, aspect_ratio: { enum: ['16:9', '9:16'] } } },
 }
 
@@ -25,7 +31,7 @@ describe('agentPresets: the three built-in agent steps from the server registry'
   it('names a step by its preset only when it is an Agent step with a known preset', () => {
     expect(presetOf('agent.run', { preset: 'video' }).agent).toBe('Video Studio')
     expect(presetOf('agent.run', { preset: 'nope' })).toBeNull()
-    expect(presetOf('agent.run', { agent_id: 3 })).toBeNull()
+    expect(presetOf('agent.run', { agent_id: AGENT })).toBeNull()
     expect(presetOf('llm.call', { preset: 'video' })).toBeNull()
   })
 
@@ -33,10 +39,10 @@ describe('agentPresets: the three built-in agent steps from the server registry'
     expect(presetConfigured({ preset: 'video', prompt: 'A lighthouse' })).toBe(true)
     expect(presetConfigured({ preset: 'video', prompt: ' ' })).toBe(false)
     expect(presetConfigured({ preset: 'coding', prompt: 'Fix it', code_workspace: null })).toBe(false)
-    expect(presetConfigured({ preset: 'coding', prompt: 'Fix it', code_workspace: 11 })).toBe(true)
-    expect(presetConfigured({ preset: 'training_data', prompt: 'Label', training_project: 7 })).toBe(true)
+    expect(presetConfigured({ preset: 'coding', prompt: 'Fix it', code_workspace: CODE_PROJECT })).toBe(true)
+    expect(presetConfigured({ preset: 'training_data', prompt: 'Label', training_project: TRAINING_PROJECT })).toBe(true)
     // The card no longer asks a preset for an agent: its agent is fixed.
-    expect(nodeIsConfigured('agent.run', { preset: 'training_data', prompt: 'Label', training_project: 7 })).toBe(true)
+    expect(nodeIsConfigured('agent.run', { preset: 'training_data', prompt: 'Label', training_project: TRAINING_PROJECT })).toBe(true)
     expect(nodeIsConfigured('agent.run', { prompt: 'Label' })).toBe(false)
   })
 
@@ -45,9 +51,9 @@ describe('agentPresets: the three built-in agent steps from the server registry'
     expect(nodeTitle('agent.run', video)).toBe('Video agent')
     expect(nodeTitle('agent.run', { ...video, label: 'Make the teaser' })).toBe('Make the teaser')
     expect(nodeIcon('agent.run', video)).toBe(PRESET_ICONS.video)
-    expect(nodeIcon('agent.run', { agent_id: 1 })).toBe('lucide:bot')
+    expect(nodeIcon('agent.run', { agent_id: OTHER_AGENT })).toBe('lucide:bot')
     expect(nodeBadge('agent.run', video).text).toBe('kwaivgi/kling-v3.0-pro · 5 s · 9:16')
-    const coding = { preset: 'coding', prompt: 'x', code_workspace: 11, pull_request: true }
+    const coding = { preset: 'coding', prompt: 'x', code_workspace: CODE_PROJECT, pull_request: true }
     expect(nodeBadge('agent.run', coding)).toEqual({ text: 'Coding Agent · opens a pull request', needsSetup: false })
     expect(presetBadge(presetOf('agent.run', { preset: 'training_data' }), { dataset: 'train_val-v2' }))
       .toBe('Training Assistant · train_val-v2')

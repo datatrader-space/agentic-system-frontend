@@ -39,7 +39,7 @@ const item = computed(() => itemIndex.value >= 0 ? batch.value?.items[itemIndex.
 async function create() {
   if (!reviewer.value) { error.value = 'Choose who reviews.'; return; }
   busy.value = true; error.value = '';
-  try { const made = await llmApi.createReview(props.project.ref, { reviewer: Number(reviewer.value), name: reviewName.value }); creating.value = false; told.value = `${made.name}: ${made.total} examples sent to ${made.reviewer}.`; await loadBoard(); }
+  try { const made = await llmApi.createReview(props.project.ref, { reviewer: reviewer.value, name: reviewName.value }); creating.value = false; told.value = `${made.name}: ${made.total} examples sent to ${made.reviewer}.`; await loadBoard(); }
   catch (e) { error.value = e.message; }
   finally { busy.value = false; }
 }
@@ -84,7 +84,7 @@ async function approvePicked() {
     const answer = await llmApi.decideMany(props.project.ref, batch.value.number, picked.value);
     const { approved, refused: notApproved, ...rest } = answer;
     batch.value = rest; approveAsk.value = false; picked.value = [];
-    refused.value = refusalRows(notApproved, 'item', id => `Example ${positionOf(id) ?? id}`);
+    refused.value = refusalRows(notApproved, 'item', id => (positionOf(id) != null ? `Example ${positionOf(id)}` : 'An example'));
     told.value = `${approved} example${approved === 1 ? '' : 's'} approved.${refused.value.length ? ` ${refused.value.length} ${refused.value.length === 1 ? 'was' : 'were'} not, and why is listed below.` : ''}`;
     await loadBoard();
   } catch (e) { approveError.value = e.message; }

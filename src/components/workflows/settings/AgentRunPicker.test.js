@@ -6,7 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import AgentRunSettings from './AgentRunSettings.vue'
-import { editorHarness } from '../wfNodeModal.testHarness'
+import { editorHarness, HARNESS_WORKFLOW_ID } from '../wfNodeModal.testHarness'
+
+// Every id is a UUID, as the API names it (ADM-1452); the old number is the last digits.
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const HELPER = uuid(7)
+const BARE = uuid(8)
+const SOLO = uuid(9)
+const GONE_AGENT = uuid(99)
+const MAILER = uuid(21)
+const RESEARCHER = uuid(22)
+const GPT_FAST = uuid(55)
+const SEND_EMAIL = uuid(101)
+const WEB_SEARCH = uuid(102)
+const GENERATE_VIDEO = uuid(103)
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
@@ -17,32 +30,32 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('@/services/api', () => ({ default: api }))
 
-// The real model picker is tested on its own (ModelPicker.test.js): here one button picks model 55.
+// The real model picker is tested on its own (ModelPicker.test.js): here one button picks the model GPT_FAST.
 const ModelPickerStub = defineComponent({
   props: { modelValue: { type: [Number, String], default: null } },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
-    return () => h('button', { type: 'button', class: 'model-stub', onClick: () => emit('update:modelValue', 55) },
+    return () => h('button', { type: 'button', class: 'model-stub', onClick: () => emit('update:modelValue', GPT_FAST) },
       props.modelValue ? `Model ${props.modelValue}` : 'Choose a model…')
   },
 })
 
 const AGENTS = [
-  { id: 7, name: 'Helper', default_model: 3, default_model_name: 'GPT Fast', tools_count: 2 },
-  { id: 8, name: 'Bare', default_model: null, default_model_name: null, tools_count: 0 },
-  { id: 9, name: 'Solo', default_model: 4, default_model_name: 'Claude Small', tools_count: 1 },
+  { id: HELPER, name: 'Helper', default_model: uuid(3), default_model_name: 'GPT Fast', tools_count: 2 },
+  { id: BARE, name: 'Bare', default_model: null, default_model_name: null, tools_count: 0 },
+  { id: SOLO, name: 'Solo', default_model: uuid(4), default_model_name: 'Claude Small', tools_count: 1 },
 ]
 
 const TOOLS = [
-  { id: 101, name: 'SEND_EMAIL', display_name: 'Send email', description: 'Sends an email.' },
-  { id: 102, name: 'WEB_SEARCH', display_name: 'Web search', description: 'Searches the web.' },
-  { id: 103, name: 'GENERATE_VIDEO', display_name: 'Generate video', description: 'Makes a video.' },
+  { id: SEND_EMAIL, name: 'SEND_EMAIL', display_name: 'Send email', description: 'Sends an email.' },
+  { id: WEB_SEARCH, name: 'WEB_SEARCH', display_name: 'Web search', description: 'Searches the web.' },
+  { id: GENERATE_VIDEO, name: 'GENERATE_VIDEO', display_name: 'Generate video', description: 'Makes a video.' },
 ]
 
 let wrapper
 beforeEach(() => {
-  api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: 7, workflows: 2, this_workflow: false } })
-  api.getLlmModels.mockResolvedValue({ data: [{ id: 55, name: 'GPT Fast', provider_name: 'OpenAI' }] })
+  api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: HELPER, workflows: 2, this_workflow: false } })
+  api.getLlmModels.mockResolvedValue({ data: [{ id: GPT_FAST, name: 'GPT Fast', provider_name: 'OpenAI' }] })
   // The agent editor's tool catalog, two pages (utils/toolDefinitions.js follows `next`).
   api.get.mockImplementation(async (url) => (url === '/tools/definitions/'
     ? { data: { results: TOOLS.slice(0, 2), next: 'http://localhost/api/tools/definitions/?page=2' } }
@@ -84,53 +97,53 @@ describe('AgentRunPicker (ADM-1465)', () => {
     expect(meta.text().startsWith('No model. Open the editor to set one.')).toBe(true)
     expect(row('Helper').text()).not.toContain('No model')
     await row('Bare').find('input[type="radio"]').setValue(true)
-    expect(ctx.editor.data.value).toMatchObject({ agent_id: 8, agent_name: 'Bare' })
+    expect(ctx.editor.data.value).toMatchObject({ agent_id: BARE, agent_name: 'Bare' })
     // The step's summary says it too.
     expect(wrapper.find('.arp-sum').text()).toContain('No model. Open the editor to set one.')
   })
 
   it("shows the server's agent.no_model finding under the list", async () => {
-    await mountStep({ agent_id: 8, prompt: 'Go' }, {
+    await mountStep({ agent_id: BARE, prompt: 'Go' }, {
       validation: { errors: [{ node_id: 'ask', path: 'data.agent_id', code: 'agent.no_model', message: "The agent 'Bare' has no model, so this step cannot run." }] },
     })
     expect(wrapper.find('.arp-errs').text()).toContain("The agent 'Bare' has no model")
   })
 
   it('the chosen agent shows its summary, the editor link (new tab) and "Used by N workflows"', async () => {
-    await mountStep({ agent_id: 7, agent_name: 'Helper', prompt: 'Go' })
+    await mountStep({ agent_id: HELPER, agent_name: 'Helper', prompt: 'Go' })
     const sum = wrapper.find('.arp-sum')
     expect(sum.find('h3').text()).toBe('Helper')
     expect(sum.text()).toContain('GPT Fast')
     expect(sum.text()).toContain('2 tools')
     const link = sum.find('a.arp-link')
-    expect(link.attributes('href')).toBe('/dashboard/agents/7/editor')
+    expect(link.attributes('href')).toBe(`/dashboard/agents/${HELPER}/editor`)
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toContain('noopener')
-    // The workflow being edited (id 1) is asked about; it does not use the agent yet, so it is added: 2 + 1.
-    expect(api.getWorkflowAgentUsage).toHaveBeenCalledWith(7, 1)
+    // The workflow being edited (HARNESS_WORKFLOW_ID) is asked about; it does not use the agent yet, so it is added: 2 + 1.
+    expect(api.getWorkflowAgentUsage).toHaveBeenCalledWith(HELPER, HARNESS_WORKFLOW_ID)
     expect(sum.find('[data-test="arp-used"]').text()).toBe('Used by 3 workflows')
   })
 
   it('counts this workflow once when its saved graph already uses the agent', async () => {
-    api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: 7, workflows: 1, this_workflow: true } })
-    await mountStep({ agent_id: 7, prompt: 'Go' })
+    api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: HELPER, workflows: 1, this_workflow: true } })
+    await mountStep({ agent_id: HELPER, prompt: 'Go' })
     expect(wrapper.find('[data-test="arp-used"]').text()).toBe('Used by 1 workflow')
   })
 
   it('leaves the count out when it cannot be read', async () => {
     api.getWorkflowAgentUsage.mockRejectedValue({ response: { status: 404 } })
-    await mountStep({ agent_id: 7, prompt: 'Go' })
+    await mountStep({ agent_id: HELPER, prompt: 'Go' })
     expect(wrapper.find('.arp-sum').exists()).toBe(true)
     expect(wrapper.find('[data-test="arp-used"]').exists()).toBe(false)
   })
 
   it('reads the agent and the count again when the window gets the focus back', async () => {
-    const ctx = await mountStep({ agent_id: 7, prompt: 'Go' })
+    const ctx = await mountStep({ agent_id: HELPER, prompt: 'Go' })
     ctx.doc.reloadAgents.mockImplementation(async () => {
       ctx.doc.agents.value = [{ ...AGENTS[0], default_model_name: 'GPT Large', tools_count: 5 }, ...AGENTS.slice(1)]
       return true
     })
-    api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: 7, workflows: 4, this_workflow: true } })
+    api.getWorkflowAgentUsage.mockResolvedValue({ data: { agent: HELPER, workflows: 4, this_workflow: true } })
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(ctx.doc.reloadAgents).toHaveBeenCalledTimes(1)
@@ -141,14 +154,15 @@ describe('AgentRunPicker (ADM-1465)', () => {
   })
 
   it('a saved agent that is not in the list is said so', async () => {
-    await mountStep({ agent_id: 99, prompt: 'Go' })
-    expect(wrapper.text()).toContain('This step\'s agent (#99) is not in your list for this workspace.')
+    await mountStep({ agent_id: GONE_AGENT, prompt: 'Go' })
+    expect(wrapper.text()).toContain('This step\'s agent is not in your list for this workspace.')
     expect(wrapper.find('.arp-sum').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(GONE_AGENT)
   })
 
   it('New agent makes a normal agent with the agent API and chooses it on the step', async () => {
     const ctx = await mountStep({ prompt: 'Go' })
-    const created = { id: 21, name: 'Mailer', default_model: 55, default_model_name: 'GPT Fast', tools_count: 0 }
+    const created = { id: MAILER, name: 'Mailer', default_model: GPT_FAST, default_model_name: 'GPT Fast', tools_count: 0 }
     api.post.mockResolvedValue({ data: created })
     ctx.doc.reloadAgents.mockImplementation(async () => { ctx.doc.agents.value = [created, ...AGENTS]; return true })
     await wrapper.find('button.arp-add').trigger('click')
@@ -174,9 +188,9 @@ describe('AgentRunPicker (ADM-1465)', () => {
     bodyButton('Create agent').click()
     await flushPromises()
     expect(api.post).toHaveBeenCalledWith('/agents/', {
-      name: 'Mailer', system_prompt_template: 'You write short replies.', default_model: 55, agent_run_mode: 'manual',
+      name: 'Mailer', system_prompt_template: 'You write short replies.', default_model: GPT_FAST, agent_run_mode: 'manual',
     })
-    expect(ctx.editor.data.value).toMatchObject({ agent_id: 21, agent_name: 'Mailer' })
+    expect(ctx.editor.data.value).toMatchObject({ agent_id: MAILER, agent_name: 'Mailer' })
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(row('Mailer').find('input').element.checked).toBe(true)
   })
@@ -198,7 +212,7 @@ describe('AgentRunPicker (ADM-1465)', () => {
 
   it('chooses tools and a tool-set switch, and sends them in the one create', async () => {
     const ctx = await mountStep({ prompt: 'Go' })
-    api.post.mockResolvedValue({ data: { id: 22, name: 'Researcher', default_model: 55, tools_count: 2 } })
+    api.post.mockResolvedValue({ data: { id: RESEARCHER, name: 'Researcher', default_model: GPT_FAST, tools_count: 2 } })
     await wrapper.find('button.arp-add').trigger('click')
     await flushPromises()
     // Every page of the catalog is read.
@@ -227,10 +241,10 @@ describe('AgentRunPicker (ADM-1465)', () => {
     bodyButton('Create agent').click()
     await flushPromises()
     expect(api.post).toHaveBeenCalledWith('/agents/', {
-      name: 'Researcher', system_prompt_template: '', default_model: 55, agent_run_mode: 'manual',
-      tool_ids: [102, 101], workflows_enabled: true,
+      name: 'Researcher', system_prompt_template: '', default_model: GPT_FAST, agent_run_mode: 'manual',
+      tool_ids: [WEB_SEARCH, SEND_EMAIL], workflows_enabled: true,
     })
-    expect(ctx.editor.data.value).toMatchObject({ agent_id: 22, agent_name: 'Researcher' })
+    expect(ctx.editor.data.value).toMatchObject({ agent_id: RESEARCHER, agent_name: 'Researcher' })
   })
 
   it("shows the server's refusal of a tool that cannot be assigned, and makes nothing", async () => {
@@ -245,7 +259,7 @@ describe('AgentRunPicker (ADM-1465)', () => {
     await flushPromises()
     bodyButton('Create agent').click()
     await flushPromises()
-    expect(api.post.mock.calls[0][1].tool_ids).toEqual([103])
+    expect(api.post.mock.calls[0][1].tool_ids).toEqual([GENERATE_VIDEO])
     expect(document.body.querySelector('[role="dialog"] .wna-refused').textContent)
       .toBe("GENERATE_VIDEO come with the agent's Video Studio switch (Configure Autonomy & Safety); they are not assigned one by one.")
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()

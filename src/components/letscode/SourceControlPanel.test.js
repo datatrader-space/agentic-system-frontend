@@ -35,9 +35,12 @@ import api from '@/services/api'
 import { confirm } from '@/composables/useConfirm'
 import SourceControlPanel from './SourceControlPanel.vue'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000099'
 
 const mountPanel = async () => {
-  const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+  const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -91,7 +94,7 @@ describe('SourceControlPanel', () => {
     await w.find('#scm-message').setValue('Add a footer')
     await w.find('form.scm-commit').trigger('submit')
     await flushPromises()
-    expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'Add a footer' })
+    expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'Add a footer' })
     expect(w.emitted('changed')).toHaveLength(1)
     expect(w.text()).toContain('Push 1 commit')
     expect(w.text()).not.toContain('Open pull request')
@@ -106,7 +109,7 @@ describe('SourceControlPanel', () => {
     expect(w.find('form.scm-commit button[type="submit"]').text()).toContain('Commit to add-footer')
     await w.find('form.scm-commit').trigger('submit')
     await flushPromises()
-    expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'Add a footer', branch: 'add-footer' })
+    expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'Add a footer', branch: 'add-footer' })
     expect(w.text()).toContain('Push 1 commit')
   })
 
@@ -118,7 +121,7 @@ describe('SourceControlPanel', () => {
     await w.find('#scm-message').setValue('Fix it')
     await w.find('form.scm-commit').trigger('submit')
     await flushPromises()
-    expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'Fix it' })
+    expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'Fix it' })
   })
 
   it('pushes, then opens a pull request and links it', async () => {
@@ -131,12 +134,12 @@ describe('SourceControlPanel', () => {
     const push = w.findAll('.scm-sync .scm-btn').find((b) => b.text().includes('Push 2 commits'))
     await push.trigger('click')
     await flushPromises()
-    expect(api.pushSourceControl).toHaveBeenCalledWith(5, 4)
+    expect(api.pushSourceControl).toHaveBeenCalledWith(SYSTEM, REPO)
     const pr = w.findAll('.scm-sync .scm-btn').find((b) => b.text().includes('Open pull request'))
     await pr.trigger('click')                                  // opens the title / description form (ADM-1205)
     await w.find('form.scm-prform').trigger('submit')
     await flushPromises()
-    expect(api.openPullRequest).toHaveBeenCalledWith(5, 4, { title: 'feature', body: '' })
+    expect(api.openPullRequest).toHaveBeenCalledWith(SYSTEM, REPO, { title: 'feature', body: '' })
     const link = w.find('a.scm-pr')
     expect(link.attributes('href')).toBe('https://github.com/o/r/pull/7')
     expect(link.attributes('rel')).toContain('noopener')
@@ -152,7 +155,7 @@ describe('SourceControlPanel', () => {
     expect(api.discardSourceControlFile).not.toHaveBeenCalled()
     await w.findAll('.scm-discard')[0].trigger('click')
     await flushPromises()
-    expect(api.discardSourceControlFile).toHaveBeenCalledWith(5, 4, 'app.py')
+    expect(api.discardSourceControlFile).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py')
     expect(w.text()).not.toContain('app.py')
     expect(w.emitted('changed')).toHaveLength(1)
   })
@@ -187,7 +190,7 @@ describe('SourceControlPanel', () => {
     const local = (over = {}) => dirty({ branch: 'main', default_branch: '', on_default: false, on_remote: false,
       has_remote: false, has_commit: false, unpushed: 0, ...over })
     const mountNew = async () => {
-      const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4, projectName: 'shop' }, global: { stubs: { Icon: true } } })
+      const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO, projectName: 'shop' }, global: { stubs: { Icon: true } } })
       await flushPromises()
       return w
     }
@@ -204,7 +207,7 @@ describe('SourceControlPanel', () => {
       await w.find('#scm-message').setValue('First version')
       await w.find('form.scm-commit').trigger('submit')
       await flushPromises()
-      expect(api.commitSourceControl).toHaveBeenCalledWith(5, 4, { message: 'First version' })
+      expect(api.commitSourceControl).toHaveBeenCalledWith(SYSTEM, REPO, { message: 'First version' })
       expect(w.find('form.scm-publish').exists()).toBe(true)
       expect(w.text()).not.toContain('Push')
       expect(w.text()).not.toContain('Open pull request')
@@ -220,7 +223,7 @@ describe('SourceControlPanel', () => {
       expect(w.find('#scm-private').element.checked).toBe(true)
       await w.find('form.scm-publish').trigger('submit')
       await flushPromises()
-      expect(api.publishProject).toHaveBeenCalledWith(5, 4, { name: 'shop', private: true })
+      expect(api.publishProject).toHaveBeenCalledWith(SYSTEM, REPO, { name: 'shop', private: true })
       expect(w.emitted('published')[0][0]).toEqual({ url: 'https://github.com/ada/shop', branch: 'main', private: true })
       expect(w.find('form.scm-publish').exists()).toBe(false)
       expect(w.find('.scm-foot.warn').exists()).toBe(false)
@@ -237,7 +240,7 @@ describe('SourceControlPanel', () => {
       await w.find('#scm-private').setValue(false)
       await w.find('form.scm-publish').trigger('submit')
       await flushPromises()
-      expect(api.publishProject).toHaveBeenCalledWith(5, 4, { name: 'shop-app', private: false })
+      expect(api.publishProject).toHaveBeenCalledWith(SYSTEM, REPO, { name: 'shop-app', private: false })
       expect(w.find('.scm-note.err').text()).toContain('push failed')
       expect(w.find('form.scm-publish').exists()).toBe(false)
       expect(w.text()).toContain('Push 1 commit')
@@ -251,7 +254,7 @@ describe('SourceControlPanel', () => {
       api.getSourceControlStatus
         .mockRejectedValueOnce({ response: { status: 503, headers: { 'retry-after': '5' }, data: { code: 'RUNNER_STARTING', error: 'Starting' } } })
         .mockResolvedValueOnce(dirty())
-      const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+      const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
       await flushPromises()
       expect(w.find('[role="status"]').text()).toContain('Trying again in 5s')
       await vi.advanceTimersByTimeAsync(5000)
@@ -271,7 +274,7 @@ describe('SourceControlPanel: the last status shows at once (ADM-1196)', () => {
     first.unmount()
     let resolve
     api.getSourceControlStatus.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
-    const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 4 }, global: { stubs: { Icon: true } } })
+    const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: REPO }, global: { stubs: { Icon: true } } })
     await w.vm.$nextTick()
     expect(w.text()).toContain('app.py')                 // at once, from the last read
     expect(w.text()).not.toContain('Loading changes')
@@ -286,7 +289,7 @@ describe('SourceControlPanel: the last status shows at once (ADM-1196)', () => {
   it('another project shows nothing kept for this one', async () => {
     ;(await mountPanel()).unmount()
     api.getSourceControlStatus.mockImplementationOnce(() => new Promise(() => {}))
-    const w = mount(SourceControlPanel, { props: { systemId: 5, repoId: 99 }, global: { stubs: { Icon: true } } })
+    const w = mount(SourceControlPanel, { props: { systemId: SYSTEM, repoId: OTHER_REPO }, global: { stubs: { Icon: true } } })
     await w.vm.$nextTick()
     expect(w.text()).toContain('Loading changes')
     expect(w.text()).not.toContain('app.py')
@@ -313,7 +316,7 @@ describe('SourceControlPanel: the last status shows at once (ADM-1196)', () => {
       const w = await mountPanel()
       await w.find('[aria-label="Download a backup of the project"]').trigger('click')
       await flushPromises()
-      expect(api.downloadProjectBackup).toHaveBeenCalledWith(5, 4)
+      expect(api.downloadProjectBackup).toHaveBeenCalledWith(SYSTEM, REPO)
       expect(saveBlob).toHaveBeenCalledWith(blob, 'shop-backup-2026-11-12.tar.gz')
       expect(notify.success).toHaveBeenCalledWith('Backup downloaded')
       expect(w.emitted('changed')).toBeFalsy()

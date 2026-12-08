@@ -11,6 +11,7 @@ import FeedbackReasons from './FeedbackReasons.vue'
 import UserMessageEditor from './UserMessageEditor.vue'
 import StopReasonBadge from './StopReasonBadge.vue'
 import { panelCitations, hasFullAnswer, loadFullAnswer } from './answerMeta'
+const CHAT = '00000000-0000-4000-8000-000000000007'
 
 describe('FeedbackReasons', () => {
   it('sends the chosen reasons and the note; nothing chosen is a Skip (a second write would clear the thumb)', async () => {
@@ -61,12 +62,12 @@ describe('answerMeta', () => {
   })
 
   it('a finished long answer loads its whole text; a failure says why in words', async () => {
-    const m = { status: 'done', isLongResponse: true, longAnswerRef: 'r1', conversationId: 7 }
+    const m = { status: 'done', isLongResponse: true, longAnswerRef: 'r1', conversationId: CHAT }
     expect(hasFullAnswer(m)).toBe(true)
     expect(hasFullAnswer({ ...m, status: 'streaming' })).toBe(false)
     get.mockResolvedValueOnce({ data: { content: 'the whole answer' } })
     await expect(loadFullAnswer(m)).resolves.toBe('the whole answer')
-    expect(get).toHaveBeenCalledWith('/conversations/7/long-answer/', { params: { ref: 'r1' } })
+    expect(get).toHaveBeenCalledWith(`/conversations/${CHAT}/long-answer/`, { params: { ref: 'r1' } })
     get.mockRejectedValueOnce({ response: { data: { error: 'Gone' } } })
     await expect(loadFullAnswer(m)).rejects.toThrow('Gone')
     get.mockResolvedValueOnce({ data: { content: '' } })

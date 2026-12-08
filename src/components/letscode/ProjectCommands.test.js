@@ -13,13 +13,14 @@ const confirm = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))
 vi.mock('@/composables/useConfirm', () => ({ confirm }))
 
 import ProjectCommands from './ProjectCommands.vue'
+const REPO = '00000000-0000-4000-8000-000000000014'
 
 const FACTS = { install: 'npm ci', build: 'npm run build', test: 'npm test', lint: null, typecheck: null, serve: 'npm run dev', port: 3000 }
 const response = (facts = FACTS) => ({ data: { facts, updated_at: '2026-11-11T10:00:00Z' } })
 
 let w
 async function openDialog() {
-  w = mount(ProjectCommands, { props: { repoId: 14, ready: true }, attachTo: document.body, global: { stubs: { Icon: true } } })
+  w = mount(ProjectCommands, { props: { repoId: REPO, ready: true }, attachTo: document.body, global: { stubs: { Icon: true } } })
   await w.get('[data-test="commands-open"]').trigger('click')
   await flushPromises()
 }
@@ -45,7 +46,7 @@ afterEach(() => { w?.unmount(); document.body.innerHTML = '' })
 describe('ProjectCommands', () => {
   it('opens from the editor bar and shows each command, the port, and a line about where they come from', async () => {
     await openDialog()
-    expect(api.getProjectFacts).toHaveBeenCalledWith(14)
+    expect(api.getProjectFacts).toHaveBeenCalledWith(REPO)
     const dialog = document.querySelector('[role="dialog"]')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
     expect(dialog.textContent).toContain('The coding agent fills these in from commands that worked')
@@ -67,7 +68,7 @@ describe('ProjectCommands', () => {
     await type('port', '5173')
     expect(saveBtn().disabled).toBe(false)
     await submit()
-    expect(api.saveProjectFacts).toHaveBeenCalledExactlyOnceWith(14, {
+    expect(api.saveProjectFacts).toHaveBeenCalledExactlyOnceWith(REPO, {
       install: 'npm ci', build: null, test: 'npm test', lint: 'npx eslint .', typecheck: null, serve: 'npm run dev', port: 5173,
     })
     expect(notify.success).toHaveBeenCalledWith('Commands saved')
@@ -125,7 +126,7 @@ describe('ProjectCommands', () => {
   })
 
   it('cannot be opened while the project is being prepared', () => {
-    w = mount(ProjectCommands, { props: { repoId: 14, ready: false }, global: { stubs: { Icon: true } } })
+    w = mount(ProjectCommands, { props: { repoId: REPO, ready: false }, global: { stubs: { Icon: true } } })
     expect(w.get('[data-test="commands-open"]').attributes('disabled')).toBeDefined()
   })
 })

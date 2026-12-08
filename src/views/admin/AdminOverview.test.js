@@ -10,7 +10,7 @@ afterEach(()=>wrapper?.unmount())
 const render=()=>mount(AdminOverview,{global:{stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot /></a>'}}}})
 describe('Admin overview',()=>{
   it('uses real report values and labels the report user subset accurately',async()=>{
-    api.get.mockResolvedValue({data:{totals:{cost_usd:0.00000017,request_count:1250,avg_latency_ms:240},top_users:[{id:1}]}})
+    api.get.mockResolvedValue({data:{totals:{cost_usd:0.00000017,request_count:1250,avg_latency_ms:240},top_users:[{id:'00000000-0000-4000-8000-000000000001'}]}})
     wrapper=render();await flushPromises()
     expect(wrapper.text()).toContain('$0.00000017')
     expect(wrapper.text()).toContain('Users in report')

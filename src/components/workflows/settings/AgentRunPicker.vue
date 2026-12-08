@@ -22,7 +22,8 @@
         placeholder="Search agents…" aria-label="Search agents" autocomplete="off"
       >
       <p v-if="savedMissing" class="arp-warn" role="status">
-        This step's agent (#{{ agentId }}) is not in your list for this workspace. Choose another agent, or ask its owner to share it.
+        This step's agent is not in your list for this workspace. Choose another agent, or ask its owner to share it.
+
       </p>
       <p v-if="!agents.length" class="arp-help">You have no agents in this workspace yet. Make one with New agent.</p>
       <p v-else-if="!shown.length" class="arp-help">No agent matches "{{ filter.trim() }}".</p>

@@ -14,11 +14,15 @@ const tick = async () => { await flushPromises(); await nextTick(); await new Pr
 const q = (sel) => document.body.querySelector(sel)
 const qa = (sel) => [...document.body.querySelectorAll(sel)]
 const button = (text) => qa('button').find((b) => b.textContent.trim() === text)
+// The workflow, the stream and its project are named by their UUIDs (ADM-1452).
+const GRAPH = '00000000-0000-4000-8000-000000000086'
+const STREAM_ID = '00000000-0000-4000-8000-000000000005'
+const PROJECT = '00000000-0000-4000-8000-000000000009'
 
 const STREAM = {
-  workflow: { id: 86, public_id: 'wf_86', published_version: 2 },
+  workflow: { id: GRAPH, published_version: 2 },
   items: [
-    { kind: 'stream', id: 5, name: 'Shelves: Aisle 3 camera', state: 'running', version: 2, project: 9 },
+    { kind: 'stream', id: STREAM_ID, name: 'Shelves: Aisle 3 camera', state: 'running', version: 2, project: PROJECT },
     { kind: 'trigger', id: 't1', name: 'Every morning (0 7 * * *)', state: 'active', version: null, binding: 'schedule', node_id: 'start' },
   ],
   counts: { stream: 3, batch: 0, app: 1, trigger: 1, parent: 0 },
@@ -38,7 +42,7 @@ function mountDialog(answer) {
   let flow
   const Host = defineComponent({
     setup() {
-      flow = useWorkflowPublish(86, doc, { api })
+      flow = useWorkflowPublish(GRAPH, doc, { api })
       return () => h(WfPublishDialog, { flow })
     },
   })

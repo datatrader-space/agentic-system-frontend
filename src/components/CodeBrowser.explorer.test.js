@@ -31,6 +31,8 @@ import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { saveBlob } from '@/utils/saveBlob'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 const ROOT = [
   { name: 'src', path: 'src', type: 'directory' },
@@ -43,7 +45,7 @@ async function browser(props = {}) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true, projectName: 'shop', ...props },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true, projectName: 'shop', ...props },
     global: { stubs: { Icon: true, RouterLink: RouterLinkStub, SourceControlPanel: { template: '<div />' } } },
   })
   await flushPromises()
@@ -75,8 +77,8 @@ describe('New file and New folder are typed in place', () => {
     await input.setValue('notes.md')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.createRepositoryEntry).toHaveBeenCalledWith(5, 4, 'notes.md', 'file')
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'notes.md')
+    expect(api.createRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'notes.md', 'file')
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'notes.md')
     expect(w.find('.pending-input').exists()).toBe(false)
   })
 
@@ -88,7 +90,7 @@ describe('New file and New folder are typed in place', () => {
     await w.find('.pending-input').setValue('README.md')
     await w.find('.pending-input').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.createRepositoryEntry).toHaveBeenCalledWith(5, 4, 'README.md', 'directory')
+    expect(api.createRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'README.md', 'directory')
     expect(w.find('.pending-error').text()).toContain('README.md is already here')
     await w.find('.pending-input').trigger('keydown', { key: 'Escape' })
     expect(w.find('.pending-input').exists()).toBe(false)
@@ -123,7 +125,7 @@ describe('the context menu', () => {
     await input.setValue('GUIDE.md')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.renameRepositoryEntry).toHaveBeenCalledWith(5, 4, 'README.md', 'GUIDE.md')
+    expect(api.renameRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'README.md', 'GUIDE.md')
     expect(w.find('.tab-name').text()).toBe('GUIDE.md')
   })
 
@@ -136,7 +138,7 @@ describe('the context menu', () => {
     await row('README.md').trigger('keydown', { key: 'Delete' })
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete README.md?', danger: true }))
-    expect(api.deleteRepositoryEntry).toHaveBeenCalledWith(5, 4, 'README.md')
+    expect(api.deleteRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'README.md')
     expect(w.findAll('.tab')).toHaveLength(0)
   })
 
@@ -156,7 +158,7 @@ describe('the context menu', () => {
     await flushPromises()
     menuItem('Download').click()
     await flushPromises()
-    expect(api.downloadRepositoryEntry).toHaveBeenCalledWith(5, 4, 'src')
+    expect(api.downloadRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'src')
     expect(saveBlob).toHaveBeenCalledWith(blob, 'src.tar.gz')
   })
 })
@@ -171,7 +173,7 @@ describe('drag and drop', () => {
     expect(row('src').classes()).toContain('drop-target')
     await row('src').trigger('drop', { dataTransfer: transfer })
     await flushPromises()
-    expect(api.renameRepositoryEntry).toHaveBeenCalledWith(5, 4, 'README.md', 'src/README.md')
+    expect(api.renameRepositoryEntry).toHaveBeenCalledWith(SYSTEM, REPO, 'README.md', 'src/README.md')
   })
 
   it('files from the computer upload into the folder; one already there is replaced only after asking', async () => {
@@ -184,9 +186,9 @@ describe('drag and drop', () => {
     await row('src').trigger('dragover', { dataTransfer: transfer })
     await row('src').trigger('drop', { dataTransfer: transfer })
     await flushPromises()
-    expect(api.uploadRepositoryFiles).toHaveBeenNthCalledWith(1, 5, 4, 'src', [{ file, path: 'app.py' }], { overwrite: false, onPiece: expect.any(Function) })
+    expect(api.uploadRepositoryFiles).toHaveBeenNthCalledWith(1, SYSTEM, REPO, 'src', [{ file, path: 'app.py' }], { overwrite: false, onPiece: expect.any(Function) })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Replace app.py?' }))
-    expect(api.uploadRepositoryFiles).toHaveBeenNthCalledWith(2, 5, 4, 'src', [{ file, path: 'app.py' }], { overwrite: true, onPiece: expect.any(Function) })
+    expect(api.uploadRepositoryFiles).toHaveBeenNthCalledWith(2, SYSTEM, REPO, 'src', [{ file, path: 'app.py' }], { overwrite: true, onPiece: expect.any(Function) })
     expect(notify.success).toHaveBeenCalledWith('Uploaded 1 file to src')
   })
 })
@@ -204,13 +206,13 @@ describe('the Search tab', () => {
     await input.setValue('price')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.searchRepositoryContents).toHaveBeenCalledWith(5, 4, expect.objectContaining({ q: 'price', matchCase: false }))
+    expect(api.searchRepositoryContents).toHaveBeenCalledWith(SYSTEM, REPO, expect.objectContaining({ q: 'price', matchCase: false }))
     expect(w.find('.cs-status').text()).toBe('3 results in 2 files')
     expect(w.findAll('.cs-hit').map((m) => m.text())).toEqual(['price', 'price'])
     expect(w.find('.cs-hidden').text()).toContain('holds secrets')
     await w.findAll('.cs-line')[0].trigger('click')
     await flushPromises()
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'src/app.py')
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'src/app.py')
   })
 
   it('a bad pattern is said, not shown as no results', async () => {

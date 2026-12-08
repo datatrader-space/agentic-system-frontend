@@ -3,6 +3,9 @@
 import { describe, it, expect } from 'vitest'
 import { createNode, connectOps, placeFor, needsInput, loadRecent, pushRecent, RECENT_SIZE } from './wfPickerItems'
 import { applyWorkflowOps } from '@/composables/useWorkflowDoc'
+// The MCP server and the agent are named by their UUIDs (ADM-1452).
+const FIXTURE_SERVER = '00000000-0000-4000-8000-000000000007'
+const AGENT = '00000000-0000-4000-8000-000000000001'
 
 const nodes = [
   { id: 'start', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} },
@@ -41,14 +44,14 @@ describe('createNode', () => {
     expect(n.data.fallback).toBe(true)
   })
   it('refuses an MCP tool without the agent it runs with', () => {
-    expect(() => createNode({ kind: 'mcp-tool', serverId: 7, serverName: 'Fixture MCP', toolName: 'fixture_read' })).toThrow(/agent/)
-    const n = createNode({ kind: 'mcp-tool', serverId: 7, serverName: 'Fixture MCP', toolName: 'fixture_read' }, { agent: { id: 1, name: 'A' } })
-    expect(n).toMatchObject({ type: 'action.mcp_tool', data: { agent_id: 1, agent_name: 'A', server_id: 7, tool_name: 'fixture_read', label: 'Fixture MCP: fixture_read' } })
-    const named = createNode({ kind: 'mcp-tool', serverId: 7, serverName: 'Fixture MCP', toolName: 'fixture_read', label: 'Read fixture' }, { agent: { id: 1, name: 'A' } })
+    expect(() => createNode({ kind: 'mcp-tool', serverId: FIXTURE_SERVER, serverName: 'Fixture MCP', toolName: 'fixture_read' })).toThrow(/agent/)
+    const n = createNode({ kind: 'mcp-tool', serverId: FIXTURE_SERVER, serverName: 'Fixture MCP', toolName: 'fixture_read' }, { agent: { id: AGENT, name: 'A' } })
+    expect(n).toMatchObject({ type: 'action.mcp_tool', data: { agent_id: AGENT, agent_name: 'A', server_id: FIXTURE_SERVER, tool_name: 'fixture_read', label: 'Fixture MCP: fixture_read' } })
+    const named = createNode({ kind: 'mcp-tool', serverId: FIXTURE_SERVER, serverName: 'Fixture MCP', toolName: 'fixture_read', label: 'Read fixture' }, { agent: { id: AGENT, name: 'A' } })
     expect(named.data.label).toBe('Fixture MCP: Read fixture')
   })
   it('an MCP server as a whole is an agent step that names the server', () => {
-    const n = createNode({ kind: 'mcp-server', serverId: 7, serverName: 'Fixture MCP' })
+    const n = createNode({ kind: 'mcp-server', serverId: FIXTURE_SERVER, serverName: 'Fixture MCP' })
     expect(n).toMatchObject({ type: 'agent.run', data: { notes: 'Use an agent that has the "Fixture MCP" MCP server attached.' } })
   })
 })

@@ -792,8 +792,9 @@ const hasActiveFilters = computed(
 // CredentialManager so created credentials land in the right scope.
 const scopeAgent = computed(() => {
   if (scope.value === 'global') return null
-  const id = Number(scope.value.split(':')[1])
-  return agents.value.find((a) => a.id === id) || null
+  const id = scope.value.slice(scope.value.indexOf(':') + 1)   // the agent's UUID (ADM-1452)
+  return agents.value.find((a) => String(a.id) === id) || null
+
 })
 
 // Per-service OAuth in a popup. `connectOAuth` is for the shared OAuthProvider registry and keys on

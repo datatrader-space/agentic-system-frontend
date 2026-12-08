@@ -10,15 +10,29 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { reactive, ref, nextTick } from 'vue'
 
+// Every object is named by its UUID, as the API names it (ADM-1452); the old number is the last digits. Hoisted: the
+// store's stand-in below reads them.
+const ids = vi.hoisted(() => {
+  const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+  return { uuid, REPO: uuid(5), SUPER_AGENT: uuid(7), GRAPH: uuid(42), OTHER_GRAPH: uuid(41) }
+})
+const { uuid, REPO, SUPER_AGENT, GRAPH, OTHER_GRAPH } = ids
+const CHAT = uuid(99)
+const OTHER_CHAT = uuid(100)
+const RUN = uuid(901)
+const QUEUED_RUN = uuid(902)
+const KEPT_RUN = uuid(905)
+const HISTORY_KEY = `aadml.workflow.builderChat.${GRAPH}`
+
 const store = vi.hoisted(() => ({ current: null }))
 function makeStore(over = {}) {
   return reactive({
     messages: [], hitlRequests: [], todos: [], pendingAttachments: [], error: '', isBusy: false, isStreaming: false,
-    latestTurnIsWork: false, connectionLost: false, conversationId: null, selectedAgentId: 'main-agent', repoId: 5,
+    latestTurnIsWork: false, connectionLost: false, conversationId: null, selectedAgentId: 'main-agent', repoId: ids.REPO,
     currentAgent: { agent_run_mode: 'manual' }, isSharedAgent: true, workflowContext: null, surfaceHandler: null,
     reset: vi.fn(function () { this.messages = []; this.conversationId = null }),
     setAgent: vi.fn(function (id) { this.selectedAgentId = String(id) }),
-    ensureSuperAgent: vi.fn(async () => ({ id: 7, is_platform_super_agent: true })),
+    ensureSuperAgent: vi.fn(async () => ({ id: ids.SUPER_AGENT, is_platform_super_agent: true })),
     openConversation: vi.fn(async function (id) { this.conversationId = String(id); this.messages = [{ id: 1, role: 'user' }] }),
     sendMessage: vi.fn(async () => true),
     stop: vi.fn(), reconnectNow: vi.fn(), respondHitl: vi.fn(), dismissHitl: vi.fn(), skipHitl: vi.fn(),
@@ -94,7 +108,7 @@ function fakeProposal() {
 function mountBar(props = {}) {
   const proposal = props.proposal || fakeProposal()
   const wrapper = mount(WfAgentBar, {
-    props: { open: true, doc: { refreshSettings: vi.fn() }, history: {}, proposal, graphId: 42, ...props },
+    props: { open: true, doc: { refreshSettings: vi.fn() }, history: {}, proposal, graphId: GRAPH, ...props },
     attachTo: document.body,
     global: { stubs: { 'router-link': RouterLinkStub, RouterLink: RouterLinkStub } },
   })
@@ -114,10 +128,10 @@ describe('WfAgentBar is the main chat', () => {
     const chat = store.current
     expect(chat.reset).toHaveBeenCalled()
     expect(chat.repoId).toBe(0)
-    expect(chat.workflowContext).toEqual({ graph_id: 42 })
-    expect(typeof chat.workflowContext.graph_id).toBe('number')
+    expect(chat.workflowContext).toEqual({ graph_id: GRAPH })
+    expect(typeof chat.workflowContext.graph_id).toBe('string')
     expect(typeof chat.surfaceHandler).toBe('function')
-    expect(chat.setAgent).toHaveBeenCalledWith('7')
+    expect(chat.setAgent).toHaveBeenCalledWith(SUPER_AGENT)
   })
 
   it('draws the main chat\'s list, inline questions and approvals, task list and composer', async () => {
@@ -158,9 +172,9 @@ describe('WfAgentBar is the main chat', () => {
     const { wrapper, proposal } = mountBar({ open: false })
     await flushPromises()
     const handle = store.current.surfaceHandler
-    expect(handle({ type: 'workflow_proposal', graph_id: 41, operations: [] })).toBe(true)
+    expect(handle({ type: 'workflow_proposal', graph_id: OTHER_GRAPH, operations: [] })).toBe(true)
     expect(proposal.receive).not.toHaveBeenCalled()
-    expect(handle({ type: 'workflow_proposal', graph_id: '42', operations: [{ op: 'add_node' }] })).toBe(true)
+    expect(handle({ type: 'workflow_proposal', graph_id: GRAPH, operations: [{ op: 'add_node' }] })).toBe(true)
     await flushPromises()
     expect(proposal.receive).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('update:open')[0]).toEqual([true])
@@ -178,7 +192,7 @@ describe('WfAgentBar is the main chat', () => {
     wrapper.unmount()
     expect(chat.surfaceHandler).toBeNull()
     expect(chat.workflowContext).toBeNull()
-    expect(chat.repoId).toBe(5)
+    expect(chat.repoId).toBe(REPO)
     expect(chat.selectedAgentId).toBe('main-agent')
   })
 
@@ -204,24 +218,38 @@ describe('WfAgentBar, the builder\'s own parts', () => {
   it('keeps this workflow\'s conversation: its id is remembered, opened again, and New conversation forgets it', async () => {
     const { wrapper } = mountBar()
     await flushPromises()
-    store.current.conversationId = '99'
+    store.current.conversationId = CHAT
     await nextTick()
-    expect(localStorage.getItem('aadml.workflow.builderChat.42')).toBe('99')
+    expect(localStorage.getItem(HISTORY_KEY)).toBe(CHAT)
     wrapper.unmount()
     store.current = makeStore()
     const again = mountBar().wrapper
     await flushPromises()
-    expect(store.current.openConversation).toHaveBeenCalledWith('99')
+    expect(store.current.openConversation).toHaveBeenCalledWith(CHAT)
     await again.get('[data-test="wfab-new"]').trigger('click')
-    expect(localStorage.getItem('aadml.workflow.builderChat.42')).toBeNull()
+    expect(localStorage.getItem(HISTORY_KEY)).toBeNull()
+  })
+
+  it('a conversation kept by a number (from before ADM-1452) names nothing: it is not opened, and a new one starts', async () => {
+    localStorage.setItem(HISTORY_KEY, '77')
+    const { wrapper } = mountBar()
+    await flushPromises()
+    expect(store.current.openConversation).not.toHaveBeenCalled()
+    expect(apiMock.getConversationToolResults).not.toHaveBeenCalledWith('77', expect.anything())
+    expect(wrapper.find('[data-test="wfab-history-error"]').exists()).toBe(false)
+    // The first conversation of this visit is the one kept from now on.
+    store.current.conversationId = CHAT
+    await nextTick()
+    expect(localStorage.getItem(HISTORY_KEY)).toBe(CHAT)
   })
 
   it('a remembered conversation that cannot be opened starts fresh and says so', async () => {
-    localStorage.setItem('aadml.workflow.builderChat.42', '77')
+    localStorage.setItem(HISTORY_KEY, uuid(77))
     store.current = makeStore({ openConversation: vi.fn(async function () { this.error = 'gone' }) })
     const { wrapper } = mountBar()
     await flushPromises()
-    expect(localStorage.getItem('aadml.workflow.builderChat.42')).toBeNull()
+    expect(store.current.openConversation).toHaveBeenCalledWith(uuid(77))
+    expect(localStorage.getItem(HISTORY_KEY)).toBeNull()
     expect(wrapper.get('[data-test="wfab-history-error"]').text()).toContain('could not be read')
   })
 
@@ -239,7 +267,7 @@ describe('WfAgentBar, the builder\'s own parts', () => {
       { id: 1, role: 'user', content: 'Add a step' },
       { id: 2, role: 'assistant', content: 'Here are the changes.' },
     ]
-    store.current.surfaceHandler({ type: 'workflow_proposal', graph_id: 42, operations: [] })
+    store.current.surfaceHandler({ type: 'workflow_proposal', graph_id: GRAPH, operations: [] })
     await flushPromises()
     // The agent goes on with a later reply: the card stays under the one that proposed it.
     store.current.messages = [...store.current.messages, { id: 3, role: 'user', content: 'Thanks' }, { id: 4, role: 'assistant', content: 'Done.' }]
@@ -313,11 +341,11 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     const handle = store.current.surfaceHandler
     const result = (tool, out) => ({ type: 'tool_result', tool, success: true, output: JSON.stringify(out) })
     const failed = {
-      graph_id: 42, run: { id: 901, status: 'failed', test: true, until_node: 'think', unsaved_draft: true },
+      graph_id: GRAPH, run: { id: RUN, status: 'failed', test: true, until_node: 'think', unsaved_draft: true },
       summary: { steps_passed: 2, steps_failed: 1, steps_skipped: 0, cost_usd: 0.0123 },
     }
     // Another workflow's test, a read of a run that is not on a card, and a failed call draw nothing.
-    expect(handle(result('WORKFLOW_TEST_RUN', { ...failed, graph_id: 41 }))).toBe(false)
+    expect(handle(result('WORKFLOW_TEST_RUN', { ...failed, graph_id: OTHER_GRAPH }))).toBe(false)
     expect(handle(result('WORKFLOW_RUN_LOG', failed))).toBe(false)
     handle({ type: 'tool_result', tool: 'WORKFLOW_TEST_RUN', success: false, output: '' })
     await nextTick()
@@ -327,51 +355,51 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     // The agent writes on in a later reply: the card stays where the run happened.
     store.current.messages = [...store.current.messages, { id: 3, role: 'user', content: 'And?' }, { id: 4, role: 'assistant', content: 'It failed.' }]
     await nextTick()
-    expect(wrapper.find('[data-test="msg-2"] [data-test="wfab-test-901"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="msg-4"] [data-test="wfab-test-901"]').exists()).toBe(false)
-    const card = wrapper.get('[data-test="wfab-test-901"]')
-    expect(card.text()).toContain('Test run #901 failed')
+    expect(wrapper.find(`[data-test="msg-2"] [data-test="wfab-test-${RUN}"]`).exists()).toBe(true)
+    expect(wrapper.find(`[data-test="msg-4"] [data-test="wfab-test-${RUN}"]`).exists()).toBe(false)
+    const card = wrapper.get(`[data-test="wfab-test-${RUN}"]`)
+    expect(card.text()).toContain(`Test run #${RUN} failed`)
     expect(card.get('[data-test="wfab-test-meta"]').text()).toBe('2 passed · 1 failed · cost $0.0123 · up to think · with proposed changes')
     expect(card.classes()).toContain('is-no')
-    await wrapper.get('[data-test="wfab-test-open-901"]').trigger('click')
-    expect(wrapper.emitted('open-run')).toEqual([[901]])
+    await wrapper.get(`[data-test="wfab-test-open-${RUN}"]`).trigger('click')
+    expect(wrapper.emitted('open-run')).toEqual([[RUN]])
 
     // A later read of the same run updates its card instead of adding one.
     handle(result('WORKFLOW_RUN_LOG', { ...failed, run: { ...failed.run, status: 'success' }, summary: { steps_passed: 3, steps_failed: 0, cost_usd: 0.5 } }))
     await nextTick()
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)
-    expect(wrapper.get('[data-test="msg-2"] [data-test="wfab-test-901"]').text()).toContain('Test run #901 passed')
-    expect(wrapper.get('[data-test="wfab-test-901"] [data-test="wfab-test-meta"]').text()).toContain('cost $0.50')
+    expect(wrapper.get(`[data-test="msg-2"] [data-test="wfab-test-${RUN}"]`).text()).toContain(`Test run #${RUN} passed`)
+    expect(wrapper.get(`[data-test="wfab-test-${RUN}"] [data-test="wfab-test-meta"]`).text()).toContain('cost $0.50')
 
     // A run still going shows as running; New conversation clears the cards.
-    handle(result('WORKFLOW_TEST_RUN', { graph_id: 42, run: { id: 902, status: 'queued', test: true }, summary: {} }))
+    handle(result('WORKFLOW_TEST_RUN', { graph_id: GRAPH, run: { id: QUEUED_RUN, status: 'queued', test: true }, summary: {} }))
     await nextTick()
-    expect(wrapper.get('[data-test="msg-4"] [data-test="wfab-test-902"]').text()).toContain('Test run #902 running')
+    expect(wrapper.get(`[data-test="msg-4"] [data-test="wfab-test-${QUEUED_RUN}"]`).text()).toContain(`Test run #${QUEUED_RUN} running`)
     await wrapper.get('[data-test="wfab-new"]').trigger('click')
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
   })
 
   it('draws the cards again from the results recorded in a conversation opened again (ADM-1467)', async () => {
     const out = (status, extra = {}) => JSON.stringify({
-      graph_id: 42, run: { id: 905, status, test: true, ...extra }, summary: { steps_passed: 1, steps_failed: status === 'failed' ? 1 : 0, cost_usd: 0.002 } })
+      graph_id: GRAPH, run: { id: KEPT_RUN, status, test: true, ...extra }, summary: { steps_passed: 1, steps_failed: status === 'failed' ? 1 : 0, cost_usd: 0.002 } })
     apiMock.getConversationToolResults.mockResolvedValueOnce({ data: { results: [
       { tool: 'WORKFLOW_TEST_RUN', output: out('running') },
-      { tool: 'WORKFLOW_TEST_RUN', output: JSON.stringify({ graph_id: 41, run: { id: 906, status: 'success', test: true }, summary: {} }) },
+      { tool: 'WORKFLOW_TEST_RUN', output: JSON.stringify({ graph_id: OTHER_GRAPH, run: { id: uuid(906), status: 'success', test: true }, summary: {} }) },
       { tool: 'WORKFLOW_RUN_LOG', output: out('failed') },          // a later read of the same run: its card updates
       { tool: 'WORKFLOW_TEST_RUN', error: 'not found' },            // a result that could not be read: no card
     ] } })
     const { wrapper } = mountBar()
     await flushPromises()
-    store.current.conversationId = '99'
+    store.current.conversationId = CHAT
     await flushPromises()
-    expect(apiMock.getConversationToolResults).toHaveBeenCalledWith('99', ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG'])
+    expect(apiMock.getConversationToolResults).toHaveBeenCalledWith(CHAT, ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG'])
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)     // the other workflow's is not drawn
-    expect(wrapper.get('[data-test="wfab-test-905"]').text()).toContain('Test run #905 failed')
-    expect(wrapper.get('[data-test="wfab-test-905"] [data-test="wfab-test-meta"]').text()).toBe('1 passed · 1 failed · cost $0.002')
+    expect(wrapper.get(`[data-test="wfab-test-${KEPT_RUN}"]`).text()).toContain(`Test run #${KEPT_RUN} failed`)
+    expect(wrapper.get(`[data-test="wfab-test-${KEPT_RUN}"] [data-test="wfab-test-meta"]`).text()).toBe('1 passed · 1 failed · cost $0.002')
 
     // Another conversation: its own results only; one that cannot be read shows none.
     apiMock.getConversationToolResults.mockRejectedValueOnce(new Error('offline'))
-    store.current.conversationId = '100'
+    store.current.conversationId = OTHER_CHAT
     await flushPromises()
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
   })
@@ -406,7 +434,7 @@ describe('WfAgentBar, a panel made to chat and work in (ADM-1471)', () => {
     expect(wrapper.findComponent({ name: 'EmbeddedChat' }).props()).toMatchObject({ superAgent: true, minimalComposer: true, foldDetails: true, tasksInline: true })
     const settings = wrapper.findComponent({ name: 'AgentModelPicker' })
     expect(settings.exists()).toBe(true)
-    expect(settings.props()).toMatchObject({ agentId: '7', icon: true, placement: 'down' })
+    expect(settings.props()).toMatchObject({ agentId: SUPER_AGENT, icon: true, placement: 'down' })
     expect(wrapper.find('.wfab-head [data-test="model-settings"]').exists()).toBe(true)
   })
 

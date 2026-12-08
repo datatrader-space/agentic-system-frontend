@@ -154,8 +154,8 @@ import { whileSandboxStarts } from '@/utils/sandboxStarting'
 import { highlight, inView, byFile, replaceBatches } from '@/utils/searchHighlight'
 
 const props = defineProps({
-  systemId: { type: Number, required: true },
-  repoId: { type: Number, required: true },
+  systemId: { type: String, required: true },
+  repoId: { type: String, required: true },
   // (path) => true when the file is open in a tab with edits that are not saved: asked about before replacing in it.
   isUnsaved: { type: Function, default: () => false },
 })

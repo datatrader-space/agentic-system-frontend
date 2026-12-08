@@ -26,6 +26,7 @@ vi.mock('y-websocket', () => {
 })
 
 import ProjectCanvas from './ProjectCanvas.vue'
+const BEN = '00000000-0000-4000-8000-000000000002'
 
 describe('ProjectCanvas', () => {
   beforeEach(() => { providers.length = 0 })
@@ -72,7 +73,7 @@ describe('ProjectCanvas', () => {
     const w = mount(ProjectCanvas, { props: { projectId: 'p1', canEdit: true } })
     const p = providers[0]
     p.awareness.states.set(p.doc.clientID, { user: { name: 'Me' } })
-    p.awareness.states.set(424242, { user: { id: 2, name: 'Ben Editor' }, cursor: { x: 120, y: 80 } })
+    p.awareness.states.set(424242, { user: { id: BEN, name: 'Ben Editor' }, cursor: { x: 120, y: 80 } })
     p.awareness.emitChange(); await flushPromises()
     expect(w.findAll('.pcv-people li')).toHaveLength(1)
     expect(w.get('.pcv-cursor').text()).toBe('Ben Editor')

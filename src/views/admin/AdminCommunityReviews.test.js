@@ -31,10 +31,13 @@ vi.mock('@/composables/useConfirm', () => ({ confirm, default: confirm }))
 import AdminCommunityReviews from './AdminCommunityReviews.vue'
 import { adminItems, adminGroups } from '../../components/admin-shell/adminNavigation'
 
+const WS_7 = '00000000-0000-4000-8001-000000000007'
+const TPL_1 = '00000000-0000-4000-8003-000000000001'
+const TPL_2 = '00000000-0000-4000-8003-000000000002'
 const LIST = 'get /video/community/admin/reviews/'
-const MODERATE = 'post /video/community/admin/templates/t1/moderate/'
+const MODERATE = `post /video/community/admin/templates/${TPL_1}/moderate/`
 const tpl = (over = {}) => ({
-  template_id: 't1', title: 'Coffee ad', description: 'A 15 second coffee ad.', tags: ['coffee'], publisher: 'Ana',
+  template_id: TPL_1, title: 'Coffee ad', description: 'A 15 second coffee ad.', tags: ['coffee'], publisher: 'Ana',
   status: 'under_review', rights_statement: 'I made everything. Anyone may remix it.', remix_count: 2,
   includes: { brief: true, scenes: 2, timeline: false, files: [{ media_type: 'image', role: '' }] },
   scenes: [{ title: 'Pour', intent: 'Close-up of the pour', planned_ms: 3000 }],
@@ -48,8 +51,8 @@ const tpl = (over = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   net.calls = []
-  net.routes = { [LIST]: { status: 200, data: { templates: [tpl(), tpl({ template_id: 't2', title: 'Tea ad', reports: [] })] } } }
-  localStorage.setItem('activeWorkspaceId', 'ws-7')
+  net.routes = { [LIST]: { status: 200, data: { templates: [tpl(), tpl({ template_id: TPL_2, title: 'Tea ad', reports: [] })] } } }
+  localStorage.setItem('activeWorkspaceId', WS_7)
   vi.spyOn(window, 'confirm').mockImplementation(() => { throw new Error('native confirm used') })
 })
 
@@ -64,9 +67,9 @@ describe('AdminCommunityReviews', () => {
     const w = await page()
     const read = net.calls.find(c => c.url === '/video/community/admin/reviews/')
     expect(read.method).toBe('get')
-    expect(read.headers['X-Workspace-ID']).toBe('ws-7')
+    expect(read.headers['X-Workspace-ID']).toBe(WS_7)
     expect(w.get('[data-test="cr-count"]').text()).toBe('2 templates')
-    const item = w.get('[data-test="cr-item-t1"]')
+    const item = w.get(`[data-test="cr-item-${TPL_1}"]`)
     expect(item.text()).toContain('Coffee ad')
     expect(item.text()).toContain('By Ana')
     expect(item.text()).toContain('Includes the brief, 2 scenes, 1 file.')
@@ -84,19 +87,19 @@ describe('AdminCommunityReviews', () => {
     net.routes[MODERATE] = { status: 200, data: tpl({ status: 'removed' }) }
     confirm.mockResolvedValueOnce(false)
     const w = await page()
-    await w.get('[data-test="cr-item-t1"] [data-test="cr-remove"]').trigger('click')
+    await w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-remove"]`).trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: 'Remove', danger: true }))
     expect(net.calls.some(c => c.method === 'post')).toBe(false)
 
     confirm.mockResolvedValueOnce(true)
-    await w.get('[data-test="cr-item-t1"] [data-test="cr-remove"]').trigger('click')
+    await w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-remove"]`).trigger('click')
     await flushPromises()
     const post = net.calls.find(c => c.method === 'post')
-    expect(post.url).toBe('/video/community/admin/templates/t1/moderate/')
+    expect(post.url).toBe(`/video/community/admin/templates/${TPL_1}/moderate/`)
     expect(post.data).toEqual({ status: 'removed' })
-    expect(post.headers['X-Workspace-ID']).toBe('ws-7')
-    expect(w.find('[data-test="cr-item-t1"]').exists()).toBe(false)
+    expect(post.headers['X-Workspace-ID']).toBe(WS_7)
+    expect(w.find(`[data-test="cr-item-${TPL_1}"]`).exists()).toBe(false)
     expect(w.get('[data-test="cr-count"]').text()).toBe('1 template')
     expect(notify.success).toHaveBeenCalledWith('“Coffee ad” is removed.')
   })
@@ -105,12 +108,12 @@ describe('AdminCommunityReviews', () => {
     net.routes[MODERATE] = { status: 200, data: tpl({ status: 'published' }) }
     confirm.mockResolvedValue(true)
     const w = await page()
-    await w.get('[data-test="cr-item-t1"] [data-test="cr-restore"]').trigger('click')
+    await w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-restore"]`).trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: 'Restore' }))
     expect(confirm.mock.calls[0][0].danger).toBeFalsy()
     expect(net.calls.find(c => c.method === 'post').data).toEqual({ status: 'published' })
-    expect(w.find('[data-test="cr-item-t1"]').exists()).toBe(false)
+    expect(w.find(`[data-test="cr-item-${TPL_1}"]`).exists()).toBe(false)
     expect(notify.success).toHaveBeenCalledWith('“Coffee ad” is back in the gallery.')
   })
 
@@ -118,27 +121,27 @@ describe('AdminCommunityReviews', () => {
     net.routes[MODERATE] = { status: 400, data: { error: { code: 'bad_request', message: 'status must be published or removed', field: 'status' } } }
     confirm.mockResolvedValue(true)
     const w = await page()
-    await w.get('[data-test="cr-item-t1"] [data-test="cr-restore"]').trigger('click')
+    await w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-restore"]`).trigger('click')
     await flushPromises()
     expect(notify.error).toHaveBeenCalledWith('status must be published or removed')
-    expect(w.find('[data-test="cr-item-t1"]').exists()).toBe(true)
-    expect(w.get('[data-test="cr-item-t1"] [data-test="cr-restore"]').attributes('disabled')).toBeUndefined()
+    expect(w.find(`[data-test="cr-item-${TPL_1}"]`).exists()).toBe(true)
+    expect(w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-restore"]`).attributes('disabled')).toBeUndefined()
   })
 
   it('drops a template another administrator already removed (404)', async () => {
     confirm.mockResolvedValue(true)
     const w = await page()
-    await w.get('[data-test="cr-item-t1"] [data-test="cr-remove"]').trigger('click')
+    await w.get(`[data-test="cr-item-${TPL_1}"] [data-test="cr-remove"]`).trigger('click')
     await flushPromises()
     expect(notify.error).toHaveBeenCalledWith('This template no longer exists.')
-    expect(w.find('[data-test="cr-item-t1"]').exists()).toBe(false)
+    expect(w.find(`[data-test="cr-item-${TPL_1}"]`).exists()).toBe(false)
   })
 
   it('shows the not-allowed state, and no queue, when the server refuses a person who is not a platform admin', async () => {
     net.routes[LIST] = { status: 403, data: { detail: 'You do not have permission to perform this action.' } }
     const w = await page()
     expect(w.get('[data-test="cr-denied"]').text()).toContain('Only platform administrators')
-    expect(w.find('[data-test="cr-item-t1"]').exists()).toBe(false)
+    expect(w.find(`[data-test="cr-item-${TPL_1}"]`).exists()).toBe(false)
     expect(w.find('[data-test="cr-count"]').exists()).toBe(false)
   })
 

@@ -27,7 +27,11 @@ class FakeSocket {
 import AgentEmulator from './AgentEmulator.vue'
 import MemoryChips from './chat/MemoryChips.vue'
 
-const SAVED = { ref: 'm:351', kind: 'fact', id: 351, scope: 'user', via: 'saved',
+const AGENT = '00000000-0000-4000-8000-000000000012'
+const CONV = '00000000-0000-4000-8000-000000000077'
+const MEMORY = '00000000-0000-4000-8000-000000000351'
+
+const SAVED = { ref: `m:${MEMORY}`, kind: 'fact', id: MEMORY, scope: 'user', via: 'saved',
   text: 'The clothing store ships only within Pakistan.' }
 
 beforeEach(() => {
@@ -37,12 +41,12 @@ beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset())
   api.get.mockResolvedValue({ data: { results: [] } })
   api.getLlmModels.mockResolvedValue({ data: [] })
-  api.getAgent.mockResolvedValue({ data: { id: 12, name: 'Agent' } })
+  api.getAgent.mockResolvedValue({ data: { id: AGENT, name: 'Agent' } })
   localStorage.clear()
 })
 
 async function emulatorWithAnswer() {
-  const w = mount(AgentEmulator, { props: { agentId: 12 }, shallow: true })
+  const w = mount(AgentEmulator, { props: { agentId: AGENT }, shallow: true })
   await flushPromises()
   const sock = FakeSocket.instances[FakeSocket.instances.length - 1]
   expect(sock).toBeTruthy()
@@ -57,8 +61,8 @@ const savedRows = (w) => w.findAllComponents(MemoryChips).filter((c) => c.props(
 describe('AgentEmulator — Saved to memory', () => {
   it('shows a real save under the answer', async () => {
     const { w, send } = await emulatorWithAnswer()
-    send({ type: 'memory_saved', conversation_id: '77', memories: [SAVED] })
-    send({ type: 'memory_saved', conversation_id: '77', memories: [SAVED] })
+    send({ type: 'memory_saved', conversation_id: CONV, memories: [SAVED] })
+    send({ type: 'memory_saved', conversation_id: CONV, memories: [SAVED] })
     await flushPromises()
     const rows = savedRows(w)
     expect(rows).toHaveLength(1)
@@ -67,17 +71,27 @@ describe('AgentEmulator — Saved to memory', () => {
   })
 
   it('keeps the row of a saved answer after a reload', async () => {
-    localStorage.setItem('emu:conv:12', '77')
+    localStorage.setItem(`emu:conv:${AGENT}`, CONV)
     api.getConversation.mockResolvedValue({ data: { messages: [
       { role: 'user', content: 'remember: we only ship within Pakistan' },
       { role: 'assistant', content: 'Saved.', model_info: { memories_saved: [SAVED] } },
       { role: 'assistant', content: 'Hello.', model_info: {} },
     ] } })
-    const w = mount(AgentEmulator, { props: { agentId: 12 }, shallow: true })
+    const w = mount(AgentEmulator, { props: { agentId: AGENT }, shallow: true })
     await flushPromises()
     const rows = savedRows(w)
     expect(rows).toHaveLength(1)
     expect(rows[0].props('message').content).toBe('Saved.')
+  })
+
+  it('drops a conversation kept as a number from before ADM-1452 and never loads it', async () => {
+    localStorage.setItem(`emu:conv:${AGENT}`, '77')
+    const w = mount(AgentEmulator, { props: { agentId: AGENT }, shallow: true })
+    await flushPromises()
+    expect(api.getConversation).not.toHaveBeenCalled()
+    expect(localStorage.getItem(`emu:conv:${AGENT}`)).toBeNull()
+    expect(FakeSocket.instances.length).toBeGreaterThan(0)
+    expect(savedRows(w)).toHaveLength(0)
   })
 
   it('shows no row when nothing was saved, whatever the answer says', async () => {

@@ -755,9 +755,10 @@ async function attachPicked() {
   const web_source_ids = [], context_file_ids = [], ks_ids = []
   for (const k of picked.value) {
     const [kind, id] = k.split(':')
-    if (kind === 'web') web_source_ids.push(Number(id))
-    else if (kind === 'ks') ks_ids.push(Number(id))
-    else context_file_ids.push(Number(id))
+    if (kind === 'web') web_source_ids.push(id)          // ids are UUID strings (ADM-1452), sent as they are
+    else if (kind === 'ks') ks_ids.push(id)
+    else context_file_ids.push(id)
+
   }
   try {
     // Shared KnowledgeSources attach via the agent's M2M (no chunk clone) — a single PATCH.

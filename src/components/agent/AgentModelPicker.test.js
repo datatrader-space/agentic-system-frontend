@@ -3,19 +3,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AgentModelPicker from './AgentModelPicker.vue'
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const MODEL_12 = '00000000-0000-4000-8000-000000000012'
+const MODEL_13 = '00000000-0000-4000-8000-000000000013'
+const MODEL_21 = '00000000-0000-4000-8000-000000000021'
+const MODEL_40 = '00000000-0000-4000-8000-000000000040'
+const MODEL_99 = '00000000-0000-4000-8000-000000000099'
+const PROVIDER_1 = '00000000-0000-4000-8000-000000000001'
+const PROVIDER_2 = '00000000-0000-4000-8000-000000000002'
 
 // What the page load receives: the current pick and how many models there are, never a provider.
 const MODELS = [
   {
-    id: 12, name: 'Sonnet 4.5', model_id: 'claude-sonnet-4-5',
+    id: MODEL_12, name: 'Sonnet 4.5', model_id: 'claude-sonnet-4-5',
     // Per-TOKEN decimals, exactly as the backend stores them in LLMModel.metadata.
     context_window: 200000, pricing_input: '0.000003', pricing_output: '0.000015',
   },
-  { id: 13, name: 'Opus 4.1', model_id: 'claude-opus-4-1', context_window: 200000 },
-  { id: 21, name: 'GPT-5', model_id: 'gpt-5', context_window: 0, pricing_input: '0', pricing_output: '0' },
+  { id: MODEL_13, name: 'Opus 4.1', model_id: 'claude-opus-4-1', context_window: 200000 },
+  { id: MODEL_21, name: 'GPT-5', model_id: 'gpt-5', context_window: 0, pricing_input: '0', pricing_output: '0' },
 ]
 const payload = {
-  current: { id: 12, name: 'Sonnet 4.5', model_id: 'claude-sonnet-4-5', yours: true },
+  current: { id: MODEL_12, name: 'Sonnet 4.5', model_id: 'claude-sonnet-4-5', yours: true },
   source: 'override',
   platform_default: { model_name: 'GPT-5', model_id: 'gpt-5' },
   model_count: 3,
@@ -32,7 +40,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../services/api', () => ({ default: api }))
 
 const mountPicker = () => mount(AgentModelPicker, {
-  props: { agentId: 7 },
+  props: { agentId: AGENT },
   global: {
     stubs: {
       RouterLink: { template: '<a><slot /></a>' },
@@ -69,7 +77,7 @@ describe('AgentModelPicker', () => {
     expect(reset.text()).toContain('Use platform default')
     expect(reset.text()).toContain('GPT-5')
     await reset.trigger('click')
-    expect(api.selectAgentModel).toHaveBeenCalledWith(7, null)
+    expect(api.selectAgentModel).toHaveBeenCalledWith(AGENT, null)
   })
 
   it('shows a compact summary that names no provider', async () => {
@@ -118,16 +126,16 @@ describe('AgentModelPicker', () => {
     await search.setValue('opus')
     await search.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(api.selectAgentModel).toHaveBeenCalledWith(7, 13)
+    expect(api.selectAgentModel).toHaveBeenCalledWith(AGENT, MODEL_13)
   })
 
   it('selects a model and closes the menu', async () => {
     const wrapper = mountPicker()
     await flushPromises()
     await openModels(wrapper)
-    await wrapper.get('[data-test="model-option-13"]').trigger('click')
+    await wrapper.get(`[data-test="model-option-${MODEL_13}"]`).trigger('click')
     await flushPromises()
-    expect(api.selectAgentModel).toHaveBeenCalledWith(7, 13)
+    expect(api.selectAgentModel).toHaveBeenCalledWith(AGENT, MODEL_13)
     expect(wrapper.find('[data-test="model-picker-menu"]').exists()).toBe(false)
     expect(wrapper.emitted('changed')).toBeTruthy()
   })
@@ -158,7 +166,7 @@ describe('AgentModelPicker', () => {
 })
 
 describe('AgentModelPicker — models load on demand and a long list never freezes the page', () => {
-  const many = Array.from({ length: 533 }, (_, i) => ({ id: 1000 + i, name: `Model ${i}`, model_id: `vendor/model-${i}` }))
+  const many = Array.from({ length: 533 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(1000 + i).padStart(12, '0')}`, name: `Model ${i}`, model_id: `vendor/model-${i}` }))
   const answer = () => api.getAgentModelOptions.mockReset().mockImplementation((_id, params) =>
     Promise.resolve({ data: params?.models ? withModels(many) : { ...payload, model_count: 533 } }))
 
@@ -173,7 +181,7 @@ describe('AgentModelPicker — models load on demand and a long list never freez
     expect(wrapper.get('[data-test="model-picker-models"]').text()).toContain('533 available')
     await wrapper.get('[data-test="model-picker-models"]').trigger('click')
     await flushPromises()
-    expect(api.getAgentModelOptions).toHaveBeenLastCalledWith(7, { models: 1 })
+    expect(api.getAgentModelOptions).toHaveBeenLastCalledWith(AGENT, { models: 1 })
 
     await wrapper.get('[data-test="model-picker-model-flyout"] .amp-model-back').trigger('click')
     await wrapper.get('[data-test="model-picker-models"]').trigger('click')
@@ -199,9 +207,9 @@ describe('AgentModelPicker — reasoning options follow the picked model', () =>
   it('loads them for the agent and reloads after a model pick', async () => {
     const w = mountPicker()
     await flushPromises()
-    expect(api.getAgentReasoningOptions).toHaveBeenCalledWith(7)
+    expect(api.getAgentReasoningOptions).toHaveBeenCalledWith(AGENT)
     const before = api.getAgentReasoningOptions.mock.calls.length
-    await w.vm.$.setupState.pick({ id: 21 })
+    await w.vm.$.setupState.pick({ id: MODEL_21 })
     await flushPromises()
     expect(api.getAgentReasoningOptions.mock.calls.length).toBeGreaterThan(before)
   })
@@ -209,13 +217,13 @@ describe('AgentModelPicker — reasoning options follow the picked model', () =>
 
 describe('AgentModelPicker — frontend and backend can be released separately', () => {
   const legacy = { current: payload.current, source: 'override', platform_default: payload.platform_default,
-    providers: [{ id: 1, name: 'Anthropic', model_count: 2 }, { id: 2, name: 'OpenAI', model_count: 2 }] }
+    providers: [{ id: PROVIDER_1, name: 'Anthropic', model_count: 2 }, { id: PROVIDER_2, name: 'OpenAI', model_count: 2 }] }
   function olderServer(denySecond = false) {
     api.getAgentModelOptions.mockImplementation((_id, params) => {
       if (!params?.provider) return Promise.resolve({ data: legacy })
-      if (denySecond && params.provider === 2) return Promise.reject({ response: { status: 403 } })
-      return Promise.resolve({ data: { providers: [{ models: params.provider === 1
-        ? [MODELS[0], MODELS[1]] : [{ ...MODELS[0], id: 99 }, MODELS[2]] }] } })
+      if (denySecond && params.provider === PROVIDER_2) return Promise.reject({ response: { status: 403 } })
+      return Promise.resolve({ data: { providers: [{ models: params.provider === PROVIDER_1
+        ? [MODELS[0], MODELS[1]] : [{ ...MODELS[0], id: MODEL_99 }, MODELS[2]] }] } })
     })
   }
   it('reads authorized legacy lists without exposing connections or duplicating the chosen model', async () => {
@@ -224,9 +232,9 @@ describe('AgentModelPicker — frontend and backend can be released separately',
     await flushPromises()
     await openModels(w)
     expect(names(w)).toEqual(['Sonnet 4.5', 'Opus 4.1', 'GPT-5'])
-    expect(w.get('[aria-selected="true"]').attributes('data-test')).toBe('model-option-12')
+    expect(w.get('[aria-selected="true"]').attributes('data-test')).toBe(`model-option-${MODEL_12}`)
     expect(w.text()).not.toMatch(/Anthropic|OpenAI|provider/i)
-    expect(api.getAgentModelOptions).toHaveBeenCalledWith(7, { provider: 2 })
+    expect(api.getAgentModelOptions).toHaveBeenCalledWith(AGENT, { provider: PROVIDER_2 })
   })
   it('shows an error instead of a partial list when a legacy list is denied', async () => {
     olderServer(true)
@@ -257,7 +265,7 @@ describe('AgentModelPicker — the Mode section', () => {
 describe('AgentModelPicker: an AADML hosted model that is not running (ADM-1365)', () => {
   it('is listed with the reason and cannot be chosen', async () => {
     const hosted = [
-      { id: 40, name: 'Qwen3 0.6B (AADML)', model_id: 'qwen3-0-6b', running: false,
+      { id: MODEL_40, name: 'Qwen3 0.6B (AADML)', model_id: 'qwen3-0-6b', running: false,
         why_not: 'Qwen3 0.6B is not running now. AADML starts it.', price_per_1000_tokens: '0.0005' },
       ...MODELS,
     ]
@@ -266,10 +274,10 @@ describe('AgentModelPicker: an AADML hosted model that is not running (ADM-1365)
     const wrapper = mountPicker()
     await flushPromises()
     const flyout = await openModels(wrapper)
-    const off = flyout.get('[data-test="model-option-40"]')
+    const off = flyout.get(`[data-test="model-option-${MODEL_40}"]`)
     expect(off.attributes('disabled')).toBeDefined()
     expect(off.attributes('aria-disabled')).toBe('true')
-    expect(flyout.get('[data-test="model-off-40"]').text()).toContain('not running now')
+    expect(flyout.get(`[data-test="model-off-${MODEL_40}"]`).text()).toContain('not running now')
     expect(off.text()).toContain('$0.0005 per 1K tokens')
     await off.trigger('click')
     expect(api.selectAgentModel).not.toHaveBeenCalled()
@@ -280,7 +288,7 @@ describe('AgentModelPicker: an AADML hosted model that is not running (ADM-1365)
 // opening under it.
 describe('AgentModelPicker as a settings button', () => {
   const mountIcon = () => mount(AgentModelPicker, {
-    props: { agentId: 7, icon: true, placement: 'down' },
+    props: { agentId: AGENT, icon: true, placement: 'down' },
     global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
   })
 

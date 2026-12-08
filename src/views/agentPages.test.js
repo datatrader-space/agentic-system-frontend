@@ -35,11 +35,14 @@ const stubs = {
   AgentBrainPreview: true, ConnectedCredentialsPreview: true, AutonomySummaryCard: true,
 }
 const button = (w, text) => w.findAll('button').find(b => b.text().trim().startsWith(text))
-const agentRow = (id) => ({ id, name: `Agent ${id}`, tools_count: 1, is_owner: true })
+// An agent is named by its UUID (ADM-1452); ID(7) is the agent that was 7.
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const AGENT = ID(7)
+const agentRow = (n) => ({ id: ID(n), name: `Agent ${n}`, tools_count: 1, is_owner: true })
 
 beforeEach(() => {
   vi.clearAllMocks()
-  routeBox.route = reactive({ params: { id: '7' }, query: {}, path: '/dashboard/agents/7' })
+  routeBox.route = reactive({ params: { id: AGENT }, query: {}, path: `/dashboard/agents/${AGENT}` })
   api.get.mockResolvedValue({ data: [] })
 })
 
@@ -72,7 +75,7 @@ describe('AgentLibrary', () => {
     expect(w.findAll('article.card')).toHaveLength(8)
     await deleteFirstCard(w)
 
-    expect(api.delete).toHaveBeenCalledWith('/agents/1/')
+    expect(api.delete).toHaveBeenCalledWith(`/agents/${ID(1)}/`)
     expect(api.getAgentsPage).toHaveBeenCalledTimes(2)
     expect(api.getAgentStats).toHaveBeenCalledTimes(2)
     expect(w.text()).toContain('8 agents')                 // the hero count is the server's, refreshed
@@ -89,7 +92,7 @@ describe('AgentLibrary', () => {
     const before = api.getAgentsPage.mock.calls.length
     await deleteFirstCard(w)
 
-    expect(api.delete).toHaveBeenCalledWith('/agents/9/')
+    expect(api.delete).toHaveBeenCalledWith(`/agents/${ID(9)}/`)
     // Page 2 no longer exists — it must not be asked for (a real server answers that with an error).
     const after = api.getAgentsPage.mock.calls.slice(before).map(c => c[0].page)
     expect(after.length).toBeGreaterThan(0)
@@ -154,6 +157,8 @@ describe('AgentMonitor', () => {
     api.get.mockResolvedValue({ data: { name: 'A' } })
     const w = mount(AgentMonitor, { global: { stubs } })
     await flushPromises()
+    expect(api.get).toHaveBeenCalledWith(`/agents/${AGENT}/`)           // the route's UUID, as the string it is
+    expect(api.getAgentMonitoring).toHaveBeenCalledWith(AGENT)
     await button(w, '← Agents').trigger('click')
     expect(router.push).toHaveBeenCalledWith('/dashboard/agents')
   })

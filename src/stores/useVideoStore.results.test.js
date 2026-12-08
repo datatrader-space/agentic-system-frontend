@@ -9,6 +9,7 @@ vi.mock('../composables/useNotify', () => ({ notify: { success: vi.fn(), error: 
 import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { useVideoStore } from './useVideoStore'
+const ROUTE = '00000000-0000-4000-8000-000000000007'
 
 let video
 beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks(); video = useVideoStore() })
@@ -107,10 +108,10 @@ describe('versions', () => {
 
 describe('Use again and Edit', () => {
   it('Use again restores a video prompt and the settings its route offers, and sends nothing', () => {
-    video.routes = [{ route_id: 7, state: 'active', connections: [{ route_id: 7 }], outputs: { durations: [5, 10], resolutions: ['720p'], aspect_ratios: ['16:9', '9:16'], audio: true } }]
-    expect(video.useAgain({ modality: 'video', route_id: 7, prompt: 'A slow pan', settings: { duration: 10, aspect_ratio: '9:16', resolution: '4K', audio: true } })).toBe(true)
+    video.routes = [{ route_id: ROUTE, state: 'active', connections: [{ route_id: ROUTE }], outputs: { durations: [5, 10], resolutions: ['720p'], aspect_ratios: ['16:9', '9:16'], audio: true } }]
+    expect(video.useAgain({ modality: 'video', route_id: ROUTE, prompt: 'A slow pan', settings: { duration: 10, aspect_ratio: '9:16', resolution: '4K', audio: true } })).toBe(true)
     expect(video.studioDraft).toBe('A slow pan')
-    expect(video.routeId).toBe('7')
+    expect(video.routeId).toBe(ROUTE)
     expect(video.settings).toMatchObject({ duration: 10, aspect_ratio: '9:16', sound: true })
     expect(video.settings.resolution).toBe('')                // a value the route does not offer is not set
     expect(api.post).not.toHaveBeenCalled(); expect(api.get).not.toHaveBeenCalled()

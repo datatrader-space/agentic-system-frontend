@@ -1,5 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { startKeys, trainApi, START_MS, runStateText, machineFeeLine, NO_ANSWER_START } from '../src/api/train.js';
 
 // Live, 2026-11-17: "Start training" said "The request took too long" (15 s) while the run had been made on RunPod,
@@ -28,12 +29,12 @@ test('a start waits far longer than a page read before it gives up', async () =>
     answer = () => resolve(new Response(JSON.stringify({ number: 7, version: 'v1' }), { status: 201, headers: { 'content-type': 'application/json' } }));
   });
   try {
-    const started = trainApi.start('~3', { version: 'v1', key: 'k1' });
+    const started = trainApi.start(U(3), { version: 'v1', key: 'k1' });
     mock.timers.tick(30000);                                           // RunPod took 20 to 30 s: not given up
     answer();
     const run = await started;
     assert.equal(run.number, 7);
-    assert.equal(sent.url, '/api/training-data/app/projects/~3/runs/');
+    assert.equal(sent.url, `/api/training-data/app/projects/${U(3)}/runs/`);
     assert.equal(JSON.parse(sent.options.body).key, 'k1');
   } finally { globalThis.fetch = realFetch; mock.timers.reset(); }
 });
@@ -50,9 +51,9 @@ test('a run whose job has said nothing yet says its real state, not always "Star
   assert.equal(runStateText(run({ attempts: [{ number: 1, state: 'starting', submitted_at: '2026-11-17T10:00:00Z' }] })), 'Starting the machine it trains on…');
   assert.equal(runStateText(run()), 'Starting…');
   // A machine run's own words (run detail's ``machine.label``) come first; without them the states are read.
-  assert.equal(runStateText(run({ on_own_machine: true, machine: { id: 4, name: 'X', label: '  Waiting for your machine X: it is running another job (run 3 of Walls). This one starts when it ends.  ' } })),
+  assert.equal(runStateText(run({ on_own_machine: true, machine: { id: U(4), name: 'X', label: '  Waiting for your machine X: it is running another job (run 3 of Walls). This one starts when it ends.  ' } })),
     'Waiting for your machine X: it is running another job (run 3 of Walls). This one starts when it ends.');
-  assert.equal(runStateText(run({ on_own_machine: true, machine: { id: 4, name: 'X', label: '' } })), 'Waiting for your machine to take the job…');
+  assert.equal(runStateText(run({ on_own_machine: true, machine: { id: U(4), name: 'X', label: '' } })), 'Waiting for your machine to take the job…');
   assert.equal(runStateText(run({ waiting: 'not a field the server sends' })), 'Starting…');
   assert.equal(runStateText({ unfinished: false, state: 'succeeded' }), '');
   assert.equal(runStateText(null), '');

@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(() => Promise.resolve()) }))
 vi.mock('../services/api', () => ({ default: api, isAbortError: () => false }))
-vi.mock('vue-router', () => ({ useRouter: () => router, useRoute: () => ({ params: { id: '7' }, query: {} }) }))
+vi.mock('vue-router', () => ({ useRouter: () => router, useRoute: () => ({ params: { id: '00000000-0000-4000-8000-000000000007' }, query: {} }) }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 vi.mock('@/composables/useGithubConnect', () => ({ connectGithubService: vi.fn() }))
@@ -21,6 +21,10 @@ vi.mock('@/composables/useGithubConnect', () => ({ connectGithubService: vi.fn()
 import WorkflowsList from './WorkflowsList.vue'
 
 const stubs = { Icon: true, PageLoader: true, RouterLink: true, 'router-link': true }
+
+// A workflow is named by its UUID (ADM-1452).
+const FLOW = '00000000-0000-4000-8000-000000000001'
+const COPY = '00000000-0000-4000-8000-000000000002'
 
 function deferred() {
   let resolve
@@ -32,10 +36,10 @@ beforeEach(() => { vi.clearAllMocks() })
 
 describe('WorkflowsList', () => {
   it('Duplicate clicked twice creates ONE copy', async () => {
-    api.getWorkflowGraphs.mockResolvedValue({ data: [{ id: 1, name: 'Flow' }] })
+    api.getWorkflowGraphs.mockResolvedValue({ data: [{ id: FLOW, name: 'Flow' }] })
     const d = deferred()
     api.getWorkflowGraph.mockReturnValue(d.p)
-    api.createWorkflowGraph.mockResolvedValue({ data: { id: 2 } })
+    api.createWorkflowGraph.mockResolvedValue({ data: { id: COPY } })
     const w = mount(WorkflowsList, { global: { stubs } })
     await flushPromises()
     const dup = w.find('button[aria-label="Duplicate Flow"]')
@@ -48,7 +52,7 @@ describe('WorkflowsList', () => {
   })
 
   it('Import is disabled while a create is in flight', async () => {
-    api.getWorkflowGraphs.mockResolvedValue({ data: [{ id: 1, name: 'Flow' }] })
+    api.getWorkflowGraphs.mockResolvedValue({ data: [{ id: FLOW, name: 'Flow' }] })
     const d = deferred()
     api.getWorkflowGraph.mockReturnValue(d.p)
     const w = mount(WorkflowsList, { global: { stubs } })

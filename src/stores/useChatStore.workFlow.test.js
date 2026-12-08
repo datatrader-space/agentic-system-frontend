@@ -9,12 +9,25 @@ import api from '../services/api'
 import { useChatStore } from './useChatStore'
 
 
+const CONV = '00000000-0000-4000-8000-000000001578'
+const PARALLEL_CONV = '00000000-0000-4000-8000-000000001588'
+const PLAN_CONV = '00000000-0000-4000-8000-000000001627'
+const OTHER_CONV = '00000000-0000-4000-8000-000000000099'
+const MESSAGE_1 = '00000000-0000-4000-8000-000000000001'
+const MESSAGE_2 = '00000000-0000-4000-8000-000000000002'
+const MESSAGE_3 = '00000000-0000-4000-8000-000000000003'
+const MESSAGE_4 = '00000000-0000-4000-8000-000000000004'
+const MESSAGE_11 = '00000000-0000-4000-8000-000000000011'
+const MESSAGE_12 = '00000000-0000-4000-8000-000000000012'
+const MESSAGE_13 = '00000000-0000-4000-8000-000000000013'
+const MESSAGE_14 = '00000000-0000-4000-8000-000000000014'
+
 describe('A refresh of the thread', () => {
   beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
 
   it('a refresh keeps each message’s identity, so nothing remounts', async () => {
     const s = useChatStore()
-    s.conversationId = '1578'
+    s.conversationId = CONV
     s.messages = [
       { id: 'x1', role: 'user', content: 'do it' },
       { id: 'x2', role: 'assistant', content: 'attempt one', runId: 'run_x' },
@@ -22,10 +35,10 @@ describe('A refresh of the thread', () => {
         timeline: { steps: [{ stepId: 's', label: 'Reading a web page' }] } },
     ]
     api.getConversationMessages.mockResolvedValue({ data: { has_more: false, results: [
-      { id: 11, role: 'user', content: 'do it' },
-      { id: 12, role: 'assistant', content: 'attempt one', model_info: {} },
-      { id: 13, role: 'user', content: 'DO THE NEXT PIECE OF WORK', model_info: { authored_by: 'system' } },
-      { id: 14, role: 'assistant', content: 'attempt two', model_info: {} },
+      { id: MESSAGE_11, role: 'user', content: 'do it' },
+      { id: MESSAGE_12, role: 'assistant', content: 'attempt one', model_info: {} },
+      { id: MESSAGE_13, role: 'user', content: 'DO THE NEXT PIECE OF WORK', model_info: { authored_by: 'system' } },
+      { id: MESSAGE_14, role: 'assistant', content: 'attempt two', model_info: {} },
     ] } })
     expect(await s._refreshHistory()).toBe(true)
     const ids = s.messages.map((m) => m.id)
@@ -40,16 +53,16 @@ describe('A refresh of the thread', () => {
 
   it('a refresh never lends a message another one’s run when the two sides do not line up', async () => {
     const s = useChatStore()
-    s.conversationId = '1578'
+    s.conversationId = CONV
     s.messages = [
       { id: 'm1', role: 'user', content: 'latest question' },
       { id: 'm2', role: 'assistant', content: 'partial', runId: 'run_x' },
     ]
     api.getConversationMessages.mockResolvedValue({ data: { has_more: false, results: [
-      { id: 1, role: 'user', content: 'older question' },
-      { id: 2, role: 'assistant', content: 'older answer', model_info: {} },
-      { id: 3, role: 'user', content: 'latest question' },
-      { id: 4, role: 'assistant', content: 'final answer', model_info: {} },
+      { id: MESSAGE_1, role: 'user', content: 'older question' },
+      { id: MESSAGE_2, role: 'assistant', content: 'older answer', model_info: {} },
+      { id: MESSAGE_3, role: 'user', content: 'latest question' },
+      { id: MESSAGE_4, role: 'assistant', content: 'final answer', model_info: {} },
     ] } })
     await s._refreshHistory()
     expect(s.messages[1].runId).toBe('')
@@ -63,7 +76,7 @@ describe('Parallel calls in the store', () => {
 
   it('keeps the step the server attributed a call to, and puts its media on that call’s row', () => {
     const s = useChatStore()
-    s.conversationId = '1588'
+    s.conversationId = PARALLEL_CONV
     s._beginAssistant()
     for (const [id, step] of [['c1', 'op_1'], ['c2', 'op_2']]) {
       s._onEvent({ type: 'agent_step_started', step_id: `step_${id}`, tool_call_id: id, plan_step_id: step,
@@ -91,13 +104,13 @@ describe('A run’s plan events', () => {
 
   it('draw no plan card and add no rail row, but name the run of each message they reach', () => {
     const s = useChatStore()
-    s.conversationId = '1627'
+    s.conversationId = PLAN_CONV
     s.setTurnMode('work')
     s._beginAssistant()
-    s._onEvent({ type: 'plan_event', conversation_id: '1627', run_id: 'r1', plan_id: 'r1', event_id: 'e1' })
+    s._onEvent({ type: 'plan_event', conversation_id: PLAN_CONV, run_id: 'r1', plan_id: 'r1', event_id: 'e1' })
     s._onEvent({ type: 'assistant_message_complete', full_message: 'one' })
     s._beginAssistant()
-    s._onEvent({ type: 'plan_event', conversation_id: '1627', run_id: 'r1', plan_id: 'plan-real', event_id: 'e2' })
+    s._onEvent({ type: 'plan_event', conversation_id: PLAN_CONV, run_id: 'r1', plan_id: 'plan-real', event_id: 'e2' })
     const answers = s.messages.filter((m) => m.role === 'assistant')
     expect(answers.map((m) => m.runId)).toEqual(['r1', 'r1'])
     expect(answers.some((m) => 'planArtifacts' in m)).toBe(false)
@@ -106,9 +119,9 @@ describe('A run’s plan events', () => {
 
   it('a plan event of another conversation names nothing here', () => {
     const s = useChatStore()
-    s.conversationId = '1627'
+    s.conversationId = PLAN_CONV
     s._beginAssistant()
-    s._onEvent({ type: 'plan_event', conversation_id: '99', run_id: 'r9', plan_id: 'p9', event_id: 'e9' })
+    s._onEvent({ type: 'plan_event', conversation_id: OTHER_CONV, run_id: 'r9', plan_id: 'p9', event_id: 'e9' })
     expect(s.messages.at(-1).runId).toBeUndefined()
   })
 })

@@ -40,6 +40,7 @@ import {
   pairingApi, PAIRING_POLL_MS, formFromScan, privateHost, pushDetails, phoneLinkDetails, termsRequired,
 } from '../api/streaming.js';
 import { qrOf } from '../api/phone.js';
+import { keptUuid } from '../ids.js';
 
 const props = defineProps({
   // The projects a stream may be started in (the streams list's options), offered as a source's default project.
@@ -117,10 +118,11 @@ const detail = computed(() => {
 });
 const detailStreams = computed(() => (Array.isArray(detailFull.value?.streams) ? detailFull.value.streams : []));
 // The camera open in this tab is kept for a reload (live, 2026-11-18: a reload went back to the list, so a camera that
-// was recording looked as if nothing happened). This tab only: sessionStorage.
+// was recording looked as if nothing happened). This tab only: sessionStorage. A camera is named by its UUID
+// (ADM-1452): a whole number kept from before names nothing and is dropped.
 const OPEN_KEY = 'tmd.videoSources.open';
 function keepOpen(id) { try { if (id === null) sessionStorage.removeItem(OPEN_KEY); else sessionStorage.setItem(OPEN_KEY, String(id)); } catch { /* no storage: nothing kept */ } }
-function keptOpen() { try { return sessionStorage.getItem(OPEN_KEY) || ''; } catch { return ''; } }
+function keptOpen() { try { return keptUuid(sessionStorage.getItem(OPEN_KEY)); } catch { return ''; } }
 async function openDetail(source) {
   keepOpen(source.id);
   detailId.value = source.id; detailFull.value = null; detailError.value = '';

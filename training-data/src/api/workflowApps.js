@@ -18,7 +18,7 @@ const SLOW = 30000;
 
 export const workflowAppsApi = {
   load: () => apiFetch(BASE, { timeoutMs: SLOW }),
-  give: ({ app, workflow, scopes }) => apiFetch(BASE, { method: 'POST', body: { app: Number(app), workflow: Number(workflow), scopes: cleanScopes(scopes) }, timeoutMs: SLOW }),
+  give: ({ app, workflow, scopes }) => apiFetch(BASE, { method: 'POST', body: { app: app == null ? null : String(app), workflow: workflow == null ? null : String(workflow), scopes: cleanScopes(scopes) }, timeoutMs: SLOW }),
   revoke: id => apiFetch(`${BASE}${enc(id)}/revoke/`, { method: 'POST', body: {}, timeoutMs: SLOW }),
 };
 
@@ -55,10 +55,10 @@ export function grantOf(page, { app, workflow } = {}) {
 
 // A workflow as the form lists it: "Desk check, version 3", or "Desk check, not published yet".
 export function workflowLabel(w) {
-  const name = String(w?.name || `Workflow ${w?.id ?? ''}`).trim();
+  const name = String(w?.name || 'A workflow').trim();
   return w?.published_version ? `${name}, version ${w.published_version}` : `${name}, not published yet`;
 }
-export const appLabel = a => `${String(a?.name || `App ${a?.id ?? ''}`).trim()}${a?.disabled ? ' (turned off)' : ''}`;
+export const appLabel = a => `${String(a?.name || 'An app').trim()}${a?.disabled ? ' (turned off)' : ''}`;
 
 // Why there is nothing to give, with what to do; '' when the form can be used.
 export const NO_APPS = 'There is no app here you may manage. An app is made on a project\'s Deployments page, under "Apps that may call the model"; its key starts with aadml_app_.';
@@ -116,7 +116,7 @@ export function routeExamples(kind, origin, path) {
   }
   if (kind === 'stream') {
     return [
-      { what: 'Start it on a camera', command: `curl -X POST ${at} ${key} -H "Content-Type: application/json" -d '{"source": <camera id>, "fps": 1, "continuous": false}'` },
+      { what: 'Start it on a camera', command: `curl -X POST ${at} ${key} -H "Content-Type: application/json" -d '{"source": "<camera id>", "fps": 1, "continuous": false}'` },
       { what: 'Follow the streams this app started', command: `curl ${at} ${key}` },
       { what: 'Stop one', command: `curl -X POST ${at}/<stream id>/stop ${key}` },
     ];

@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { query, trySteps, environmentState, modelName, timeAgo, bytesText, projectLink, openLink, workflowLink, workspaceApi, publishedApi } from '../src/api/workspace.js';
 import { readDeepLink } from '../src/api/notifications.js';
 
 test('a query string carries only the values that are set', () => {
   assert.equal(query({ kind: 'received', project: '', before: null }), 'kind=received');
-  assert.equal(query({ kind: 'predictions', project: '~5', before: '2026-10-20T06:00:00+00:00' }), 'kind=predictions&project=%7E5&before=2026-10-20T06%3A00%3A00%2B00%3A00');
+  assert.equal(query({ kind: 'predictions', project: U(5), before: '2026-10-20T06:00:00+00:00' }), `kind=predictions&project=${U(5)}&before=2026-10-20T06%3A00%3A00%2B00%3A00`);
   assert.equal(query({}), '');
 });
 
 test('a project page is opened by the address App.vue follows', () => {
-  assert.deepEqual(readDeepLink(projectLink('~5', 'models')), { ref: '~5', page: 'models', assignment: null });
+  assert.deepEqual(readDeepLink(projectLink(U(5), 'models')), { ref: U(5), page: 'models', assignment: null });
   assert.deepEqual(readDeepLink(projectLink('leads', 'deploy')), { ref: 'leads', page: 'deploy', assignment: null });
   assert.equal(workflowLink(12), '/dashboard/workflow-builder/12');
 });
@@ -51,8 +52,8 @@ test('times and sizes are said as a person says them', () => {
 test('a link of this page changes only the hash; any other is followed', () => {
   const visits = [];
   const where = { pathname: '/dashboard/training-data/', hash: '', assign: url => visits.push(url) };
-  openLink('/dashboard/training-data/#project/~5/annotate/2', where);
-  assert.equal(where.hash, 'project/~5/annotate/2');
+  openLink(`/dashboard/training-data/#project/${U(5)}/annotate/2`, where);
+  assert.equal(where.hash, `project/${U(5)}/annotate/2`);
   openLink('#notifications', where);
   assert.equal(where.hash, 'notifications');
   openLink('/dashboard/billing', where);
@@ -67,7 +68,7 @@ test('the pages ask the backend at its own addresses, and workflows at AADML\'s'
   globalThis.fetch = fetchImpl;
   try {
     await workspaceApi.models();
-    await workspaceApi.events({ kind: 'predictions', project: '~5' });
+    await workspaceApi.events({ kind: 'predictions', project: U(5) });
     await workspaceApi.audit({ outcome: 'denied' });
     await workspaceApi.workflows();
     await publishedApi.state('segformer-b0');
@@ -75,7 +76,7 @@ test('the pages ask the backend at its own addresses, and workflows at AADML\'s'
   } finally { globalThis.fetch = original; }
   assert.deepEqual(asked, [
     ['GET', '/api/training-data/app/workspace/models/'],
-    ['GET', '/api/training-data/app/workspace/events/?kind=predictions&project=%7E5'],
+    ['GET', `/api/training-data/app/workspace/events/?kind=predictions&project=${U(5)}`],
     ['GET', '/api/training-data/app/workspace/audit/?outcome=denied'],
     ['GET', '/api/workflow-graphs/'],
     ['GET', '/api/training-data/app/published/segformer-b0/'],

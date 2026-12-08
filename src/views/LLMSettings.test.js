@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   createLlmProvider: vi.fn(),
   syncModels: vi.fn(),
   getModelSync: vi.fn(),
+  getPartnerKeys: vi.fn(),
+  updateLlmProvider: vi.fn(),
 }))
 const clearApiCache = vi.hoisted(() => vi.fn())
 vi.mock('../services/api', () => ({ default: api, clearApiCache }))
@@ -24,20 +26,26 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn() }))
 
 import LLMSettings from './LLMSettings.vue'
 
+// Every provider, model and account is named by its UUID (ADM-1452); ID(7) is the one that was 7.
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const OPENAI = ID(5)
+const OPENROUTER = ID(7)
+const PARTNER = ID(42)
+
 const providers = [
-  { id: 5, name: 'OpenAI', provider_type: 'openai', base_url: '', has_api_key: true, model_count: 93,
+  { id: OPENAI, name: 'OpenAI', provider_type: 'openai', base_url: '', has_api_key: true, model_count: 93,
     metadata: {}, is_active: true },
-  { id: 7, name: 'OpenRouter', provider_type: 'openrouter', base_url: '', has_api_key: false, model_count: 430,
+  { id: OPENROUTER, name: 'OpenRouter', provider_type: 'openrouter', base_url: '', has_api_key: false, model_count: 430,
     metadata: {}, is_active: true },
 ]
-const row = (id, provider, name, over = {}) => ({
-  id, provider, provider_name: provider === 5 ? 'OpenAI' : 'OpenRouter',
-  provider_type: provider === 5 ? 'openai' : 'openrouter', name, model_id: name.toLowerCase(),
+const row = (n, provider, name, over = {}) => ({
+  id: ID(n), provider, provider_name: provider === OPENAI ? 'OpenAI' : 'OpenRouter',
+  provider_type: provider === OPENAI ? 'openai' : 'openrouter', name, model_id: name.toLowerCase(),
   is_active: true, is_embedding: false, ...over,
 })
 const page = (n) => ({
   count: 523, next: null, previous: null,
-  results: Array.from({ length: 10 }, (_, i) => row(n * 100 + i, 5, `Model-${n}-${i}`)),
+  results: Array.from({ length: 10 }, (_, i) => row(n * 100 + i, OPENAI, `Model-${n}-${i}`)),
 })
 
 // GET /llm/provider-types/ as the server answers it (a short cut of the real list).
@@ -70,12 +78,12 @@ beforeEach(() => {
     data: params.page ? page(params.page) : [row(11, params.provider, 'Chat-A'), row(12, params.provider, 'Chat-B')],
   }))
   api.getOperationModels.mockResolvedValue({ data: {
-    ask_llm_model_id: 11, summarize_model_id: null, embedding_model_id: null,
-    selected_models: [row(11, 5, 'Chat-A')],
+    ask_llm_model_id: ID(11), summarize_model_id: null, embedding_model_id: null,
+    selected_models: [row(11, OPENAI, 'Chat-A')],
   } })
   api.getEmbeddingStatus.mockResolvedValue({ data: { needs_reindex: false, stale_chunks: 0, total_chunks: 0 } })
   api.getLlmRequests.mockResolvedValue({ data: { count: 1, results: [
-    { id: 1, provider: 'openai', model: 'gpt', status: 'success', latency_ms: 12, total_tokens: 5,
+    { id: ID(1), provider: 'openai', model: 'gpt', status: 'success', latency_ms: 12, total_tokens: 5,
       cost_estimate: 0, created_at: '2026-10-06T10:00:00Z' },
   ] } })
 })
@@ -119,9 +127,9 @@ describe('LLMSettings loads each tab on demand', () => {
     await mountPage()
     await openTab('Models')
     const filter = wrapper.findAll('select').find((s) => s.text().includes('All Providers'))
-    await filter.setValue(7)
+    await filter.setValue(OPENROUTER)
     await flushPromises()
-    expect(api.getLlmModels).toHaveBeenLastCalledWith({ slim: 1, page: 1, page_size: 10, scope: 'platform', provider: 7 })
+    expect(api.getLlmModels).toHaveBeenLastCalledWith({ slim: 1, page: 1, page_size: 10, scope: 'platform', provider: OPENROUTER })
   })
 
   it('reads the picks and every model once when Internal & Embedding is opened, and shows grouped pickers (ADM-1402)', async () => {
@@ -252,7 +260,7 @@ describe('LLMSettings: the model sync runs in the background and the page polls 
       const syncButton = () => wrapper.findAll('button').filter((b) => /Sync Models|Syncing…/.test(b.text()))[0]
       await syncButton().trigger('click')
       await flushPromises()
-      expect(api.syncModels).toHaveBeenCalledWith(5)
+      expect(api.syncModels).toHaveBeenCalledWith(OPENAI)
       expect(wrapper.find('[data-test="model-sync-running"]').text()).toBe('Syncing models…')
       expect(syncButton().attributes('disabled')).toBeDefined()
 
@@ -294,7 +302,7 @@ describe('LLMSettings: the model sync runs in the background and the page polls 
   it('adding a provider saves it at once and watches its first sync', async () => {
     vi.useFakeTimers()
     try {
-      const added = { id: 9, name: 'Mine', provider_type: 'openai', base_url: '', has_api_key: true, model_count: 0,
+      const added = { id: ID(9), name: 'Mine', provider_type: 'openai', base_url: '', has_api_key: true, model_count: 0,
                       is_active: true, metadata: { model_sync: { ...syncing, trigger: 'create' } } }
       api.createLlmProvider.mockResolvedValue({ status: 201, data: added })
       await mountWithNotify()
@@ -307,7 +315,7 @@ describe('LLMSettings: the model sync runs in the background and the page polls 
       expect(notify).toHaveBeenCalledWith('Provider added — syncing its models…', 'success')
       expect(wrapper.find('[data-test="model-sync-running"]').exists()).toBe(true)
       await vi.advanceTimersByTimeAsync(3000)
-      expect(api.getModelSync).toHaveBeenCalledWith(9, expect.anything())
+      expect(api.getModelSync).toHaveBeenCalledWith(ID(9), expect.anything())
       expect(notify).toHaveBeenCalledWith('Synced 3 models from Mine (2 new, 1 updated)', 'success')
     } finally {
       vi.useRealTimers()
@@ -337,8 +345,8 @@ describe('LLMSettings: an admin sets what a model is (its kind)', () => {
   it("shows each row's kind and who set it, and saves a change as the admin's", async () => {
     api.getLlmModels.mockImplementation((params = {}) => Promise.resolve({ data: params.page ? {
       count: 2, next: null, previous: null, results: [
-        row(301, 5, 'gpt-image-1', { kind: 'unknown', kind_source: '' }),
-        row(302, 7, 'Speech-1', { kind: 'speech', kind_source: 'provider' })] } : [] }))
+        row(301, OPENAI, 'gpt-image-1', { kind: 'unknown', kind_source: '' }),
+        row(302, OPENROUTER, 'Speech-1', { kind: 'speech', kind_source: 'provider' })] } : [] }))
     api.updateLlmModel.mockResolvedValue({ data: { kind: 'image', kind_source: 'admin' } })
     await mountPage()
     await openTab('Models')
@@ -350,13 +358,13 @@ describe('LLMSettings: an admin sets what a model is (its kind)', () => {
     expect(kinds[1].text()).toContain('From the provider')
     await kinds[0].find('select').setValue('image')
     await flushPromises()
-    expect(api.updateLlmModel).toHaveBeenCalledWith(301, expect.objectContaining({ id: 301, kind: 'image' }))
+    expect(api.updateLlmModel).toHaveBeenCalledWith(ID(301), expect.objectContaining({ id: ID(301), kind: 'image' }))
     expect(wrapper.findAll('[data-test="model-kind"]')[0].text()).toContain('Set by an admin')
   })
 
   it('a kind that could not be saved goes back to the saved one', async () => {
     api.getLlmModels.mockImplementation((params = {}) => Promise.resolve({ data: params.page ? {
-      count: 1, next: null, previous: null, results: [row(301, 5, 'gpt-image-1', { kind: 'chat', kind_source: '' })],
+      count: 1, next: null, previous: null, results: [row(301, OPENAI, 'gpt-image-1', { kind: 'chat', kind_source: '' })],
     } : [] }))
     api.updateLlmModel.mockRejectedValue({ response: { status: 400, data: { kind: ['bad'] } } })
     await mountPage()
@@ -368,9 +376,22 @@ describe('LLMSettings: an admin sets what a model is (its kind)', () => {
   })
 })
 
+describe('LLMSettings: a provider made for one partner account (ADM-1452)', () => {
+  it('sends the partner account as its UUID string, never a number', async () => {
+    api.getPartnerKeys.mockResolvedValue({ data: [{ is_partner_account: true, user_id: PARTNER, user_label: 'Partner Co' }] })
+    api.updateLlmProvider.mockResolvedValue({ data: {} })
+    await mountPage()
+    const select = wrapper.get(`[aria-label="Who can use OpenAI"]`)
+    expect(select.findAll('option').map((o) => o.text())).toContain('Only partner: Partner Co')
+    await select.setValue(PARTNER)
+    await flushPromises()
+    expect(api.updateLlmProvider).toHaveBeenCalledWith(OPENAI, expect.objectContaining({ partner_account: PARTNER }))
+  })
+})
+
 describe('LLMSettings shows the built-in AADML provider as built in (ADM-1365)', () => {
   it('has no key badge, switch, Test, Sync or Delete, and is not in the add menu', async () => {
-    const aadml = { id: 9, name: 'AADML', provider_type: 'aadml', base_url: '', has_api_key: false, model_count: 1,
+    const aadml = { id: ID(9), name: 'AADML', provider_type: 'aadml', base_url: '', has_api_key: false, model_count: 1,
                     metadata: { built_in: true }, is_active: true }
     api.getLlmProviders.mockResolvedValue({ data: { count: 1, results: [aadml] } })
     api.getLlmProviderTypes.mockResolvedValue({ data: { types: [

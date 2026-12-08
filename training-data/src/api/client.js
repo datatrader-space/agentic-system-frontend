@@ -1,6 +1,8 @@
 // The one way this page talks to the AADML backend. Same origin as AADML, so the browser sends the AADML session
 // cookie; no token is stored or sent by this code. Writes carry Django's CSRF token, and every call carries the
 // workspace selected in AADML, exactly as the AADML app does (src/services/api.js).
+import { keptUuid } from '../ids.js';
+
 export class ApiError extends Error {
   constructor(status, code, message, field) { super(message); this.status = status; this.code = code; this.field = field; }
 }
@@ -19,11 +21,12 @@ function storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-// The workspace chosen in the AADML switcher; null in AADML's Personal Mode.
+// The workspace chosen in the AADML switcher; null in AADML's Personal Mode. A workspace is named by its UUID
+// (ADM-1452): a whole number kept from before names nothing now and is dropped, so no request carries it.
 export function activeWorkspace(store = storage()) {
   if (!store) return null;
   try {
-    const id = store.getItem('activeWorkspaceId');
+    const id = keptUuid(store.getItem('activeWorkspaceId'));
     if (!id) return null;
     const saved = JSON.parse(store.getItem('activeWorkspace') || 'null');
     const name = saved && String(saved.id) === id && typeof saved.name === 'string' ? saved.name.trim().slice(0, 120) : '';

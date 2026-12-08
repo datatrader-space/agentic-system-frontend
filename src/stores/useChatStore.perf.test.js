@@ -19,7 +19,7 @@ vi.mock('../services/api', () => ({
     getConversations: vi.fn(() => Promise.resolve({ data: { results: [] } })),
     getConversation: vi.fn(() => Promise.resolve({ data: { messages: [] } })),
     getConversationMessages: vi.fn(() => Promise.resolve({ data: { results: [], has_more: false } })),
-    getSuperAgentCard: vi.fn(() => Promise.resolve({ data: { id: 99, name: 'Super' } })),
+    getSuperAgentCard: vi.fn(() => Promise.resolve({ data: { id: '00000000-0000-4000-8000-000000000099', name: 'Super' } })),
   },
 }))
 
@@ -28,8 +28,11 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const agent = (id, name) => ({ id, name })
-const svrMsg = (id, content) => ({ id, role: 'user', content, model_info: {} })
+// Every agent and message is named by its UUID (ADM-1452); ID(7) is the one that was 7.
+const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const SUPER_AGENT = ID(99)   // the Super Agent card the api mock answers with
+const agent = (n, name) => ({ id: ID(n), name })
+const svrMsg = (n, content) => ({ id: ID(n), role: 'user', content, model_info: {} })
 
 // Defers resolution so we can observe what concurrent callers see WHILE a request is in flight.
 function deferred() {
@@ -94,8 +97,8 @@ describe('useChatStore — loadAgents request sharing', () => {
 
   it('setAgent does not prefetch history either — only opens the socket', () => {
     const chat = useChatStore()
-    chat.setAgent('5')
-    expect(chat.selectedAgentId).toBe('5')
+    chat.setAgent(ID(5))
+    expect(chat.selectedAgentId).toBe(ID(5))
     expect(api.getConversations).not.toHaveBeenCalled()
   })
 })
@@ -105,8 +108,8 @@ describe('useChatStore — ensureSuperAgent uses the slim card', () => {
     const chat = useChatStore()
     const sa = await chat.ensureSuperAgent()
     expect(api.getSuperAgentCard).toHaveBeenCalledTimes(1)
-    expect(sa.id).toBe(99)
-    expect(chat.agents.map((a) => a.id)).toContain(99)
+    expect(sa.id).toBe(SUPER_AGENT)
+    expect(chat.agents.map((a) => a.id)).toContain(SUPER_AGENT)
   })
 })
 
@@ -141,7 +144,7 @@ describe('useChatStore — message windowing', () => {
     })
     await chat.loadOlderMessages()
 
-    expect(api.getConversationMessages).toHaveBeenCalledWith('c3', { before: 50, limit: 50 })
+    expect(api.getConversationMessages).toHaveBeenCalledWith('c3', { before: ID(50), limit: 50 })
     // Order matters: older rows go ABOVE what we already hold.
     expect(chat.messages.map((m) => m.content)).toEqual(['older-1', 'older-2', 'newer'])
     expect(chat.messagesHasMore).toBe(false)
@@ -167,9 +170,9 @@ describe('useChatStore — message windowing', () => {
     api.getConversationMessages.mockResolvedValueOnce({
       data: {
         results: [{
-          id: 8, role: 'assistant', content: 'older',
+          id: ID(8), role: 'assistant', content: 'older',
           feedback: 'up',
-          attachments: [{ id: 1, name: 'f.png' }],
+          attachments: [{ id: ID(1), name: 'f.png' }],
           plan_artifacts: [{ plan_id: 'p1', run_id: 'r1', ordinal: 0 }],
           model_info: {
             usage: { total_tokens: 42 }, stop_reason: 'end_turn',
@@ -184,7 +187,7 @@ describe('useChatStore — message windowing', () => {
 
     const older = chat.messages[0]
     expect(older.role).toBe('assistant')
-    expect(older.serverId).toBe(8)
+    expect(older.serverId).toBe(ID(8))
     expect(older.feedback).toBe('up')
     expect(older.attachments).toHaveLength(1)
     expect(older).not.toHaveProperty('planArtifacts')          // a plan is never drawn in the thread (2026-11-19)

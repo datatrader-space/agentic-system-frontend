@@ -26,7 +26,7 @@ const live = vi.fn();
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => ({ ...(await real()), videoSources: { live: (...args) => live(...args) } }));
 import LiveView from '../../../training-data/src/components/LiveView.vue';
 
-const ANSWER = { playlist: '/live/src9/index.m3u8', whep: '/live-watch/src9/whep', token: 'view-token', expires_in: 300, ready: true };
+const ANSWER = { playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', whep: '/live-watch/src9f9f9f9f000040008000000000000009/whep', token: 'view-token', expires_in: 300, ready: true };
 
 beforeEach(() => {
   window.HTMLMediaElement.prototype.play = vi.fn(async function play() { this.dispatchEvent(new Event('playing')); });
@@ -45,7 +45,7 @@ describe('live view, WebRTC first', () => {
     whep.open.mockResolvedValue({ stream: {}, close, onLost: () => {} });
     const w = mountView();
     await flushPromises();
-    expect(whep.open).toHaveBeenCalledWith(expect.objectContaining({ url: '/live-watch/src9/whep', token: 'view-token' }));
+    expect(whep.open).toHaveBeenCalledWith(expect.objectContaining({ url: '/live-watch/src9f9f9f9f000040008000000000000009/whep', token: 'view-token' }));
     expect(players).toHaveLength(0);                                          // no HLS player made
     expect(w.find('.lv-mode').text()).toBe('Live');
     w.unmount();

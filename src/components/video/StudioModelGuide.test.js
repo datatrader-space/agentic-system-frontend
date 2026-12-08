@@ -13,13 +13,18 @@ vi.mock('../../composables/useNotify', () => ({ notify: { success: vi.fn(), erro
 
 import StudioModelGuide from './StudioModelGuide.vue'
 import { useVideoStore } from '../../stores/useVideoStore'
+const VEO = '00000000-0000-4000-8000-000000000001'
+const WAN = '00000000-0000-4000-8000-000000000002'
+const ALEPH = '00000000-0000-4000-8000-000000000003'
+const STUDIO_AGENT = '00000000-0000-4000-8000-000000000900'
 
+const plainRoute = (i) => `00000000-0000-4000-8000-0000000000${10 + i}`
 const ROUTES = [
-  { route_id: 1, name: 'Google: Veo 3.1 Fast', state: 'active', connections: [{ route_id: 1, connection: 'AADML' }],
+  { route_id: VEO, name: 'Google: Veo 3.1 Fast', state: 'active', connections: [{ route_id: VEO, connection: 'AADML' }],
     offered: ['text_to_video', 'image_to_video', 'first_last_frame'], outputs: { durations: [4, 6, 8], resolutions: ['720p', '4K'], aspect_ratios: ['16:9', '9:16'], audio: true } },
-  { route_id: 2, name: 'Alibaba: Wan 3.0', state: 'active', connections: [{ route_id: 2, connection: 'my openrouter' }],
+  { route_id: WAN, name: 'Alibaba: Wan 3.0', state: 'active', connections: [{ route_id: WAN, connection: 'my openrouter' }],
     offered: ['text_to_video', 'image_to_video'], outputs: { durations: [2, 30], resolutions: ['1080p'], aspect_ratios: ['16:9'], audio: false } },
-  { route_id: 3, name: 'Runway: Aleph 2.0', state: 'active', connections: [{ route_id: 3, connection: 'AADML' }], offered: [], outputs: {} },
+  { route_id: ALEPH, name: 'Runway: Aleph 2.0', state: 'active', connections: [{ route_id: ALEPH, connection: 'AADML' }], offered: [], outputs: {} },
 ]
 const stubs = { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
 
@@ -29,7 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   video = useVideoStore()
   video.routes = ROUTES
-  video.defaultRouteId = 1
+  video.defaultRouteId = VEO
 })
 
 describe('StudioModelGuide', () => {
@@ -48,8 +53,8 @@ describe('StudioModelGuide', () => {
   })
 
   it('lists the models that do the most first, and shows the rest on request', async () => {
-    const many = Array.from({ length: 8 }, (_, i) => ({ route_id: 10 + i, name: `Maker: Plain ${i}`, state: 'active',
-      connections: [{ route_id: 10 + i, connection: 'AADML' }], offered: ['text_to_video', 'image_to_video'], outputs: { durations: [5] } }))
+    const many = Array.from({ length: 8 }, (_, i) => ({ route_id: plainRoute(i), name: `Maker: Plain ${i}`, state: 'active',
+      connections: [{ route_id: plainRoute(i), connection: 'AADML' }], offered: ['text_to_video', 'image_to_video'], outputs: { durations: [5] } }))
     video.routes = [...many, ROUTES[0]]
     const w = mount(StudioModelGuide, { global: { stubs } })
     const photo = w.get('[data-test="help-goal-photo"]')
@@ -72,11 +77,11 @@ describe('StudioModelGuide', () => {
 
   it('loads the models through the Video Studio agent when none are loaded yet', async () => {
     video.routes = []
-    api.getVideoStudioAgent.mockResolvedValue({ data: { id: 900 } })
-    api.get.mockResolvedValue({ data: { routes: ROUTES, default_route_id: 2 } })
+    api.getVideoStudioAgent.mockResolvedValue({ data: { id: STUDIO_AGENT } })
+    api.get.mockResolvedValue({ data: { routes: ROUTES, default_route_id: WAN } })
     const w = mount(StudioModelGuide, { global: { stubs } })
     await flushPromises()
-    expect(api.get).toHaveBeenCalledWith('/video/capabilities/', { params: { agent_id: 900 } })
+    expect(api.get).toHaveBeenCalledWith('/video/capabilities/', { params: { agent_id: STUDIO_AGENT } })
     expect(w.text()).toContain('Auto uses Alibaba Wan 3.0')
   })
 })

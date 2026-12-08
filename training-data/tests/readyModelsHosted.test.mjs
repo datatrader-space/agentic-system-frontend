@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { aboutOf, costOf, groupSources, reasonOnly, sentence, startsServer } from '../src/sourceFamilies.js';
 import { freeLeftAfter, freeTriesUsed, hostedTry } from '../src/api/workspace.js';
 
@@ -26,7 +27,7 @@ const ON = { id: 'sam3', name: 'SAM 3 (Polygons)', family: 'SAM 3', maker: 'Meta
 const OFF = { ...ON, unavailable: 'SAM 3 is not running now. AADML starts it; try again later.', detail: 'Not running now: AADML starts it.',
   hosted: { state: 'off', price: '$0.002 an image' } };
 // A source that (wrongly) still listed a machine is never given a place: the page has no place at all.
-const STRAY = { ...ON, where: [{ id: 'machine:7', name: 'garage box', gpu: 'RTX 3070', price: '$0.10 an hour', unavailable: '' }] };
+const STRAY = { ...ON, where: [{ id: `machine:${U(7)}`, name: 'garage box', gpu: 'RTX 3070', price: '$0.10 an hour', unavailable: '' }] };
 
 test('no model has a place: none is kept in a family, offered, chosen or sent', async () => {
   const family = groupSources([STRAY]).find(g => g.maker === 'Meta').families[0];

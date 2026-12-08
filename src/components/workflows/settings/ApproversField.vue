@@ -47,6 +47,8 @@ import { Icon } from '@iconify/vue'
 import defaultApi from '@/services/api'
 import { ROLE_LABELS, personName, readApprovers, serverSentence } from '@/utils/workflowAccess'
 import { useNodeEditor } from './nodeEditor'
+import { isPublicId } from '@/utils/publicId'
+
 
 const props = defineProps({ api: { type: Object, default: () => defaultApi } })
 
@@ -69,7 +71,7 @@ const rows = computed(() => {
     id: p.user_id, name: personName(p), email: p.email || '', role: ROLE_LABELS[p.role] || p.role || '', gone: false,
   }))
   for (const id of ids.value) {
-    if (!out.some((r) => r.id === id)) out.push({ id, name: `Person #${id}`, email: '', role: 'No longer has access', gone: true })
+    if (!out.some((r) => r.id === id)) out.push({ id, name: 'Unknown person', email: '', role: 'No longer has access', gone: true })
   }
   return out
 })
@@ -88,7 +90,7 @@ async function load() {
   try {
     const { data } = await props.api.getWorkflowPeople(id)
     if (!data || !Array.isArray(data.results)) throw new Error('The server sent the people list in a shape this page does not read.')
-    people.value = data.results.filter((p) => p && Number.isInteger(p.user_id))
+    people.value = data.results.filter((p) => p && isPublicId(p.user_id))
   } catch (e) {
     error.value = e?.response ? serverSentence(e, 'Could not load the people who can see this workflow') : (e?.message || 'Could not load the people who can see this workflow.')
   } finally {

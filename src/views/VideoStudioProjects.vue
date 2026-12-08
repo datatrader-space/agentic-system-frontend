@@ -194,7 +194,8 @@ async function saveFolder() {
   folderBusy.value = true; folderError.value = ''
   try {
     if (f.folder_id) await share.editFolder(f.folder_id, { name: f.name, shared: f.shared, pinned: f.pinned })
-    else await share.createFolder({ workspace_id: Number(workspaceId.value), name: f.name, shared: f.shared })
+    else await share.createFolder({ workspace_id: String(workspaceId.value), name: f.name, shared: f.shared })
+
     folderForm.value = null; await loadFolders(); await load()
   } catch (e) { folderError.value = errorText(e, 'The folder could not be saved.') } finally { folderBusy.value = false }
 }
@@ -208,7 +209,8 @@ async function act(p, fn, fallback) {
   try { await fn(); confirmTrash.value = ''; confirmPurge.value = ''; await load(); await loadFolders() }
   catch (e) { actionError.value = errorText(e, fallback) } finally { busyId.value = '' }
 }
-const move = (p, v) => act(p, () => share.update(p.project_id, { folder_id: v ? Number(v) : null }), 'The project could not be moved.')
+const move = (p, v) => act(p, () => share.update(p.project_id, { folder_id: v ? String(v) : null })
+, 'The project could not be moved.')
 const trash = (p) => act(p, () => share.trash(p.project_id), 'The project could not be moved to the trash.')
 const restore = (p) => act(p, () => share.restore(p.project_id), 'The project could not be restored.')
 const purge = (p) => act(p, () => share.purge(p.project_id), 'The project could not be deleted.')

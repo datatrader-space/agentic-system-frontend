@@ -23,14 +23,29 @@ vi.mock('../../composables/useNotify', () => ({ notify: notifyMock }))
 
 import AdminBilling from './AdminBilling.vue'
 
+const USER = '00000000-0000-4000-8000-000000000007'
+const ADMIN = '00000000-0000-4000-8000-000000000002'
+const AGENT = '00000000-0000-4000-8000-000000000003'
+const CONV = '00000000-0000-4000-8000-000000000012'
+const LOG = '00000000-0000-4000-8000-000000000099'
+const ENTRY = '00000000-0000-4000-8000-000000000031'
+const VIDEO_ENTRY = '00000000-0000-4000-8000-000000000041'
+const VIDEO_LOG = '00000000-0000-4000-8000-000000000120'
+const WALLET = '00000000-0000-4000-8000-000000000001'
+const WALLET_ORG = '00000000-0000-4000-8000-000000000004'
+const PROVIDER_1 = '00000000-0000-4000-8000-000000000001'
+const PROVIDER_2 = '00000000-0000-4000-8000-000000000002'
+const CREDIT_ENTRY = '00000000-0000-4000-8000-000000000077'
+const OLD_CREDIT_ENTRY = '00000000-0000-4000-8000-000000000005'
+
 const summary = { group_by: 'user', total_charged_usd: '0.7', total_cost_usd: '0.56', total_margin_usd: '0.14',
-  groups: [{ key: { acting_user_id: 7, acting_user__username: 'ben', acting_user__email: 'ben@x.com' }, count: 1,
+  groups: [{ key: { acting_user_id: USER, acting_user__username: 'ben', acting_user__email: 'ben@x.com' }, count: 1,
     charged_usd: '0.5', cost_usd: '0.4', margin_usd: '0.1', prompt_tokens: 100, completion_tokens: 50 }] }
-const charge = { id: 31, created_at: '2026-10-27T10:00:00Z', kind: 'charge', usage_kind: 'llm', user_id: 7, username: 'ben',
+const charge = { id: ENTRY, created_at: '2026-10-27T10:00:00Z', kind: 'charge', usage_kind: 'llm', user_id: USER, username: 'ben',
   email: 'ben@x.com', amount_usd: '-0.5', provider_cost_usd: '0.4', markup: '1.25', balance_after_usd: '0.5',
-  description: 'AI model: m-a', provider: 'openrouter', model: 'm-a', agent_id: 3, agent_name: 'Helper',
-  conversation_id: 12, billing_run_id: 'r1', prompt_tokens: 100, completion_tokens: 50, source_type: 'llm_request_log',
-  source_id: '99', llm_request_log_id: 99, reason: '', actor_id: null, idempotency_key: 'llm:99' }
+  description: 'AI model: m-a', provider: 'openrouter', model: 'm-a', agent_id: AGENT, agent_name: 'Helper',
+  conversation_id: CONV, billing_run_id: 'r1', prompt_tokens: 100, completion_tokens: 50, source_type: 'llm_request_log',
+  source_id: LOG, llm_request_log_id: LOG, reason: '', actor_id: null, idempotency_key: `llm:${LOG}` }
 
 const settings = () => ({ markup: '1.25', min_topup_usd: '5', max_topup_usd: '500', preset_amounts: [10, 25],
   starting_credit_usd: '1', low_balance_usd: '2', training_photo_call_usd: '0.002',
@@ -43,12 +58,12 @@ beforeEach(() => {
   api.billingAdminCharges.mockResolvedValue({ data: { charges: [charge], next_before: null } })
   api.billingAdminSettings.mockResolvedValue({ data: { settings: settings() } })
   api.billingAdminSaveSettings.mockResolvedValue({ data: { settings: settings() } })
-  api.billingAdminWallets.mockResolvedValue({ data: { wallets: [{ wallet_id: 1, organization: { id: 4, name: 'ben', is_personal: false }, owner_id: 7, username: 'ben', email: 'ben@example.test', balance_usd: '0.00000017', held_usd: '2' }], next_before: null } })
-  api.billingAdminWallet.mockResolvedValue({ data: { wallet_id: 1, organization: { id: 4, name: 'ben', is_personal: false }, owner_id: 7, username: 'ben', email: 'ben@example.test', wallet: { balance_usd: '0.00000017' }, entries: [charge], holds: [], next_before: null } })
+  api.billingAdminWallets.mockResolvedValue({ data: { wallets: [{ wallet_id: WALLET, organization: { id: WALLET_ORG, name: 'ben', is_personal: false }, owner_id: USER, username: 'ben', email: 'ben@example.test', balance_usd: '0.00000017', held_usd: '2' }], next_before: null } })
+  api.billingAdminWallet.mockResolvedValue({ data: { wallet_id: WALLET, organization: { id: WALLET_ORG, name: 'ben', is_personal: false }, owner_id: USER, username: 'ben', email: 'ben@example.test', wallet: { balance_usd: '0.00000017' }, entries: [charge], holds: [], next_before: null } })
   api.billingAdminPricingCoverage.mockResolvedValue({ data: { total: 3, missing: 1, models: [
-    { provider_id: 1, model_id: 'paid', name: 'Paid model', status: 'priced', price: { per_item_usd: '0.01' } },
-    { provider_id: 1, model_id: 'missing', name: 'Unpriced model', status: 'missing' },
-    { provider_id: 2, model_id: 'local', name: 'Local model', status: 'local_free' },
+    { provider_id: PROVIDER_1, model_id: 'paid', name: 'Paid model', status: 'priced', price: { per_item_usd: '0.01' } },
+    { provider_id: PROVIDER_1, model_id: 'missing', name: 'Unpriced model', status: 'missing' },
+    { provider_id: PROVIDER_2, model_id: 'local', name: 'Local model', status: 'local_free' },
   ] } })
   api.billingAdminRevenue.mockResolvedValue({ data: { charged_usd: '0.00000017', provider_cost_usd: '0.00000014', by_usage_kind: { llm: { cost_usd: '0.00000014', charged_usd: '0.00000017' } } } })
 })
@@ -89,7 +104,7 @@ describe('Admin billing: every cent traced', () => {
     await w.findAll('.adjust input')[1].setValue('Customer service credit')
     await w.find('.adjust').trigger('submit')
     await w.find('.adjust').trigger('submit')
-    expect(api.billingAdminAdjust).toHaveBeenCalledExactlyOnceWith(1, '5', 'Customer service credit')   // the wallet id
+    expect(api.billingAdminAdjust).toHaveBeenCalledExactlyOnceWith(WALLET, '5', 'Customer service credit')   // the wallet id
     await w.find('.back').trigger('click')
     finish({ data: {} }); await flushPromises()
     expect(w.find('.wallet-toolbar').exists()).toBe(true)
@@ -162,13 +177,27 @@ describe('Admin billing: every cent traced', () => {
     w = mount(AdminBilling); await flushPromises()
     await w.findAll('tr.clickable')[0].trigger('click')    // the person 'ben'
     await flushPromises()
-    expect(api.billingAdminCharges).toHaveBeenLastCalledWith({ kind: 'charge', user: 7 })
+    expect(api.billingAdminCharges).toHaveBeenLastCalledWith({ kind: 'charge', user: USER })
     const entry = w.findAll('tr.clickable').find(r => r.text().includes('AI model: m-a'))
     await entry.trigger('click')
     const trace = w.find('.trace').text()
-    expect(trace).toContain('request log #99')
+    expect(trace).toContain(`request log #${LOG}`)
     expect(trace).toContain('cost $0.4 × markup 1.25 = -0.5')
     expect(trace).toContain('Helper')
+  })
+
+  it('names an agent group by its name or "Unnamed agent", never "Agent <id>"; a chat group still shows its id (ADM-1452)', async () => {
+    const group = (key) => ({ key, count: 1, charged_usd: '0.5', cost_usd: '0.4', margin_usd: '0.1', prompt_tokens: 1, completion_tokens: 1 })
+    w = mount(AdminBilling); await flushPromises()
+    api.billingAdminSpendSummary.mockResolvedValueOnce({ data: { ...summary, group_by: 'agent', groups: [
+      group({ agent_id: AGENT, agent_name: 'Helper' }), group({ agent_id: ADMIN, agent_name: '' }), group({ agent_id: null })] } })
+    await w.findAll('.chip').find(b => b.text() === 'Agent').trigger('click'); await flushPromises()
+    const agents = w.findAll('tr.clickable').map(r => r.find('td').text())
+    expect(agents.slice(0, 3)).toEqual(['Helper', 'Unnamed agent', 'No agent'])
+    expect(w.text()).not.toContain(`Agent ${ADMIN}`)
+    api.billingAdminSpendSummary.mockResolvedValueOnce({ data: { ...summary, group_by: 'conversation', groups: [group({ conversation_id: CONV })] } })
+    await w.findAll('.chip').find(b => b.text() === 'Chat').trigger('click'); await flushPromises()
+    expect(w.findAll('tr.clickable')[0].find('td').text()).toBe(`Chat ${CONV}`)
   })
 })
 
@@ -234,8 +263,8 @@ describe('Admin billing settings: Training API prices', () => {
 
 // ADM-1260: a staff refund of a poor render, from the charge's trace, in the admin popup (never a native dialog).
 describe('Admin billing: refund a poor render', () => {
-  const videoCharge = { ...charge, id: 41, usage_kind: 'video', description: 'Video job 6f1c', amount_usd: '-0.5',
-    source_type: 'llm_request_log', source_id: '120', video_job_id: '6f1c0000-0000-4000-8000-000000000001', render_credit: null }
+  const videoCharge = { ...charge, id: VIDEO_ENTRY, usage_kind: 'video', description: 'Video job 6f1c', amount_usd: '-0.5',
+    source_type: 'llm_request_log', source_id: VIDEO_LOG, video_job_id: '6f1c0000-0000-4000-8000-000000000001', render_credit: null }
 
   async function openTrace() {
     api.billingAdminCharges.mockResolvedValue({ data: { charges: [videoCharge, charge], next_before: null } })
@@ -291,12 +320,12 @@ describe('Admin billing: refund a poor render', () => {
     expect(api.billingAdminCreditRender).toHaveBeenCalledTimes(1)
     expect(api.billingAdminCreditRender).toHaveBeenCalledWith(videoCharge.video_job_id, '0.25', 'The face melts at 0:03.')
     expect(w.get('[data-test="render-refund-submit"]').attributes('disabled')).toBeDefined()
-    resolve({ data: { credited_usd: '0.25', entry: { id: 77, reason: 'The face melts at 0:03.', actor_id: 2, created_at: '2026-11-17T10:00:00Z' } } })
+    resolve({ data: { credited_usd: '0.25', entry: { id: CREDIT_ENTRY, reason: 'The face melts at 0:03.', actor_id: ADMIN, created_at: '2026-11-17T10:00:00Z' } } })
     await flushPromises()
     expect(w.find('[data-test="render-refund-dialog"]').exists()).toBe(false)
     expect(notifyMock.success).toHaveBeenCalledWith('Refunded $0.25 to the balance')
     const trace = w.get('[data-test="render-refund"]').text()
-    expect(trace).toContain('$0.25 refunded to the balance by user 2')
+    expect(trace).toContain(`$0.25 refunded to the balance by user ${ADMIN}`)
     expect(trace).toContain('The face melts at 0:03.')
     expect(w.find('[data-test="render-refund-open"]').exists()).toBe(false)
   })
@@ -313,11 +342,11 @@ describe('Admin billing: refund a poor render', () => {
   })
 
   it('shows a refund already made instead of the button', async () => {
-    api.billingAdminCharges.mockResolvedValue({ data: { charges: [{ ...videoCharge, render_credit: { entry_id: 5,
-      amount_usd: '0.5', reason: 'Cut-off frame at the end.', actor_id: 2, created_at: '2026-11-17T10:00:00Z' } }], next_before: null } })
+    api.billingAdminCharges.mockResolvedValue({ data: { charges: [{ ...videoCharge, render_credit: { entry_id: OLD_CREDIT_ENTRY,
+      amount_usd: '0.5', reason: 'Cut-off frame at the end.', actor_id: ADMIN, created_at: '2026-11-17T10:00:00Z' } }], next_before: null } })
     w = mount(AdminBilling); await flushPromises()
     await w.findAll('tr.clickable').find(r => r.text().includes('Video job 6f1c')).trigger('click')
-    expect(w.get('[data-test="render-refund"]').text()).toContain('$0.5 refunded to the balance by user 2')
+    expect(w.get('[data-test="render-refund"]').text()).toContain(`$0.5 refunded to the balance by user ${ADMIN}`)
     expect(w.find('[data-test="render-refund-open"]').exists()).toBe(false)
   })
 })

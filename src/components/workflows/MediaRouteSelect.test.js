@@ -10,6 +10,10 @@ import api from '../../services/api'
 import { editorHarness } from './wfNodeModal.testHarness'
 
 vi.mock('../../services/api', () => ({ default: { get: vi.fn(), getMediaRoutes: vi.fn() } }))
+// Media routes are named by their UUIDs (ADM-1452).
+const ROUTE_PROVEN = '00000000-0000-4000-8000-000000000007'
+const ROUTE_UNPROVEN = '00000000-0000-4000-8000-000000000008'
+const ROUTE_UNSPECIFIED = '00000000-0000-4000-8000-000000000009'
 
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null })
@@ -30,19 +34,19 @@ const options = () => model().findAll('option').map((o) => o.element.value)
 describe('Canvas media model selection', () => {
   it('offers only proven routes and saves the chosen route with its own type, as one history entry', async () => {
     api.getMediaRoutes.mockResolvedValue({ data: { routes: [
-      { route_id: 7, name: 'Proven image', ready: true },
-      { route_id: 8, name: 'Unproven image', ready: false },
-      { route_id: 9, name: 'Unspecified readiness' },
+      { route_id: ROUTE_PROVEN, name: 'Proven image', ready: true },
+      { route_id: ROUTE_UNPROVEN, name: 'Unproven image', ready: false },
+      { route_id: ROUTE_UNSPECIFIED, name: 'Unspecified readiness' },
     ] } })
     const ctx = mountMedia({ operation: 'image', route_id: '' })
     await flushPromises()
     expect(api.getMediaRoutes).toHaveBeenCalledExactlyOnceWith('image')
-    expect(options()).toEqual(['', '7'])
-    await model().setValue('7')
-    expect(node(ctx).route_id).toBe(7)
+    expect(options()).toEqual(['', ROUTE_PROVEN])
+    await model().setValue(ROUTE_PROVEN)
+    expect(node(ctx).route_id).toBe(ROUTE_PROVEN)
     ctx.save()
     expect(ctx.history.past.value).toHaveLength(1)
-    expect(ctx.history.past.value[0].ops[0].data).toEqual({ route_id: 7 })
+    expect(ctx.history.past.value[0].ops[0].data).toEqual({ route_id: ROUTE_PROVEN })
     expect(wfFields('media.generate').find((f) => f.key === 'operation').options).not.toContain('train')
   })
 

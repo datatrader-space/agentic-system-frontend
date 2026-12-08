@@ -21,13 +21,15 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 import api from '../services/api'
 import { projectCache } from '@/services/projectCache'
 import { _reloadEditorSettings } from '@/composables/useEditorSettings'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 let w
 async function browser() {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   w = mount(CodeBrowser, {
     attachTo: document.body,
-    props: { repositoryId: 4, systemId: 5, editable: true },
+    props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, RouterLink: RouterLinkStub, SourceControlPanel: { name: 'SourceControlPanel', emits: ['branch'], template: '<div />' } } },
   })
   await flushPromises()
@@ -61,13 +63,13 @@ describe('Go to file (Ctrl+P)', () => {
     input.value = 'views'
     input.dispatchEvent(new Event('input'))
     await settle()
-    expect(api.getRepositoryFiles).toHaveBeenCalledWith(5, 4, { search: 'views' })
+    expect(api.getRepositoryFiles).toHaveBeenCalledWith(SYSTEM, REPO, { search: 'views' })
     expect([...document.querySelectorAll('.fr-item')].map((li) => li.querySelector('.fr-path').textContent + '/' + li.querySelector('.fr-name').textContent))
       .toEqual(['app/views.py', '/old_views.py'])
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
     expect(document.querySelector('.qo-in')).toBeNull()
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'app/views.py')
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'app/views.py')
   })
 
   it('"name:line" opens the file at that line; Arrow keys move; Escape closes', async () => {

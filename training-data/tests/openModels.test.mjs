@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { readFileSync } from 'node:fs';
 import {
   openModelsApi, cleanQuery, queryProblem, hubLink, shortCount, bytesText, usesText, stateBadge, anyFetching,
@@ -8,7 +9,7 @@ import {
 } from '../src/api/openModels.js';
 
 function fakeStore() {
-  const data = { activeWorkspaceId: '7', activeWorkspace: JSON.stringify({ id: 7, name: 'Acme' }) };
+  const data = { activeWorkspaceId: U(7), activeWorkspace: JSON.stringify({ id: U(7), name: 'Acme' }) };
   return { getItem: key => data[key] ?? null };
 }
 
@@ -26,8 +27,8 @@ test('the API helpers call the backend paths, with the query and the body the ba
     await openModelsApi.search();
     await openModelsApi.list();
     await openModelsApi.add('Qwen/Qwen2.5-0.5B-Instruct', 'machines');
-    await openModelsApi.remove(12);
-    await openModelsApi.copy(12, 'platform');
+    await openModelsApi.remove(U(12));
+    await openModelsApi.copy(U(12), 'platform');
   });
   assert.equal(seen[0].url, '/api/training-data/app/open-models/?q=small+qwen&kind=chat&cursor=abc%3D');
   assert.equal(seen[1].url, '/api/training-data/app/open-models/?kind=all');
@@ -35,9 +36,9 @@ test('the API helpers call the backend paths, with the query and the body the ba
   assert.equal(seen[3].url, '/api/training-data/app/workspace/open-models/');
   assert.equal(seen[3].init.method, 'POST');
   assert.deepEqual(JSON.parse(seen[3].init.body), { repo: 'Qwen/Qwen2.5-0.5B-Instruct', place: 'machines' });
-  assert.equal(seen[5].url, '/api/training-data/app/workspace/open-models/12/copy/');
+  assert.equal(seen[5].url, `/api/training-data/app/workspace/open-models/${U(12)}/copy/`);
   assert.deepEqual(JSON.parse(seen[5].init.body), { place: 'platform' });
-  assert.equal(seen[4].url, '/api/training-data/app/workspace/open-models/12/remove/');
+  assert.equal(seen[4].url, `/api/training-data/app/workspace/open-models/${U(12)}/remove/`);
   assert.equal(seen[4].init.method, 'POST');
   for (const call of seen) {
     assert.equal(call.init.credentials, 'same-origin');
@@ -148,7 +149,7 @@ test('the workspace header goes with every call, so the backend answers for the 
     store: fakeStore(),
     fetchImpl: async (url, init) => { seen.push(init); return new Response('{"models":[]}', { status: 200, headers: { 'content-type': 'application/json' } }); },
   });
-  assert.equal(seen[0].headers['X-Workspace-ID'], '7');
+  assert.equal(seen[0].headers['X-Workspace-ID'], U(7));
 });
 
 test('a model AADML only serves can be added; a gated one only once AADML\'s access is set up', () => {

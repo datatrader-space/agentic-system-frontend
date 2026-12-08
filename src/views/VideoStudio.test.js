@@ -14,6 +14,10 @@ vi.mock('../services/api', () => ({ default: { get: state.get, post: state.post,
 vi.mock('../composables/useNotify', () => ({ notify: { error: vi.fn() } }))
 import VideoStudio from './VideoStudio.vue'
 import StudioModeSwitch from '../components/studio/StudioModeSwitch.vue'
+const OWN_AGENT = '00000000-0000-4000-8000-000000000007'
+const OWN_VIDEO_MODEL = '00000000-0000-4000-8000-000000000012'
+const STUDIO_AGENT = '00000000-0000-4000-8000-000000000900'
+const STUDIO_VIDEO_MODEL = '00000000-0000-4000-8000-000000000086'
 
 let wrapper
 const stubs = {
@@ -38,7 +42,7 @@ beforeEach(() => {
   state.canvas = reactive({ mode: true })
   state.chat = reactive({
     // The user's own agent list; the Studio adds the built-in Video Studio agent (id 900) itself.
-    agents: [{ id: 7, name: 'My own video agent', video_model: 12 }], selectedAgentId: '7', conversationId: null,
+    agents: [{ id: OWN_AGENT, name: 'My own video agent', video_model: OWN_VIDEO_MODEL }], selectedAgentId: OWN_AGENT, conversationId: null,
     messages: [], isBusy: false, error: '', imageMode: true, hitlRequests: [{ id: 'approval-1' }],
     get currentAgent() { return this.agents.find((a) => String(a.id) === this.selectedAgentId) },
     loadAgents: vi.fn().mockResolvedValue(), openConversation: vi.fn().mockResolvedValue(),
@@ -55,7 +59,7 @@ beforeEach(() => {
     loadProject: vi.fn().mockResolvedValue(), loadVersions: vi.fn().mockResolvedValue(),
     queuedUse: [], applyQueuedUse: vi.fn().mockResolvedValue(true), libraryOpen: false,
   })
-  state.studio.mockResolvedValue({ data: { id: 900, name: 'Video Studio', video_model: 86, is_builtin_agent: true } })
+  state.studio.mockResolvedValue({ data: { id: STUDIO_AGENT, name: 'Video Studio', video_model: STUDIO_VIDEO_MODEL, is_builtin_agent: true } })
   state.get.mockResolvedValue({ data: { projects: [] } })
   state.post.mockResolvedValue({ data: { project_id: 'p1', title: 'Product launch' } })
 })
@@ -75,7 +79,7 @@ describe('Video Studio', () => {
   })
 
   it('restores a bookmarked conversation before loading its video work', async () => {
-    state.route.query = { conversation: 'saved-session', agent: '7' }
+    state.route.query = { conversation: 'saved-session', agent: OWN_AGENT }
     state.chat.openConversation.mockImplementation(async (cid) => { state.chat.conversationId = cid })
     await render()
     expect(state.chat.openConversation).toHaveBeenCalledWith('saved-session')
@@ -117,14 +121,14 @@ describe('Video Studio', () => {
     await render()
     expect(state.chat.reset).toHaveBeenCalled()
     expect(state.chat.openConversation).not.toHaveBeenCalled()
-    expect(state.chat.selectedAgentId).toBe('900')
+    expect(state.chat.selectedAgentId).toBe(STUDIO_AGENT)
   })
 
   it('always uses the built-in Video Studio agent: no picker and no setup, even when the user has their own', async () => {
     await render()
     expect(state.studio).toHaveBeenCalled()
-    expect(state.chat.selectedAgentId).toBe('900')
-    expect(state.chat.agents.map((a) => a.id)).toEqual([7, 900])
+    expect(state.chat.selectedAgentId).toBe(STUDIO_AGENT)
+    expect(state.chat.agents.map((a) => a.id)).toEqual([OWN_AGENT, STUDIO_AGENT])
     expect(wrapper.find('select').exists()).toBe(false)
     expect(wrapper.text()).not.toMatch(/Set up an agent|Choose a video agent/)
     expect(wrapper.find('[data-test="creation"]').exists()).toBe(true)
@@ -132,10 +136,10 @@ describe('Video Studio', () => {
 
   it('reopens an existing video session with the agent it was made with', async () => {
     state.route.query = { conversation: 'saved' }
-    state.chat.openConversation.mockImplementation(async (cid) => { state.chat.conversationId = cid; state.chat.selectedAgentId = '7' })
+    state.chat.openConversation.mockImplementation(async (cid) => { state.chat.conversationId = cid; state.chat.selectedAgentId = OWN_AGENT })
     await render()
     expect(state.chat.setAgent).not.toHaveBeenCalled()
-    expect(state.chat.selectedAgentId).toBe('7')
+    expect(state.chat.selectedAgentId).toBe(OWN_AGENT)
   })
 
   it('says so plainly when Video Studio cannot be reached', async () => {
@@ -162,7 +166,7 @@ describe('Video Studio', () => {
   })
 
   it('says plainly when the platform has not set a video model for the Studio agent yet', async () => {
-    state.studio.mockResolvedValue({ data: { id: 900, name: 'Video Studio', video_model: null, is_builtin_agent: true } })
+    state.studio.mockResolvedValue({ data: { id: STUDIO_AGENT, name: 'Video Studio', video_model: null, is_builtin_agent: true } })
     await render()
     expect(wrapper.get('[data-test="studio-not-ready"]').text()).toContain('can’t render yet')
     expect(wrapper.find('[data-test="creation"]').exists()).toBe(false)

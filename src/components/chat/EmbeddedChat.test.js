@@ -8,6 +8,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { reactive, nextTick, h } from 'vue'
 
 const store = vi.hoisted(() => ({ current: null }))
+const SUPER_AGENT = '00000000-0000-4000-8000-000000000007'
 function makeStore(over = {}) {
   return reactive({
     messages: [], hitlRequests: [], todos: [], pendingAttachments: [], error: '', isBusy: false, isStreaming: false,
@@ -16,7 +17,7 @@ function makeStore(over = {}) {
     messagesHasMore: false, loadingOlder: false,
     reset: vi.fn(function () { this.messages = [] }),
     setAgent: vi.fn(function (id) { this.selectedAgentId = String(id) }),
-    ensureSuperAgent: vi.fn(async () => ({ id: 7 })),
+    ensureSuperAgent: vi.fn(async () => ({ id: SUPER_AGENT })),
     openConversation: vi.fn(async () => {}),
     sendMessage: vi.fn(async () => true),
     stop: vi.fn(), reconnectNow: vi.fn(), respondHitl: vi.fn(), dismissHitl: vi.fn(), skipHitl: vi.fn(),

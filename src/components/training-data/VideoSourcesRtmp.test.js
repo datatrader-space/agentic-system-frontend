@@ -5,8 +5,9 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
-const KEY = 'src12?user=src12&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST';
+const KEY = 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c?user=src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c&pass=Abc_def-0123456789xyzABCDEFGHIJKLMNOPQRST';
 const added = [];
+const DRONE = '00000000-0000-4000-8000-000000000012';
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
   const actual = await real();
   return {
@@ -17,7 +18,7 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
       add: vi.fn(async body => {
         added.push(body);
         return { said: 'Drone is saved. Copy its server and stream key into your camera or encoder now: the key is not shown again.',
-          source: { id: 12, name: 'Drone', kind: 'rtmp', push: { server: 'rtmps://ingest.aadml.com:1936/', path: 'src12',
+          source: { id: DRONE, name: 'Drone', kind: 'rtmp', push: { server: 'rtmps://ingest.aadml.com:1936/', path: 'src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c',
             available: true, stream_key: KEY, url: `rtmps://ingest.aadml.com:1936/${KEY}` } } };
       }),
     },

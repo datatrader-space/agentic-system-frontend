@@ -4,9 +4,15 @@
 // Connect app, whose tmd_ keys only send records in, and the call was refused "Unknown or revoked app credential."
 import { mount, flushPromises } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+const DEPLOYMENT = '00000000-0000-4000-8000-000000000005';
+const MACHINE = '00000000-0000-4000-8000-000000000007';
+const KEY = '00000000-0000-4000-8000-000000000011';
+const SUPPORT_BOT = '00000000-0000-4000-8000-000000000001';
+const SHARED_APP = '00000000-0000-4000-8000-000000000002';
+const OLD_SITE = '00000000-0000-4000-8000-000000000003';
 
 const body = () => ({
-  deployments: [{ id: 5, name: 'sajid', kind: 'development', kind_label: 'Development', instance_type: 'own-machine-7',
+  deployments: [{ id: DEPLOYMENT, name: 'sajid', kind: 'development', kind_label: 'Development', instance_type: `own-machine-${MACHINE}`,
     machine_label: 'gpu box (your machine)', state: 'live', state_label: 'Live', idle_minutes: 60, failure_reason: '',
     source: 'model', call: 'chat', open_model: null, project: { ref: 'bakery', name: 'Bakery chat' },
     model: { number: 2, name: 'chat-v2', version: '', base_model: 'qwen2.5-0.5b-instruct' },
@@ -30,13 +36,13 @@ vi.mock('../../../training-data/src/api/workspace.js', async original => ({
 const notThere = () => Object.assign(new Error('The request was refused.'), { status: 404, code: 'server' });
 // What the server lists: alice's Support bot with one key that works, Shared (whose keys she may not see: it reaches a
 // project she does not manage) and Old site (turned off). Hints only: the listing never holds a key.
-const listing = (keys = [{ id: 11, hint: 'aadml_app_…ab12', name: '', created_at: '2026-11-18T09:00:00Z',
+const listing = (keys = [{ id: KEY, hint: 'aadml_app_…ab12', name: '', created_at: '2026-11-18T09:00:00Z',
   last_used_at: '2026-11-18T09:30:00Z', request_count: 3 }]) => ({
   project: { ref: 'bakery', name: 'Bakery chat' }, environment: 'staging', environment_label: 'Staging',
   apps: [
-    { id: 1, name: 'Support bot', disabled: false, linked: false, other_projects: 1, can_manage: true, keys },
-    { id: 2, name: 'Shared', disabled: false, linked: false, other_projects: 2, can_manage: false, keys: null },
-    { id: 3, name: 'Old site', disabled: true, linked: false, other_projects: 0, can_manage: true, keys: [] },
+    { id: SUPPORT_BOT, name: 'Support bot', disabled: false, linked: false, other_projects: 1, can_manage: true, keys },
+    { id: SHARED_APP, name: 'Shared', disabled: false, linked: false, other_projects: 2, can_manage: false, keys: null },
+    { id: OLD_SITE, name: 'Old site', disabled: true, linked: false, other_projects: 0, can_manage: true, keys: [] },
   ],
 });
 const STUBS = { UiDialog: { props: ['open', 'title'], template: '<div v-if="open" class="stub-dialog"><slot/></div>' } };
@@ -61,7 +67,7 @@ describe('the Use dialog makes the app key', () => {
     await w.find('input[aria-label="Name of the app that calls this deployment"]').setValue('Support site');
     await w.find('form.use-key-form').trigger('submit');
     await flushPromises();
-    expect(dedicatedAppKey).toHaveBeenCalledWith(5, 'Support site');
+    expect(dedicatedAppKey).toHaveBeenCalledWith(DEPLOYMENT, 'Support site');
     expect(w.find('.use-key-made code').text()).toBe('aadml_app_TESTONLY');
     expect(w.find('.use-key-made').text()).toContain('Copy it now: it will not be shown again');
     expect(w.find('form.use-key-form').exists()).toBe(false);
@@ -97,7 +103,7 @@ describe('the Use dialog lists the keys that already call the deployment', () =>
   it('shows each app with its keys by their hint, and says a key is shown once', async () => {
     dedicatedAppKeys.mockReset(); dedicatedAppKeys.mockResolvedValue(listing());
     const w = await opened();
-    expect(dedicatedAppKeys).toHaveBeenCalledWith(5);
+    expect(dedicatedAppKeys).toHaveBeenCalledWith(DEPLOYMENT);
     const list = w.find('.use-key-list');
     expect(list.text()).toContain('Support bot');
     expect(list.text()).toContain('aadml_app_…ab12');
@@ -121,7 +127,7 @@ describe('the Use dialog lists the keys that already call the deployment', () =>
     expect(w.find('input[aria-label="Name of the app that calls this deployment"]').exists()).toBe(false);
     await w.find('form.use-key-form').trigger('submit');
     await flushPromises();
-    expect(dedicatedAppKey).toHaveBeenCalledWith(5, 'Support bot');
+    expect(dedicatedAppKey).toHaveBeenCalledWith(DEPLOYMENT, 'Support bot');
     expect(dedicatedAppKeys).toHaveBeenCalledTimes(2);                                  // the list is read again
     expect(w.find('.use-key-made').text()).toContain('Copy it now: it will not be shown again');
     // A new app, named by the person
@@ -135,7 +141,7 @@ describe('the Use dialog lists the keys that already call the deployment', () =>
     await name.setValue('Kiosk');
     await w.find('form.use-key-form').trigger('submit');
     await flushPromises();
-    expect(dedicatedAppKey).toHaveBeenLastCalledWith(5, 'Kiosk');
+    expect(dedicatedAppKey).toHaveBeenLastCalledWith(DEPLOYMENT, 'Kiosk');
   });
 
   it('revokes a key only after the person confirms, and shows the list the server answers', async () => {
@@ -154,7 +160,7 @@ describe('the Use dialog lists the keys that already call the deployment', () =>
     await w.findAll('button').find(b => b.text() === 'Revoke').trigger('click');
     await w.findAll('button').find(b => b.text() === 'Revoke key').trigger('click');
     await flushPromises();
-    expect(revokeDedicatedAppKey).toHaveBeenCalledWith(5, 11);
+    expect(revokeDedicatedAppKey).toHaveBeenCalledWith(DEPLOYMENT, KEY);
     expect(w.find('.use-key-confirm').exists()).toBe(false);
     expect(w.findAll('.use-key-row')).toHaveLength(0);
     expect(w.text()).toContain('is revoked');

@@ -8,6 +8,10 @@ import DatabaseConnectionsSection from './DatabaseConnectionsSection.vue'
 import DatabaseConnectionDialog from './DatabaseConnectionDialog.vue'
 import api from '@/services/api'
 import { confirm } from '@/composables/useConfirm'
+const MINE_CONNECTION = '00000000-0000-4000-8000-000000000001'
+const SHARED_CONNECTION = '00000000-0000-4000-8000-000000000002'
+const OWNER = '00000000-0000-4000-8000-000000000009'
+const NEW_CONNECTION = '00000000-0000-4000-8000-000000000005'
 
 vi.mock('@/services/api', () => ({
   default: {
@@ -25,8 +29,8 @@ const META = {
   read_only_advice: { postgres: 'Use a role with only SELECT: GRANT SELECT ON ALL TABLES …', mysql: 'GRANT SELECT …' },
   outbound_ips: ['203.0.113.7'], outbound_ips_note: 'An IP does not prove the tenant.',
 }
-const MINE = { id: 1, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', encryption: 'verified', has_ca_certificate: false, mine: true, can_manage: true, last_test: { at: '2026-11-25T08:00:00Z', ok: true }, ssh_enabled: false }
-const SHARED = { id: 2, name: 'Their DB', engine: 'mysql', engine_label: 'MySQL', access: 'read_write', encryption: 'verified', has_ca_certificate: true, mine: false, can_manage: false, owner: { id: 9, email: 'o@x.com', name: 'Olu' }, last_test: null }
+const MINE = { id: MINE_CONNECTION, name: 'Orders', engine: 'postgres', engine_label: 'PostgreSQL', access: 'read_only', encryption: 'verified', has_ca_certificate: false, mine: true, can_manage: true, last_test: { at: '2026-11-25T08:00:00Z', ok: true }, ssh_enabled: false }
+const SHARED = { id: SHARED_CONNECTION, name: 'Their DB', engine: 'mysql', engine_label: 'MySQL', access: 'read_write', encryption: 'verified', has_ca_certificate: true, mine: false, can_manage: false, owner: { id: OWNER, email: 'o@x.com', name: 'Olu' }, last_test: null }
 
 let wrapper
 beforeEach(() => { api.getDatabaseConnections.mockResolvedValue({ data: { connections: [MINE, SHARED], ...META } }) })
@@ -62,7 +66,7 @@ describe('the Databases section', () => {
     await wrapper.get('button[aria-label="Delete Orders"]').trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalled()
-    expect(api.deleteDatabaseConnection).toHaveBeenCalledWith(1)
+    expect(api.deleteDatabaseConnection).toHaveBeenCalledWith(MINE_CONNECTION)
     expect(wrapper.findAll('.dcs-item')).toHaveLength(1)
   })
 })
@@ -73,7 +77,7 @@ describe('the connection form', () => {
   const footButton = (text) => [...document.body.querySelectorAll('.app-dialog__foot button')].find((b) => b.textContent.includes(text))
 
   it('adds a connection: the default port, always-on encryption with no weaker choice, a CA certificate, the advice, and Save and test', async () => {
-    api.createDatabaseConnection.mockResolvedValue({ data: { id: 5, name: 'Shop', engine: 'postgres', host: 'db.example.com', has_password: true } })
+    api.createDatabaseConnection.mockResolvedValue({ data: { id: NEW_CONNECTION, name: 'Shop', engine: 'postgres', host: 'db.example.com', has_password: true } })
     api.testDatabaseConnection.mockResolvedValue({ data: { ok: true, message: 'Connected in 40 ms.' } })
     wrapper = mount(DatabaseConnectionDialog, { props: { open: true, connection: null, meta: META, workspace: 3 }, attachTo: document.body })
     await flushPromises()
@@ -99,7 +103,7 @@ describe('the connection form', () => {
     expect(api.createDatabaseConnection).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Shop', engine: 'postgres', workspace: 3, host: 'db.example.com', port: 5432, database: 'shop', password: 's3cret', ca_certificate: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', access: 'read_only',
     }))
-    expect(api.testDatabaseConnection).toHaveBeenCalledWith(5)
+    expect(api.testDatabaseConnection).toHaveBeenCalledWith(NEW_CONNECTION)
     expect(document.body.textContent).toContain('Connected in 40 ms.')
     // The password just sent is not kept in the page.
     expect(q(`#${ids.find((i) => i.endsWith('-pw'))}`).value).toBe('')
@@ -110,7 +114,7 @@ describe('the connection form', () => {
     api.updateDatabaseConnection.mockResolvedValue({ data: { connection: { ...MINE, name: 'Orders 2', has_password: true }, changed: ['name'] } })
     wrapper = mount(DatabaseConnectionDialog, { props: { open: true, connection: MINE, meta: META }, attachTo: document.body })
     await flushPromises()
-    expect(api.getDatabaseConnection).toHaveBeenCalledWith(1)
+    expect(api.getDatabaseConnection).toHaveBeenCalledWith(MINE_CONNECTION)
     const pw = [...document.body.querySelectorAll('input[type="password"]')][0]
     expect(pw.value).toBe('')
     expect(pw.placeholder).toBe('Leave empty to keep the saved password')
@@ -120,7 +124,7 @@ describe('the connection form', () => {
     footButton('Save').click()
     await flushPromises()
     const body = api.updateDatabaseConnection.mock.calls[0][1]
-    expect(api.updateDatabaseConnection.mock.calls[0][0]).toBe(1)
+    expect(api.updateDatabaseConnection.mock.calls[0][0]).toBe(MINE_CONNECTION)
     expect(body.name).toBe('Orders 2')
     expect(body).not.toHaveProperty('password')
     expect(body).not.toHaveProperty('engine')

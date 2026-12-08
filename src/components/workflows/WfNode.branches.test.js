@@ -18,6 +18,10 @@ vi.mock('@iconify/vue', () => ({ Icon: { name: 'Icon', props: ['icon'], render()
 
 const { default: WfNode } = await import('./WfNode.vue')
 const { WF_CANVAS } = await import('./wfCanvasContext')
+// Data tables and database connections are named by their UUIDs (ADM-1452).
+const TABLE = '00000000-0000-4000-8000-000000000001'
+const OTHER_TABLE = '00000000-0000-4000-8000-000000000003'
+const CONNECTION = '00000000-0000-4000-8001-000000000001'
 
 function ctxWith(view = {}) {
   return {
@@ -39,7 +43,7 @@ describe('branch handles from the registry', () => {
   })
 
   it('the card draws exists and missing outputs, each with its + that picks on that branch', async () => {
-    const { w, ctx } = card({ type: 'data.table', data: { operation: 'exists', table: 1 } })
+    const { w, ctx } = card({ type: 'data.table', data: { operation: 'exists', table: TABLE } })
     expect(sources(w)).toEqual(['exists', 'missing'])
     expect(w.findAll('.wf-h-label').map((x) => x.text())).toEqual(['exists', 'missing'])
     const plus = w.find('button[aria-label="Add a step on the missing branch of Data table"]')
@@ -48,14 +52,14 @@ describe('branch handles from the registry', () => {
   })
 
   it('any other operation has the one plain output', () => {
-    const { w } = card({ type: 'data.table', data: { operation: 'insert', table: 1 } })
+    const { w } = card({ type: 'data.table', data: { operation: 'insert', table: TABLE } })
     expect(sources(w)).toEqual([''])
   })
 
   it('a connection out of a deciding step keeps its branch; a new Exists step connects onward from "exists"', () => {
     const from = connectOps({ mode: 'from', source: { nodeId: 'd1', handle: 'missing' } }, { id: 'h1', type: 'action.http', data: {} }, [])
     expect(from.find((o) => o.op === 'add_edge').edge).toMatchObject({ source: 'd1', target: 'h1', sourceHandle: 'missing' })
-    const exists = { id: 'd2', type: 'data.table', data: { operation: 'exists', table: 1 } }
+    const exists = { id: 'd2', type: 'data.table', data: { operation: 'exists', table: TABLE } }
     const into = connectOps({ mode: 'into', target: { nodeId: 'h1', handle: null } }, exists, [])
     expect(into.find((o) => o.op === 'add_edge').edge).toMatchObject({ source: 'd2', target: 'h1', sourceHandle: 'exists' })
     const insert = connectOps({ mode: 'into', target: { nodeId: 'h1', handle: null } }, { ...exists, data: { operation: 'insert' } }, [])
@@ -73,11 +77,11 @@ describe('the Data steps on the canvas', () => {
 
   it('need their table or connection before they are ready', () => {
     expect(nodeIsConfigured('data.table', { operation: 'insert', table: null })).toBe(false)
-    expect(nodeIsConfigured('data.table', { operation: 'insert', table: 3 })).toBe(true)
-    expect(nodeIsConfigured('data.sql', { connection: 1, operation: 'query', query: '' })).toBe(false)
-    expect(nodeIsConfigured('data.sql', { connection: 1, operation: 'select', table: 'public.orders' })).toBe(true)
-    expect(nodeIsConfigured('trigger.database', { connection: 1, table: 'orders', cursor_column: '' })).toBe(false)
-    expect(nodeIsConfigured('data.redis', { connection: 1, operation: 'scan' })).toBe(true)
+    expect(nodeIsConfigured('data.table', { operation: 'insert', table: OTHER_TABLE })).toBe(true)
+    expect(nodeIsConfigured('data.sql', { connection: CONNECTION, operation: 'query', query: '' })).toBe(false)
+    expect(nodeIsConfigured('data.sql', { connection: CONNECTION, operation: 'select', table: 'public.orders' })).toBe(true)
+    expect(nodeIsConfigured('trigger.database', { connection: CONNECTION, table: 'orders', cursor_column: '' })).toBe(false)
+    expect(nodeIsConfigured('data.redis', { connection: CONNECTION, operation: 'scan' })).toBe(true)
   })
 
   it('say what they do in one line', () => {

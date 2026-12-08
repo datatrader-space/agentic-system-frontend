@@ -7,6 +7,10 @@ import { applyWorkflowOps } from '@/composables/useWorkflowDoc'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
 import { createNodeEditor, provideNodeEditor } from './settings/nodeEditor'
 
+// The edited workflow's id and a started run's id: UUIDs, as the API names them (ADM-1452).
+export const HARNESS_WORKFLOW_ID = '00000000-0000-4000-8000-000000000001'
+export const HARNESS_RUN_ID = '00000000-0000-4000-8000-000000000009'
+
 export function fakeDoc({ nodes = [], edges = [], vars = {}, triggers = [], agents = [], graphs = [], scripts = [], issues = {}, workspace } = {}) {
   const doc = {
     name: ref('Workflow'),
@@ -14,7 +18,7 @@ export function fakeDoc({ nodes = [], edges = [], vars = {}, triggers = [], agen
     edges: shallowRef(edges),
     vars: shallowRef(vars),
     issues: shallowRef(issues),
-    meta: reactive({ id: 1, publicId: 'wf_1', triggers, ...(workspace === undefined ? {} : { workspace }) }),
+    meta: reactive({ id: HARNESS_WORKFLOW_ID, triggers, ...(workspace === undefined ? {} : { workspace }) }),
     agents: shallowRef(agents),
     agentsError: ref(''),
     allGraphs: shallowRef(graphs),
@@ -46,7 +50,7 @@ export function fakeRun({ lastRun = null, nodeStates = {}, viewed = null } = {})
     deciding: ref(false),
     viewingPast: ref(!!viewed),
     startError: shallowRef(null),
-    start: vi.fn(async () => ({ ok: true, runId: 9 })),
+    start: vi.fn(async () => ({ ok: true, runId: HARNESS_RUN_ID })),
     decide: vi.fn(async () => true),
     loadLastRun: vi.fn(async () => lastRun),
   }

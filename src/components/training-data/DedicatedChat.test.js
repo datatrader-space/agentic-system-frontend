@@ -6,11 +6,13 @@
 // project beside the photo projects.
 import { mount, flushPromises } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+const BOX_MACHINE = '00000000-0000-4000-8000-000000000007';
+const DEPLOYMENT = '00000000-0000-4000-8000-000000000005';
 
 const GPU_SMALL = { instance_type: 'TEST 24GB@US-WA-1', gpu: true, gpu_name: 'Test 24GB', memory_gb: 24, data_center: 'US-WA-1',
   soc2: true, stock_text: 'High', files_here: true, charged_usd_per_hour: '0.12', usd_per_second: '0.000033', charged_usd_per_month: '86.40' };
 const GPU_LARGE = { ...GPU_SMALL, instance_type: 'TEST 48GB@US-WA-1', gpu_name: 'Test 48GB', memory_gb: 48, charged_usd_per_hour: '0.24' };
-const BOX = { key: 'machine:7', kind: 'own_machine', machine_id: 7, name: 'gpu box', device: 'gpu', gpu_name: 'NVIDIA RTX 3070',
+const BOX = { key: `machine:${BOX_MACHINE}`, kind: 'own_machine', machine_id: BOX_MACHINE, name: 'gpu box', device: 'gpu', gpu_name: 'NVIDIA RTX 3070',
   memory_gb: 8, stock_text: 'Online', fits: true, why_not: '', free: false, price_text: '$0.10 an hour, on your machine',
   usd_per_hour: '0.10', usd_per_second: '0.000028' };
 const CHAT_V2 = { number: 2, name: 'chat-v2', version: '', base_model: 'qwen2.5-0.5b-instruct', why_not: '',
@@ -18,7 +20,7 @@ const CHAT_V2 = { number: 2, name: 'chat-v2', version: '', base_model: 'qwen2.5-
   gpu_only: 'chat-v2 runs on a GPU only: a chat model needs a GPU to answer.' };
 const CHAT_V1 = { ...CHAT_V2, number: 1, name: 'chat-v1', approved: { development: false, production: false } };
 const body = () => ({
-  deployments: [{ id: 5, name: 'bakery-live', kind: 'development', kind_label: 'Development', instance_type: 'own-machine-7',
+  deployments: [{ id: DEPLOYMENT, name: 'bakery-live', kind: 'development', kind_label: 'Development', instance_type: `own-machine-${BOX_MACHINE}`,
     machine_label: 'gpu box (your machine)', state: 'live', state_label: 'Live', idle_minutes: 60, failure_reason: '',
     source: 'model', call: 'chat', open_model: null, project: { ref: 'bakery', name: 'Bakery chat' },
     model: { number: 2, name: 'chat-v2', version: '', base_model: 'qwen2.5-0.5b-instruct' },
@@ -71,13 +73,13 @@ describe('Dedicated Deployment of a chat project\'s trained model', () => {
       .find(g => g.attributes('label') === label).findAll('option');
     expect(group('RunPod').map(o => o.attributes('value'))).toEqual(['__auto', GPU_SMALL.instance_type]);   // not the 48 GB
     expect(group('CPU').map(o => o.text())).toEqual(['CPU: this model needs a GPU']);
-    expect(group('Your machines').map(o => o.attributes('value'))).toEqual(['machine:7']);
-    expect(wrapper.find('select.machine-select').element.value).toBe('machine:7');   // your machine first
+    expect(group('Your machines').map(o => o.attributes('value'))).toEqual([`machine:${BOX_MACHINE}`]);
+    expect(wrapper.find('select.machine-select').element.value).toBe(`machine:${BOX_MACHINE}`);   // your machine first
     await wrapper.find('#ded-name').setValue('bakery-dev');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
     expect(startDedicated).toHaveBeenCalledOnce();
-    expect(startDedicated.mock.calls[0][0]).toMatchObject({ source: 'model', project: 'bakery', model: 2, instance_type: 'machine:7',
+    expect(startDedicated.mock.calls[0][0]).toMatchObject({ source: 'model', project: 'bakery', model: 2, instance_type: `machine:${BOX_MACHINE}`,
       kind: 'development', name: 'bakery-dev' });
   });
 

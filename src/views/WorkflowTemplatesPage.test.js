@@ -250,7 +250,7 @@ describe('Templates page — states', () => {
 describe('Templates page — Team templates and New template', () => {
   // The server's team item (backend team_templates.py): key `team:<uuid>`, `can_delete` for the creator or an admin.
   const TEAM = [{ id: 't-1', key: 'team:t-1', name: 'Our intake', description: 'Ours', requires: {}, apps: ['connector.slack'], used: 4,
-    created_by: { id: 3, name: 'Sam Lee' }, created_at: '2026-12-01T10:00:00Z', can_delete: true }]
+    created_by: { id: '00000000-0000-4000-8000-000000000003', name: 'Sam Lee' }, created_at: '2026-12-01T10:00:00Z', can_delete: true }]
 
   it('shows Delete only on a team template the server says this person may delete', async () => {
     route.query = { tab: 'team' }

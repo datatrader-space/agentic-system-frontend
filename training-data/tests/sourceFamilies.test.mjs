@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { groupSources, familyOfId, idFor, labelsOfId, waysOf, fillOpacityOf, sameAnswer } from '../src/sourceFamilies.js';
 
 // As views._detect_sources + auto_label.sources send them (owner, 2026-11-09: GPT-6.1 Terra and Gemini 4 Argon, each
@@ -72,7 +73,7 @@ test('the AI is asked for every class at first; an unticked one stays out, and a
 // Nobody chooses where a model runs (ADM-1182, 2026-11-19): a source that still lists machines (``where``) is grouped
 // without them, so no page can offer one.
 test('a family keeps no machines to run on, even when its source lists some', () => {
-  const machine = { id: 'machine:7', name: 'garage box', gpu: 'NVIDIA GeForce RTX 3070 (8.0 GB)', price: '$0.10 an hour', unavailable: '' };
+  const machine = { id: `machine:${U(7)}`, name: 'garage box', gpu: 'NVIDIA GeForce RTX 3070 (8.0 GB)', price: '$0.10 an hour', unavailable: '' };
   const own = groupSources([{ id: 'm2', name: 'Walls v2', trained_here: true, labels: 'polygons', unavailable: '', where: [machine] }])
     .find(g => g.maker === 'My Models').families[0];
   assert.equal('where' in own, false);

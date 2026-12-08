@@ -3,6 +3,7 @@
 // /ping, fmw-predict.v1), ml/machine_agent (Docker API 1.43, the container names and labels), machines.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import {
   cleanHost, edgeUrl, EDGE_LANGUAGES, edgeInstall, NOTHING_TO_INSTALL, edgeSnippet, pingCommand, privateRule, ANSWER_EXAMPLE,
   ANSWER_FIELDS, CALL_ERRORS, answering, startedLine, stepStates, HOST_PLACEHOLDER, DEFAULT_PORT, answerAt,
@@ -62,13 +63,13 @@ test('the health check, the firewall rule and the answer example', () => {
 
 test('the code is for a model that answers, the healthy ones first; each start is said in words', () => {
   const jobs = [
-    { id: 1, kind: 'serve', state: 'running', health: { ok: false } },
-    { id: 2, kind: 'serve', state: 'running', health: { ok: true } },
-    { id: 3, kind: 'serve', state: 'queued' },
-    { id: 4, kind: 'serve', state: 'running', stopping: true, health: { ok: true } },
-    { id: 5, kind: 'serve', state: 'stopped' },
+    { id: U(1), kind: 'serve', state: 'running', health: { ok: false } },
+    { id: U(2), kind: 'serve', state: 'running', health: { ok: true } },
+    { id: U(3), kind: 'serve', state: 'queued' },
+    { id: U(4), kind: 'serve', state: 'running', stopping: true, health: { ok: true } },
+    { id: U(5), kind: 'serve', state: 'stopped' },
   ];
-  assert.deepEqual(answering(jobs).map(j => j.id), [2, 1]);
+  assert.deepEqual(answering(jobs).map(j => j.id), [U(2), U(1)]);
   assert.deepEqual(answering(null), []);
   const now = Date.parse('2026-10-29T10:00:00Z');
   assert.equal(startedLine({ started_at: '2026-10-29T09:57:00Z' }, now), 'Started 3 minutes ago');
@@ -84,14 +85,14 @@ test('each of the three steps says where the person is', () => {
   assert.match(s[0].line, /published/);
   s = stepStates({ available: true, machines: [], jobs: [] });
   assert.deepEqual(s.map(x => x.state), ['current', 'waiting', 'waiting']);
-  s = stepStates({ available: true, machines: [{ id: 1, name: 'garage', state: 'offline' }], jobs: [] });
+  s = stepStates({ available: true, machines: [{ id: U(1), name: 'garage', state: 'offline' }], jobs: [] });
   assert.deepEqual(s.map(x => x.state), ['attention', 'waiting', 'waiting']);
   assert.equal(s[0].line, 'garage is offline. Your machines says what to check.');
-  const machines = [{ id: 1, name: 'garage', state: 'online' }, { id: 2, name: 'lab', state: 'offline' }, { id: 3, name: 'gone', state: 'removed' }];
+  const machines = [{ id: U(1), name: 'garage', state: 'online' }, { id: U(2), name: 'lab', state: 'offline' }, { id: U(3), name: 'gone', state: 'removed' }];
   s = stepStates({ available: true, machines, jobs: [] });
   assert.deepEqual(s.map(x => x.state), ['done', 'current', 'waiting']);
   assert.equal(s[0].line, '1 of 2 machines are online.');
-  const job = { id: 9, kind: 'serve', state: 'queued', port: 8081, model: { name: 'fmw-walls', version: '2.0.0' }, machine: { name: 'garage' } };
+  const job = { id: U(9), kind: 'serve', state: 'queued', port: 8081, model: { name: 'fmw-walls', version: '2.0.0' }, machine: { name: 'garage' } };
   s = stepStates({ available: true, machines, jobs: [job] });
   assert.equal(s[1].state, 'current');
   assert.equal(s[1].line, 'fmw-walls 2.0.0 is starting on garage.');

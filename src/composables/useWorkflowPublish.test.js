@@ -6,14 +6,18 @@ vi.mock('@/services/api', () => ({ default: {} }))
 
 import { useWorkflowPublish } from './useWorkflowPublish'
 
+// Object ids are UUIDs (ADM-1452); the old number is kept as the last digits.
+const WF = '00000000-0000-4000-8000-000000000086'
+const STREAM_ID = '00000000-0000-4000-8001-000000000005'
+
 const NOTHING = { items: [], counts: { stream: 0, batch: 0, app: 0, trigger: 0, parent: 0 }, not_shown: { stream: 0, batch: 0, app: 0 }, total: 0, confirm: false, message: 'Nothing runs this workflow now.', notes: [] }
 const TRIGGERS = { ...NOTHING, items: [{ kind: 'trigger', id: 't1', name: 'Webhook', state: 'active', version: null }], counts: { ...NOTHING.counts, trigger: 1 }, total: 1, message: 'Connected Apps, triggers and workflows that run this one as a sub-workflow use the new version from their next run.' }
-const STREAM = { ...NOTHING, items: [{ kind: 'stream', id: 5, name: 'Shelves: Aisle 3', state: 'running', version: 2 }], counts: { ...NOTHING.counts, stream: 1 }, total: 1, confirm: true, message: '1 live stream uses this workflow (version 2).' }
+const STREAM = { ...NOTHING, items: [{ kind: 'stream', id: STREAM_ID, name: 'Shelves: Aisle 3', state: 'running', version: 2 }], counts: { ...NOTHING.counts, stream: 1 }, total: 1, confirm: true, message: '1 live stream uses this workflow (version 2).' }
 
 function setup(answer) {
   const api = { getWorkflowGraphImpact: vi.fn(answer) }
   const doc = { publish: vi.fn(async () => true) }
-  return { api, doc, flow: useWorkflowPublish(86, doc, { api }) }
+  return { api, doc, flow: useWorkflowPublish(WF, doc, { api }) }
 }
 const fail = (status, data) => Object.assign(new Error('x'), { response: { status, data } })
 
@@ -21,7 +25,7 @@ describe('useWorkflowPublish', () => {
   it('nothing uses it: publishes at once, with the plain message', async () => {
     const { api, doc, flow } = setup(async () => ({ data: NOTHING }))
     expect(await flow.start()).toBe(true)
-    expect(api.getWorkflowGraphImpact).toHaveBeenCalledWith(86)
+    expect(api.getWorkflowGraphImpact).toHaveBeenCalledWith(WF)
     expect(doc.publish).toHaveBeenCalledWith(undefined)
     expect(flow.state.open).toBe(false)
   })

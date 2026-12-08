@@ -2,6 +2,7 @@
 // "What this run used" block, the Cost line and the attempts table's cells, for vision and language-model jobs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { readFile } from 'node:fs/promises';
 import { shortSha, usedGroups, configPart, runtimeRows, costText, attemptCost, attemptRow, attemptWhen, providerText, usd, personCost, attemptTime } from '../src/api/provenance.js';
 
@@ -200,7 +201,7 @@ test('the person\'s own figures are shown: cost.price, else the old fields', () 
 });
 
 test('a run on the person\'s machine says the platform fee and what was held for it', () => {
-  const machine = { id: 4, name: '235e1456c44f', label: 'Waiting for your machine 235e1456c44f', price_text: '$0.10 an hour, on your machine' };
+  const machine = { id: U(4), name: '235e1456c44f', label: 'Waiting for your machine 235e1456c44f', price_text: '$0.10 an hour, on your machine' };
   const cost = { paid: false, settled: '0', held: '0', total: '0', price_text: '$0.10 an hour, on your machine', price: { settled: '0', held: '0.0625', total: '0.0625' } };
   const line = costText(cost, [], machine);
   assert.equal(line, 'On your machine 235e1456c44f: the platform fee, $0.10 an hour, on your machine, charged by the second. $0.0625 at most: $0.00 charged and $0.0625 held while it runs, the most the rest can cost.');

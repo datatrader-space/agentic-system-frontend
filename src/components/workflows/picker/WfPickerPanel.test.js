@@ -5,7 +5,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, shallowRef, nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
-import { RAW_APPS } from '@/test/wfAppsFixture'
+import { FIXTURE_MCP_SERVER, GMAIL_SERVICE, RAW_APPS } from '@/test/wfAppsFixture'
+// The agent is named by its UUID (ADM-1452); the fixture names its services and MCP server by theirs.
+const AGENT = '00000000-0000-4000-8000-000000000001'
 
 vi.mock('@/services/api', () => ({ default: {} }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -34,7 +36,7 @@ function panel(props = {}) {
   const catalog = props.catalog || makeCatalog()
   const w = mount(WfPickerPanel, {
     attachTo: document.body,
-    props: { ctx: { mode: 'free' }, catalog, agents: [{ id: 1, name: 'Fixture agent' }], ...props },
+    props: { ctx: { mode: 'free' }, catalog, agents: [{ id: AGENT, name: 'Fixture agent' }], ...props },
     global: { stubs: { Icon: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
   })
   return { w, catalog }
@@ -208,7 +210,7 @@ describe('an app page', () => {
     expect(w.find('.wfp-app__meta').text()).toContain('Not connected')
     await w.findAll('button').find((b) => b.text() === 'Connect').trigger('click')
     await flushPromises()
-    expect(connectApp).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'connector.gmail', connect: { service: 'aadml://service/connector.gmail', service_id: 42, auth: 'oauth' } }))
+    expect(connectApp).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'connector.gmail', connect: { service: 'aadml://service/connector.gmail', service_id: GMAIL_SERVICE, auth: 'oauth' } }))
     expect(catalog.reload).toHaveBeenCalled()
     expect(notify.success).toHaveBeenCalledWith('Gmail is connected.')
     connectApp.mockResolvedValueOnce({ ok: false, error: 'Could not start the Gmail sign-in.' })
@@ -245,10 +247,10 @@ describe('an app page', () => {
     await nextTick()
     const add = w.findAll('button').find((b) => b.text() === 'Add MCP tool step')
     expect(add.attributes('disabled')).toBeDefined()
-    await w.find('select').setValue('1')
+    await w.find('select').setValue(AGENT)
     await add.trigger('click')
     expect(w.emitted('choose')[0][0]).toMatchObject({
-      item: { kind: 'mcp-tool', serverId: 7, toolName: 'MCP_FIXTURE_FIXTURE_READ', label: 'Read fixture' }, agent: { id: 1, name: 'Fixture agent' },
+      item: { kind: 'mcp-tool', serverId: FIXTURE_MCP_SERVER, toolName: 'MCP_FIXTURE_FIXTURE_READ', label: 'Read fixture' }, agent: { id: AGENT, name: 'Fixture agent' },
     })
   })
 
@@ -256,7 +258,7 @@ describe('an app page', () => {
     const { w } = panel()
     await open(w, 'Fixture MCP')
     await rowBtn(w, 'Fixture MCP: the whole server').trigger('click')
-    expect(w.emitted('choose')[0][0].item).toMatchObject({ kind: 'mcp-server', serverId: 7 })
+    expect(w.emitted('choose')[0][0].item).toMatchObject({ kind: 'mcp-server', serverId: FIXTURE_MCP_SERVER })
   })
 })
 
@@ -318,7 +320,7 @@ describe('an AI Agent\'s Tools + (ADM-1471, ctx.mode "attach")', () => {
     await flushPromises()
     await rowBtn(w, 'Read fixture').trigger('click')
     expect(w.findAll('button').some((b) => b.text() === 'Add MCP tool step')).toBe(false)
-    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-tool', serverId: 7, toolName: 'MCP_FIXTURE_FIXTURE_READ' }) })
+    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-tool', serverId: FIXTURE_MCP_SERVER, toolName: 'MCP_FIXTURE_FIXTURE_READ' }) })
   })
   it('"Give the agent" leads the list: a knowledge base, a database and an MCP server, each added as a resource tool', async () => {
     const { w } = panel({ ctx: attach })
@@ -343,7 +345,7 @@ describe('an AI Agent\'s Tools + (ADM-1471, ctx.mode "attach")', () => {
     await flushPromises()
     await rowBtn(w, 'Fixture MCP: the whole server').trigger('click')
     expect(notify.error).not.toHaveBeenCalled()
-    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-server', serverId: 7, serverName: 'Fixture MCP' }) })
+    expect(w.emitted('choose')[0][0]).toEqual({ item: expect.objectContaining({ kind: 'mcp-server', serverId: FIXTURE_MCP_SERVER, serverName: 'Fixture MCP' }) })
   })
   it('a step that is not a tool is refused in words, never added', async () => {
     const { w } = panel({ ctx: attach })

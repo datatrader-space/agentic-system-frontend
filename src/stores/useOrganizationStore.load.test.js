@@ -10,6 +10,11 @@ vi.mock('../services/api', () => ({ default: api }))
 import { useOrganizationStore } from './useOrganizationStore'
 import { WORKSPACE_ID_KEY } from '../services/activeWorkspace'
 
+const WS_3 = '00000000-0000-4000-8001-000000000003'
+const WS_7 = '00000000-0000-4000-8001-000000000007'
+const WS_99 = '00000000-0000-4000-8001-000000000099'
+const WS_5 = '00000000-0000-4000-8001-000000000005'
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
@@ -35,13 +40,13 @@ describe('useOrganizationStore.load', () => {
 
   it('starts the budget summary alongside the org lookup, not after the overview', async () => {
     let resolveOrgs
-    localStorage.setItem(WORKSPACE_ID_KEY, '5')
+    localStorage.setItem(WORKSPACE_ID_KEY, WS_5)
     tenancy.getMyOrgs.mockReturnValue(new Promise((r) => { resolveOrgs = r }))
     tenancy.getOrgOverview.mockResolvedValue({ data: { organization: { slug: 'acme' } } })
     const store = useOrganizationStore()
     const done = store.load()
     expect(api.getBudgetsSummary).toHaveBeenCalledTimes(1)
-    resolveOrgs({ data: [{ slug: 'acme', workspaces: [{ id: 5 }] }] })
+    resolveOrgs({ data: [{ slug: 'acme', workspaces: [{ id: WS_5 }] }] })
     await done
     expect(store.loaded).toBe(true)
   })
@@ -55,10 +60,10 @@ describe('useOrganizationStore.load', () => {
   // ADM-1418: the org APIs answer the ACTIVE organization only (403 organization_not_active), so the dashboard asks
   // for the active workspace's org, never "the first non-personal org" while another one is active.
   it("resolves the active workspace's organization first", async () => {
-    localStorage.setItem(WORKSPACE_ID_KEY, '7')
+    localStorage.setItem(WORKSPACE_ID_KEY, WS_7)
     tenancy.getMyOrgs.mockResolvedValueOnce({ data: [
-      { slug: 'team-org', is_personal: false, workspaces: [{ id: 3 }] },
-      { slug: 'my-own', is_personal: true, workspaces: [{ id: 7 }] },
+      { slug: 'team-org', is_personal: false, workspaces: [{ id: WS_3 }] },
+      { slug: 'my-own', is_personal: true, workspaces: [{ id: WS_7 }] },
     ] })
     const store = useOrganizationStore()
     await expect(store.resolveOrgSlug()).resolves.toBe('my-own')
@@ -66,10 +71,10 @@ describe('useOrganizationStore.load', () => {
 
   // Negative: no fallback to "a non-personal org" or "the first org" when no listed org holds the active workspace.
   it('fails closed when no listed org holds the active workspace', async () => {
-    localStorage.setItem(WORKSPACE_ID_KEY, '99')
+    localStorage.setItem(WORKSPACE_ID_KEY, WS_99)
     const orgs = { data: [
-      { slug: 'my-own', is_personal: true, workspaces: [{ id: 7 }] },
-      { slug: 'team-org', is_personal: false, workspaces: [{ id: 3 }] },
+      { slug: 'my-own', is_personal: true, workspaces: [{ id: WS_7 }] },
+      { slug: 'team-org', is_personal: false, workspaces: [{ id: WS_3 }] },
     ] }
     tenancy.getMyOrgs.mockResolvedValueOnce(orgs)
     await expect(useOrganizationStore().resolveOrgSlug()).resolves.toBeNull()

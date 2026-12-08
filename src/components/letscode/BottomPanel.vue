@@ -66,7 +66,7 @@ const props = defineProps({
   activity: { type: Array, default: () => [] },
   collapsed: { type: Boolean, default: false },
   // The Terminal tab (ADM-1196, Phase 3): the project, whether it is ready, and the Coding Agent's commands.
-  repoId: { type: Number, default: 0 },
+  repoId: { type: String, default: '' },
   ready: { type: Boolean, default: false },
   agentCommands: { type: Array, default: () => [] },
   // The panel fills the editor's column (the terminal's Maximize, ADM-1211).

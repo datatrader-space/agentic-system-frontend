@@ -9,6 +9,7 @@ const get = vi.fn()
 vi.mock('../../services/api', () => ({ default: { get: (...a) => get(...a) } }))
 
 import WorkTimeline from './WorkTimeline.vue'
+const CHAT = '00000000-0000-4000-8000-000000000007'
 
 const steps = () => [
   { stepId: 'r1', phase: 'reasoning', isPhase: true, reasoningText: 'Read **first**.', status: 'ok', durationMs: 3000 },
@@ -24,7 +25,7 @@ const steps = () => [
 
 const TEXT_SLOT = `<template #text="{ text, answer }"><p :data-answer="answer">{{ answer ? 'THE ANSWER' : text }}</p></template>`
 const mountIt = (props = {}, slots = {}) => mount(WorkTimeline, {
-  props: { steps: steps(), finished: true, hasAnswer: true, conversationId: 7, ...props },
+  props: { steps: steps(), finished: true, hasAnswer: true, conversationId: CHAT, ...props },
   slots: { text: TEXT_SLOT, ...slots },
   attachTo: document.body,
 })
@@ -152,7 +153,7 @@ describe('WorkTimeline', () => {
                                   outputChars: big.length, inputChars: 30 }] })
     await w.get('[data-test="wt-toggle"]').trigger('click')
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('/conversations/7/tool-result/', { params: { ref: 'step:9' } })
+    expect(get).toHaveBeenCalledWith(`/conversations/${CHAT}/tool-result/`, { params: { ref: 'step:9' } })
     expect(w.get('[data-test="wt-out"]').element.textContent).toBe(big)
     expect(w.get('[data-test="wt-in"]').text()).toContain('big.txt')
     w.unmount()

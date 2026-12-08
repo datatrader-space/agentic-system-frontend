@@ -6,9 +6,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
+const { CHAT } = vi.hoisted(() => ({ CHAT: '00000000-0000-4000-8000-000000002830' }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useRoute: () => ({ path: '/dashboard/chat/2830', params: { sessionId: '2830' }, query: {} }),
+  useRoute: () => ({ path: `/dashboard/chat/${CHAT}`, params: { sessionId: CHAT }, query: {} }),
 }))
 vi.mock('../../services/api', () => ({ default: { getAgent: vi.fn(), get: vi.fn(() => Promise.resolve({ data: {} })) } }))
 
@@ -16,21 +17,23 @@ import ChatWorkspace from './ChatWorkspace.vue'
 import { useChatStore } from '../../stores/useChatStore'
 import { useVideoStore } from '../../stores/useVideoStore'
 import { usePlanReviewStore } from '../../stores/usePlanReviewStore'
+const AGENT = '00000000-0000-4000-8000-000000003449'
+const PLAN_MESSAGE = '00000000-0000-4000-8000-000000000091'
 
-const planReady = { type: 'plan_ready', message_id: 91, conversation_id: '2830',
+const planReady = { type: 'plan_ready', message_id: PLAN_MESSAGE, conversation_id: CHAT,
                     plan_file: { path: 'plans/run-9.md', content: '# Plan', run_id: 'run-9', plan_version_id: 'v1' } }
-const toolFrame = { type: 'hitl_request', request_id: 't1', conversation_id: '2830', interaction_type: 'approval',
+const toolFrame = { type: 'hitl_request', request_id: 't1', conversation_id: CHAT, interaction_type: 'approval',
                     response_type: 'binary', payload: { tool: 'CODE_RUN_COMMAND' } }
 
 function setup(wide = true) {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: wide, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   setActivePinia(createPinia())
   const chat = useChatStore()
-  chat.agents = [{ id: 3449, name: 'Helper' }]
-  chat.selectedAgentId = '3449'
-  chat.conversationId = '2830'
+  chat.agents = [{ id: AGENT, name: 'Helper' }]
+  chat.selectedAgentId = AGENT
+  chat.conversationId = CHAT
   chat.messages = [{ id: 'u1', role: 'user', content: 'plan the release', status: 'done' },
-                   { id: 'a1', serverId: 91, role: 'assistant', content: 'Two steps.', status: 'done', turnMode: 'plan' }]
+                   { id: 'a1', serverId: PLAN_MESSAGE, role: 'assistant', content: 'Two steps.', status: 'done', turnMode: 'plan' }]
   chat.loadAgents = vi.fn().mockResolvedValue(undefined)
   chat.openConversation = vi.fn().mockResolvedValue(undefined)
   chat.ensureSuperAgent = vi.fn().mockResolvedValue(null)
@@ -51,7 +54,7 @@ describe('ChatWorkspace: plan review', () => {
     expect(chat.messages[1].planFile.path).toBe('plans/run-9.md')
     const plans = usePlanReviewStore()
     expect(plans.open).toBe(true)
-    expect(plans.forConversation('2830').content).toBe('# Plan')
+    expect(plans.forConversation(CHAT).content).toBe('# Plan')
     expect(w.findComponent({ name: 'ChatDock' }).exists()).toBe(true)
     expect(w.find('.active-plan-chip').exists()).toBe(false)
     w.unmount()

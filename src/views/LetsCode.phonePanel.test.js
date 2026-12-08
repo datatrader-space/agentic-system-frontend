@@ -22,7 +22,7 @@ vi.mock('../services/api', () => {
   const api = new Proxy(calls, {
     get(t, k) {
       if (k === 'listProjects') {
-        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: 14, system_id: 5, name: 'shop', phase: 'ready', clone_ready: true }] } })))
+        return (t[k] ||= vi.fn(() => Promise.resolve({ data: { projects: [{ repo_id: REPO, system_id: SYSTEM, name: 'shop', phase: 'ready', clone_ready: true }] } })))
       }
       return (t[k] ||= vi.fn(() => Promise.resolve({ data: {} })))
     },
@@ -33,12 +33,14 @@ vi.mock('../services/api', () => {
 import LetsCode from './LetsCode.vue'
 import { useLayoutStore } from '@/stores/useLayoutStore'
 import { setActivePinia, createPinia } from 'pinia'
+const REPO = '00000000-0000-4000-8000-000000000014'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
 let narrow = false
 let listeners = []
 beforeEach(() => {
   setActivePinia(createPinia())
-  route.query = { project: '14', view: 'editor' }      // the full editor, on any screen
+  route.query = { project: REPO, view: 'editor' }      // the full editor, on any screen
   replace.mockClear()
   listeners = []
   try { localStorage.clear() } catch { /* */ }

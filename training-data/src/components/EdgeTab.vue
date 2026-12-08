@@ -19,6 +19,7 @@ import {
   ANSWER_EXAMPLE, ANSWER_FIELDS, CALL_ERRORS, answering, startedLine, stepStates,
 } from '../api/edge.js';
 import { machinesApi, machineState, capabilityLine, jobState, isActive, lastSeen, machineLabel } from '../api/machines.js';
+import { isUuid } from '../ids.js';
 
 const emit = defineEmits(['navigate']);
 
@@ -125,7 +126,14 @@ const callable = computed(() => answering(jobs.value));
 const callJob = computed(() => callable.value.find(j => j.id === callJobId.value) || callable.value[0] || null);
 const callPort = computed(() => callJob.value?.port || DEFAULT_PORT);
 const HOSTS_KEY = 'aadml.edge.machine-addresses';
-function readHosts() { try { return JSON.parse(localStorage.getItem(HOSTS_KEY) || '{}') || {}; } catch { return {}; } }
+// Kept per machine by its UUID (ADM-1452), or 'any': an address kept under an old whole-number id names nothing and is
+// dropped.
+function readHosts() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(HOSTS_KEY) || '{}') || {};
+    return Object.fromEntries(Object.entries(kept).filter(([key, text]) => (key === 'any' || isUuid(key)) && typeof text === 'string'));
+  } catch { return {}; }
+}
 const typedHosts = ref(readHosts());
 const hostKey = computed(() => String(callJob.value?.machine?.id ?? 'any'));
 const hostText = computed({

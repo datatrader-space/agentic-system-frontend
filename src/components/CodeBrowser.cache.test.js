@@ -22,6 +22,9 @@ vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(() => Promise.resolv
 import api from '../services/api'
 import { notify } from '@/composables/useNotify'
 import { projectCache } from '@/services/projectCache'
+const REPO = '00000000-0000-4000-8000-000000000004'
+const SYSTEM = '00000000-0000-4000-8000-000000000005'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000077'
 
 const ROOT = [{ name: 'src', path: 'src', type: 'directory' }, { name: 'README.md', path: 'README.md', type: 'file' }]
 const SRC = [{ name: 'page.tsx', path: 'src/page.tsx', type: 'file' }]
@@ -33,10 +36,10 @@ function listing(map) {
       : Promise.reject({ response: { status: 404, data: { error: `Folder not found: ${path}` } } }))
 }
 
-async function browser(repositoryId = 4) {
+async function browser(repositoryId = REPO) {
   const CodeBrowser = (await import('./CodeBrowser.vue')).default
   const w = mount(CodeBrowser, {
-    props: { repositoryId, systemId: 5, editable: true },
+    props: { repositoryId, systemId: SYSTEM, editable: true },
     global: { stubs: { Icon: true, SourceControlPanel: { template: '<div class="scm-stub" />', emits: ['open-diff', 'count'] } } },
   })
   await flushPromises()
@@ -177,14 +180,14 @@ describe('CodeBrowser: what was read before shows at once', () => {
     const w = await browser()
     expect(w.vm.$.setupState.rootNodes).toEqual([])
     expect(w.vm.$.setupState.treeError).toBe('Not found.')
-    expect(projectCache.dir.get(4, '')).toBe(null)
+    expect(projectCache.dir.get(REPO, '')).toBe(null)
     w.unmount()
   })
 
   it('another project never shows this one\'s files', async () => {
-    ;(await browser(4)).unmount()
+    ;(await browser(REPO)).unmount()
     api.getRepositoryFiles.mockImplementationOnce(() => new Promise(() => {}))
-    const w = await browser(77)
+    const w = await browser(OTHER_REPO)
     expect(w.vm.$.setupState.rootNodes).toEqual([])
     w.unmount()
   })
@@ -193,15 +196,15 @@ describe('CodeBrowser: what was read before shows at once', () => {
     const w = await browser()
     expect(api.getSourceControlStatus).toHaveBeenCalledTimes(1)
     expect(w.find('.scm-tabcount').text()).toBe('2')
-    expect(projectCache.status.get(4)).toEqual(STATUS)
+    expect(projectCache.status.get(REPO)).toEqual(STATUS)
     w.unmount()
   })
 
   it('a sign-in or sign-out clears everything kept', async () => {
     ;(await browser()).unmount()
     projectCache.clearAll()
-    expect(projectCache.dir.get(4, '')).toBe(null)
-    expect(projectCache.status.get(4)).toBe(null)
+    expect(projectCache.dir.get(REPO, '')).toBe(null)
+    expect(projectCache.status.get(REPO)).toBe(null)
   })
 })
 
@@ -240,7 +243,7 @@ describe('CodeBrowser: the project says what changed (ADM-1196, Phase 2)', () =>
       await vi.advanceTimersByTimeAsync(300)
       await flushPromises()
       expect(api.getRepositoryFiles).not.toHaveBeenCalled()
-      expect(projectCache.dir.get(4, 'src')).toBe(null)
+      expect(projectCache.dir.get(REPO, 'src')).toBe(null)
       expect(st.rootNodes[0].loaded).toBe(false)
       w.unmount()
     } finally {
@@ -301,7 +304,7 @@ describe('CodeBrowser: a picture shows as itself (owner, 2026-11-10)', () => {
     await st.openFile('public/logo.png')
     await flushPromises()
     expect(api.getFileContent).not.toHaveBeenCalled()
-    expect(api.getFileImage).toHaveBeenCalledWith(5, 4, 'public/logo.png')
+    expect(api.getFileImage).toHaveBeenCalledWith(SYSTEM, REPO, 'public/logo.png')
     const img = w.find('.image-img')
     expect(img.attributes('src')).toBe('blob:pic-1')
     expect(img.attributes('alt')).toBe('logo.png')
@@ -320,7 +323,7 @@ describe('CodeBrowser: a picture shows as itself (owner, 2026-11-10)', () => {
     expect(w.find('.image-img').exists()).toBe(true)
     await w.find('.image-code-btn').trigger('click')
     await flushPromises()
-    expect(api.getFileContent).toHaveBeenCalledWith(5, 4, 'public/globe.svg')
+    expect(api.getFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'public/globe.svg')
     expect(st.openTabs.map((t) => t.type)).toEqual(['image', 'file'])
     w.unmount()
   })

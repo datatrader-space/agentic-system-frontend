@@ -10,10 +10,11 @@ vi.mock('@iconify/vue', () => ({ Icon: { props: ['icon'], template: '<i class="i
 import BottomPanel from './BottomPanel.vue'
 import { LANGUAGE_SERVERS } from '@/stores/useLanguageServers'
 import { DEBUGGER } from '@/stores/useDebugger'
+const REPO = '00000000-0000-4000-8000-000000000016'
 
 function panel(problems = []) {
   return mount(BottomPanel, {
-    props: { repoId: 16, ready: true },
+    props: { repoId: REPO, ready: true },
     global: {
       stubs: { TerminalPanel: true, PreviewPanel: true, ProblemsPanel: true, DebugConsole: true },
       provide: { [LANGUAGE_SERVERS]: { problems: ref(problems), panel: ref({}) }, [DEBUGGER]: { panel: ref({}) } },
@@ -52,7 +53,7 @@ describe('the panel as a phone pane', () => {
   function phonePanel(props = {}) {
     return mount(BottomPanel, {
       attachTo: document.body,
-      props: { repoId: 16, ready: true, pane: true, collapsed: false, backLabel: 'Back to the chat', ...props },
+      props: { repoId: REPO, ready: true, pane: true, collapsed: false, backLabel: 'Back to the chat', ...props },
       global: {
         stubs: { TerminalPanel: true, PreviewPanel: true, ProblemsPanel: true, DebugConsole: true },
         provide: { [LANGUAGE_SERVERS]: { problems: ref([]), panel: ref({}) }, [DEBUGGER]: { panel: ref({}) } },

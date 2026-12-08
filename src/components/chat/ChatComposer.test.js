@@ -23,6 +23,8 @@ vi.mock('../../composables/useVoiceInput', () => ({
 
 import ChatComposer from './ChatComposer.vue'
 import { useChatStore } from '../../stores/useChatStore'
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const VIDEO_MODEL = '00000000-0000-4000-8000-000000000086'
 
 const stubs = {
   AgentModePicker: { template: '<div class="mode-stub" />' },
@@ -30,7 +32,7 @@ const stubs = {
 }
 
 const mountC = (props = {}) =>
-  mount(ChatComposer, { props: { agentId: 7, conversationId: 'c1', ...props }, global: { stubs } })
+  mount(ChatComposer, { props: { agentId: AGENT, conversationId: 'c1', ...props }, global: { stubs } })
 
 // Dispatch a real paste event on the textarea (jsdom's paste carries no clipboardData by default, so
 // we attach a synthetic one). Dispatching directly means the component handler receives THIS event
@@ -226,8 +228,8 @@ describe('a message that was not sent comes back', () => {
 it('has no video mode: video is made in Video Studio, reached from the side navigation', async () => {
   // Owner, 2026-10-19: Video Studio is its own dashboard; the chat composer offers no video entry.
   const chat = useChatStore()
-  chat.agents = [{ id: 7, name: 'Video expert', video_model: 86 }]
-  chat.selectedAgentId = '7'
+  chat.agents = [{ id: AGENT, name: 'Video expert', video_model: VIDEO_MODEL }]
+  chat.selectedAgentId = AGENT
   chat.conversationId = 'c1'
   const wrapper = mountC()
   await wrapper.get('[data-test="composer-plus"]').trigger('click')

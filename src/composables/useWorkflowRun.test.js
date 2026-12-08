@@ -9,6 +9,19 @@ vi.mock('@/composables/useNotify', () => ({ notify }))
 
 import { useWorkflowRun, parseStartError, nodeStatesFrom, waitingFromDetail, RECONCILE_MS, SOCKET_FETCH_DELAY_MS } from './useWorkflowRun'
 
+// The workflow and its runs are named by their UUIDs (ADM-1452); the old number is kept as the last digits.
+const WF = '00000000-0000-4000-8000-000000000005'
+const runUuid = (n) => `00000000-0000-4000-8001-${String(n).padStart(12, '0')}`
+const RUN_3 = runUuid(3)
+const RUN_8 = runUuid(8)
+const RUN_10 = runUuid(10)
+const RUN_22 = runUuid(22)
+const RUN_41 = runUuid(41)
+const OTHER_RUN_99 = runUuid(99)
+const SUB_RUN_5 = runUuid(5)
+const SUB_RUN_77 = runUuid(77)
+const SUB_RUN_78 = runUuid(78)
+
 function fakeSocket() {
   const s = { urls: [], handlers: null, active: false }
   s.connect = vi.fn((target) => { s.active = true; s.urls.push(target()) })
@@ -23,12 +36,12 @@ const nr = (node_id, status, extra = {}) => ({ node_id, status, attempt: 1, erro
 
 function makeApi(overrides = {}) {
   return {
-    runWorkflowGraph: vi.fn().mockResolvedValue({ data: { run_id: 10, status: 'queued' } }),
-    rerunWorkflowGraphRun: vi.fn().mockResolvedValue({ data: { run_id: 10, status: 'queued' } }),
+    runWorkflowGraph: vi.fn().mockResolvedValue({ data: { run_id: RUN_10, status: 'queued' } }),
+    rerunWorkflowGraphRun: vi.fn().mockResolvedValue({ data: { run_id: RUN_10, status: 'queued' } }),
     cancelWorkflowGraphRun: vi.fn().mockResolvedValue({ data: {} }),
     approveWorkflowGraphRun: vi.fn().mockResolvedValue({ data: {} }),
     getWorkflowGraphRun: vi.fn(),
-    get: vi.fn().mockResolvedValue(detail(10, 'running')),
+    get: vi.fn().mockResolvedValue(detail(RUN_10, 'running')),
     ...overrides,
   }
 }
@@ -37,7 +50,7 @@ let scope
 function setup({ api = makeApi(), ensureSaved = vi.fn().mockResolvedValue(true), onRunEnd = vi.fn() } = {}) {
   const socket = fakeSocket()
   scope = effectScope()
-  const run = scope.run(() => useWorkflowRun('5', { api, ensureSaved, socketFactory: socket.factory, onRunEnd }))
+  const run = scope.run(() => useWorkflowRun(WF, { api, ensureSaved, socketFactory: socket.factory, onRunEnd }))
   return { run, api, socket, ensureSaved, onRunEnd }
 }
 const flush = () => vi.advanceTimersByTimeAsync(0)
@@ -72,11 +85,11 @@ describe('starting a run', () => {
     expect(run.nodeStates.value).toEqual({})
     await p
     expect(ensureSaved).toHaveBeenCalled()
-    expect(api.runWorkflowGraph).toHaveBeenCalledWith('5', { payload: { a: 1 }, dry_run: true, until_node: 'fetch' })
-    expect(socket.urls[0]).toMatch(/\/ws\/workflow-graph-run\/10\/$/)
+    expect(api.runWorkflowGraph).toHaveBeenCalledWith(WF, { payload: { a: 1 }, dry_run: true, until_node: 'fetch' })
+    expect(socket.urls[0]).toMatch(new RegExp(`/ws/workflow-graph-run/${RUN_10}/$`))
     await flush()
-    expect(api.get).toHaveBeenCalledWith('/workflow-graph-runs/10/', expect.anything())
-    expect(run.live.value).toMatchObject({ id: 10, status: 'running', dryRun: true, untilNode: 'fetch' })
+    expect(api.get).toHaveBeenCalledWith(`/workflow-graph-runs/${RUN_10}/`, expect.anything())
+    expect(run.live.value).toMatchObject({ id: RUN_10, status: 'running', dryRun: true, untilNode: 'fetch' })
   })
 
   it('does not start when saving failed', async () => {
@@ -107,7 +120,7 @@ describe('starting a run', () => {
 
 describe('node state (F7)', () => {
   it('a test up to a node leaves the nodes after it with no state', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(10, 'success', [nr('trig', 'succeeded'), nr('fetch', 'succeeded')])) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_10, 'success', [nr('trig', 'succeeded'), nr('fetch', 'succeeded')])) })
     const { run } = setup({ api })
     await run.start({ dryRun: true, untilNode: 'fetch' })
     await flush()
@@ -119,8 +132,8 @@ describe('node state (F7)', () => {
   it('a cancelled run leaves nothing "running": the map is replaced from the server', async () => {
     const api = makeApi({
       get: vi.fn()
-        .mockResolvedValueOnce(detail(10, 'running', [nr('a', 'running')]))
-        .mockResolvedValueOnce(detail(10, 'cancelled', [nr('a', 'cancelled')])),
+        .mockResolvedValueOnce(detail(RUN_10, 'running', [nr('a', 'running')]))
+        .mockResolvedValueOnce(detail(RUN_10, 'cancelled', [nr('a', 'cancelled')])),
     })
     const { run } = setup({ api })
     await run.start()
@@ -135,8 +148,8 @@ describe('node state (F7)', () => {
   it('an error from the last run is gone after a successful re-run', async () => {
     const api = makeApi({
       get: vi.fn()
-        .mockResolvedValueOnce(detail(10, 'failed', [nr('a', 'failed', { error: 'boom' })]))
-        .mockResolvedValueOnce(detail(10, 'success', [nr('a', 'succeeded')])),
+        .mockResolvedValueOnce(detail(RUN_10, 'failed', [nr('a', 'failed', { error: 'boom' })]))
+        .mockResolvedValueOnce(detail(RUN_10, 'success', [nr('a', 'succeeded')])),
     })
     const { run } = setup({ api })
     await run.start()
@@ -151,18 +164,18 @@ describe('node state (F7)', () => {
 describe('live vs viewed (F8)', () => {
   it('opening a past run shows it without replacing the live run; Stop still stops the live run', async () => {
     const api = makeApi({
-      get: vi.fn().mockResolvedValue(detail(10, 'running', [nr('a', 'running')])),
-      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(3, 'failed', [nr('a', 'failed', { error: 'old' })])),
+      get: vi.fn().mockResolvedValue(detail(RUN_10, 'running', [nr('a', 'running')])),
+      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(RUN_3, 'failed', [nr('a', 'failed', { error: 'old' })])),
     })
     const { run } = setup({ api })
     await run.start()
     await flush()
-    await run.openRun(3)
+    await run.openRun(RUN_3)
     expect(run.viewingPast.value).toBe(true)
     expect(run.nodeStates.value.a.status).toBe('failed')
-    expect(run.live.value.id).toBe(10)
+    expect(run.live.value.id).toBe(RUN_10)
     await run.stop()
-    expect(api.cancelWorkflowGraphRun).toHaveBeenCalledWith(10)
+    expect(api.cancelWorkflowGraphRun).toHaveBeenCalledWith(RUN_10)
     run.closeRun()
     expect(run.nodeStates.value.a.status).toBe('running')
   })
@@ -171,37 +184,37 @@ describe('live vs viewed (F8)', () => {
   // with no Approve anywhere on the page.
   it('opening a run that has not ended follows it live, so its approval can be decided here', async () => {
     const api = makeApi({
-      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(41, 'waiting', [nr('ok', 'waiting')])),
-      get: vi.fn().mockResolvedValue(detail(41, 'waiting', [nr('ok', 'waiting')])),
+      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [nr('ok', 'waiting')])),
+      get: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [nr('ok', 'waiting')])),
     })
     const { run, socket } = setup({ api })
-    expect(await run.openRun(41)).toBe(true)
+    expect(await run.openRun(RUN_41)).toBe(true)
     await flush()
     expect(run.viewingPast.value).toBe(false)
-    expect(run.live.value.id).toBe(41)
+    expect(run.live.value.id).toBe(RUN_41)
     expect(run.held.value).toBe(true)
-    expect(socket.urls.at(-1)).toMatch(/workflow-graph-run\/41\/$/)
+    expect(socket.urls.at(-1)).toMatch(new RegExp(`workflow-graph-run/${RUN_41}/$`))
     await run.decide('ok', 'approve')
-    expect(api.approveWorkflowGraphRun).toHaveBeenCalledWith(41, 'ok', 'approve')
+    expect(api.approveWorkflowGraphRun).toHaveBeenCalledWith(RUN_41, 'ok', 'approve')
   })
 
   it('a run that has not ended is only viewed while another run is going; the live run is kept', async () => {
     const api = makeApi({
-      get: vi.fn().mockResolvedValue(detail(10, 'running', [nr('a', 'running')])),
-      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(41, 'waiting', [nr('ok', 'waiting')])),
+      get: vi.fn().mockResolvedValue(detail(RUN_10, 'running', [nr('a', 'running')])),
+      getWorkflowGraphRun: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [nr('ok', 'waiting')])),
     })
     const { run } = setup({ api })
     await run.start()
     await flush()
-    await run.openRun(41)
+    await run.openRun(RUN_41)
     expect(run.viewingPast.value).toBe(true)
-    expect(run.live.value.id).toBe(10)
+    expect(run.live.value.id).toBe(RUN_10)
   })
 
   it('opening the live run itself just returns to the live view', async () => {
     const { run, api } = setup()
     await run.start()
-    await run.openRun(10)
+    await run.openRun(RUN_10)
     expect(api.getWorkflowGraphRun).not.toHaveBeenCalled()
     expect(run.viewingPast.value).toBe(false)
   })
@@ -209,7 +222,7 @@ describe('live vs viewed (F8)', () => {
 
 describe('re-run (F9)', () => {
   it('reports the end of every run session, even a re-run of the same run id with the same result', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(10, 'success', [nr('a', 'succeeded')])) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_10, 'success', [nr('a', 'succeeded')])) })
     const { run, onRunEnd } = setup({ api })
     await run.start()
     await flush()
@@ -225,10 +238,10 @@ describe('re-run (F9)', () => {
     const ensureSaved = vi.fn().mockResolvedValue(true)
     const api = makeApi({
       get: vi.fn()
-        .mockResolvedValueOnce(detail(10, 'running'))
-        .mockResolvedValueOnce(detail(10, 'cancelled'))
-        .mockResolvedValue(detail(22, 'running')),
-      rerunWorkflowGraphRun: vi.fn().mockResolvedValue({ data: { run_id: 22, status: 'queued' } }),
+        .mockResolvedValueOnce(detail(RUN_10, 'running'))
+        .mockResolvedValueOnce(detail(RUN_10, 'cancelled'))
+        .mockResolvedValue(detail(RUN_22, 'running')),
+      rerunWorkflowGraphRun: vi.fn().mockResolvedValue({ data: { run_id: RUN_22, status: 'queued' } }),
     })
     const { run, socket } = setup({ api, ensureSaved })
     await run.start()
@@ -241,28 +254,28 @@ describe('re-run (F9)', () => {
     ensureSaved.mockClear()
     const res = await run.rerun({ fromNode: 'b' })
     expect(ensureSaved).toHaveBeenCalled()
-    expect(api.rerunWorkflowGraphRun).toHaveBeenCalledWith(10, 'b')
-    expect(res).toEqual({ ok: true, runId: 22 })
-    expect(run.live.value.id).toBe(22)
-    expect(socket.urls.at(-1)).toMatch(/workflow-graph-run\/22\/$/)
+    expect(api.rerunWorkflowGraphRun).toHaveBeenCalledWith(RUN_10, 'b')
+    expect(res).toEqual({ ok: true, runId: RUN_22 })
+    expect(run.live.value.id).toBe(RUN_22)
+    expect(socket.urls.at(-1)).toMatch(new RegExp(`workflow-graph-run/${RUN_22}/$`))
   })
 })
 
 describe('attach on load (F10)', () => {
   it('picks up a run that is still going, so its waiting approval is reachable', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(41, 'waiting', [nr('ok', 'waiting')])) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [nr('ok', 'waiting')])) })
     const { run, socket } = setup({ api })
-    expect(run.attach({ id: 41, status: 'waiting' })).toBe(true)
+    expect(run.attach({ id: RUN_41, status: 'waiting' })).toBe(true)
     await flush()
-    expect(socket.urls[0]).toMatch(/workflow-graph-run\/41\/$/)
+    expect(socket.urls[0]).toMatch(new RegExp(`workflow-graph-run/${RUN_41}/$`))
     expect(run.nodeStates.value.ok.status).toBe('waiting')
     expect(run.held.value).toBe(true)
     await run.decide('ok', 'approve')
-    expect(api.approveWorkflowGraphRun).toHaveBeenCalledWith(41, 'ok', 'approve')
+    expect(api.approveWorkflowGraphRun).toHaveBeenCalledWith(RUN_41, 'ok', 'approve')
   })
   it('does not attach to a finished run or when there is none', () => {
     const { run } = setup()
-    expect(run.attach({ id: 41, status: 'success' })).toBe(false)
+    expect(run.attach({ id: RUN_41, status: 'success' })).toBe(false)
     expect(run.attach(null)).toBe(false)
     expect(run.live.value).toBeNull()
   })
@@ -285,10 +298,10 @@ describe('updates (F18)', () => {
     await run.start()
     await flush()
     api.get.mockClear()
-    socket.push('node_started', 10, { node_id: 'a' })
+    socket.push('node_started', RUN_10, { node_id: 'a' })
     expect(run.nodeStates.value.a.status).toBe('running')
-    socket.push('node_finished', 10, { node_id: 'a', status: 'succeeded' })
-    socket.push('node_started', 10, { node_id: 'b' })
+    socket.push('node_finished', RUN_10, { node_id: 'a', status: 'succeeded' })
+    socket.push('node_started', RUN_10, { node_id: 'b' })
     expect(run.nodeStates.value.a.status).toBe('succeeded')
     expect(api.get).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(SOCKET_FETCH_DELAY_MS)
@@ -298,17 +311,17 @@ describe('updates (F18)', () => {
   it('ignores frames of another run', async () => {
     const { run, socket } = setup()
     await run.start()
-    socket.push('node_started', 99, { node_id: 'a' })
+    socket.push('node_started', OTHER_RUN_99, { node_id: 'a' })
     expect(run.nodeStates.value.a).toBeUndefined()
   })
 
   it('closes the socket when the run ends', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(10, 'failed', [nr('a', 'failed', { error: 'x' })])) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_10, 'failed', [nr('a', 'failed', { error: 'x' })])) })
     const { run, socket } = setup({ api })
     await run.start()
     await flush()
     expect(socket.close).toHaveBeenCalled()
-    expect(notify.error).toHaveBeenCalledWith('Run #10: failed')
+    expect(notify.error).toHaveBeenCalledWith(`Run #${RUN_10}: failed`)
   })
 })
 
@@ -317,20 +330,20 @@ describe('the poller restart race (F19)', () => {
     let resolveStale
     const api = makeApi({
       get: vi.fn()
-        .mockResolvedValueOnce(detail(41, 'waiting', [nr('ok', 'waiting')]))     // attach
+        .mockResolvedValueOnce(detail(RUN_41, 'waiting', [nr('ok', 'waiting')]))     // attach
         .mockImplementationOnce(() => new Promise((r) => { resolveStale = r }))  // in flight when approved
-        .mockResolvedValue(detail(41, 'running', [nr('ok', 'succeeded'), nr('next', 'running')])),
+        .mockResolvedValue(detail(RUN_41, 'running', [nr('ok', 'succeeded'), nr('next', 'running')])),
     })
     const { run, socket } = setup({ api })
-    run.attach({ id: 41, status: 'waiting' })
+    run.attach({ id: RUN_41, status: 'waiting' })
     await flush()
     expect(run.held.value).toBe(true)
     // A socket event starts a fetch; the person approves while it is in flight.
-    socket.push('node_finished', 41, { node_id: 'ok', status: 'waiting' })
+    socket.push('node_finished', RUN_41, { node_id: 'ok', status: 'waiting' })
     await vi.advanceTimersByTimeAsync(SOCKET_FETCH_DELAY_MS)
     expect(api.get).toHaveBeenCalledTimes(2)
     await run.decide('ok', 'approve')
-    resolveStale(detail(41, 'waiting', [nr('ok', 'waiting')]))
+    resolveStale(detail(RUN_41, 'waiting', [nr('ok', 'waiting')]))
     await flush()
     // The stale answer was thrown away and asked again: the run is seen running.
     expect(api.get).toHaveBeenCalledTimes(3)
@@ -343,12 +356,12 @@ describe('the poller restart race (F19)', () => {
   it('right after an approval a brief "waiting" answer does not stop the poll', async () => {
     const api = makeApi({
       get: vi.fn()
-        .mockResolvedValueOnce(detail(41, 'waiting'))
-        .mockResolvedValueOnce(detail(41, 'waiting'))
-        .mockResolvedValue(detail(41, 'success')),
+        .mockResolvedValueOnce(detail(RUN_41, 'waiting'))
+        .mockResolvedValueOnce(detail(RUN_41, 'waiting'))
+        .mockResolvedValue(detail(RUN_41, 'success')),
     })
     const { run } = setup({ api })
-    run.attach({ id: 41, status: 'waiting' })
+    run.attach({ id: RUN_41, status: 'waiting' })
     await flush()
     await run.decide('ok', 'approve')
     await flush()
@@ -360,11 +373,11 @@ describe('the poller restart race (F19)', () => {
 
 describe('last run (C4)', () => {
   it('reads the latest finished run with every node output', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue({ data: { run_id: 8, status: 'success', draft_changed_since: true, node_runs: [nr('a', 'succeeded', { output: { text: 'hi' } })] } }) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue({ data: { run_id: RUN_8, status: 'success', draft_changed_since: true, node_runs: [nr('a', 'succeeded', { output: { text: 'hi' } })] } }) })
     const { run } = setup({ api })
     const last = await run.loadLastRun()
-    expect(api.get).toHaveBeenCalledWith('/workflow-graphs/5/last-run/')
-    expect(last).toMatchObject({ runId: 8, draftChangedSince: true, nodes: { a: { output: { text: 'hi' } } } })
+    expect(api.get).toHaveBeenCalledWith(`/workflow-graphs/${WF}/last-run/`)
+    expect(last).toMatchObject({ runId: RUN_8, draftChangedSince: true, nodes: { a: { output: { text: 'hi' } } } })
   })
   it('is null when the workflow never finished a run', async () => {
     const { run } = setup({ api: makeApi({ get: vi.fn().mockResolvedValue({ data: { run_id: null } }) }) })
@@ -374,29 +387,29 @@ describe('last run (C4)', () => {
 
 describe('what a held run waits on (run_waiting)', () => {
   it('a parent waiting on a sub-workflow is not an approval; the log names the child run', async () => {
-    const sub = nr('child', 'waiting', { output: { awaiting_subworkflow: true, sub_run_id: 77, message: 'Waiting for sub-workflow "B" to finish.' } })
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(41, 'waiting', [sub])) })
+    const sub = nr('child', 'waiting', { output: { awaiting_subworkflow: true, sub_run_id: SUB_RUN_77, message: 'Waiting for sub-workflow "B" to finish.' } })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [sub])) })
     const { run, socket } = setup({ api })
-    run.attach({ id: 41, status: 'waiting' })
+    run.attach({ id: RUN_41, status: 'waiting' })
     await flush()
     // Read from the run detail before any frame arrived.
-    expect(run.waitingOn.value).toEqual({ approval: false, subworkflow: true, subRunIds: [77], resumeAt: null })
+    expect(run.waitingOn.value).toEqual({ approval: false, subworkflow: true, subRunIds: [SUB_RUN_77], resumeAt: null })
     expect(run.nodeStates.value.child.status).toBe('waiting')     // the step keeps the waiting look
-    expect(run.log.value.at(-1).text).toBe('Run #41 is waiting for sub-workflow run #77. It continues when that run ends.')
+    expect(run.log.value.at(-1).text).toBe(`Run #${RUN_41} is waiting for sub-workflow run #${SUB_RUN_77}. It continues when that run ends.`)
     // The frame is the newer word.
-    socket.push('run_waiting', 41, { resume_at: null, awaiting_approval: false, awaiting_subworkflow: true, sub_run_id: 78, sub_run_ids: [78] })
-    expect(run.waitingOn.value).toMatchObject({ approval: false, subworkflow: true, subRunIds: [78] })
+    socket.push('run_waiting', RUN_41, { resume_at: null, awaiting_approval: false, awaiting_subworkflow: true, sub_run_id: SUB_RUN_78, sub_run_ids: [SUB_RUN_78] })
+    expect(run.waitingOn.value).toMatchObject({ approval: false, subworkflow: true, subRunIds: [SUB_RUN_78] })
   })
 
   it('a real decision says approval; a frame from another run is ignored; moving on clears it', async () => {
-    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(41, 'waiting', [nr('ok', 'waiting', { output: { awaiting_approval: true } })])) })
+    const api = makeApi({ get: vi.fn().mockResolvedValue(detail(RUN_41, 'waiting', [nr('ok', 'waiting', { output: { awaiting_approval: true } })])) })
     const { run, socket } = setup({ api })
-    run.attach({ id: 41, status: 'waiting' })
+    run.attach({ id: RUN_41, status: 'waiting' })
     await flush()
     expect(run.waitingOn.value).toMatchObject({ approval: true, subworkflow: false, subRunIds: [] })
-    socket.push('run_waiting', 99, { awaiting_approval: false, awaiting_subworkflow: true, sub_run_id: 5 })
+    socket.push('run_waiting', OTHER_RUN_99, { awaiting_approval: false, awaiting_subworkflow: true, sub_run_id: SUB_RUN_5 })
     expect(run.waitingOn.value.approval).toBe(true)
-    socket.push('run_started', 41, {})
+    socket.push('run_started', RUN_41, {})
     expect(run.waitingOn.value).toBeNull()                         // not held any more
   })
 
@@ -422,7 +435,7 @@ describe('steps missing inputs', () => {
     const onMissingInputs = vi.fn()
     const precheck = vi.fn(async () => missing)
     scope = effectScope()
-    const run = scope.run(() => useWorkflowRun('5', { api, ensureSaved, socketFactory: socket.factory, precheck, onMissingInputs }))
+    const run = scope.run(() => useWorkflowRun(WF, { api, ensureSaved, socketFactory: socket.factory, precheck, onMissingInputs }))
     const res = await run.start({ dryRun: true, untilNode: 'v' })
     expect(precheck).toHaveBeenCalledWith({ dryRun: true, untilNode: 'v' })
     expect(res).toEqual({ ok: false, reason: 'missing_inputs', errors: missing })
@@ -439,13 +452,13 @@ describe('steps missing inputs', () => {
     const onMissingInputs = vi.fn()
     const api = makeApi({ runWorkflowGraph: vi.fn().mockRejectedValue({ response: { status: 400, data: { error: 'missing_inputs', message: 'Some steps are missing inputs.', errors: missing } } }) })
     scope = effectScope()
-    const run = scope.run(() => useWorkflowRun('5', { api, socketFactory: socket.factory, onMissingInputs }))
+    const run = scope.run(() => useWorkflowRun(WF, { api, socketFactory: socket.factory, onMissingInputs }))
     const res = await run.start()
     expect(res.error.code).toBe('missing_inputs')
     expect(onMissingInputs).toHaveBeenCalledWith(missing)
     expect(notify.error).not.toHaveBeenCalled()
     api.rerunWorkflowGraphRun.mockRejectedValue({ response: { status: 409, data: { error: 'already_running' } } })
-    await run.rerun({ runId: 3 })
+    await run.rerun({ runId: RUN_3 })
     expect(notify.error).toHaveBeenCalledWith('This run is still going. Wait for it to finish or stop it first.')
   })
 })

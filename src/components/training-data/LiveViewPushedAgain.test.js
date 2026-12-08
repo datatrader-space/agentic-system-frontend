@@ -6,6 +6,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const players = [];
+const CAMERA = '00000000-0000-4000-8000-000000000009';
 vi.mock('hls.js', () => {
   class Hls {
     static isSupported() { return true; }
@@ -18,7 +19,7 @@ vi.mock('hls.js', () => {
   Hls.Events = { MANIFEST_PARSED: 'manifestParsed', ERROR: 'error', LEVEL_LOADED: 'levelLoaded' };
   return { default: Hls };
 });
-const live = vi.fn(async () => ({ playlist: '/live/src9/index.m3u8', token: 'view-token', expires_in: 300, ready: true }));
+const live = vi.fn(async () => ({ playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', token: 'view-token', expires_in: 300, ready: true }));
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => ({ ...(await real()), videoSources: { live: (...args) => live(...args) } }));
 import LiveView from '../../../training-data/src/components/LiveView.vue';
 
@@ -27,7 +28,7 @@ afterEach(() => { players.length = 0; live.mockClear(); vi.useRealTimers(); });
 async function playThenEnd(kind) {
   window.HTMLMediaElement.prototype.play = vi.fn(async () => {});
   window.HTMLMediaElement.prototype.pause = vi.fn();
-  const w = mount(LiveView, { props: { source: { id: 9, name: 'Dock phone', kind, address: 'rtsp://cam.example.com/x' }, inline: true } });
+  const w = mount(LiveView, { props: { source: { id: CAMERA, name: 'Dock phone', kind, address: 'rtsp://cam.example.com/x' }, inline: true } });
   await flushPromises();
   expect(players).toHaveLength(1);
   players[0].handlers.manifestParsed();
@@ -60,7 +61,7 @@ describe('a pushed camera whose stream ends while it plays', () => {
     vi.useFakeTimers();
     window.HTMLMediaElement.prototype.play = vi.fn(async () => {});
     window.HTMLMediaElement.prototype.pause = vi.fn();
-    const w = mount(LiveView, { props: { source: { id: 9, name: 'Dock phone', kind: 'phone' }, inline: true } });
+    const w = mount(LiveView, { props: { source: { id: CAMERA, name: 'Dock phone', kind: 'phone' }, inline: true } });
     await flushPromises();
     const level = name => ({ details: { fragments: [{ initSegment: { relurl: name } }] } });
     players[0].handlers.manifestParsed();

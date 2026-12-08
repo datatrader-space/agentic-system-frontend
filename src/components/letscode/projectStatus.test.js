@@ -1,14 +1,22 @@
 import { describe, it, expect } from 'vitest'
 import { phaseLabel, phaseTone, isReady, failedStep, pipelineSteps, githubWebUrl, linkedProject, openQuery } from './projectStatus'
+const SHOP = '00000000-0000-4000-8000-000000000004'
+const SITE = '00000000-0000-4000-8000-000000000016'
+const OTHER_REPO = '00000000-0000-4000-8000-000000000099'
+const PROJECT = '00000000-0000-4000-8000-000000000073'
+const CHAT_1 = '00000000-0000-4000-8000-000000000001'
+const CHAT_2 = '00000000-0000-4000-8000-000000000002'
+const CHAT_5 = '00000000-0000-4000-8000-000000000005'
+const CHAT_1268 = '00000000-0000-4000-8000-000000001268'
 
 describe('linkedProject', () => {
-  const projects = [{ repo_id: 4, name: 'shop' }, { repo_id: 16, name: 'site' }]
+  const projects = [{ repo_id: SHOP, name: 'shop' }, { repo_id: SITE, name: 'site' }]
   it('names the linked project and its chat, and the rest of the query', () => {
-    expect(linkedProject(projects, { project: '16', tab: 'x' })).toEqual({ project: projects[1], chat: null, query: { tab: 'x' } })
-    expect(linkedProject(projects, { project: '16', chat: '1268' })).toEqual({ project: projects[1], chat: '1268', query: {} })
+    expect(linkedProject(projects, { project: SITE, tab: 'x' })).toEqual({ project: projects[1], chat: null, query: { tab: 'x' } })
+    expect(linkedProject(projects, { project: SITE, chat: CHAT_1268 })).toEqual({ project: projects[1], chat: CHAT_1268, query: {} })
   })
   it('a project that is not the person’s is null; no link is nothing', () => {
-    expect(linkedProject(projects, { project: '99' })).toEqual({ project: null, chat: null, query: {} })
+    expect(linkedProject(projects, { project: OTHER_REPO })).toEqual({ project: null, chat: null, query: {} })
     expect(linkedProject(projects, {})).toBeNull()
     expect(linkedProject(projects, undefined)).toBeNull()
   })
@@ -65,12 +73,12 @@ describe('Let\'s Code project status', () => {
 
 describe('openQuery', () => {
   it('keeps the open project and chat in the address, so a reload opens both again', () => {
-    expect(openQuery({ tab: 'x' }, { project: 73, chat: 1268 })).toEqual({ tab: 'x', project: '73', chat: '1268' })
-    expect(openQuery({ project: '73', chat: '1' }, { project: 73, chat: 2 })).toEqual({ project: '73', chat: '2' })
+    expect(openQuery({ tab: 'x' }, { project: PROJECT, chat: CHAT_1268 })).toEqual({ tab: 'x', project: PROJECT, chat: CHAT_1268 })
+    expect(openQuery({ project: PROJECT, chat: CHAT_1 }, { project: PROJECT, chat: CHAT_2 })).toEqual({ project: PROJECT, chat: CHAT_2 })
   })
   it('a project with no chat yet names only the project; no project names neither', () => {
-    expect(openQuery({ project: '73', chat: '1' }, { project: 73 })).toEqual({ project: '73' })
-    expect(openQuery({ project: '73', chat: '1', tab: 'x' }, {})).toEqual({ tab: 'x' })
-    expect(openQuery({}, { chat: 5 })).toEqual({})
+    expect(openQuery({ project: PROJECT, chat: CHAT_1 }, { project: PROJECT })).toEqual({ project: PROJECT })
+    expect(openQuery({ project: PROJECT, chat: CHAT_1, tab: 'x' }, {})).toEqual({ tab: 'x' })
+    expect(openQuery({}, { chat: CHAT_5 })).toEqual({})
   })
 })

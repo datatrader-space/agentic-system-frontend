@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { kindWords, kindFields, kindForm, kindSettingsBody, kindSettingsWords, kindVersionLabel, kindBaseLine,
   kindMachinesQuery } from '../src/api/kindTraining.js';
 import { runtimeCostLine, machineCostLine, startRun, startKeys, chatProgressText, chatRunUnfinished, chatStateTone,
@@ -58,7 +59,7 @@ test('a machine the picker lists: its price a second x (the limit + the start al
     'At most about $0.90 for this runtime (and up to 15 minutes to start) on RTX 4090 in EU-RO-1; you pay only the seconds it uses.');
   assert.equal(machineCostLine(gpu, 3600, 900, { auto: true }),
     'At most about $0.90 for this runtime (and up to 15 minutes to start) on RTX 4090 in EU-RO-1, the machine Auto would take now; you pay only the seconds it uses.');
-  const mine = { key: 'machine:7', kind: 'own_machine', label: 'TITAN (3198bb)', usd_per_second: '0.000028' };
+  const mine = { key: `machine:${U(7)}`, kind: 'own_machine', label: 'TITAN (3198bb)', usd_per_second: '0.000028' };
   assert.equal(machineCostLine(mine, 1800, 900),
     'At most about $0.08 for this runtime (and up to 15 minutes to start) on your machine TITAN (3198bb); you pay only the seconds it uses.');
   assert.equal(machineCostLine({ ...gpu, usd_per_second: '0.000001' }, 60, 0), 'Less than $0.01 for this runtime on RTX 4090 in EU-RO-1; you pay only the seconds it uses.');
@@ -143,13 +144,13 @@ test('versions, bases and the machines asked for read as the server sends them',
 test('every form starts a run through the one start: its key, and where it trains only when one was chosen', async () => {
   const keys = startKeys(() => 'k1');
   const body = { version: 'v3', settings: { rounds: 50 }, max_runtime: 1800 };
-  const sent = await sentBy(() => startRun('~9', body, keys, ''));
-  assert.equal(sent.url, '/api/training-data/app/projects/~9/runs/');
+  const sent = await sentBy(() => startRun(U(9), body, keys, ''));
+  assert.equal(sent.url, `/api/training-data/app/projects/${U(9)}/runs/`);
   assert.deepEqual(JSON.parse(sent.options.body), { ...body, key: 'k1' });             // AADML's own machine: no compute
-  const there = await sentBy(() => startRun('~9', { ...body, model: 'open-1' }, startKeys(() => 'k2'), 'machine:7'));
-  assert.deepEqual(JSON.parse(there.options.body), { ...body, model: 'open-1', key: 'k2', compute: 'machine:7' });
-  const asked = await sentBy(() => trainApi.machines('~9', kindMachinesQuery({ version: 'v3', model: 'open-1', settings: { max_length: 1024 } })));
-  assert.equal(asked.url, '/api/training-data/app/projects/~9/runs/machines/?version=v3&model=open-1&settings=%7B%22max_length%22%3A1024%7D');
+  const there = await sentBy(() => startRun(U(9), { ...body, model: 'open-1' }, startKeys(() => 'k2'), `machine:${U(7)}`));
+  assert.deepEqual(JSON.parse(there.options.body), { ...body, model: 'open-1', key: 'k2', compute: `machine:${U(7)}` });
+  const asked = await sentBy(() => trainApi.machines(U(9), kindMachinesQuery({ version: 'v3', model: 'open-1', settings: { max_length: 1024 } })));
+  assert.equal(asked.url, `/api/training-data/app/projects/${U(9)}/runs/machines/?version=v3&model=open-1&settings=%7B%22max_length%22%3A1024%7D`);
   // The form: a tabular run goes on AADML's CPU unless the person's machine is chosen; a picture and text run is listed
   // as the language-model run it is, not opened as a photo run.
   assert.match(kindForm_, /:aadml="cpuOnly \? AADML_CPU : null"/);
@@ -185,10 +186,10 @@ test('a picture and text run opens and cancels like a language-model run, in the
   assert.match(llmTrain, /<ChatRunView v-else :project-ref="project\.ref" :number="opened"/);
   assert.match(chatRun, /@click="cancelling = true"><X :size="15" \/> Cancel<\/UiButton>/);           // asked first
   assert.match(chatRun, /run\?\.task === 'vision_qa' \? 'Picture and text'/);
-  const opened = await sentBy(() => llmApi.trainingRun('~5', 2), {});
-  assert.equal(opened.url, '/api/training-data/app/projects/~5/llm/training/runs/2/');
-  const cancelled = await sentBy(() => llmApi.trainingMove('~5', 2, 'cancel'), {});
-  assert.equal(cancelled.url, '/api/training-data/app/projects/~5/llm/training/runs/2/cancel/');
+  const opened = await sentBy(() => llmApi.trainingRun(U(5), 2), {});
+  assert.equal(opened.url, `/api/training-data/app/projects/${U(5)}/llm/training/runs/2/`);
+  const cancelled = await sentBy(() => llmApi.trainingMove(U(5), 2, 'cancel'), {});
+  assert.equal(cancelled.url, `/api/training-data/app/projects/${U(5)}/llm/training/runs/2/cancel/`);
   assert.equal(cancelled.options.method, 'POST');
 });
 

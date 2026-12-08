@@ -18,6 +18,8 @@ vi.mock('@iconify/vue', () => ({ Icon: { name: 'Icon', props: ['icon'], render()
 
 const { default: WfNode } = await import('./WfNode.vue')
 const { WF_CANVAS } = await import('./wfCanvasContext')
+// A Training Data project is named by its UUID (ADM-1452); 2 is its model version.
+const PROJECT = '00000000-0000-4000-8000-000000000004'
 
 function ctxWith() {
   return {
@@ -83,7 +85,7 @@ describe('the Phase 2 camera steps in the builder', () => {
     const det = '{{nodes.find.output.detections}}'
     expect(nodeIsConfigured('vision.classify', { image: img, model: 'llm:qwen-vl', classes: 'full' })).toBe(false)   // a vision model needs 2 classes
     expect(nodeIsConfigured('vision.classify', { image: img, model: 'llm:qwen-vl', classes: 'full, empty' })).toBe(true)
-    expect(nodeIsConfigured('vision.classify', { image: img, model: 'project:4:2', classes: '' })).toBe(true)
+    expect(nodeIsConfigured('vision.classify', { image: img, model: `project:${PROJECT}:2`, classes: '' })).toBe(true)
     expect(nodeIsConfigured('vision.ask', { image: img, prompt: '' })).toBe(false)
     expect(nodeIsConfigured('vision.ask', { image: img, prompt: 'Is anyone lying down?', answer: 'yes_no' })).toBe(true)
     expect(nodeIsConfigured('vision.keypoints', { image: img, model: '' })).toBe(false)

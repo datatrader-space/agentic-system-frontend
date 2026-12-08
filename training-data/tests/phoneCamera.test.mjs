@@ -53,21 +53,27 @@ test('H.264 goes first (packetization-mode 1 before 0), then VP9 and AV1, never 
 });
 
 test('the session address is always under /live-publish/ on this site, for the same camera only', () => {
-  const whip = '/live-publish/src12/whip';
-  assert.equal(sessionUrlOf(`/live-publish/src12/whip/${SESSION}`, whip), `/live-publish/src12/whip/${SESSION}`);
-  assert.equal(sessionUrlOf(`/src12/whip/${SESSION}`, whip), `/live-publish/src12/whip/${SESSION}`);
-  assert.equal(sessionUrlOf(`https://aadml.com/live-publish/src12/whip/${SESSION}?x=1`, whip), `/live-publish/src12/whip/${SESSION}`);
-  assert.equal(sessionUrlOf(`/live-publish/src13/whip/${SESSION}`, whip), '');                  // another camera
-  assert.equal(sessionUrlOf('/live-publish/src12/whep/' + SESSION, whip), '');
+  const whip = '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip';
+  assert.equal(sessionUrlOf(`/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`, whip), `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`);
+  assert.equal(sessionUrlOf(`/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`, whip), `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`);
+  assert.equal(sessionUrlOf(`https://aadml.com/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}?x=1`, whip), `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`);
+  assert.equal(sessionUrlOf(`/live-publish/src8b8b8b8b000040008000000000000008/whip/${SESSION}`, whip), '');                  // another camera
+  assert.equal(sessionUrlOf('/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whep/' + SESSION, whip), '');
+  assert.equal(sessionUrlOf(`/src12/whip/${SESSION}`, '/live-publish/src12/whip'), '');      // the integer form before 13d
+  assert.equal(sessionUrlOf(`/src12/whip/${SESSION}`, whip), '');
   assert.equal(sessionUrlOf('https://evil.example/x', whip), '');
   assert.equal(sessionUrlOf(null, whip), '');
   assert.equal(whipUrlOk(whip), true);
-  for (const bad of ['https://evil.example/live-publish/src1/whip', '/live-publish/src0/whip', '/live/src1/index.m3u8', '/live-publish/src1/whep', '']) {
+  for (const bad of ['https://evil.example/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', '/live-publish/src0/whip', '/live/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/index.m3u8',
+    '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whep', '',
+    // ADM-1452 phase 13d: the camera's integer key (the form before), its UUID with hyphens, upper case, a short one
+    '/live-publish/src12/whip', '/live-publish/src0f1e2d3c-4b5a-4987-8a1b-2c3d4e5f6a7c/whip',
+    '/live-publish/src0F1E2D3C4B5A49878A1B2C3D4E5F6A7C/whip', '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7/whip']) {
     assert.equal(whipUrlOk(bad), false, bad);
   }
 });
 
-function fakes({ status = 201, location = `/live-publish/src12/whip/${SESSION}`, answer = 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\n', throws = false } = {}) {
+function fakes({ status = 201, location = `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`, answer = 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\n', throws = false } = {}) {
   const calls = []; const pcs = [];
   class PC {
     constructor(config) { this.config = config; this.iceGatheringState = 'complete'; this.connectionState = 'new'; this.closed = false; this.listeners = {}; pcs.push(this); }
@@ -92,12 +98,12 @@ function fakes({ status = 201, location = `/live-publish/src12/whip/${SESSION}`,
 
 test('publishing POSTs the offer to the WHIP address with the link as Bearer, sets the answer, and Stop DELETEs the session', async () => {
   const f = fakes();
-  const made = await publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: f.stream, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender });
+  const made = await publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: f.stream, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender });
   const [pc] = f.pcs;
   assert.equal(pc.init.direction, 'sendonly');
   assert.equal(pc.codecs[0].mimeType, 'video/H264');
   const [post] = f.calls;
-  assert.equal(post.url, '/live-publish/src12/whip');
+  assert.equal(post.url, '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip');
   assert.equal(post.init.method, 'POST');
   assert.equal(post.init.body, 'OFFER');
   assert.deepEqual(post.init.headers, { 'Content-Type': 'application/sdp', Authorization: `Bearer ${SECRET}` });
@@ -105,34 +111,34 @@ test('publishing POSTs the offer to the WHIP address with the link as Bearer, se
   assert.equal(post.init.redirect, 'error');
   assert.ok(!post.url.includes(SECRET));                      // the secret is never in an address
   assert.equal(pc.remoteDescription.type, 'answer');
-  assert.equal(made.sessionUrl, `/live-publish/src12/whip/${SESSION}`);
+  assert.equal(made.sessionUrl, `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`);
   assert.equal(made.codec, 'H264');
   assert.equal(made.asked, 'H264');
   assert.equal(made.sender.track, f.track);
   await made.stop();
   assert.equal(pc.closed, true);
-  assert.deepEqual([f.calls[1].url, f.calls[1].init.method, f.calls[1].init.keepalive], [`/live-publish/src12/whip/${SESSION}`, 'DELETE', true]);
+  assert.deepEqual([f.calls[1].url, f.calls[1].init.method, f.calls[1].init.keepalive], [`/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`, 'DELETE', true]);
   assert.equal(f.calls[1].init.headers, undefined);           // the session's own address is its authority
 });
 
 test('a refused link is said and not retried; the relay or the network being away is tried again', async () => {
   for (const status of [401, 403, 404]) {
     const f = fakes({ status });
-    await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: f.stream, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender }),
+    await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: f.stream, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender }),
       e => e instanceof PublishError && e.code === 'refused' && e.message === REFUSED_TEXT);
     assert.equal(f.pcs[0].closed, true);
   }
   const refusedByRelay = fakes({ status: 400 });          // MediaMTX 1.15.4's answer to an offer its hook refused
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: refusedByRelay.stream, fetchImpl: refusedByRelay.fetchImpl, PeerConnection: refusedByRelay.PC, Sender: refusedByRelay.Sender }), { code: 'relay', status: 400 });
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: refusedByRelay.stream, fetchImpl: refusedByRelay.fetchImpl, PeerConnection: refusedByRelay.PC, Sender: refusedByRelay.Sender }), { code: 'relay', status: 400 });
   const busy = fakes({ status: 500 });
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: busy.stream, fetchImpl: busy.fetchImpl, PeerConnection: busy.PC, Sender: busy.Sender }), { code: 'relay' });
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: busy.stream, fetchImpl: busy.fetchImpl, PeerConnection: busy.PC, Sender: busy.Sender }), { code: 'relay' });
   const offline = fakes({ throws: true });
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: offline.stream, fetchImpl: offline.fetchImpl, PeerConnection: offline.PC, Sender: offline.Sender }), { code: 'network' });
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: offline.stream, fetchImpl: offline.fetchImpl, PeerConnection: offline.PC, Sender: offline.Sender }), { code: 'network' });
   const elsewhere = fakes();
   await assert.rejects(publish({ whipUrl: 'https://evil.example/whip', secret: SECRET, stream: elsewhere.stream, fetchImpl: elsewhere.fetchImpl, PeerConnection: elsewhere.PC }), { code: 'refused' });
   assert.equal(elsewhere.calls.length, 0);                    // nothing is sent anywhere else
   const noVideo = fakes();
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream: { getVideoTracks: () => [] }, fetchImpl: noVideo.fetchImpl, PeerConnection: noVideo.PC }), { code: 'camera' });
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream: { getVideoTracks: () => [] }, fetchImpl: noVideo.fetchImpl, PeerConnection: noVideo.PC }), { code: 'camera' });
   assert.deepEqual([1, 2, 3, 4, 9].map(retryDelay), [2000, 4000, 8000, 15000, 15000]);
 });
 
@@ -143,8 +149,8 @@ test('the phone link secret is read from the address only when it looks like one
   assert.equal(phoneCamSecret(`#phonecam=${SECRET}<x>`), '');
   assert.equal(phoneCamSecret(`?camera=${SECRET}`), '');
   const seen = [];
-  const fetchImpl = async (url, init) => { seen.push({ url, init }); return { ok: true, json: async () => ({ name: 'Dock', whip: '/live-publish/src3/whip' }) }; };
-  assert.deepEqual(await phoneCameraApi.info(SECRET, { fetchImpl }), { name: 'Dock', whip: '/live-publish/src3/whip' });
+  const fetchImpl = async (url, init) => { seen.push({ url, init }); return { ok: true, json: async () => ({ name: 'Dock', whip: '/live-publish/src3c3c3c3c000040008000000000000003/whip' }) }; };
+  assert.deepEqual(await phoneCameraApi.info(SECRET, { fetchImpl }), { name: 'Dock', whip: '/live-publish/src3c3c3c3c000040008000000000000003/whip' });
   assert.equal(seen[0].url, '/api/training-data/v1/phone-camera/');
   assert.equal(seen[0].init.headers.Authorization, `Bearer ${SECRET}`);
   assert.equal(seen[0].init.credentials, 'omit');
@@ -283,32 +289,32 @@ test('the page knows whether the phone has a microphone without asking, and asks
 });
 
 test("the phone's sound goes only to its camera's own sound path, never to the video's, and alone", async () => {
-  assert.equal(soundWhipUrlOk('/live-publish/src12a/whip'), true);
-  for (const bad of ['/live-publish/src12/whip', '/live-publish/src12b/whip', '/live-publish/src0a/whip',
-    'https://evil.example/live-publish/src12a/whip', '']) assert.equal(soundWhipUrlOk(bad), false, bad);
-  assert.equal(whipUrlOk('/live-publish/src12a/whip'), false);          // the video never goes to the sound path
-  assert.equal(sessionUrlOf(`/src12a/whip/${SESSION}`, '/live-publish/src12a/whip'), `/live-publish/src12a/whip/${SESSION}`);
-  assert.equal(sessionUrlOf(`/src12/whip/${SESSION}`, '/live-publish/src12a/whip'), '');      // the video's session
-  const f = fakes({ location: `/live-publish/src12a/whip/${SESSION}`, answer: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n' });
+  assert.equal(soundWhipUrlOk('/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip'), true);
+  for (const bad of ['/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7cb/whip', '/live-publish/src0a/whip', '/live-publish/src12a/whip',
+    'https://evil.example/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip', '']) assert.equal(soundWhipUrlOk(bad), false, bad);
+  assert.equal(whipUrlOk('/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip'), false);          // the video never goes to the sound path
+  assert.equal(sessionUrlOf(`/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip/${SESSION}`, '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip'), `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip/${SESSION}`);
+  assert.equal(sessionUrlOf(`/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip/${SESSION}`, '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip'), '');      // the video's session
+  const f = fakes({ location: `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip/${SESSION}`, answer: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n' });
   const audio = { kind: 'audio' };
   const stream = { getAudioTracks: () => [audio], getVideoTracks: () => [f.track] };
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12/whip', secret: SECRET, stream, sound: true, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender }),
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7c/whip', secret: SECRET, stream, sound: true, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender }),
     e => e instanceof PublishError && e.code === 'refused');
-  const made = await publish({ whipUrl: '/live-publish/src12a/whip', secret: SECRET, stream, sound: true, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender });
+  const made = await publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip', secret: SECRET, stream, sound: true, fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender });
   const [pc] = f.pcs;
   assert.equal(pc.track, audio);                                          // the microphone alone, no video
   assert.equal(pc.codecs, undefined);                                    // no video codec chosen for sound
   assert.equal((made.codec || '').toLowerCase(), 'opus');
-  assert.equal(made.sessionUrl, `/live-publish/src12a/whip/${SESSION}`);
-  await assert.rejects(publish({ whipUrl: '/live-publish/src12a/whip', secret: SECRET, stream: { getAudioTracks: () => [] }, sound: true,
+  assert.equal(made.sessionUrl, `/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip/${SESSION}`);
+  await assert.rejects(publish({ whipUrl: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip', secret: SECRET, stream: { getAudioTracks: () => [] }, sound: true,
     fetchImpl: f.fetchImpl, PeerConnection: f.PC, Sender: f.Sender }), e => e.code === 'camera');
 });
 
 test('the phone says whether it has a microphone, with its link as Bearer', async () => {
   const seen = [];
-  globalThis.fetch = async (url, init) => { seen.push({ url, init }); return new Response(JSON.stringify({ has_sound: true, sound_whip: '/live-publish/src12a/whip' }), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  globalThis.fetch = async (url, init) => { seen.push({ url, init }); return new Response(JSON.stringify({ has_sound: true, sound_whip: '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip' }), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
   const answer = await phoneCameraApi.sound(SECRET, true);
-  assert.equal(answer.sound_whip, '/live-publish/src12a/whip');
+  assert.equal(answer.sound_whip, '/live-publish/src0f1e2d3c4b5a49878a1b2c3d4e5f6a7ca/whip');
   assert.ok(seen[0].url.endsWith('/phone-camera/sound/'));
   assert.equal(seen[0].init.method, 'POST');
   assert.equal(JSON.parse(seen[0].init.body).microphone, true);

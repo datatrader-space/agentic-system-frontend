@@ -2,6 +2,7 @@
 // replies, the server's requests answered, and a closed socket failing what still waits.
 import { describe, it, expect, vi } from 'vitest'
 import { LspConnection, lspSocketUrl } from './lspClient'
+const REPO = '00000000-0000-4000-8000-000000000004'
 
 class FakeSocket {
   constructor(url) { this.url = url; this.sent = []; FakeSocket.last = this }
@@ -13,7 +14,7 @@ class FakeSocket {
 function open() {
   const statuses = []
   const notes = []
-  const c = new LspConnection({ url: 'ws://x/ws/lets-code/4/lsp/typescript/', WebSocketImpl: FakeSocket,
+  const c = new LspConnection({ url: `ws://x/ws/lets-code/${REPO}/lsp/typescript/`, WebSocketImpl: FakeSocket,
     onStatus: (s) => statuses.push(s.state), onNotification: (m, p) => notes.push([m, p]),
     onRequest: (m) => (m === 'workspace/configuration' ? [{ a: 1 }] : null) }).open()
   return { c, s: FakeSocket.last, statuses, notes }
@@ -21,8 +22,8 @@ function open() {
 
 describe('lspSocketUrl', () => {
   it("is AADML's own address for the project and the language", () => {
-    expect(lspSocketUrl(4, 'python', { protocol: 'https:', host: 'aadml.com' }, {}))
-      .toBe('wss://aadml.com/ws/lets-code/4/lsp/python/')
+    expect(lspSocketUrl(REPO, 'python', { protocol: 'https:', host: 'aadml.com' }, {}))
+      .toBe(`wss://aadml.com/ws/lets-code/${REPO}/lsp/python/`)
   })
 })
 

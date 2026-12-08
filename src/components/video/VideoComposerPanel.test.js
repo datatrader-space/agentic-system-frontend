@@ -9,22 +9,30 @@ vi.mock('../../composables/useNotify', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 // One chat store for the file, so a test can give the agent an image model (Image mode, D14).
-const chatMock = vi.hoisted(() => ({ selectedAgentId: 5, conversationId: null, currentAgent: null, isBusy: false }))
+const AGENT = vi.hoisted(() => '00000000-0000-4000-8000-000000000005')
+const chatMock = vi.hoisted(() => ({ selectedAgentId: AGENT, conversationId: null, currentAgent: null, isBusy: false }))
 vi.mock('../../stores/useChatStore', () => ({ useChatStore: () => chatMock }))
 
 import api from '../../services/api'
 import VideoComposerPanel from './VideoComposerPanel.vue'
 import { useVideoStore } from '../../stores/useVideoStore'
+const KLING = '00000000-0000-4000-8000-000000000007'
+const SEEDANCE = '00000000-0000-4000-8000-000000000009'
+const VEO = '00000000-0000-4000-8000-000000000011'
+const AGENT_IMAGE_MODEL = '00000000-0000-4000-8000-000000000003'
+const AGENT_VIDEO_MODEL = '00000000-0000-4000-8000-000000000004'
+const NANO_MODEL = '00000000-0000-4000-8000-000000000021'
+const GPT_MODEL = '00000000-0000-4000-8000-000000000022'
 
 // A model that renders from text and an opening shot only (no references, no closing shot, no video edits).
 const ROUTE = {
-  route_id: 7, model_id: 'kwaivgi/kling-v3.0-pro', name: 'Kling Pro', via: 'openrouter', state: 'active',
-  connections: [{ route_id: 7 }], offered: ['text_to_video', 'image_to_video'],
+  route_id: KLING, model_id: 'kwaivgi/kling-v3.0-pro', name: 'Kling Pro', via: 'openrouter', state: 'active',
+  connections: [{ route_id: KLING }], offered: ['text_to_video', 'image_to_video'],
   outputs: { durations: [5, 10], resolutions: ['720p'], aspect_ratios: ['16:9', '9:16'], audio: false },
 }
 // A model that also takes references, start + end frames and edits uploaded video.
 const FULL = {
-  ...ROUTE, route_id: 9, model_id: 'bytedance/seedance-2.0', name: 'Seedance 2.0', connections: [{ route_id: 9 }],
+  ...ROUTE, route_id: SEEDANCE, model_id: 'bytedance/seedance-2.0', name: 'Seedance 2.0', connections: [{ route_id: SEEDANCE }],
   offered: ['text_to_video', 'image_to_video', 'first_last_frame', 'reference_to_video', 'edit_uploaded'],
 }
 
@@ -41,7 +49,7 @@ describe('VideoComposerPanel', () => {
     useVideoStore().studioMode = 'manual'      // these tests cover Manual mode (D15)
     vi.clearAllMocks()
     Object.assign(chatMock, { currentAgent: null, ensureConversation: vi.fn(), sendMessage: vi.fn() })
-    api.get.mockResolvedValue({ data: { routes: [ROUTE, FULL], default_route_id: 7 } })
+    api.get.mockResolvedValue({ data: { routes: [ROUTE, FULL], default_route_id: KLING } })
   })
 
   it('shows Story video beside Quick clip, and switches between them', async () => {
@@ -52,7 +60,7 @@ describe('VideoComposerPanel', () => {
   })
 
   it('shows Edit footage as a goal but blocks an estimate when no available model can edit', async () => {
-    api.get.mockResolvedValue({data:{routes:[ROUTE],default_route_id:7}})
+    api.get.mockResolvedValue({data:{routes:[ROUTE],default_route_id:KLING}})
     const w=await mounted()
     await w.get('[data-test="video-task-edit"]').trigger('click')
     expect(useVideoStore().task).toBe('edit')
@@ -99,7 +107,7 @@ describe('VideoComposerPanel', () => {
   it('picking a model that can do more shows its features', async () => {
     const w = await mounted()
     const video = useVideoStore()
-    video.pickRoute('9')
+    video.pickRoute(SEEDANCE)
     await w.vm.$nextTick()
     expect(w.find('[data-test="video-task-edit"]').exists()).toBe(true)
     expect(w.get('[data-test="video-add-note"]').text()).toContain('references and opening and closing shots')
@@ -113,11 +121,11 @@ describe('VideoComposerPanel', () => {
   it('switching model changes the choices to what the new model offers', async () => {
     const w = await mounted()
     const video = useVideoStore()
-    const WIDE = { ...FULL, route_id: 11, model_id: 'google/veo-3.1', name: 'Veo 3.1', connections: [{ route_id: 11 }],
+    const WIDE = { ...FULL, route_id: VEO, model_id: 'google/veo-3.1', name: 'Veo 3.1', connections: [{ route_id: VEO }],
                    outputs: { durations: [4, 6, 8], resolutions: ['1080p', '720p', '4K'], aspect_ratios: ['16:9', '9:16'], audio: true } }
     video.routes = [ROUTE, FULL, WIDE]
     video.settings.duration = 8                                          // not on Kling, on Veo: no switch plan needed
-    video.pickRoute('11')
+    video.pickRoute(VEO)
     if (video.pendingSwitch) video.applySwitch()
     await w.vm.$nextTick()
     await w.get('[data-test="video-resolution"]').trigger('click')
@@ -166,21 +174,21 @@ describe('VideoComposerPanel', () => {
     expect(w.find('[data-test="video-estimate"]').attributes('disabled')).toBeDefined()
     const pick = vi.spyOn(video, 'pickRoute')
     await flagged.get('[data-test="video-ref-switch"]').trigger('click')
-    expect(pick).toHaveBeenCalledWith('9')
+    expect(pick).toHaveBeenCalledWith(SEEDANCE)
   })
 
   it('Edit footage on a model that cannot edit proposes one that can, and waits for the user', async () => {
     const w = await mounted()
     const video = useVideoStore()
-    expect(String(video.routeId || video.defaultRouteId)).toBe('7')        // Kling: no edits
+    expect(String(video.routeId || video.defaultRouteId)).toBe(KLING)        // Kling: no edits
     await w.get('[data-test="video-task-edit"]').trigger('click')
     expect(video.task).toBe('edit')
     const plan = w.find('[data-test="video-switch-plan"]')
     if (plan.exists()) {
       expect(plan.text()).toContain('Seedance 2.0')                          // proposed, not applied
-      expect(String(video.routeId || video.defaultRouteId)).toBe('7')
+      expect(String(video.routeId || video.defaultRouteId)).toBe(KLING)
     } else {
-      expect(String(video.routeId)).toBe('9')                                // nothing to change: switched
+      expect(String(video.routeId)).toBe(SEEDANCE)                                // nothing to change: switched
     }
   })
 
@@ -188,10 +196,10 @@ describe('VideoComposerPanel', () => {
     // Owner review 2026-10-19: never switched behind the user — the plan is shown, nothing moves until applied.
     const w = await mounted()
     const video = useVideoStore()
-    video.pickRoute('9')
+    video.pickRoute(SEEDANCE)
     await w.vm.$nextTick()
     video.setTask('edit')
-    video.pickRoute('7')
+    video.pickRoute(KLING)
     await w.vm.$nextTick()
     expect(video.task).toBe('edit')
     const plan = w.find('[data-test="video-switch-plan"]')
@@ -200,12 +208,12 @@ describe('VideoComposerPanel', () => {
     expect(w.find('[data-test="video-estimate"]').attributes('disabled')).toBeDefined()
     await w.find('[data-test="video-switch-keep"]').trigger('click')
     expect(video.task).toBe('edit')
-    expect(String(video.routeId)).toBe('9')
-    video.pickRoute('7')
+    expect(String(video.routeId)).toBe(SEEDANCE)
+    video.pickRoute(KLING)
     await w.vm.$nextTick()
     await w.find('[data-test="video-switch-apply"]').trigger('click')
     expect(video.task).toBe('quick')
-    expect(String(video.routeId)).toBe('7')
+    expect(String(video.routeId)).toBe(KLING)
   })
 
   it('a reference the model cannot use stays on screen, flagged', async () => {
@@ -230,7 +238,7 @@ describe('studio project preparation', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useVideoStore().studioMode = 'manual'      // these tests cover Manual mode (D15)
-    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: 7 } })
+    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: KLING } })
   })
   it('does not request a render estimate if the project could not be created', async () => {
     const video = useVideoStore()
@@ -260,9 +268,9 @@ describe('studio project preparation', () => {
 
 // Image mode (VIDEO_STUDIO_AGENT_FLOW_PLAN.md D14): an Image / Video switch above the box; Image shows the image model,
 // only the shapes it makes and how many, and "Create image" sends the request to the agent.
-const NANO = { model_id: 21, model: 'google/gemini-2.5-flash-image', name: 'Gemini 2.5 Flash Image', maker: 'Google',
+const NANO = { model_id: NANO_MODEL, model: 'google/gemini-2.5-flash-image', name: 'Gemini 2.5 Flash Image', maker: 'Google',
                shapes: ['1:1', '2:3', '3:2', '9:16', '16:9'], max_references: 4, price_per_image: 0.039, platform: true, own_key: false }
-const GPT = { model_id: 22, model: 'gpt-image-1', name: 'GPT Image 1', maker: 'OpenAI', shapes: ['1:1', '2:3', '3:2'],
+const GPT = { model_id: GPT_MODEL, model: 'gpt-image-1', name: 'GPT Image 1', maker: 'OpenAI', shapes: ['1:1', '2:3', '3:2'],
               max_references: 0, price_per_image: null, platform: false, own_key: true }
 
 describe('VideoComposerPanel image mode', () => {
@@ -270,14 +278,14 @@ describe('VideoComposerPanel image mode', () => {
     setActivePinia(createPinia())
     useVideoStore().studioMode = 'manual'      // these tests cover Manual mode (D15)
     vi.clearAllMocks()
-    Object.assign(chatMock, { currentAgent: { id: 5, image_model: 3, video_model: 4 },
+    Object.assign(chatMock, { currentAgent: { id: AGENT, image_model: AGENT_IMAGE_MODEL, video_model: AGENT_VIDEO_MODEL },
                               ensureConversation: vi.fn().mockResolvedValue('c1'), sendMessage: vi.fn().mockResolvedValue(true) })
     api.get.mockImplementation((url) => Promise.resolve({ data: String(url).includes('image-capabilities')
-      ? { models: [NANO, GPT], default_model_id: 21 } : { routes: [ROUTE, FULL], default_route_id: 7 } }))
+      ? { models: [NANO, GPT], default_model_id: NANO_MODEL } : { routes: [ROUTE, FULL], default_route_id: KLING } }))
   })
 
   it('Image is not offered while the agent has no image model', async () => {
-    chatMock.currentAgent = { id: 5, image_model: null, video_model: 4 }
+    chatMock.currentAgent = { id: AGENT, image_model: null, video_model: AGENT_VIDEO_MODEL }
     const w = await mounted()
     // Video is the only thing to make: shown as a fact, not a list of one.
     expect(w.get('[data-test="studio-kind"]').element.tagName).toBe('SPAN')
@@ -315,13 +323,13 @@ describe('VideoComposerPanel image mode', () => {
     const video = useVideoStore()
     video.setKind('image')
     video.image.aspect_ratio = '16:9'
-    video.pickImageModel('22')
+    video.pickImageModel(GPT_MODEL)
     await w.vm.$nextTick()
     expect(video.image.modelId).toBe('')                                           // not applied yet
     expect(w.get('[data-test="video-switch-plan"]').text()).toContain('Shape: 16:9 to 1:1')
     expect(w.get('[data-test="image-create"]').attributes('disabled')).toBeDefined()
     await w.get('[data-test="video-switch-apply"]').trigger('click')
-    expect(video.image.modelId).toBe('22')
+    expect(video.image.modelId).toBe(GPT_MODEL)
     expect(video.image.aspect_ratio).toBe('1:1')
   })
 
@@ -333,13 +341,13 @@ describe('VideoComposerPanel image mode', () => {
     await w.vm.$nextTick()
     expect(w.get('[data-test="video-ref-unusable"]').text()).toContain('uses images only')
     video.refs = []
-    video.image.modelId = '22'
+    video.image.modelId = GPT_MODEL
     video.addRef(new File(['x'], 'candle.png', { type: 'image/png' }))
     await w.vm.$nextTick()
     const chip = w.get('[data-test="video-ref-unusable"]')
     expect(chip.text()).toContain('makes images from words only')
     await chip.get('[data-test="video-ref-switch"]').trigger('click')
-    expect(video.image.modelId).toBe('21')
+    expect(video.image.modelId).toBe(NANO_MODEL)
   })
 
   it('Create image makes the image job itself with the person’s settings (Manual, no agent turn)', async () => {
@@ -348,7 +356,7 @@ describe('VideoComposerPanel image mode', () => {
     const video = useVideoStore()
     const direct = vi.spyOn(video, 'requestImageDirect').mockResolvedValue({ job_id: 'j1', state: 'awaiting_authorization' })
     video.setKind('image')
-    Object.assign(video.image, { modelId: '21', aspect_ratio: '9:16', n: 2 })
+    Object.assign(video.image, { modelId: NANO_MODEL, aspect_ratio: '9:16', n: 2 })
     await w.vm.$nextTick()
     await w.get('[data-test="image-create"]').trigger('click')
     await new Promise((r) => setTimeout(r, 0))
@@ -365,9 +373,9 @@ describe('the box empties once a request is sent', () => {
     setActivePinia(createPinia())
     useVideoStore().studioMode = 'manual'      // these tests cover Manual mode (D15)
     vi.clearAllMocks()
-    Object.assign(chatMock, { currentAgent: { id: 5, image_model: 3, video_model: 4 },
+    Object.assign(chatMock, { currentAgent: { id: AGENT, image_model: AGENT_IMAGE_MODEL, video_model: AGENT_VIDEO_MODEL },
                               ensureConversation: vi.fn().mockResolvedValue('c1'), sendMessage: vi.fn().mockResolvedValue(true) })
-    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: 7, models: [NANO], default_model_id: 21 } })
+    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: KLING, models: [NANO], default_model_id: NANO_MODEL } })
   })
   it('even when the create screen is gone before it hears "done"', async () => {
     const video = useVideoStore()
@@ -386,8 +394,8 @@ describe('VideoComposerPanel agent mode', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    Object.assign(chatMock, { currentAgent: { id: 5, image_model: 3, video_model: 4 }, ensureConversation: vi.fn(), sendMessage: vi.fn() })
-    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: 7, models: [NANO], default_model_id: 21 } })
+    Object.assign(chatMock, { currentAgent: { id: AGENT, image_model: AGENT_IMAGE_MODEL, video_model: AGENT_VIDEO_MODEL }, ensureConversation: vi.fn(), sendMessage: vi.fn() })
+    api.get.mockResolvedValue({ data: { routes: [ROUTE], default_route_id: KLING, models: [NANO], default_model_id: NANO_MODEL } })
   })
 
   it('is a plain chat box: no Image / Video, no tasks, no settings and no estimate button', async () => {
@@ -440,7 +448,7 @@ describe('Edit footage needs its video', () => {
     useVideoStore().studioMode = 'manual'
     vi.clearAllMocks()
     Object.assign(chatMock, { currentAgent: null, ensureConversation: vi.fn().mockResolvedValue('c1'), sendMessage: vi.fn() })
-    api.get.mockResolvedValue({ data: { routes: [FULL], default_route_id: 9 } })
+    api.get.mockResolvedValue({ data: { routes: [FULL], default_route_id: SEEDANCE } })
   })
 
   it('disables the estimate and says "Add the video to edit first" until a video to edit is added', async () => {

@@ -14,11 +14,12 @@ vi.mock('vue-router', () => ({ useRoute: () => routeBox.route, useRouter: () => 
 
 import IntegrationsPage from './IntegrationsPage.vue'
 
+const CONNECTION = '00000000-0000-4000-8000-000000000001'
 const AgentIntegrationsList = { name: 'AgentIntegrationsList', template: '<div class="agents-stub" />' }
 const open = async (query = {}, props = {}) => {
   routeBox.route = reactive({ query })
   api.getAadmlMcpInfo.mockResolvedValue({ data: { enabled: true, url: 'https://aadml.com/api/mcp/v1' } })
-  api.getAadmlMcpConnections.mockResolvedValue({ data: { connections: [{ id: 1, is_active: true, client_name: 'Claude' }] } })
+  api.getAadmlMcpConnections.mockResolvedValue({ data: { connections: [{ id: CONNECTION, is_active: true, client_name: 'Claude' }] } })
   const w = mount(IntegrationsPage, { props, global: { stubs: { AgentIntegrationsList } } })
   await flushPromises()
   return w
@@ -70,11 +71,11 @@ describe('IntegrationsPage inside settings', () => {
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, confirmText: 'Disconnect' }))
     expect(api.revokeAadmlMcpConnection).not.toHaveBeenCalled()
-    api.revokeAadmlMcpConnection.mockResolvedValueOnce({ data: { connection: { id: 1, client_name: 'Claude', is_active: false } } })
+    api.revokeAadmlMcpConnection.mockResolvedValueOnce({ data: { connection: { id: CONNECTION, client_name: 'Claude', is_active: false } } })
     confirm.mockResolvedValueOnce(true)
     await w.get('.compact-disconnect').trigger('click')
     await flushPromises()
-    expect(api.revokeAadmlMcpConnection).toHaveBeenCalledWith(1)
+    expect(api.revokeAadmlMcpConnection).toHaveBeenCalledWith(CONNECTION)
     expect(w.find('.compact-disconnect').exists()).toBe(false)
     w.unmount()
   })

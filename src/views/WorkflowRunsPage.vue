@@ -19,6 +19,7 @@ import { useConfirm } from '../composables/useConfirm'
 import { useRequestScope, isAbortError } from '../composables/useRequestScope'
 import LoadError from '../components/common/LoadError.vue'
 import StudioJobList from '../components/studio/StudioJobList.vue'
+import { isPublicId } from '../utils/publicId'
 
 const notify = useNotify()
 const confirm = useConfirm()
@@ -211,9 +212,10 @@ async function replay(reuseInput) {
 // opens it on load. A run that is not on the first page is opened by its id; its timeline brings its status.
 const route = useRoute()
 function openFromQuery() {
-  const id = Number(route?.query?.run)
-  if (!Number.isInteger(id) || id <= 0 || selected.value?.id === id) return
-  openRun(runs.value.find((r) => r.id === id) || { id, workflow_name: `Run #${id}` })
+  const id = String(route?.query?.run ?? '')     // the run's UUID (ADM-1452); a number names no run
+  if (!isPublicId(id) || String(selected.value?.id ?? '') === id) return
+  openRun(runs.value.find((r) => String(r.id) === id) || { id, workflow_name: 'Workflow run' })
+
 }
 onMounted(async () => {
   await load()

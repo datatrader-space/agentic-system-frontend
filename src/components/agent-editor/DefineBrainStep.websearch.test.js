@@ -30,6 +30,8 @@ vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('vue-router', () => ({ RouterLink: { template: '<a><slot/></a>' } }))
 
 import DefineBrainStep from './DefineBrainStep.vue'
+const AGENT = '00000000-0000-4000-8000-000000003316'
+const MODEL_10 = '00000000-0000-4000-8000-000000000010'
 
 const stubs = {
   ModelPicker: { template: '<div class="model-picker-stub" />' },
@@ -38,7 +40,7 @@ const stubs = {
 
 async function mountExpanded({ config = {}, editable = true, agent = {} } = {}) {
   api.getAgentWebIntelligence.mockResolvedValue({ data: { config, effective: {}, editable } })
-  const a = { id: 3316, ...agent }
+  const a = { id: AGENT, ...agent }
   const w = mount(DefineBrainStep, { props: { agent: a }, global: { stubs } })
   await flushPromises()
   await w.find('.model-card .edit-btn').trigger('click')
@@ -53,7 +55,7 @@ const select = (w) => row(w).find('select')
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.get.mockImplementation(() => Promise.resolve({ data: [{ id: 10, name: 'gpt', model_id: 'gpt', metadata: {} }] }))
+  api.get.mockImplementation(() => Promise.resolve({ data: [{ id: MODEL_10, name: 'gpt', model_id: 'gpt', metadata: {} }] }))
   api.getWebSearchModels.mockResolvedValue({ data: { models: SEARCH_MODELS } })
   api.updateAgentWebIntelligence.mockResolvedValue({ data: { config: {}, effective: {}, editable: true } })
 })
@@ -98,7 +100,7 @@ describe('DefineBrainStep — web search model', () => {
     const w = await mountExpanded()
     await select(w).setValue('openai::gpt-5.1')
     await flushPromises()
-    expect(api.updateAgentWebIntelligence).toHaveBeenCalledWith(3316, {
+    expect(api.updateAgentWebIntelligence).toHaveBeenCalledWith(AGENT, {
       search_model: { provider: 'openai', model_id: 'gpt-5.1' },
     })
   })
@@ -107,7 +109,7 @@ describe('DefineBrainStep — web search model', () => {
     const w = await mountExpanded({ config: { search_model: { provider: 'openai', model_id: 'gpt-5.1' } } })
     await row(w).find('button').trigger('click')
     await flushPromises()
-    expect(api.updateAgentWebIntelligence).toHaveBeenCalledWith(3316, { search_model: null })
+    expect(api.updateAgentWebIntelligence).toHaveBeenCalledWith(AGENT, { search_model: null })
     expect(select(w).element.value).toBe('')
   })
 

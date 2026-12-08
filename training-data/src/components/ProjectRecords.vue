@@ -80,7 +80,7 @@ function askDelete(ids) {
   if (refusal) { error.value = refusal; return; }
   targets.value = [...ids]; reason.value = ''; deleteError.value = '';
 }
-const nameOf = id => { const r = rows.value.find(x => x.id === id); return r ? `The record received ${when(r.received_at)}` : `Record ${id}`; };
+const nameOf = id => { const r = rows.value.find(x => x.id === id); return r ? `The record received ${when(r.received_at)}` : 'A record'; };
 async function confirmDelete() {
   if (!reason.value.trim()) { deleteError.value = 'Give the reason for the deletion (for example: the customer asked for it).'; return; }
   deleting.value = true; deleteError.value = '';
@@ -205,7 +205,7 @@ const deleteTitle = computed(() => (targets.value.length === 1 ? 'Delete this re
           </template>
           <template v-if="detail.examples?.length">
             <h3>Examples made from it <UiBadge>{{ detail.examples.length }}</UiBadge></h3>
-            <ul class="records-examples"><li v-for="x in detail.examples" :key="x.id"><strong>Example {{ x.id }}</strong> <UiBadge :tone="x.state === 'approved' ? 'green' : x.state === 'flagged' ? 'purple' : 'neutral'">{{ STATE_LABEL[x.state] || x.state }}</UiBadge><small>{{ [KIND_LABEL[x.kind] || x.kind, SPLIT_LABEL[x.split] || x.split].filter(Boolean).join(', ') }}</small><p>{{ x.preview || '(no text)' }}</p></li></ul>
+            <ul class="records-examples"><li v-for="(x, i) in detail.examples" :key="x.id"><strong>Example {{ i + 1 }}</strong> <UiBadge :tone="x.state === 'approved' ? 'green' : x.state === 'flagged' ? 'purple' : 'neutral'">{{ STATE_LABEL[x.state] || x.state }}</UiBadge><small>{{ [KIND_LABEL[x.kind] || x.kind, SPLIT_LABEL[x.split] || x.split].filter(Boolean).join(', ') }}</small><p>{{ x.preview || '(no text)' }}</p></li></ul>
           </template>
 
           <h3>Payload</h3>

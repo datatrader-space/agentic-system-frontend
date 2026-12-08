@@ -6,8 +6,12 @@ import AdminModelDefaults from './AdminModelDefaults.vue'
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('../../services/api', () => ({ default: api }))
 
-const luna = { id: 1, name: 'GPT-6 Luna', model_id: 'openai/gpt-6-luna', provider_name: 'Platform OpenRouter', pricing_input: '0.000001', pricing_output: '0.000004' }
-const gemini = { id: 2, name: 'Gemini 2.5 Flash', model_id: 'google/gemini-2.5-flash', provider_name: 'Platform OpenRouter' }
+// A model row is named by its UUID (ADM-1452).
+const LUNA = '00000000-0000-4000-8000-000000000001'
+const GEMINI = '00000000-0000-4000-8000-000000000002'
+const FLASH = '00000000-0000-4000-8000-000000000007'
+const luna = { id: LUNA, name: 'GPT-6 Luna', model_id: 'openai/gpt-6-luna', provider_name: 'Platform OpenRouter', pricing_input: '0.000001', pricing_output: '0.000004' }
+const gemini = { id: GEMINI, name: 'Gemini 2.5 Flash', model_id: 'google/gemini-2.5-flash', provider_name: 'Platform OpenRouter' }
 const payload = (main = luna) => ({ slots: [
   { slot: 'default_model', label: 'Main model', model: main, options: [luna, gemini] },
   { slot: 'video_input_model', label: 'Video input', model: gemini, options: [gemini] },
@@ -19,7 +23,7 @@ const stubs = {
   ModelPicker: {
     props: ['modelValue', 'models', 'placeholder'],
     emits: ['update:modelValue'],
-    template: '<select class="picker" :value="modelValue ?? \'\'" @change="$emit(\'update:modelValue\', $event.target.value ? Number($event.target.value) : null)"><option value="">{{ placeholder }}</option><option v-for="m in models" :key="m.id" :value="m.id">{{ m.name }}</option></select>',
+    template: '<select class="picker" :value="modelValue ?? \'\'" @change="$emit(\'update:modelValue\', $event.target.value || null)"><option value="">{{ placeholder }}</option><option v-for="m in models" :key="m.id" :value="m.id">{{ m.name }}</option></select>',
   },
 }
 
@@ -44,10 +48,10 @@ describe('AdminModelDefaults (PLATFORM_MODEL_DEFAULTS_PLAN.md)', () => {
     api.put.mockResolvedValue({ data: payload(gemini) })
     const w = mount(AdminModelDefaults, { global: { stubs } })
     await flushPromises()
-    await w.get('[data-test="default-default_model"] select').setValue('2')
+    await w.get('[data-test="default-default_model"] select').setValue(GEMINI)
     await w.get('[data-test="defaults-save"]').trigger('click')
     await flushPromises()
-    expect(api.put).toHaveBeenCalledExactlyOnceWith('/admin/platform-model-defaults/', { default_model: 2 })
+    expect(api.put).toHaveBeenCalledExactlyOnceWith('/admin/platform-model-defaults/', { default_model: GEMINI })
     expect(w.text()).toContain('Saved')
   })
 
@@ -55,7 +59,7 @@ describe('AdminModelDefaults (PLATFORM_MODEL_DEFAULTS_PLAN.md)', () => {
     api.put.mockRejectedValue({ response: { data: { error: { message: 'Some defaults were not saved.', fields: { default_model: 'openai/x cannot do the Main model job.' } } } } })
     const w = mount(AdminModelDefaults, { global: { stubs } })
     await flushPromises()
-    await w.get('[data-test="default-default_model"] select').setValue('2')
+    await w.get('[data-test="default-default_model"] select').setValue(GEMINI)
     await w.get('[data-test="defaults-save"]').trigger('click')
     await flushPromises()
     expect(w.get('[data-test="default-default_model"]').text()).toContain('cannot do the Main model job')
@@ -71,10 +75,10 @@ describe('the Fast model slot (AGENT_ENGINE_CAPABILITIES_PLAN.md section 9, D5)'
     const fast = w.get('[data-test="default-fast_model"]')
     expect(fast.text()).toContain('Fast model')
     expect(fast.text()).toContain('Small steps: summaries, notes, Explore subagents.')
-    await fast.get('select').setValue('2')
+    await fast.get('select').setValue(GEMINI)
     await w.get('[data-test="defaults-save"]').trigger('click')
     await flushPromises()
-    expect(api.put).toHaveBeenCalledExactlyOnceWith('/admin/platform-model-defaults/', { fast_model: 2 })
+    expect(api.put).toHaveBeenCalledExactlyOnceWith('/admin/platform-model-defaults/', { fast_model: GEMINI })
   })
 
   it('is still named when the server sends no label for it', async () => {
@@ -86,7 +90,7 @@ describe('the Fast model slot (AGENT_ENGINE_CAPABILITIES_PLAN.md section 9, D5)'
 })
 
 describe('AdminModelDefaults: the voice replies are spoken in (VOICE_NOTES_PLAN.md)', () => {
-  const flash = { id: 7, name: 'Eleven Flash v2.5', model_id: 'eleven_flash_v2_5', provider_name: 'Eleven Lab' }
+  const flash = { id: FLASH, name: 'Eleven Flash v2.5', model_id: 'eleven_flash_v2_5', provider_name: 'Eleven Lab' }
   const withAudio = (voice = null) => ({ audio_voice: voice, slots: [
     { slot: 'default_model', label: 'Main model', model: luna, options: [luna] },
     { slot: 'audio_model', label: 'Audio generation', model: flash, options: [flash] },

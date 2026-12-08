@@ -15,6 +15,13 @@ import CreativeMarketing from './CreativeMarketing.vue'
 import MaskCanvas from './MaskCanvas.vue'
 import MediaSlot from './MediaSlot.vue'
 import MediaRoutePicker from './MediaRoutePicker.vue'
+const ROUTE_7 = '00000000-0000-4000-8000-000000000007'
+const ROUTE_8 = '00000000-0000-4000-8000-000000000008'
+const ROUTE_9 = '00000000-0000-4000-8000-000000000009'
+const ROUTE_21 = '00000000-0000-4000-8000-000000000021'
+const ROUTE_31 = '00000000-0000-4000-8000-000000000031'
+const ROUTE_70 = '00000000-0000-4000-8000-000000000070'
+const ROUTE_76 = '00000000-0000-4000-8000-000000000076'
 const chat = vi.hoisted(() => ({ value: null }))
 const video = vi.hoisted(() => ({ value: null }))
 vi.mock('../../stores/useChatStore', () => ({ useChatStore: () => chat.value }))
@@ -32,7 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   chat.value = reactive({ conversationId: 'c1', ensureConversation: vi.fn(async () => 'c1') })
   video.value = reactive({ loadIngredientSchema: async () => null, project: null })
-  api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 7, name: 'Proven', ready: true, provider: 'elevenlabs', model: 'm' }, { route_id: 8, name: 'Unproven', ready: false, provider: 'x', model: 'n' }] } })
+  api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_7, name: 'Proven', ready: true, provider: 'elevenlabs', model: 'm' }, { route_id: ROUTE_8, name: 'Unproven', ready: false, provider: 'x', model: 'n' }] } })
   api.getMediaVoices.mockResolvedValue({ data: { listed: true, voices: [{ voice_id: 'v1', name: 'Ava' }], next_page_token: '' } })
   api.prepareMediaJob.mockResolvedValue({ data: job })
   api.recordLikenessConsent.mockResolvedValue({ data: {} })
@@ -41,13 +48,13 @@ beforeEach(() => {
 describe('Voice & audio', () => {
   it('sends a speech job with the full script and the chosen voice, and leaves Generate to its card', async () => {
     const w = mountIt(CreativeAudio); await flushPromises()
-    expect(w.get('[data-test="media-route"]').element.value).toBe('7')
-    expect(w.find('option[value="8"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="media-route"]').element.value).toBe(ROUTE_7)
+    expect(w.find(`option[value="${ROUTE_8}"]`).attributes('disabled')).toBeDefined()
     const script = 'A long script. '.repeat(500)
     await w.get('[data-test="audio-script"]').setValue(script)
     await w.get('input[type="radio"][value="v1"]').setValue(true)
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'speech', route_id: '7', request: { prompt: script, voice_id: 'v1' }, references: [], conversation_id: 'c1' })
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'speech', route_id: ROUTE_7, request: { prompt: script, voice_id: 'v1' }, references: [], conversation_id: 'c1' })
     expect(w.emitted('job')).toEqual([[job]]); neverStarted(); w.unmount()
   })
   it('sends the page with the job, so the chat is named after the page (Manual sends no chat message)', async () => {
@@ -76,7 +83,7 @@ describe('Voice & audio', () => {
     expect(api.recordLikenessConsent).toHaveBeenCalledExactlyOnceWith({ attachment_id: 'a1', subject_name: 'Sam', basis: 'self' })
     expect(api.prepareMediaJob).toHaveBeenCalledTimes(2)
     expect(api.prepareMediaJob.mock.calls[1]).toEqual(api.prepareMediaJob.mock.calls[0])
-    expect(api.prepareMediaJob.mock.calls[0][0]).toEqual({ operation: 'voice_change', route_id: '7', request: { voice_id: 'v1', remove_background_noise: false }, references: [{ attachment_id: 'a1', role: 'audio' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob.mock.calls[0][0]).toEqual({ operation: 'voice_change', route_id: ROUTE_7, request: { voice_id: 'v1', remove_background_noise: false }, references: [{ attachment_id: 'a1', role: 'audio' }], conversation_id: 'c1' })
     expect(w.emitted('job')).toEqual([[job]]); neverStarted(); w.unmount()
   })
   it('sends nothing more when the consent step is cancelled', async () => {
@@ -131,7 +138,7 @@ describe('Image edit', () => {
     setSlot(w, 'Image to edit', [file('img', 'image')]); await flushPromises()
     await w.get('[data-test="edit-prompt"]').setValue('Make the mug blue')
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'edit_image', route_id: '7', request: { prompt: 'Make the mug blue' }, references: [{ attachment_id: 'img', role: 'edit_source' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'edit_image', route_id: ROUTE_7, request: { prompt: 'Make the mug blue' }, references: [{ attachment_id: 'img', role: 'edit_source' }], conversation_id: 'c1' })
     expect(api.uploadConversationFile).not.toHaveBeenCalled(); neverStarted(); w.unmount()
   })
   it('"Edit" on a picture opens with it in "Image to edit" (the store’s edit_source)', async () => {
@@ -150,13 +157,13 @@ describe('Image edit', () => {
     expect(w.findAllComponents(MediaSlot).find(s => s.props('label') === 'Image to edit').props('modelValue')).toEqual([]); w.unmount()
   })
   it('hides the mask painter for a model that edits from the description alone (takes_mask: false)', async () => {
-    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 7, name: 'Nano Banana', ready: true, provider: 'openrouter', model: 'google/gemini-2.5-flash-image', takes_mask: false }] } })
+    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_7, name: 'Nano Banana', ready: true, provider: 'openrouter', model: 'google/gemini-2.5-flash-image', takes_mask: false }] } })
     const w = mountIt(CreativeImageEdit); await flushPromises()
     setSlot(w, 'Image to edit', [file('img', 'image')]); await flushPromises()
     expect(w.find('[data-test="mask-paint"]').exists()).toBe(false)
     expect(w.get('[data-test="no-mask-note"]').text()).toContain('does not take a painted area')
     w.unmount()
-    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: 8, name: 'Ideogram', ready: true, provider: 'ideogram', model: 'V_3', takes_mask: true }] } })
+    api.getMediaRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_8, name: 'Ideogram', ready: true, provider: 'ideogram', model: 'V_3', takes_mask: true }] } })
     const withMask = mountIt(CreativeImageEdit); await flushPromises()
     setSlot(withMask, 'Image to edit', [file('img', 'image')]); await flushPromises()
     expect(withMask.find('[data-test="mask-paint"]').exists()).toBe(true)
@@ -180,8 +187,8 @@ describe('Image edit: click to select an area (ADM-1251)', () => {
     template: '<div data-test="mask-stub" :data-mode="mode" />',
     setup(_, { expose }) { expose(canvasCalls.value); return {} },
   }
-  const FILL = { route_id: 9, name: 'FLUX.1 [pro] Fill', ready: true, provider: 'fal', model: 'fal-ai/flux-pro/v1/fill', takes_mask: true, requires_mask: true, needs: { prompt: true, mask: true } }
-  const SAM = { route_id: 21, name: 'Segment Anything Model 3', ready: true, provider: 'fal', model: 'fal-ai/sam-3/image' }
+  const FILL = { route_id: ROUTE_9, name: 'FLUX.1 [pro] Fill', ready: true, provider: 'fal', model: 'fal-ai/flux-pro/v1/fill', takes_mask: true, requires_mask: true, needs: { prompt: true, mask: true } }
+  const SAM = { route_id: ROUTE_21, name: 'Segment Anything Model 3', ready: true, provider: 'fal', model: 'fal-ai/sam-3/image' }
   let target
   beforeEach(() => {
     canvasCalls.value = { setMask: vi.fn(async () => true), toBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })), invert: vi.fn(), grow: vi.fn(), shrink: vi.fn(), undo: vi.fn(), clear: vi.fn() }
@@ -209,11 +216,11 @@ describe('Image edit: click to select an area (ADM-1251)', () => {
     expect(w.get('[data-test="mask-selection"]').text()).toBe('Selected: 1 point on it, 1 point off it, a box.')
     expect(mask(w).props('points')).toHaveLength(2)
     await new Promise(r => setTimeout(r, 750)); await flushPromises()
-    expect(api.getStudioQuote).toHaveBeenCalledWith(expect.objectContaining({ kind: 'media', operation: 'segment', route_id: 21 }))
+    expect(api.getStudioQuote).toHaveBeenCalledWith(expect.objectContaining({ kind: 'media', operation: 'segment', route_id: ROUTE_21 }))
     expect(w.get('[data-test="mask-price"]').text()).toBe('$0.006')
     api.prepareMediaJob.mockResolvedValueOnce({ data: { job_id: 's1', state: 'awaiting_authorization', quote: { estimate_usd: '0.006' } } })
     await w.get('[data-test="mask-find"]').trigger('click'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'segment', route_id: 21,
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'segment', route_id: ROUTE_21,
       request: { points: [{ x: 0.5, y: 0.4, label: 1 }, { x: 0.9, y: 0.1, label: 0 }], box: { x_min: 0.2, y_min: 0.2, x_max: 0.7, y_max: 0.8 } },
       references: [{ attachment_id: 'pic', role: 'edit_source' }], conversation_id: 'c1' })
     expect(w.get('[data-test="mask-estimate"]').text()).toContain('Finding this area costs $0.006.')
@@ -265,17 +272,17 @@ describe('Image edit: click to select an area (ADM-1251)', () => {
     expect(w.text()).toContain('Select or paint the area to change first.')
     mask(w).vm.$emit('change', true); await flushPromises()
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'edit_image', route_id: '9', request: { prompt: 'A glass of water' },
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'edit_image', route_id: ROUTE_9, request: { prompt: 'A glass of water' },
       references: [{ attachment_id: 'pic', role: 'edit_source' }, { attachment_id: 'mask1', role: 'mask' }], conversation_id: 'c1' })
     neverStarted(); w.unmount()
   })
 
   it('a model that edits only a marked area is offered only where a mask is sent', async () => {
-    api.getMediaRoutes.mockResolvedValue({ data: { routes: [FILL, { route_id: 7, name: 'Nano Banana', ready: true, provider: 'openrouter', model: 'g', takes_mask: false }] } })
+    api.getMediaRoutes.mockResolvedValue({ data: { routes: [FILL, { route_id: ROUTE_7, name: 'Nano Banana', ready: true, provider: 'openrouter', model: 'g', takes_mask: false }] } })
     const plain = mount(MediaRoutePicker, { props: { operation: 'edit_image' }, global: { stubs } }); await flushPromises()
-    expect(plain.findAll('option').map(o => o.element.value)).toEqual(['7'])
+    expect(plain.findAll('option').map(o => o.element.value)).toEqual([ROUTE_7])
     const masked = mount(MediaRoutePicker, { props: { operation: 'edit_image', masked: true }, global: { stubs } }); await flushPromises()
-    expect(masked.findAll('option').map(o => o.element.value)).toEqual(['9', '7'])
+    expect(masked.findAll('option').map(o => o.element.value)).toEqual([ROUTE_9, ROUTE_7])
     plain.unmount(); masked.unmount()
   })
 
@@ -388,11 +395,11 @@ describe('Likeness pages', () => {
     await w.get('[data-test="likeness-script"]').setValue('Welcome to the shop.')
     await w.get('[data-test="likeness-voice"]').setValue('voice-9')
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'avatar', route_id: '7', request: { prompt: 'Welcome to the shop.', voice_id: 'voice-9' }, references: [{ attachment_id: 'face', role: 'subject' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'avatar', route_id: ROUTE_7, request: { prompt: 'Welcome to the shop.', voice_id: 'voice-9' }, references: [{ attachment_id: 'face', role: 'subject' }], conversation_id: 'c1' })
     neverStarted(); w.unmount()
   })
   it("follows the chosen model's needs: motion orientation, a named voice, a lip-sync direction", async () => {
-    const route = needs => ({ data: { routes: [{ route_id: 7, name: 'fal model', ready: true, provider: 'fal', model: 'm', needs }] } })
+    const route = needs => ({ data: { routes: [{ route_id: ROUTE_7, name: 'fal model', ready: true, provider: 'fal', model: 'm', needs }] } })
     api.getMediaRoutes.mockResolvedValueOnce(route({ choices: { character_orientation: ['image', 'video'] } }))
     let w = mountIt(CreativeLikeness, { kind: 'motion' }); await flushPromises()
     setSlot(w, 'Character', [file('who', 'image')]); setSlot(w, 'Clip with the movement', [file('dance', 'video')]); await flushPromises()
@@ -425,26 +432,26 @@ describe('Likeness pages', () => {
     expect(w.get('[data-test="likeness-prepare"]').attributes('disabled')).toBeDefined()     // the direction is needed
     await w.get('[data-test="likeness-direction"]').setValue('Looks at the camera, calm.')
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'avatar', route_id: '7', request: { prompt: 'Looks at the camera, calm.' }, references: [{ attachment_id: 'face', role: 'subject' }, { attachment_id: 'take', role: 'audio' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob).toHaveBeenCalledExactlyOnceWith({ operation: 'avatar', route_id: ROUTE_7, request: { prompt: 'Looks at the camera, calm.' }, references: [{ attachment_id: 'face', role: 'subject' }, { attachment_id: 'take', role: 'audio' }], conversation_id: 'c1' })
     w.unmount()
   })
   it('lip-sync sends the footage and the voice track, and motion transfer the character and the movement', async () => {
     let w = mountIt(CreativeLikeness, { kind: 'lipsync' }); await flushPromises()
     setSlot(w, 'Footage or photo of the person', [file('clip', 'video')]); setSlot(w, 'Voice track', [file('voice', 'audio')]); await flushPromises()
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob.mock.calls[0][0]).toEqual({ operation: 'lipsync', route_id: '7', request: {}, references: [{ attachment_id: 'clip', role: 'edit_source' }, { attachment_id: 'voice', role: 'audio' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob.mock.calls[0][0]).toEqual({ operation: 'lipsync', route_id: ROUTE_7, request: {}, references: [{ attachment_id: 'clip', role: 'edit_source' }, { attachment_id: 'voice', role: 'audio' }], conversation_id: 'c1' })
     w.unmount()
     w = mountIt(CreativeLikeness, { kind: 'motion' }); await flushPromises()
     setSlot(w, 'Character', [file('who', 'image')]); setSlot(w, 'Clip with the movement', [file('dance', 'video')]); await flushPromises()
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareMediaJob.mock.calls[1][0]).toEqual({ operation: 'motion', route_id: '7', request: {}, references: [{ attachment_id: 'who', role: 'subject' }, { attachment_id: 'dance', role: 'motion' }], conversation_id: 'c1' })
+    expect(api.prepareMediaJob.mock.calls[1][0]).toEqual({ operation: 'motion', route_id: ROUTE_7, request: {}, references: [{ attachment_id: 'who', role: 'subject' }, { attachment_id: 'dance', role: 'motion' }], conversation_id: 'c1' })
     neverStarted(); w.unmount()
   })
 })
 
 describe('Swap & restyle', () => {
   it("changes the person's own video on a model that edits footage, within that model's reference limit", async () => {
-    api.getStudioRoutes.mockResolvedValue({ data: { routes: [{ route_id: 31, name: 'Aleph', connection: 'AADML', inputs: { spec: { images: 1, summary: 'Edits your video; up to 1 reference image' } } }] } })
+    api.getStudioRoutes.mockResolvedValue({ data: { routes: [{ route_id: ROUTE_31, name: 'Aleph', connection: 'AADML', inputs: { spec: { images: 1, summary: 'Edits your video; up to 1 reference image' } } }] } })
     api.prepareVideoJob.mockResolvedValue({ data: job })
     const w = mountIt(CreativeSwap); await flushPromises()
     expect(api.getStudioRoutes).toHaveBeenCalledWith('edit_uploaded')
@@ -454,13 +461,13 @@ describe('Swap & restyle', () => {
     setSlot(w, 'Your video', [file('ad', 'video')]); setSlot(w, 'What to put in', [file('bottle', 'image')]); await flushPromises()
     await w.get('[data-test="swap-prompt"]').setValue('Replace the red bottle with this one')
     await w.get('form').trigger('submit'); await flushPromises()
-    expect(api.prepareVideoJob).toHaveBeenCalledExactlyOnceWith({ operation: 'change', route_id: '31', base_attachment_id: 'ad', prompt: 'Replace the red bottle with this one', references: [{ attachment_id: 'bottle', role: 'subject' }], conversation_id: 'c1' })
+    expect(api.prepareVideoJob).toHaveBeenCalledExactlyOnceWith({ operation: 'change', route_id: ROUTE_31, base_attachment_id: 'ad', prompt: 'Replace the red bottle with this one', references: [{ attachment_id: 'bottle', role: 'subject' }], conversation_id: 'c1' })
     neverStarted(); w.unmount()
   })
   it('lists a model proven only on Studio results, since a Library clip made here is one', async () => {
     // Live 2026-10-28: Seedance 2.0 Mini edits Studio results only, and the page asked for uploads alone: "No model".
     api.getStudioRoutes.mockImplementation(task => Promise.resolve({ data: { routes: task === 'edit_generated'
-      ? [{ route_id: 70, name: 'Seedance 2.0 Mini', connection: 'sajid openrouter', inputs: { spec: {} } }] : [] } }))
+      ? [{ route_id: ROUTE_70, name: 'Seedance 2.0 Mini', connection: 'sajid openrouter', inputs: { spec: {} } }] : [] } }))
     const w = mountIt(CreativeSwap); await flushPromises()
     expect(w.findAll('[data-test="swap-route"] option').map(o => o.text())).toEqual(['Seedance 2.0 Mini · sajid openrouter'])
     w.unmount()
@@ -475,7 +482,7 @@ describe('Characters and identity training', () => {
     await w.get('select').setValue('anime')
     await w.get('[data-test="character-step-portraits"]').trigger('click'); await flushPromises()
     await w.get('[data-test="character-portraits"]').trigger('click'); await flushPromises()
-    expect(api.prepareCharacterPortraits).toHaveBeenCalledExactlyOnceWith({ route_id: '7', traits: { style: 'anime' }, n: 4, conversation_id: 'c1' })
+    expect(api.prepareCharacterPortraits).toHaveBeenCalledExactlyOnceWith({ route_id: ROUTE_7, traits: { style: 'anime' }, n: 4, conversation_id: 'c1' })
     expect(w.emitted('job')).toEqual([[job]]); w.unmount()
   })
   it('trains only a character with four images and a valid trigger word', async () => {
@@ -489,7 +496,7 @@ describe('Characters and identity training', () => {
     expect(w.get('[data-test="identity-train"]').attributes('disabled')).toBeDefined()
     await w.get('[data-test="identity-trigger"]').setValue('mara_keeper')
     await w.get('[data-test="identity-train"]').trigger('click'); await flushPromises()
-    expect(api.trainIdentity).toHaveBeenCalledExactlyOnceWith({ character_id: 'ch1', route_id: '7', trigger_word: 'mara_keeper', conversation_id: 'c1' })
+    expect(api.trainIdentity).toHaveBeenCalledExactlyOnceWith({ character_id: 'ch1', route_id: ROUTE_7, trigger_word: 'mara_keeper', conversation_id: 'c1' })
     expect(w.emitted('job')).toEqual([[job]]); w.unmount()
   })
 })
@@ -498,8 +505,8 @@ describe('Effects recipes', () => {
   it('a video edit recipe runs on a model the person chooses, at the size chosen, the smallest first', async () => {
     // Live 2026-10-28: Ad remix had no model choice; the Studio default (Kling 3.0 Pro) cannot edit an upload.
     api.getStudioRecipes.mockResolvedValue({ data: { recipes: [{ id: 'remix-style', title: 'New look', operation: 'change', task: 'edit_uploaded', ready: true, slots: [{ name: 'video', role: 'edit_source', media_type: 'video', required: true }], options: { style: ['a retro film look'] } }] } })
-    const edit = { route_id: 76, name: 'FLUX Video Edit', connection: 'sajid openrouter', schema: { properties: { resolution: { enum: ['720p', '1080p'] } } } }
-    api.getStudioRoutes.mockImplementation(task => Promise.resolve({ data: { routes: task === 'edit_generated' ? [edit, { route_id: 70, name: 'Seedance 2.0 Mini', connection: 'sajid openrouter' }] : [edit] } }))
+    const edit = { route_id: ROUTE_76, name: 'FLUX Video Edit', connection: 'sajid openrouter', schema: { properties: { resolution: { enum: ['720p', '1080p'] } } } }
+    api.getStudioRoutes.mockImplementation(task => Promise.resolve({ data: { routes: task === 'edit_generated' ? [edit, { route_id: ROUTE_70, name: 'Seedance 2.0 Mini', connection: 'sajid openrouter' }] : [edit] } }))
     api.runStudioRecipe.mockResolvedValue({ data: job })
     const w = mountIt(CreativeMarketing, { kind: 'ad-remix' }); await flushPromises()
     await w.get('select').setValue('remix-style'); await w.get('select').trigger('change'); await flushPromises()
@@ -508,7 +515,7 @@ describe('Effects recipes', () => {
     expect(w.get('[data-test="recipe-resolution"]').element.value).toBe('720p')
     w.findAllComponents({ name: 'InputSlot' }).find(s => s.props('label') === 'Your video').vm.$emit('pick', [{ attachment_id: 'ad' }]); await flushPromises()
     await w.findAll('button').find(b => b.text() === 'Review recipe estimate').trigger('click'); await flushPromises()
-    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('remix-style', { route_id: '76', params: { resolution: '720p' }, slots: { video: 'ad' }, options: { style: 'a retro film look' }, conversation_id: 'c1', studio_context: { page: 'ad-remix', preset: '', preset_title: '' } })
+    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('remix-style', { route_id: ROUTE_76, params: { resolution: '720p' }, slots: { video: 'ad' }, options: { style: 'a retro film look' }, conversation_id: 'c1', studio_context: { page: 'ad-remix', preset: '', preset_title: '' } })
     w.unmount()
   })
   it('an image recipe runs on the chosen proven image model', async () => {
@@ -519,7 +526,7 @@ describe('Effects recipes', () => {
     expect(w.findAll('label').map(l => l.text())).toContain('Lightgolden hour')            // "light" said as "Light"
     w.findAllComponents({ name: 'InputSlot' }).find(s => s.props('label') === 'Photo').vm.$emit('pick', [{ attachment_id: 'photo' }]); await flushPromises()
     await w.findAll('button').find(b => b.text() === 'Review recipe estimate').trigger('click'); await flushPromises()
-    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('relight', { route_id: '7', slots: { image: 'photo' }, options: { light: 'golden hour' }, conversation_id: 'c1', studio_context: { page: 'effects', preset: '', preset_title: '' } })
+    expect(api.runStudioRecipe).toHaveBeenCalledExactlyOnceWith('relight', { route_id: ROUTE_7, slots: { image: 'photo' }, options: { light: 'golden hour' }, conversation_id: 'c1', studio_context: { page: 'effects', preset: '', preset_title: '' } })
     w.unmount()
   })
 })

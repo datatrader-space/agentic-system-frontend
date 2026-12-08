@@ -24,7 +24,7 @@ import AdminOpenRouterManagement from './AdminOpenRouterManagement.vue'
 import { resetOps } from './openRouterOps'
 
 const KEY = 'sk-or-v1-mgmt-never-shown'
-const connection = { id: 15, name: 'sajid', is_active: true }
+const connection = { id: '00000000-0000-4000-8000-000000000015', name: 'sajid', is_active: true }
 const none = { connection, has_key: false, added_at: null, expires_on: null, checked_at: null, account: '' }
 const added = { connection, has_key: true, added_at: '2026-11-30T10:00:00Z', expires_on: '2099-02-28',
   checked_at: '2026-11-30T10:00:00Z', account: 'organization' }

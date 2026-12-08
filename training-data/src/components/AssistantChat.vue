@@ -24,7 +24,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 // assistantName: who answers, as the page names it. requestContext: the page's context sent with each message
 // (Auto-label's batch configuration), untrusted data, never shown as the person's words.
 // acceptsVideo / acceptsPhotos: what may be attached (a text-only chat model's Try takes nothing).
-const props = defineProps({ agentId: { type: [Number, String], default: null }, requestContext: { type: String, default: '' },
+const props = defineProps({ agentId: { type: String, default: null }, requestContext: { type: String, default: '' },
   messagePlaceholder: { type: String, default: '' }, startConversation: { type: Function, default: null },
   assistantName: { type: String, default: 'Training Assistant' }, acceptsVideo: { type: Boolean, default: false },
   acceptsPhotos: { type: Boolean, default: true } });

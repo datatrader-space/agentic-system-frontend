@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import EdgeTab from '../../../training-data/src/components/EdgeTab.vue';
 import MachineConnection from '../../../training-data/src/components/MachineConnection.vue';
+const PROJECT = '00000000-0000-4000-8000-000000000007';
+const MACHINE = '00000000-0000-4000-8000-000000000009';
+const OTHER_PROJECT = '00000000-0000-4000-8000-000000000099';
 
 const api = vi.hoisted(() => ({ list: vi.fn(), add: vi.fn(), edge: vi.fn() }));
 vi.mock('../../../training-data/src/api/machines.js', async importOriginal => ({
@@ -12,8 +15,8 @@ vi.mock('../../../training-data/src/api/edge.js', async importOriginal => ({
   ...await importOriginal(), edgeApi: { list: api.edge, serve: vi.fn(), stop: vi.fn() },
 }));
 
-const model = { project: { id: 7, ref: 'quality', name: 'Quality' }, number: 2, name: 'Detector', version: '2.0', may_serve: true, environments: ['production', 'staging'] };
-const machine = { id: 9, name: 'Office node', state: 'online', projects: [], capabilities: { cpus: 8, memory_gb: 16 } };
+const model = { project: { id: PROJECT, ref: 'quality', name: 'Quality' }, number: 2, name: 'Detector', version: '2.0', may_serve: true, environments: ['production', 'staging'] };
+const machine = { id: MACHINE, name: 'Office node', state: 'online', projects: [], capabilities: { cpus: 8, memory_gb: 16 } };
 let info; let wrappers;
 const command = () => ({
   command_cpu: 'docker run -d -e AADML_JOIN=aadml_join_synthetic_example public.ecr.aws/example/machine',
@@ -79,7 +82,7 @@ describe('machine connection stays in the Edge Devices workflow', () => {
     expect(wrapper.find('dialog[open]').text()).not.toContain('aadml_join_synthetic_example');
     await button(wrapper, 'Continue to deployment').trigger('click'); await flushPromises();
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
-    expect(wrapper.findAll('.edge-form select')[2].element.value).toBe('9');
+    expect(wrapper.findAll('.edge-form select')[2].element.value).toBe(MACHINE);
     expect(wrapper.findAll('.edge-form select')[1].element.value).toBe('staging');
     expect(wrapper.find('.edge-form input[type=number]').element.value).toBe('8088');
     expect(wrapper.emitted('navigate')).toBeUndefined();
@@ -91,7 +94,7 @@ describe('machine connection stays in the Edge Devices workflow', () => {
     await wrapper.find('.edge-form select').setValue('quality#2');
     await button(wrapper, 'Connect a machine').trigger('click'); await flushPromises();
     await nameIt(wrapper); await button(wrapper, 'Generate connection command').trigger('click'); await flushPromises();
-    info.machines = [{ ...machine, projects: [{ id: 99, name: 'Other project' }] }];
+    info.machines = [{ ...machine, projects: [{ id: OTHER_PROJECT, name: 'Other project' }] }];
     await vi.advanceTimersByTimeAsync(5000); await flushPromises();
     await button(wrapper, 'Continue to deployment').trigger('click'); await flushPromises();
     expect(wrapper.findAll('.edge-form select')[2].element.value).toBe('');

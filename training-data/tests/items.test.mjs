@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { itemsApi, itemsQuery, activeSpeakers, fileColumns } from '../src/api/items.js';
 
 // Every call goes through apiFetch with the workspace header and the CSRF token; the fake fetch records what is sent.
 function recording(answer = { ok: true }, status = 200) {
   const calls = [];
-  globalThis.localStorage = { getItem: key => ({ activeWorkspaceId: '7', activeWorkspace: '{"id":"7","name":"W"}' })[key] ?? null };
+  globalThis.localStorage = { getItem: key => ({ activeWorkspaceId: U(7), activeWorkspace: JSON.stringify({ id: U(7), name: 'W' }) })[key] ?? null };
   globalThis.document = { cookie: 'csrftoken=tok' };
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
@@ -28,7 +29,7 @@ test('a label is posted with its action, and an upload is multipart with only th
   assert.equal(calls[0].url, '/api/training-data/app/projects/leads/items/abc/label/');
   assert.equal(calls[0].init.method, 'POST');
   assert.deepEqual(JSON.parse(calls[0].init.body), { labels: ['spam'], action: 'done' });
-  assert.equal(calls[0].init.headers['X-Workspace-ID'], '7');
+  assert.equal(calls[0].init.headers['X-Workspace-ID'], U(7));
   assert.equal(calls[0].init.headers['X-CSRFToken'], 'tok');
   const file = new File([new Uint8Array([1, 2])], 'a.wav', { type: 'audio/wav' });
   await itemsApi.addFile('leads', file, { origin: 'customer', consent_source: '', speaker: 'sp1', label: { target: 'price', problem: 'regression' } });

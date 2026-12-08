@@ -20,7 +20,10 @@ vi.mock('@/services/api', () => ({ default: api }))
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
 
-const AGENTS = [{ id: 7, name: 'Helper', default_model: 3, default_model_name: 'GPT Fast', tools_count: 2 }]
+// The agent's and its model's ids are UUIDs, as the API names them (ADM-1452); the old number is the last digits.
+const AGENT = '00000000-0000-4000-8000-000000000007'
+const MODEL = '00000000-0000-4000-8000-000000000003'
+const AGENTS = [{ id: AGENT, name: 'Helper', default_model: MODEL, default_model_name: 'GPT Fast', tools_count: 2 }]
 async function mountStep(type, data, render) {
   const ctx = editorHarness({ nodeId: 's', nodes: [{ id: 's', type, data }], agents: AGENTS, render: () => h(render) })
   wrapper = mount(ctx.Host, { attachTo: document.body, global: { stubs: { Icon: true } } })
@@ -89,11 +92,11 @@ describe('a Model call\'s output: Text or Structured', () => {
 
 describe('the AI Agent: a saved agent or built here', () => {
   it('a step with no source is a saved agent (the picker shows); Build here hides the picker and keeps the agent id', async () => {
-    const ctx = await mountStep('agent.run', { prompt: 'p', agent_id: 7, agent_name: 'Helper' }, AgentTab)
+    const ctx = await mountStep('agent.run', { prompt: 'p', agent_id: AGENT, agent_name: 'Helper' }, AgentTab)
     expect(wrapper.find('input[type="radio"][value="saved"]').element.checked).toBe(true)
     expect(wrapper.find('input[type="radio"][name$="-agent"]').exists()).toBe(true)
     await wrapper.find('input[type="radio"][value="here"]').setValue(true)
-    expect(ctx.editor.data.value).toMatchObject({ agent_source: 'here', agent_id: 7 })
+    expect(ctx.editor.data.value).toMatchObject({ agent_source: 'here', agent_id: AGENT })
     expect(wrapper.find('input[type="radio"][name$="-agent"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Instructions')
   })

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { U } from './uuid.mjs';
 import { dataCount, toCard } from '../src/api/training.js';
 
-const row = extra => ({ ref: 'p1', id: 1, name: 'P', created_at: '2026-12-01T00:00:00Z', ...extra });
+const row = extra => ({ ref: 'p1', id: U(1), name: 'P', created_at: '2026-12-01T00:00:00Z', ...extra });
 const photoWords = { one: 'photo', many: 'photos' };
 
 test('a photo project card still counts Images (its items is null)', () => {

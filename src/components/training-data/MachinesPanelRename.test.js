@@ -11,8 +11,10 @@ vi.mock('../../../training-data/src/api/machines.js', async importOriginal => ({
   ...await importOriginal(), machinesApi: { list: api.list, rename: api.rename, remove: api.remove, add: vi.fn() },
 }));
 
-const titan = { id: 9, name: '3198bb631340', machine_name: 'TITAN', label: 'TITAN (3198bb)', state: 'online', up_to_date: true, capabilities: {}, projects: [], jobs: 0 };
-const unnamed = { id: 7, name: '206ab9d6dd89', machine_name: '', label: '206ab9d6dd89', state: 'offline', up_to_date: true, capabilities: {}, projects: [], jobs: 0 };
+const TITAN = '00000000-0000-4000-8000-000000000009';
+const UNNAMED = '00000000-0000-4000-8000-000000000007';
+const titan = { id: TITAN, name: '3198bb631340', machine_name: 'TITAN', label: 'TITAN (3198bb)', state: 'online', up_to_date: true, capabilities: {}, projects: [], jobs: 0 };
+const unnamed = { id: UNNAMED, name: '206ab9d6dd89', machine_name: '', label: '206ab9d6dd89', state: 'offline', up_to_date: true, capabilities: {}, projects: [], jobs: 0 };
 let listing; const wrappers = [];
 const render = async () => { const w = mount(MachinesPanel, { attachTo: document.body }); wrappers.push(w); await flushPromises(); return w; };
 const button = (w, label) => w.findAll('button').find(b => (b.attributes('aria-label') || b.text().trim()) === label);
@@ -46,7 +48,7 @@ test('an Admin renames a machine in the dialog: the trimmed name is sent and the
   listing.machines[1] = { ...unnamed, machine_name: 'GTX 1660', label: 'GTX 1660 (206ab9)' };
   await dialog.find('#machine-rename-input').setValue('  GTX 1660 ');
   await dialog.find('form').trigger('submit'); await flushPromises();
-  expect(api.rename).toHaveBeenCalledWith(7, 'GTX 1660');
+  expect(api.rename).toHaveBeenCalledWith(UNNAMED, 'GTX 1660');
   expect(w.find('dialog[open]').exists()).toBe(false);
   expect(w.findAll('.machine-title strong').map(s => s.text())).toEqual(['TITAN (3198bb)', 'GTX 1660 (206ab9)']);
   expect(w.find('[aria-live="polite"]').text()).toBe('206ab9d6dd89 is now called GTX 1660 (206ab9).');

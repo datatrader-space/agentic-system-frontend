@@ -124,7 +124,7 @@ describe("ToolParamsSettings: the form from the tool's inputs", () => {
     await field('model').setValue('kling-2')
     expect(ctx.editor.data.value.params).toEqual({ prompt: 'a cat', model: 'kling-2' })
     wrapper.unmount()
-    await mountTool({ tool: 'GENERATE_VIDEO', agent_id: 4, params: { prompt: 'a cat' } })
+    await mountTool({ tool: 'GENERATE_VIDEO', agent_id: '00000000-0000-4000-8000-000000000004', params: { prompt: 'a cat' } })   // an agent's UUID (ADM-1452)
     const sections = wrapper.findAll('.pf-sec')
     expect(sections[0].text()).not.toContain('model')
     expect(sections[1].text()).toContain('Optional')

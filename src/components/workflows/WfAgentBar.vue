@@ -189,6 +189,7 @@ import AgentModelPicker from '@/components/agent/AgentModelPicker.vue'
 import WfAiChanges from './WfAiChanges.vue'
 import { useEdgeResize } from '@/composables/useEdgeResize'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
+import { storedPublicId } from '@/utils/publicId'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -207,7 +208,7 @@ const panelId = `wfab-panel-${uid}`
 const rootEl = ref(null)
 const chatRef = ref(null)
 const announcement = ref('')
-const workflowContext = computed(() => ({ graph_id: Number(props.graphId) }))
+const workflowContext = computed(() => ({ graph_id: String(props.graphId) }))
 
 // ── the panel's width: dragged or keyed on its right edge, kept in this browser ──
 const WIDTH_KEY = 'aadml.workflow.builderPanelWidth'
@@ -282,7 +283,8 @@ function loadFirstName() {
 // ── this workflow's builder conversation, kept across visits (its id in this browser; its messages on the server) ──
 const historyKey = computed(() => `aadml.workflow.builderChat.${props.graphId}`)
 const historyError = ref('')
-function readSaved() { try { return localStorage.getItem(historyKey.value) || '' } catch { return '' } }
+// A conversation kept from before ADM-1452 is named by a number, which names nothing now: it is not opened.
+function readSaved() { try { return storedPublicId(localStorage.getItem(historyKey.value)) || '' } catch { return '' } }
 function writeSaved(id) {
   try {
     if (id) localStorage.setItem(historyKey.value, String(id))
@@ -320,7 +322,7 @@ const TEST_RUN_TOOL = 'WORKFLOW_TEST_RUN'
 const RUN_LOG_TOOL = 'WORKFLOW_RUN_LOG'
 function onBuilderFrame(msg) {
   if (msg?.type === 'workflow_proposal') {
-    if (Number(msg.graph_id) === Number(props.graphId)) onProposal(msg)
+    if (String(msg.graph_id ?? '') === String(props.graphId)) onProposal(msg)
     return true
   }
   const tool = msg?.tool_name || msg?.tool
@@ -370,7 +372,8 @@ function runCard(out) {
 }
 function onRunResult(tool, raw, { quiet = false, anchor = null } = {}) {
   const out = readOutput(raw)
-  if (!out || Number(out.graph_id) !== Number(props.graphId)) return
+  if (!out || String(out.graph_id ?? '') !== String(props.graphId)) return
+
   const card = runCard(out)
   if (!card) return
   const at = testRuns.value.findIndex((c) => String(c.id) === String(card.id))

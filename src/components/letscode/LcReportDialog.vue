@@ -265,7 +265,7 @@ async function send() {
   if (props.model) body.model = String(props.model).slice(0, 200)
   try {
     const { data } = await api.post(url(), body)
-    sentNumber.value = data.number
+    sentNumber.value = data.reference          // the report's random reference, e.g. RPT-7KQ2M9XD (ADM-1452)
     await nextTick()
     doneEl.value?.focus()
   } catch (err) {

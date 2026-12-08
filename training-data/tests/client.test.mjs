@@ -2,13 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apiFetch, activeWorkspace, readCookie, signInUrl, ApiError } from '../src/api/client.js';
 import { loadSession, signOut, initialsOf } from '../src/api/session.js';
+import { isUuid, keptUuid, keptRef } from '../src/ids.js';
 
 const reply = (body, status = 200, type = 'application/json') => new Response(body, { status, headers: { 'Content-Type': type } });
 const memory = (entries = {}) => {
   const data = new Map(Object.entries(entries));
   return { getItem: k => (data.has(k) ? data.get(k) : null), clear: () => data.clear(), size: () => data.size };
 };
-const ws = memory({ activeWorkspaceId: '7', activeWorkspace: JSON.stringify({ id: 7, name: 'Northrays Vision' }) });
+// Every id is a UUID (ADM-1452).
+const W7 = '7a7a7a7a-0000-4000-8000-000000000007';
+const W8 = '8a8a8a8a-0000-4000-8000-000000000008';
+const U3 = '3a3a3a3a-0000-4000-8000-000000000003';
+const ws = memory({ activeWorkspaceId: W7, activeWorkspace: JSON.stringify({ id: W7, name: 'Northrays Vision' }) });
 
 test('a read sends the session cookie and the AADML workspace, never a token', async () => {
   await apiFetch('/thing', { store: ws, fetchImpl: async (url, options) => {
@@ -16,7 +21,7 @@ test('a read sends the session cookie and the AADML workspace, never a token', a
     assert.equal(options.method, 'GET');
     assert.equal(options.credentials, 'same-origin');
     assert.equal(options.redirect, 'error');
-    assert.equal(options.headers['X-Workspace-ID'], '7');
+    assert.equal(options.headers['X-Workspace-ID'], W7);
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.headers['X-CSRFToken'], undefined);
     return reply('{"ok":true}');
@@ -56,10 +61,31 @@ test("the server's own code is kept apart from how the request failed", async ()
 });
 
 test('workspace comes only from the AADML selection; a stale saved name is not shown', () => {
-  assert.deepEqual(activeWorkspace(ws), { id: '7', name: 'Northrays Vision' });
+  assert.deepEqual(activeWorkspace(ws), { id: W7, name: 'Northrays Vision' });
   assert.equal(activeWorkspace(memory()), null);
-  assert.deepEqual(activeWorkspace(memory({ activeWorkspaceId: '8', activeWorkspace: JSON.stringify({ id: 7, name: 'Old' }) })), { id: '8', name: '' });
+  assert.deepEqual(activeWorkspace(memory({ activeWorkspaceId: W8, activeWorkspace: JSON.stringify({ id: W7, name: 'Old' }) })), { id: W8, name: '' });
   assert.equal(readCookie('csrftoken', 'csrftokenx=1'), '');
+});
+
+test('a workspace id kept from before the release (a whole number) is dropped: no request carries it', async () => {
+  const old = memory({ activeWorkspaceId: '7', activeWorkspace: JSON.stringify({ id: 7, name: 'Northrays Vision' }) });
+  assert.equal(activeWorkspace(old), null);
+  await apiFetch('/thing', { store: old, fetchImpl: async (_, options) => {
+    assert.equal(options.headers['X-Workspace-ID'], undefined);
+    return reply('{}');
+  } });
+  assert.equal(activeWorkspace(memory({ activeWorkspaceId: 'not-a-uuid' })), null);
+});
+
+test('a value kept in this browser names something only when it is a UUID; an old project address is dropped', () => {
+  assert.equal(isUuid(W7), true);
+  assert.equal(isUuid(7), false);
+  assert.equal(isUuid('7'), false);
+  assert.equal(keptUuid(W7), W7);
+  for (const old of ['7', '12', '', null, undefined, 'abc']) assert.equal(keptUuid(old), '', String(old));
+  assert.equal(keptRef('leads'), 'leads');
+  assert.equal(keptRef(W7), W7);
+  for (const old of ['~5', '~12', '', null]) assert.equal(keptRef(old), '', String(old));
 });
 
 test('the login link returns to this exact page', () => {
@@ -67,9 +93,9 @@ test('the login link returns to this exact page', () => {
 });
 
 test('start-up: a signed-in person, with name, initials and workspace; nothing private kept', async () => {
-  const s = await loadSession({ store: ws, fetchImpl: async () => reply(JSON.stringify({ user: { id: 3, full_name: 'Sajid ur Rehman', username: 'sajid', email: 'a@b.c', is_platform_admin: true } })) });
-  assert.deepEqual(s, { signedIn: true, user: { id: 3, name: 'Sajid ur Rehman', initials: 'SU' }, workspace: { id: '7', name: 'Northrays Vision', initials: 'NV' } });
-  const p = await loadSession({ store: memory(), fetchImpl: async () => reply('{"user":{"id":4,"full_name":"","username":"lab1"}}') });
+  const s = await loadSession({ store: ws, fetchImpl: async () => reply(JSON.stringify({ user: { id: U3, full_name: 'Sajid ur Rehman', username: 'sajid', email: 'a@b.c', is_platform_admin: true } })) });
+  assert.deepEqual(s, { signedIn: true, user: { id: U3, name: 'Sajid ur Rehman', initials: 'SU' }, workspace: { id: W7, name: 'Northrays Vision', initials: 'NV' } });
+  const p = await loadSession({ store: memory(), fetchImpl: async () => reply('{"user":{"id":"4a4a4a4a-0000-4000-8000-000000000004","full_name":"","username":"lab1"}}') });
   assert.equal(p.user.name, 'lab1');
   assert.deepEqual(p.workspace, { id: null, name: 'Personal Mode', initials: 'PM' });
 });
@@ -77,14 +103,16 @@ test('start-up: a signed-in person, with name, initials and workspace; nothing p
 test('start-up: 401 and 403 mean signed out; other failures are errors', async () => {
   for (const status of [401, 403]) assert.deepEqual(await loadSession({ store: memory(), fetchImpl: async () => reply('{"detail":"x"}', status) }), { signedIn: false });
   await assert.rejects(loadSession({ store: memory(), fetchImpl: async () => reply('{"user":{"id":0}}') }), { code: 'schema' });
+  // A whole-number id is not an answer of this AADML (ADM-1452).
+  await assert.rejects(loadSession({ store: memory(), fetchImpl: async () => reply('{"user":{"id":3,"username":"sajid"}}') }), { code: 'schema' });
   await assert.rejects(loadSession({ store: memory(), fetchImpl: async () => reply('down', 502, 'text/plain') }), { code: 'server' });
 });
 
 test('sign out clears the browser only after the server ends the session', async () => {
-  const store = memory({ activeWorkspaceId: '7' }); let went = '';
+  const store = memory({ activeWorkspaceId: W7 }); let went = '';
   await signOut({ store, session: memory(), cookies: undefined, go: u => { went = u; }, fetchImpl: async (url, o) => { assert.equal(url, '/api/auth/logout'); assert.equal(o.method, 'POST'); return reply('{"success":true}'); } });
   assert.equal(went, '/login'); assert.equal(store.size(), 0);
-  const kept = memory({ activeWorkspaceId: '7' }); went = '';
+  const kept = memory({ activeWorkspaceId: W7 }); went = '';
   await assert.rejects(signOut({ store: kept, session: memory(), go: u => { went = u; }, fetchImpl: async () => reply('{"error":"no"}', 500) }));
   assert.equal(went, ''); assert.equal(kept.size(), 1);
 });

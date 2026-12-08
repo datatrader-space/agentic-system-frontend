@@ -655,7 +655,8 @@ export const useVideoStore = defineStore('video', {
         const references = (await this._uploadRefs(cid)).map((r) => ({ attachment_id: r.attachment_id,
           role: IMAGE_ROLES.includes(r.role) ? r.role : 'subject' }))
         const imageRequest = {
-          model_id: this.image.modelId ? Number(this.image.modelId) : undefined,
+          model_id: this.image.modelId ? String(this.image.modelId) : undefined,
+
           aspect_ratio: this.image.aspect_ratio || undefined,
           n: Number(this.image.n) || 1,
           references,

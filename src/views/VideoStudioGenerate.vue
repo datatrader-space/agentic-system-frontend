@@ -41,6 +41,8 @@ import { useStudioSession } from '../composables/useStudioSession'
 import { getStudioFeature } from '../services/studioFeatures'
 import { readStudioDraft, keepStudioDraft } from '../services/studioDraftMemory'
 import { studioDraftKey, readLocalDraft, keepLocalDraft, dropLocalDraft } from '../services/studioDrafts'
+import { storedPublicId } from '../utils/publicId'
+
 import { useStudioTemplates, templateLook } from '../composables/useStudioTemplates'
 import { plainText } from '../composables/useChatHistory'
 import { composePreset, loadPresets, presetsFor, presetsLoaded } from '../services/studioPresets'
@@ -277,8 +279,8 @@ function restore(draft, replaceRefs = false) {
   if (props.kind === 'image' && draft.image) {
     video.image.aspect_ratio = draft.image.aspect_ratio || video.image.aspect_ratio
     video.image.n = Math.max(1, Math.min(4, Number(draft.image.n) || 1))
-    video.pickImageModel(draft.image.modelId || '')
-  } else if (draft.settings) { for (const key of ['duration','aspect_ratio','resolution','sound']) if (Object.hasOwn(draft.settings,key)) video.settings[key] = draft.settings[key]; video.pickRoute(draft.routeId || '') }
+    video.pickImageModel(storedPublicId(draft.image.modelId) || '')   // a number kept before ADM-1452 names nothing: dropped
+  } else if (draft.settings) { for (const key of ['duration','aspect_ratio','resolution','sound']) if (Object.hasOwn(draft.settings,key)) video.settings[key] = draft.settings[key]; video.pickRoute(storedPublicId(draft.routeId) || '') }
   if (draft.localFiles) draftMessage.value = 'Reattach local files after reloading; uploaded Library references were kept.'
 }
 function recreate(item) {

@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { applyAssistantWsEvent, turnsFromMessages } from './assistantStream'
 
 const blank = () => ({ answer: '', sources: [] })
+const CONVERSATION = '00000000-0000-4000-8000-000000000042'   // a chat is named by its UUID (ADM-1452)
 
 describe('applyAssistantWsEvent — the chat engine protocol', () => {
   it('streams text via chunks and completes', () => {
     const p = blank()
-    const c = applyAssistantWsEvent(p, { type: 'conversation_created', conversation_id: 42 })
-    expect(c.convId).toBe(42)
+    const c = applyAssistantWsEvent(p, { type: 'conversation_created', conversation_id: CONVERSATION })
+    expect(c.convId).toBe(CONVERSATION)
     applyAssistantWsEvent(p, { type: 'assistant_message_chunk', chunk: 'Open ' })
     applyAssistantWsEvent(p, { type: 'assistant_message_chunk', chunk: 'Connectors.' })
     expect(p.answer).toBe('Open Connectors.')

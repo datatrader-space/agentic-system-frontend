@@ -15,6 +15,9 @@ import api from '../../services/api'
 import VideoLibrary from './VideoLibrary.vue'
 import { useVideoStore } from '../../stores/useVideoStore'
 import { studioLooks, LOOK_ID } from '../../services/studioLooks'
+const IMAGE_CHAT = '00000000-0000-4000-8000-000000000009'
+const CANDLE_CHAT = '00000000-0000-4000-8000-000000002874'
+const OLD_CHAT = '00000000-0000-4000-8000-000000000015'
 
 const ITEMS = [
   { attachment_id: 'img-1', source: 'uploaded', media_type: 'image', title: 'sneaker.png', url: '/s.png', created_at: '2026-10-19T10:00:00Z', ingredients: [] },
@@ -35,7 +38,7 @@ describe('VideoLibrary', () => {
   })
 
   it('cleans the Library and viewer From chat names', async () => {
-    api.get.mockResolvedValue({data:{items:[{...ITEMS[0],conversation_id:9,conversation_name:'I am on the Image page. My chosen preset is Quiet tabletop.'}],ingredients:[]}})
+    api.get.mockResolvedValue({data:{items:[{...ITEMS[0],conversation_id:IMAGE_CHAT,conversation_name:'I am on the Image page. My chosen preset is Quiet tabletop.'}],ingredients:[]}})
     const w=mount(VideoLibrary,{props:{mode:'page'},attachTo:document.body,global:{stubs:{RouterLink:{props:['to'],template:'<a><slot /></a>'}}}})
     await flush()
     expect(document.querySelector('[data-test="lib-chat"]').textContent).toBe('From Image chat '+String.fromCharCode(183)+' Quiet tabletop')
@@ -233,8 +236,8 @@ describe('VideoLibrary preview and source chat', () => {
     video.libraryOpen = true
     api.get.mockImplementation((url) => Promise.resolve({ data: url === '/video/library/'
       ? { items: [
-        { ...ITEMS[0], conversation_id: 2874, conversation_name: 'Candle reel', conversation_in_studio: true },
-        { ...ITEMS[1], conversation_id: 15, conversation_name: 'Old chat', conversation_in_studio: false },
+        { ...ITEMS[0], conversation_id: CANDLE_CHAT, conversation_name: 'Candle reel', conversation_in_studio: true },
+        { ...ITEMS[1], conversation_id: OLD_CHAT, conversation_name: 'Old chat', conversation_in_studio: false },
         { attachment_id: 'doc-1', source: 'uploaded', media_type: 'document', title: 'notes.txt', url: '/n.txt', ext: 'txt' },
       ], page: 1, has_more: false } : { ingredients: [] } }))
   })
@@ -245,8 +248,8 @@ describe('VideoLibrary preview and source chat', () => {
     await flush()
     const links = Array.from(document.querySelectorAll('[data-test="lib-chat"]'))
     expect(links.map((a) => a.textContent.trim())).toEqual(['From Candle reel', 'From Old chat'])
-    expect(JSON.parse(links[0].dataset.to)).toEqual({ path: '/dashboard/video-studio', query: { conversation: '2874' } })
-    expect(JSON.parse(links[1].dataset.to)).toBe('/dashboard/chat/15')
+    expect(JSON.parse(links[0].dataset.to)).toEqual({ path: '/dashboard/video-studio', query: { conversation: CANDLE_CHAT } })
+    expect(JSON.parse(links[1].dataset.to)).toBe(`/dashboard/chat/${OLD_CHAT}`)
     links[0].click()                                    // following it leaves the Library
     expect(useVideoStore().libraryOpen).toBe(false)
     w.unmount()

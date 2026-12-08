@@ -15,6 +15,8 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
 import { ApiError } from '../../../training-data/src/api/client.js';
 import CameraEventList from '../../../training-data/src/components/CameraEventList.vue';
 import CameraEvents from '../../../training-data/src/components/CameraEvents.vue';
+const DOCK_WATCH = '00000000-0000-4000-8000-000000000003';
+const AISLE_WATCH = '00000000-0000-4000-8000-000000000002';
 
 const custom = (id, name, description = '', used_by = []) => ({ id, name, description, kind: 'custom', used_by });
 function page({ change = true, events = [] } = {}) {
@@ -22,7 +24,7 @@ function page({ change = true, events = [] } = {}) {
     events: [
       { id: null, name: 'intrusion', description: 'Someone or something entered a zone it should not be in.', kind: 'standard', used_by: [] },
       ...events,
-      { id: null, name: 'pallet down', description: '', kind: 'in_use', used_by: [{ workflow: { id: 3, name: 'Dock watch' }, step: 'ev', as: 'raise' }] },
+      { id: null, name: 'pallet down', description: '', kind: 'in_use', used_by: [{ workflow: { id: DOCK_WATCH, name: 'Dock watch' }, step: 'ev', as: 'raise' }] },
     ],
     limits: { name: 60, description: 300 }, may: { change },
   };
@@ -38,7 +40,7 @@ describe('the camera event list', () => {
   beforeEach(() => { for (const f of Object.values(calls)) f.mockReset(); document.body.innerHTML = ''; });
 
   it('lists the standard events, the workspace\'s own and the names its workflows use', async () => {
-    calls.list.mockResolvedValue(page({ events: [custom('u1', 'forklift in aisle', 'A forklift drove into a walking aisle.', [{ workflow: { id: 2, name: 'Aisle watch' }, step: 'e', as: 'raise' }])] }));
+    calls.list.mockResolvedValue(page({ events: [custom('u1', 'forklift in aisle', 'A forklift drove into a walking aisle.', [{ workflow: { id: AISLE_WATCH, name: 'Aisle watch' }, step: 'e', as: 'raise' }])] }));
     const w = await open();
     expect(w.text()).toContain('intrusion');
     expect(w.find('[data-test="cel-custom-forklift in aisle"]').text()).toContain('A forklift drove into a walking aisle.');

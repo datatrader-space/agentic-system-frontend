@@ -19,8 +19,12 @@ vi.mock('../services/api', () => ({
 
 import { useChatStore } from './useChatStore'
 
-const USER_ROW = { id: 1, role: 'user', content: 'open the page' }
-const ANSWER_ROW = { id: 2, role: 'assistant', content: 'The page title is Tide.' }
+const CONV = '00000000-0000-4000-8000-000000002659'
+const MESSAGE_1 = '00000000-0000-4000-8000-000000000001'
+const MESSAGE_2 = '00000000-0000-4000-8000-000000000002'
+
+const USER_ROW = { id: MESSAGE_1, role: 'user', content: 'open the page' }
+const ANSWER_ROW = { id: MESSAGE_2, role: 'assistant', content: 'The page title is Tide.' }
 
 function socket() {
   const sent = []
@@ -38,7 +42,7 @@ describe('recovery does not settle a turn that is still running', () => {
 
   function running() {
     const s = useChatStore()
-    s.conversationId = 2659
+    s.conversationId = CONV
     s._conn = socket()
     s._beginAssistant()
     return s
@@ -77,8 +81,8 @@ describe('recovery does not settle a turn that is still running', () => {
     await vi.advanceTimersByTimeAsync(6000)
     const asked = s._conn.sent.filter((f) => f.type === 'turn_progress')
     expect(asked.length).toBeGreaterThan(0)
-    expect(asked[0].conversation_id).toBe(2659)
-    s._onEvent({ type: 'turn_progress', conversation_id: '2659', progress: { step: 2, tool: 'BROWSER_NAVIGATE' } })
+    expect(asked[0].conversation_id).toBe(CONV)
+    s._onEvent({ type: 'turn_progress', conversation_id: CONV, progress: { step: 2, tool: 'BROWSER_NAVIGATE' } })
     await vi.advanceTimersByTimeAsync(3000)
     await done
     expect(s.isStreaming).toBe(true)
@@ -116,7 +120,7 @@ describe('recovery does not settle a turn that is still running', () => {
     const s = running()
     const done = s._recoverAfterReconnect()
     await vi.advanceTimersByTimeAsync(6000)
-    s._onEvent({ type: 'turn_progress', conversation_id: '2659', progress: {}, interrupted: false })
+    s._onEvent({ type: 'turn_progress', conversation_id: CONV, progress: {}, interrupted: false })
     await vi.advanceTimersByTimeAsync(100000)
     await done
     expect(s.isStreaming).toBe(false)
@@ -133,7 +137,7 @@ describe('recovery does not settle a turn that is still running', () => {
 
   it('a frame from a turn that already ended does not count', async () => {
     const s = useChatStore()
-    s.conversationId = 2659
+    s.conversationId = CONV
     s._conn = socket()
     s._onEvent({ type: 'agent_status', phase: 'thinking', label: 'late frame' })
     expect(s._turnAliveAt).toBe(0)
@@ -144,7 +148,7 @@ describe('recovery does not settle a turn that is still running', () => {
     s._startProgressPolling()
     const done = s._recoverAfterReconnect()
     await vi.advanceTimersByTimeAsync(3000)
-    s._onEvent({ type: 'turn_progress', conversation_id: '2659', progress: { step: 1 } })
+    s._onEvent({ type: 'turn_progress', conversation_id: CONV, progress: { step: 1 } })
     await vi.advanceTimersByTimeAsync(3000)
     await done
     expect(s._progressTimer).not.toBe(null)

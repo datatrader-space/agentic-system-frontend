@@ -20,7 +20,7 @@ const sources=[
   source('m7',{name:'My chair model',maker:'My Models',family:'My chair model',labels:'polygons',trained_here:true,tab:'yours'}),
   source('pub1',{name:'Room objects',maker:'AADML',family:'Room objects',labels:'polygons',tab:'published'}),
 ];
-const editorBody=(extra={})=>({photo:{width:1200,height:800},shapes:initial,classes,tags:[],readonly:'',approving:false,can_review:true,can_add_to_dataset:true,can_send_to_unannotated:true,label:{id:5,state:'draft'},
+const editorBody=(extra={})=>({photo:{width:1200,height:800},shapes:initial,classes,tags:[],readonly:'',approving:false,can_review:true,can_add_to_dataset:true,can_send_to_unannotated:true,label:{id:'00000000-0000-4000-8000-000000000005',state:'draft'},
   detect:{sources,preference:'sam3'},started_from:'from_scratch',...extra});
 beforeEach(()=>{
   vi.clearAllMocks();localStorage.clear();
@@ -270,7 +270,7 @@ test('Send to Unannotated: asked first; the photo leaves the batch; a refusal is
   expect(w.text()).toContain('The photo leaves this batch and waits again with the board\'s unassigned photos. Your draft label is kept.');
   await button(w,'Send to Unannotated').trigger('click');await flushPromises();
   expect(w.get('.stub-dialog .field-error').text()).toBe('This photo is not in an open batch of yours.');
-  api.sendToUnannotated.mockResolvedValueOnce({photo:'image-1',assignment:{number:3},closed:false,accepted:false,label:{id:5,state:'draft'}});
+  api.sendToUnannotated.mockResolvedValueOnce({photo:'image-1',assignment:{number:3},closed:false,accepted:false,label:{id:'00000000-0000-4000-8000-000000000005',state:'draft'}});
   await button(w,'Send to Unannotated').trigger('click');await flushPromises();
   expect(api.sendToUnannotated).toHaveBeenLastCalledWith('~901','image-1');
   expect(w.props('state').images.map(i=>i.id)).toEqual(['image-2']);

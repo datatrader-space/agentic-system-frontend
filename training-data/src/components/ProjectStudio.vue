@@ -110,7 +110,7 @@ async function toggleGolden(image){try{const r=await datasetApi.golden(live.valu
 // why (``failed``); more than 500 at once is refused with the server's own sentence, said here before asking.
 const dsFailed=ref([]);const deletionsOpen=ref(false);const deletionsList=ref(null);
 function askDeletePhotos(ids){const refused=tooMany(ids.length,'photos');if(refused){tell(refused);return;}modalTargets.value=[...ids];openModal('Delete photos');}
-async function deleteTargets(){if(!draft.value.trim()){error.value='Give the reason for the deletion.';return;}try{const names=Object.fromEntries(images.value.map(i=>[i.id,i.name]));const r=await datasetApi.remove(live.value.ref,modalTargets.value,draft.value);modal.value='';dsFailed.value=refusalRows(r.failed,'photo',id=>names[id]||`Photo ${id}`);const kept=new Set(dsFailed.value.map(f=>f.id));picked.value=picked.value.filter(id=>kept.has(id));tell(photosDeletedWords(r));await refreshDataset();deletionsList.value?.reload();}catch(e){error.value=e.message;}}
+async function deleteTargets(){if(!draft.value.trim()){error.value='Give the reason for the deletion.';return;}try{const names=Object.fromEntries(images.value.map(i=>[i.id,i.name]));const r=await datasetApi.remove(live.value.ref,modalTargets.value,draft.value);modal.value='';dsFailed.value=refusalRows(r.failed,'photo',id=>names[id]||'A photo');const kept=new Set(dsFailed.value.map(f=>f.id));picked.value=picked.value.filter(id=>kept.has(id));tell(photosDeletedWords(r));await refreshDataset();deletionsList.value?.reload();}catch(e){error.value=e.message;}}
 // Taking an approval back (ADM-1210 §3.7, decision D6): the label waits for approval again; the dataset versions that
 // hold the photo keep the label they froze, and the answer names them. Asked first in a dialog.
 const takeBackAsk=ref(null);const takeBackBusy=ref(false);const takeBackError=ref('');
@@ -127,7 +127,7 @@ const allReviewPicked=computed(()=>reviewImages.value.length>0&&reviewImages.val
 const reviewTooMany=computed(()=>tooMany(reviewPicked.value.length,'labels'));
 watch(reviewImages,list=>{reviewPicked.value=reviewPicked.value.filter(id=>list.some(i=>i.label===id));});
 async function approvePicked(){if(!reviewPicked.value.length||reviewTooMany.value)return;approveBusy.value=true;approveError.value='';
-  try{const names=Object.fromEntries(reviewImages.value.map(i=>[i.label,i.name]));const r=await liveApi.approveMany(live.value.ref,reviewPicked.value);approveAsk.value=false;reviewRefused.value=refusalRows(r.refused,'label',id=>names[id]||`Label ${id}`);reviewPicked.value=[];tell(approvedWords(r));await refreshLive();}
+  try{const names=Object.fromEntries(reviewImages.value.map(i=>[i.label,i.name]));const r=await liveApi.approveMany(live.value.ref,reviewPicked.value);approveAsk.value=false;reviewRefused.value=refusalRows(r.refused,'label',id=>names[id]||'A label');reviewPicked.value=[];tell(approvedWords(r));await refreshLive();}
   catch(e){approveError.value=e.message;}finally{approveBusy.value=false;}}
 // The preview is asked for the purpose chosen; an answer for a purpose changed since is dropped (a slower answer once
 // showed another purpose's count).
