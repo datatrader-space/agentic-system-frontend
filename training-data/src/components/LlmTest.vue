@@ -2,23 +2,27 @@
 // The test page's LLM form (plan §2.1, §10.3, §9.4). Chat: talk to a model version, or to the base model it was trained
 // from, on a test server only AADML can reach (llm/trials.py); nothing typed is kept. Compare answers: the pairs of an
 // evaluation given to this person, two answers side by side in an order fixed at random and without names; the
-// person says which is better. Backend: llm/app_api.py.
+// person says which is better. Backend: llm/app_api.py. A picture and text project (task vision_qa) has this page's
+// Chat only, and the person's messages may carry photos (llm/trials.read_messages with vision; ADM-1462 live walk,
+// 2026-12-08: such a model could be tried nowhere).
 import { safeMarkdown } from '../markdown.js';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { Play, Square, Send, RefreshCw, ArrowLeft, ArrowRight, MessageSquarePlus } from 'lucide-vue-next';
+import { Play, Square, Send, RefreshCw, ArrowLeft, ArrowRight, MessageSquarePlus, ImagePlus, X } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import MachinePicker from './MachinePicker.vue';
 import DownloadBar from './DownloadBar.vue';
 import LlmConversation from './LlmConversation.vue';
-import { llmApi } from '../api/llm.js';
+import { llmApi, chatMessages, photosIn, photoFit, photoRefusal, dataUrlBytes, CHAT_PHOTO_TYPES, CHAT_PHOTOS } from '../api/llm.js';
 import './llm.css';
 // Where the test server runs unless the person picks one of their machines: AADML's own GPU server, as always ('aadml').
 const AADML_TEST = { title: "AADML's GPU server", small: 'as always', text: "AADML's GPU server runs it, as it always does.", value: 'aadml' };
 
 const props = defineProps({ project: Object, openAssignment: Number });
 const emit = defineEmits(['navigate', 'opened']);
-const TABS = ['Chat', 'Compare answers'];
+// A picture and text project: its model reads photos, and its answers are not compared here.
+const vision = computed(() => props.project?.task === 'vision_qa');
+const TABS = computed(() => (vision.value ? ['Chat'] : ['Chat', 'Compare answers']));
 const tab = ref('Chat'); const error = ref(''); const told = ref(''); const busy = ref(false);
 
 // ── Chat ──
@@ -26,6 +30,8 @@ const chatPage = ref(null); const chatRefused = ref(''); const choice = ref('');
 const messages = ref([]); const draft = ref(''); const system = ref('');
 const maxTokens = ref(256); const temperature = ref(0); const writing = ref(false); const elapsed = ref(0);
 const log = ref(null);
+// The photos the next message carries (data URLs, made smaller first), and the file picker.
+const attached = ref([]); const photoInput = ref(null); const photoError = ref('');
 let pollTimer = null; let clock = null;
 
 const trial = computed(() => chatPage.value?.trial || null);
@@ -78,23 +84,51 @@ async function stopServer() {
   try { await llmApi.stopTrial(props.project.ref); await loadChat(); } catch (e) { error.value = e.message; }
   finally { busy.value = false; }
 }
+// A photo chosen: drawn at most CHAT_PHOTO_SIDE on its longest side, as a JPEG, then checked (photoRefusal).
+function smaller(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const image = new Image();
+    image.onload = () => {
+      const size = photoFit(image.naturalWidth, image.naturalHeight);
+      const canvas = document.createElement('canvas'); canvas.width = size.width; canvas.height = size.height;
+      canvas.getContext('2d').drawImage(image, 0, 0, size.width, size.height);
+      URL.revokeObjectURL(url); resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Choose another.')); };
+    image.src = url;
+  });
+}
+async function choosePhotos(event) {
+  const files = [...(event.target.files || [])]; event.target.value = ''; photoError.value = '';
+  for (const file of files) {
+    const early = photoRefusal({ type: file.type, inConversation: photosIn(messages.value) + attached.value.length });
+    if (early) { photoError.value = early; return; }
+    let url;
+    try { url = await smaller(file); } catch (e) { photoError.value = e.message; return; }
+    const why = photoRefusal({ type: 'image/jpeg', bytes: dataUrlBytes(url), inConversation: photosIn(messages.value) + attached.value.length });
+    if (why) { photoError.value = why; return; }
+    attached.value = [...attached.value, { url, name: file.name }];
+  }
+}
+function unattach(i) { attached.value = attached.value.filter((_, j) => j !== i); photoError.value = ''; }
 async function send() {
   const text = draft.value.trim();
   if (!text || writing.value || trial.value?.state !== 'ready') return;
-  error.value = '';
-  messages.value.push({ role: 'user', content: text });
-  draft.value = '';
+  error.value = ''; photoError.value = '';
+  const photos = attached.value.map(a => a.url);
+  messages.value.push({ role: 'user', content: text, ...(photos.length ? { photos } : {}) });
+  draft.value = ''; const kept = attached.value; attached.value = [];
   writing.value = true; elapsed.value = 0;
   clock = setInterval(() => { elapsed.value += 1; }, 1000);
   await scrollDown();
   try {
-    const sent = [...(system.value.trim() ? [{ role: 'system', content: system.value.trim() }] : []), ...messages.value];
+    const sent = chatMessages(system.value, messages.value);
     const answer = await llmApi.chat(props.project.ref, { messages: sent, max_tokens: Number(maxTokens.value), temperature: Number(temperature.value) });
     messages.value.push({ role: 'assistant', content: answer.answer, tokens: answer.completion_tokens, seconds: elapsed.value, cut: answer.finish_reason === 'length' });
   } catch (e) {
     error.value = e.message;
     messages.value.pop();
-    draft.value = text;
+    draft.value = text; attached.value = kept;
     await loadChat();
   } finally {
     clearInterval(clock); writing.value = false;
@@ -144,8 +178,8 @@ async function back() { opened.value = null; told.value = ''; await loadCompare(
 onMounted(async () => {
   // A notification's link opens its evaluation's pairs at once; the chat's test server is asked about meanwhile.
   if (props.openAssignment) { tab.value = 'Compare answers'; openEvaluation(props.openAssignment).then(() => emit('opened')); }
-  await Promise.all([loadChat(), loadCompare()]);
-  if (chatRefused.value) tab.value = 'Compare answers';
+  await Promise.all([loadChat(), vision.value ? Promise.resolve() : loadCompare()]);
+  if (chatRefused.value && !vision.value) tab.value = 'Compare answers';
 });
 onUnmounted(() => { clearTimeout(pollTimer); clearInterval(clock); });
 </script>
@@ -192,7 +226,7 @@ onUnmounted(() => { clearTimeout(pollTimer); clearInterval(clock); });
         </section>
 
         <section class="panel llm-chat" aria-label="Conversation">
-          <div class="studio-actions"><h2>Conversation</h2><UiButton :disabled="!messages.length || writing" @click="messages = []; error = ''"><MessageSquarePlus :size="15" /> New conversation</UiButton></div>
+          <div class="studio-actions"><h2>Conversation</h2><UiButton :disabled="!messages.length || writing" @click="messages = []; attached = []; error = ''; photoError = ''"><MessageSquarePlus :size="15" /> New conversation</UiButton></div>
           <details class="llm-chat-settings"><summary>System message and answer settings</summary>
             <label class="field-label" for="llm-test-system">System message (optional)</label>
             <textarea id="llm-test-system" v-model="system" class="text-input" rows="2" placeholder="For example: You are the support assistant of our shop."></textarea>
@@ -206,14 +240,26 @@ onUnmounted(() => { clearTimeout(pollTimer); clearInterval(clock); });
             <div v-for="(m, i) in messages" :key="i" :class="['llm-bubble', `llm-bubble--${m.role}`]">
               <span class="llm-turn-label">{{ m.role === 'user' ? 'You' : trial?.model || 'Model' }}</span>
               <div v-if="m.role === 'assistant' && m.content" class="llm-answer-md" v-html="safeMarkdown(m.content)"></div>
-              <p v-else>{{ m.content || '(an empty answer)' }}</p>
+              <div v-if="m.photos?.length" class="llm-photos"><img v-for="(url, j) in m.photos" :key="j" :src="url" width="120" height="90" :alt="`Photo ${j + 1} you sent`"></div>
+              <p v-if="!(m.role === 'assistant' && m.content)">{{ m.content || '(an empty answer)' }}</p>
               <small v-if="m.role === 'assistant'">{{ m.tokens != null ? `${m.tokens} tokens · ` : '' }}{{ m.seconds }} s{{ m.cut ? ' · cut at the answer length' : '' }}</small>
             </div>
             <div v-if="writing" class="llm-bubble llm-bubble--assistant llm-writing"><span class="llm-turn-label">{{ trial?.model || 'Model' }}</span><p>Writing the answer… {{ elapsed }} s</p></div>
           </div>
+          <template v-if="vision">
+            <div v-if="attached.length" class="llm-photos llm-attached" aria-label="Photos sent with your next message">
+              <span v-for="(a, i) in attached" :key="i" class="llm-attached-photo"><img :src="a.url" width="120" height="90" :alt="a.name">
+                <button type="button" class="llm-unattach" :aria-label="`Remove ${a.name}`" @click="unattach(i)"><X :size="14" aria-hidden="true" /></button></span>
+            </div>
+            <p v-if="photoError" class="field-error" role="alert">{{ photoError }}</p>
+          </template>
           <label class="field-label" for="llm-test-draft">Your message</label>
           <div class="llm-chat-input">
-            <textarea id="llm-test-draft" v-model="draft" class="text-input" rows="2" :disabled="trial?.state !== 'ready'" placeholder="Ask what your customers ask. Enter sends; Shift+Enter starts a new line." @keydown="onKey"></textarea>
+            <textarea id="llm-test-draft" v-model="draft" class="text-input" rows="2" :disabled="trial?.state !== 'ready'" :placeholder="vision ? 'Add a photo, then ask about it. Enter sends; Shift+Enter starts a new line.' : 'Ask what your customers ask. Enter sends; Shift+Enter starts a new line.'" @keydown="onKey"></textarea>
+            <template v-if="vision">
+              <input ref="photoInput" type="file" class="llm-photo-input" :accept="CHAT_PHOTO_TYPES.join(',')" multiple aria-label="Add a photo to your message" @change="choosePhotos">
+              <UiButton :disabled="writing || trial?.state !== 'ready' || photosIn(messages) + attached.length >= CHAT_PHOTOS" :title="`At most ${CHAT_PHOTOS} photos in a conversation`" @click="photoInput?.click()"><ImagePlus :size="15" aria-hidden="true" /> Photo</UiButton>
+            </template>
             <UiButton variant="primary" :disabled="writing || !draft.trim() || trial?.state !== 'ready'" @click="send"><Send :size="15" /> {{ writing ? 'Waiting…' : 'Send' }}</UiButton>
           </div>
         </section>
@@ -284,6 +330,14 @@ onUnmounted(() => { clearTimeout(pollTimer); clearInterval(clock); });
 .llm-bubble--assistant{justify-self:start;background:#f0fdfa;border-color:#99f6e4}
 .llm-turn-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#475569}
 .llm-writing p{color:#475569}
+.llm-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.llm-photos img{width:120px;height:90px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;background:#fff}
+.llm-attached{margin:0 0 8px}
+.llm-attached-photo{position:relative;display:inline-block}
+.llm-unattach{position:absolute;top:4px;right:4px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer}
+.llm-unattach:hover{background:#f1f5f9;border-color:#94a3b8;color:#0f172a}
+.llm-unattach:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.llm-photo-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .llm-chat-input{display:flex;gap:10px;align-items:flex-end}
 .llm-chat-input textarea{flex:1;min-width:0;resize:vertical}
 .llm-progress{font-size:13px;color:#334155}

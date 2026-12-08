@@ -396,3 +396,44 @@ export function cardFacts(card) {
     ['Trained on', [r.instance_type, r.device].filter(Boolean).join(', ') || '—'],
   ];
 }
+
+// ── A picture and text model's chat Test (llm/trials.read_messages with vision; ml/chat_serve/request.py) ──
+// Photos ride in the person's own turns as data URLs (never links): at most CHAT_PHOTOS in the conversation, each a
+// JPEG, PNG or WebP of at most CHAT_PHOTO_BYTES. A photo is made smaller before it is sent (its longest side at most
+// CHAT_PHOTO_SIDE, as a JPEG): four of them stay under the chat server's 16 MB body, and the model reads no more detail.
+export const CHAT_PHOTOS = 4;
+export const CHAT_PHOTO_BYTES = 2 * 1024 * 1024;
+export const CHAT_PHOTO_SIDE = 1600;
+export const CHAT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+// The size a photo of ``width`` x ``height`` is drawn at: the longest side at most ``side``, never enlarged.
+export function photoFit(width, height, side = CHAT_PHOTO_SIDE) {
+  const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
+  const scale = Math.min(1, side / Math.max(w, h));
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+// How many bytes a base64 data URL holds.
+export function dataUrlBytes(url) {
+  const body = String(url || '').split(',')[1] || '';
+  return Math.floor((body.length * 3) / 4) - (body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0);
+}
+// Why one more photo cannot be added ('' when it can): its type, its size once made smaller, or the conversation's count.
+export function photoRefusal({ type = '', bytes = 0, inConversation = 0 } = {}) {
+  if (!CHAT_PHOTO_TYPES.includes(type)) return 'Choose a JPEG, PNG or WebP photo.';
+  if (inConversation >= CHAT_PHOTOS) return `A conversation here holds at most ${CHAT_PHOTOS} photos. Start a new one to send more.`;
+  if (bytes > CHAT_PHOTO_BYTES) return 'This photo is still larger than 2 MB once made smaller. Choose a smaller one.';
+  return '';
+}
+// The conversation as the server takes it: a turn with photos is a list of its photos and then its text; every other
+// turn is its text. ``photos`` on a turn are data URLs; nothing else of the page's turn is sent.
+export function chatMessages(system, turns) {
+  const out = String(system || '').trim() ? [{ role: 'system', content: String(system).trim() }] : [];
+  for (const t of turns || []) {
+    const photos = t.role === 'user' && Array.isArray(t.photos) ? t.photos.filter(Boolean) : [];
+    out.push({ role: t.role, content: photos.length
+      ? [...photos.map(url => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: t.content }]
+      : t.content });
+  }
+  return out;
+}
+// The photos a conversation holds so far.
+export const photosIn = turns => (turns || []).reduce((n, t) => n + (Array.isArray(t.photos) ? t.photos.length : 0), 0);

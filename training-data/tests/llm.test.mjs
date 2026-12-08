@@ -236,3 +236,26 @@ test('the machine list of a chat test server asks with one "?" (a doubled one an
   assert.match(asked[2], /\/trials\/machines\/$/);
   for (const url of asked) assert.ok(!url.includes('??'), url);
 });
+
+test('a picture and text model is sent its photos in the person’s turns, made smaller, at most 4, each under 2 MB', async () => {
+  const { chatMessages, photosIn, photoFit, photoRefusal, dataUrlBytes, CHAT_PHOTOS, CHAT_PHOTO_BYTES } = await import('../src/api/llm.js');
+  const url = 'data:image/jpeg;base64,/9j/AAAA';
+  const turns = [{ role: 'user', content: 'What is it?', photos: [url] }, { role: 'assistant', content: 'A lamp.', tokens: 3 },
+                 { role: 'user', content: 'What colour?' }];
+  assert.deepEqual(chatMessages(' Answer briefly. ', turns), [
+    { role: 'system', content: 'Answer briefly.' },
+    { role: 'user', content: [{ type: 'image_url', image_url: { url } }, { type: 'text', text: 'What is it?' }] },
+    { role: 'assistant', content: 'A lamp.' },
+    { role: 'user', content: 'What colour?' }]);
+  assert.deepEqual(chatMessages('', [{ role: 'assistant', content: 'x', photos: [url] }]), [{ role: 'assistant', content: 'x' }]);
+  assert.equal(photosIn(turns), 1);
+  assert.deepEqual(photoFit(4000, 3000), { width: 1600, height: 1200 });
+  assert.deepEqual(photoFit(800, 600), { width: 800, height: 600 });                // never enlarged
+  assert.deepEqual(photoFit(1000, 5000), { width: 320, height: 1600 });
+  assert.equal(dataUrlBytes('data:image/jpeg;base64,QUJD'), 3);
+  assert.equal(dataUrlBytes('data:image/jpeg;base64,QUI='), 2);
+  assert.equal(photoRefusal({ type: 'image/png', bytes: 10, inConversation: 0 }), '');
+  assert.match(photoRefusal({ type: 'image/gif' }), /JPEG, PNG or WebP/);
+  assert.match(photoRefusal({ type: 'image/jpeg', inConversation: CHAT_PHOTOS }), /at most 4 photos/);
+  assert.match(photoRefusal({ type: 'image/jpeg', bytes: CHAT_PHOTO_BYTES + 1 }), /larger than 2 MB/);
+});

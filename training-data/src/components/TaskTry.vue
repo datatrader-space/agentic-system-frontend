@@ -143,7 +143,7 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       <label class="test-input" :class="{ off: !usable }"><Upload :size="26" aria-hidden="true" /><strong>{{ photo ? 'Choose another photo' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP. The photo is not kept.</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="!usable || busy" aria-label="Choose a photo to try" @change="choosePhoto"></label>
       <template v-if="photoUrl">
-        <p class="muted">Drag a box around each person or object, or send the photo as it is: the model’s detector then finds them.</p>
+        <p class="muted">Drag a box around each person or object. A model trained with a detector of its own can also take the photo as it is and find them; one trained without needs the boxes.</p>
         <div class="kp-stage"><img :src="photoUrl" alt="The photo you chose" />
           <svg :viewBox="`0 0 ${size.w} ${size.h}`" preserveAspectRatio="none" @pointerdown="press" @pointermove="drag" @pointerup="lift" @pointercancel="start = null">
             <rect v-for="(b, i) in boxes" :key="'b' + i" :x="b[0]" :y="b[1]" :width="b[2] - b[0]" :height="b[3] - b[1]" class="asked" />
