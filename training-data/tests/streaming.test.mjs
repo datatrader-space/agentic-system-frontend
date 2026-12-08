@@ -383,7 +383,10 @@ test('a connector camera is not played until its machine is sending it, and its 
 
 test('the live answer gives the playlist, the token and when to renew it', () => {
   assert.deepEqual(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 300, renew_after: 240 }),
-    { playlist: '/live/src4/index.m3u8', token: 'abc', renewInMs: 240000, ready: true, job: null, said: '', video: '', videoNote: '' });
+    { playlist: '/live/src4/index.m3u8', whep: '', token: 'abc', renewInMs: 240000, ready: true, job: null, said: '', video: '', videoNote: '' });
+  // WebRTC first where the server offers it, only at the relay's own /live-watch/ address (ADM-843).
+  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', whep: '/live-watch/src4/whep', token: 'abc' }).whep, '/live-watch/src4/whep');
+  assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', whep: 'https://evil.example/x', token: 'abc' }).whep, '');
   // No renew_after: four fifths of the token's life; never at or past its end, never sooner than 5 seconds.
   assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 100 }).renewInMs, 80000);
   assert.equal(liveAnswer({ playlist: '/live/src4/index.m3u8', token: 'abc', expires_in: 60, renew_after: 600 }).renewInMs, 55000);

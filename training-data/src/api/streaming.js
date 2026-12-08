@@ -6,6 +6,7 @@ import { activeWorkspace, ApiError, apiFetch } from './client.js';
 import { cleanInputs } from '../../../src/utils/frameInputs.js';
 import { timeAgo, usdText } from './workspace.js';
 import { usd } from './costBenchmark.js';
+import { whepAddress } from './whep.js';
 
 const APP = '/training-data/app';
 const enc = encodeURIComponent;
@@ -18,6 +19,8 @@ export const POLL_MS = 2000;
 export const streamingApi = {
   list: () => apiFetch(`${APP}/workspace/streams/`, { timeoutMs: SLOW }),
   get: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/`),
+  // A short-lived token for the stream's live answers socket (liveBoxes.js, ADM-843).
+  liveToken: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/live-token/`),
   // A stream runs a workflow, and only a workflow (ADM-1448 D4): `workflow` (the id of a published workflow that starts
   // with "Each camera frame", VISION_WORKFLOWS_PLAN.md 5.2) is required, with the project. An address, a saved source
   // or a recording goes as JSON; a video as multipart, with the same fields. Only a saved source may run continuously
@@ -56,6 +59,12 @@ export const streamingApi = {
     return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, address, ...extra }, timeoutMs: SLOW });
   },
   stop: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/stop/`, { method: 'POST', body: {}, timeoutMs: SLOW }),
+  // A running live camera's rate, the person's choice of 2, 5 or 10 a second (ADM-843).
+  // The workspace's live viewing of the last `days` days: viewer hours, re-encoding hours, GB sent (ADM-843).
+  liveUsage: (days = 30) => apiFetch(`${APP}/workspace/live-view-usage/?days=${enc(days)}`),
+  // Boxes drawn on a paused live frame (ADM-843): found from now on and/or kept as a labelled photo.
+  saveExamples: (id, body) => apiFetch(`${APP}/workspace/streams/${enc(id)}/examples/`, { method: 'POST', body, timeoutMs: SLOW }),
+  setRate: (id, fps) => apiFetch(`${APP}/workspace/streams/${enc(id)}/rate/`, { method: 'POST', body: { fps } }),
   // The annotated video of a stream whose workflow draws its objects (VISION_WORKFLOWS_PLAN.md 5.3): {url, expires_in},
   // a link made only when asked, after the right to the stream is checked (404 while there is none).
   video: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/video/`),
@@ -104,6 +113,9 @@ export const videoSources = {
     return apiFetch(`${SOURCES}${text ? `?${text}` : ''}`, { timeoutMs: SLOW });
   },
   add: body => apiFetch(SOURCES, { method: 'POST', body, timeoutMs: SLOW }),
+  // A Verkada organisation's cameras, to choose which to add (ADM-843): { region, org_id, api_key }; the key is kept
+  // nowhere by this call.
+  verkadaCameras: body => apiFetch(`${APP}/workspace/verkada/cameras/`, { method: 'POST', body, timeoutMs: SLOW }),
   get: id => apiFetch(`${SOURCES}${enc(id)}/`),
   update: (id, body) => apiFetch(`${SOURCES}${enc(id)}/`, { method: 'PATCH', body, timeoutMs: SLOW }),
   // Connects once and takes a frame: it may take as long as the camera does to answer.
@@ -539,8 +551,22 @@ export function frameCostView(cost) {
   const left = cost.complete === false
     ? `${parts.length ? parts.join(', and ') : 'Some steps are paid as they run'}, so ${parts.length && byToken.length + bySecond.length === 1 ? 'it is' : 'they are'} not in this figure.`
     : '';
-  return { headline, lines, left };
+  // What an hour of a live camera costs at each rate the person may choose (ADM-843: 2, 5 or 10 a second).
+  const hourly = {};
+  for (const rate of Array.isArray(cost.live_rates) ? cost.live_rates : []) {
+    const per = decimal(rate?.hour_usd);
+    if (Number.isFinite(Number(rate?.fps)) && per !== null) hourly[Number(rate.fps)] = `at least ${money(per)} an hour`;
+  }
+  return { headline, lines, left, hourly };
 }
+
+// What each frame rate is for, in words.
+export const FPS_WORDS = {
+  1: 'One answer for every second of video.',
+  2: 'Two answers a second, for people moving slowly.',
+  5: 'Smooth boxes on people walking.',
+  10: 'For fast movement, such as vehicles.',
+};
 function quoteList(names) {
   const quoted = names.map(n => `"${n}"`);
   return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}` : quoted[0];
@@ -799,7 +825,11 @@ export function sourceBody(form, { editing = false, original = null, pushing = f
 // A camera address the relay pulls, or a connector camera its machine sends to the relay (§12).
 // An RTMP stream (§14): its camera pushes to the relay, which plays it as any camera.
 // A phone camera (§16): the phone's browser sends to the relay, which plays it the same way.
-export const canWatch = source => source?.kind === 'rtmp' || source?.kind === 'phone' || /^rtsps?:\/\//i.test(sourceShown(source));
+// Watched live: a pushed camera, a phone, a Verkada camera (ADM-843), an rtsp(s) camera or an https HLS playlist (the relay
+// reads a playlist through AADML, ADM-843). A video file is not a live camera.
+export const canWatch = source => ['rtmp', 'phone', 'verkada'].includes(source?.kind)
+  || /^rtsps?:\/\//i.test(sourceShown(source))
+  || (source?.kind === 'url' && /^https:\/\//i.test(sourceShown(source)) && !/\.(mp4|webm|mov)(\?|$)/i.test(sourceShown(source)));
 
 // ── phone cameras (CLOUD_STREAMING_PLAN.md §16; backend phone_camera.py) ─────────────────────────────
 export const PHONE_STEPS = ["Scan this with the phone's camera.", 'Tap Start and allow the camera.', 'Keep the page open while it sends.'];
@@ -871,7 +901,9 @@ export function liveAnswer(body) {
   // What the server knows of the camera's video (CLOUD_STREAMING_PLAN.md §14); '' from a server before 2026-11-18.
   const video = ['reencoded', 'as_is', 'unknown', 'not_reencoded'].includes(body.video) ? body.video : '';
   const videoNote = typeof body.video_note === 'string' ? body.video_note.trim().slice(0, 300) : '';
-  return { playlist, token, renewInMs: Math.round(seconds * 1000), ready: body.ready !== false, job, said, video, videoNote };
+  // Where it plays over WebRTC first (ADM-843): only the relay's own /live-watch/ address; '' when not offered.
+  const whep = whepAddress(body.whep);
+  return { playlist, whep, token, renewInMs: Math.round(seconds * 1000), ready: body.ready !== false, job, said, video, videoNote };
 }
 
 // Why the player stopped after the relay served the playlist: LIVE_NOT_PLAYABLE only when AADML could not re-encode
@@ -1068,6 +1100,10 @@ export const cameraEvents = {
     const text = query.toString();
     return apiFetch(`${APP}/workspace/stream-events/timeline/${text ? `?${text}` : ''}`, { timeoutMs: SLOW });
   },
+  // How many workflow runs the workspace's camera events may start in an hour (an Admin's choice, 1 to 600) and how
+  // many events were not acted on in the last hour because of it (ADM-843).
+  limit: () => apiFetch(`${APP}/workspace/stream-events/limit/`),
+  setLimit: perHour => apiFetch(`${APP}/workspace/stream-events/limit/`, { method: 'POST', body: { per_hour: perHour } }),
 };
 export { eventQuery };
 // The workspace's camera event list (ADM-1448 Phase 2; backend camera_event_types_api.py): the standard events, its
@@ -1097,4 +1133,25 @@ export function timelineDots(line) {
     left: Math.min(100, Math.max(0, ((Date.parse(e.at) - start) / span) * 100)),
     when: new Date(e.at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
   })) }));
+}
+
+// The frame of a running live stream nearest `at` (the server clock, epoch seconds: what the page paused on), as a
+// Blob, with its time (ADM-843). An image answer, so it is read here rather than by apiFetch, with the same headers.
+export async function streamFrame(id, at, { fetchImpl = fetch } = {}) {
+  const headers = {};
+  const workspace = activeWorkspace();
+  if (workspace) headers['X-Workspace-ID'] = workspace.id;
+  let response;
+  try {
+    response = await fetchImpl(`/api${APP}/workspace/streams/${enc(id)}/frame/?at=${enc(Number(at).toFixed(3))}`,
+      { headers, credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
+  } catch {
+    throw new ApiError(0, 'network', 'Could not reach AADML. Check your connection and try again.');
+  }
+  if (!response.ok) {
+    let message = 'That moment of the stream could not be read. Pause again.';
+    try { const body = await response.json(); if (typeof body?.error === 'string') message = body.error.slice(0, 300); } catch { /* the default words */ }
+    throw new ApiError(response.status, response.status === 404 ? 'not_kept' : 'server', message);
+  }
+  return { blob: await response.blob(), wall: Number(response.headers.get('X-Frame-Wall')) || Number(at) };
 }

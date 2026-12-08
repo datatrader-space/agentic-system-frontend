@@ -120,6 +120,7 @@ export const WF_ICONS = Object.freeze({
   'vision.faces': 'lucide:scan-face',
   'vision.sounds': 'lucide:audio-lines',
   'vision.keypoints': 'lucide:person-standing',
+  'vision.find_like': 'lucide:scan-search',
   'vision.draw_masks': 'lucide:paint-bucket',
   'vision.draw_labels': 'lucide:tag',
   'vision.draw_shapes': 'lucide:shapes',

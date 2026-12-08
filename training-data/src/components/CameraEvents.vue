@@ -6,6 +6,8 @@
 // before camera workflows shows its rule's words). A snapshot is shown through its 15-minute link; nothing here
 // changes an event. "Event list" opens the workspace's list of event names (CameraEventList, ADM-1448 Phase 2): the
 // standard events and the workspace's own, which a camera manager adds, renames and deletes there.
+// The workspace's limit of workflow runs an hour its events may start (ADM-843): never silent. When events were not acted
+// on in the last hour because of it, the page says how many; an Admin changes the limit here (1 to 600).
 import { computed, onMounted, ref } from 'vue';
 import { ImageOff, ListChecks, RefreshCw, Search, Sparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
@@ -19,6 +21,17 @@ const events = computed(() => page.value?.events || []);
 const cameras = ref([]);
 const line = ref(null);
 const listOpen = ref(false);
+const limit = ref(null); const limitDraft = ref(60); const limitOpen = ref(false); const limitBusy = ref(false);
+const limitError = ref(''); const limitSaid = ref('');
+async function saveLimit() {
+  limitBusy.value = true; limitError.value = ''; limitSaid.value = '';
+  try {
+    limit.value = await cameraEvents.setLimit(Number(limitDraft.value));
+    limitDraft.value = limit.value.per_hour;
+    limitSaid.value = `Saved: camera events start at most ${limit.value.per_hour} workflow runs an hour.`;
+  } catch (e) { limitError.value = e.message; }
+  finally { limitBusy.value = false; }
+}
 
 function params(p = 1) {
   return { q: q.value.trim(), camera: camera.value, class: klass.value.trim(), since: since.value, until: until.value,
@@ -29,6 +42,7 @@ async function run(p = 1) {
   try {
     page.value = await cameraEvents.search(params(p));
     if (page.value?.cameras) cameras.value = page.value.cameras;
+    if (page.value?.limit) { limit.value = page.value.limit; limitDraft.value = page.value.limit.per_hour; }
   } catch (e) { error.value = e.message; }
   finally { loading.value = false; }
 }
@@ -54,6 +68,18 @@ const dots = computed(() => timelineDots(line.value));
       </UiButton>
     </div>
     <div v-if="listOpen" id="ce-event-list"><CameraEventList /></div>
+    <div v-if="limit" class="ce-limit" data-test="ce-limit">
+      <p v-if="limit.not_acted_on" class="ce-limit-hit" role="alert">{{ limit.not_acted_on }} event{{ limit.not_acted_on === 1 ? ' was' : 's were' }} not acted on in the last hour: the limit of {{ limit.per_hour }} workflow runs an hour was reached.</p>
+      <p class="ce-muted">Camera events start at most {{ limit.per_hour }} workflow runs an hour in this workspace.
+        <button v-if="limit.may_change" type="button" class="ce-link" :aria-expanded="limitOpen ? 'true' : 'false'" aria-controls="ce-limit-form" @click="limitOpen = !limitOpen">Change the limit</button></p>
+      <form v-if="limitOpen && limit.may_change" id="ce-limit-form" class="ce-limit-form" @submit.prevent="saveLimit">
+        <label>Runs an hour <input v-model.number="limitDraft" class="text-input ce-small" type="number" min="1" :max="limit.most" required></label>
+        <UiButton type="submit" class="small" :disabled="limitBusy">Save</UiButton>
+        <span class="ce-muted">From 1 to {{ limit.most }}. Each run may spend from the workspace's balance.</span>
+      </form>
+      <p v-if="limitError" class="field-error" role="alert">{{ limitError }}</p>
+      <p v-else-if="limitSaid" class="ce-muted" role="status">{{ limitSaid }}</p>
+    </div>
     <form class="ce-bar" role="search" @submit.prevent="run(1); loadTimeline()">
       <label class="ce-q"><Search :size="15" aria-hidden="true"/><input v-model="q" class="text-input" maxlength="200" placeholder="Search in plain words: empty desk, forklift at the gate" aria-label="Search the events"></label>
       <select v-model="camera" class="text-input" aria-label="Camera"><option value="">All cameras</option><option v-for="c in cameras" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select>
@@ -96,6 +122,9 @@ const dots = computed(() => timelineDots(line.value));
 </template>
 
 <style scoped>
+.ce-limit{margin:8px 0;display:grid;gap:6px}
+.ce-limit-hit{margin:0;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#78350f;font-size:13px}
+.ce-limit-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ce-wf a{color:var(--aadml-primary);font-weight:600}
 .ce-wf a:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
 .ce{display:grid;gap:12px;margin-top:12px}

@@ -105,11 +105,30 @@ const bars = computed(() => recentBars(stream.value?.recent, 56));
 const endless = s => !!s?.continuous || !Number(s?.max_frames);
 const started = s => timeAgo(s.started_at || s.created_at);
 const others = computed(() => props.streams.filter(s => s.id !== stream.value?.id).slice(0, 5));
+// A running live camera's rate, changed while watching (ADM-843: 2, 5 or 10 a second, the person's choice).
+const LIVE_RATES = [2, 5, 10];
+const rateBusy = ref(false); const rateSaid = ref(''); const rateError = ref('');
+const rateChangeable = computed(() => running.value && endless(stream.value) && !stream.value?.on_machine
+  && !!stream.value?.may?.stop);
+async function changeRate(fps) {
+  if (!stream.value || rateBusy.value || Number(fps) === Number(stream.value.fps)) return;
+  rateBusy.value = true; rateSaid.value = ''; rateError.value = '';
+  try {
+    const answer = await streamingApi.setRate(stream.value.id, Number(fps));
+    if (answer?.stream) current.value = answer.stream;
+    rateSaid.value = answer?.said || '';
+  } catch (e) {
+    rateError.value = e?.message || 'The rate could not be changed.';
+  } finally {
+    rateBusy.value = false;
+  }
+}
 
 // ── cloud recording (CLOUD_STREAMING_PLAN.md §9): the switch in the Source card, the Recordings tab ─────────────────
 const rec = computed(() => props.source.recording || null);           // null: a public camera seen from elsewhere
 const mayRecord = computed(() => !!rec.value && props.may.record !== false && props.may.change !== false);
-const recordable = computed(() => watchable.value);                    // rtsp:// cameras only, as live view
+// Recorded: an rtsp(s) camera or a pushed one (RTMP, phone); an HLS or Verkada camera is watched live but not recorded.
+const recordable = computed(() => ['rtmp', 'phone'].includes(props.source?.kind) || /^rtsps?:\/\//i.test(sourceShown(props.source)));
 const asking = ref(false); const recDays = ref(30); const recConsent = ref(false);
 const recBusy = ref(false); const recError = ref(''); const recSaid = ref('');
 // Record all the time or only when there is motion (ADM-1350): its sensitivity and how long a still camera ends a
@@ -301,8 +320,6 @@ function openRecordingOf(e) {
   if (iso) recDay.value = String(iso).slice(0, 10);
   tab.value = 'recordings';
 }
-// What a stream counted across lines, when the server says it (`line_counts`: [{ line, name, in, out }]).
-const lineCounts = computed(() => stream.value?.line_counts || []);
 // My alerts (Phase C): each person's own quiet hours and e-mail switch for camera alerts.
 const mine = ref(null); const mineOpen = ref(false); const mineBusy = ref(false); const mineSaid = ref(''); const mineError = ref('');
 async function openMine() {
@@ -362,7 +379,7 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
             </div>
           </div>
           <p v-if="helpOpen" id="sp-source-help" class="sp-help">What the camera sees now. AADML connects to it only while someone watches or a stream reads it, and stops when they stop. The sound is off.</p>
-          <LiveView v-if="watchable && watching" ref="player" :source="source" inline @state="liveState = $event"/>
+          <LiveView v-if="watchable && watching" ref="player" :source="source" :stream-id="running && stream ? stream.id : null" inline @state="liveState = $event"/>
           <div v-else class="sp-still">
             <img v-if="thumb" :src="thumb" :alt="`Newest frame from ${source.name}`" referrerpolicy="no-referrer" @error="thumbBroken = true">
             <span v-else class="sp-still-none"><ImageOff :size="22" aria-hidden="true"/><small>No frame yet</small></span>
@@ -499,7 +516,14 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
             <p v-else class="sp-empty-text">Choose a workflow to run on this camera. What it finds appears alongside as it works.</p>
           </div>
           <p v-if="!mayStart && startWhy" class="sp-why">{{ startWhy }}</p>
+          <p v-if="rateError" class="field-error" role="alert">{{ rateError }}</p>
+          <p v-else-if="rateSaid" class="sp-muted" role="status">{{ rateSaid }}</p>
           <div class="sp-model-foot">
+            <label v-if="rateChangeable" class="sp-rate" data-test="sp-rate">Answers a second
+              <select class="text-input" :value="stream.fps" :disabled="rateBusy" @change="changeRate($event.target.value)">
+                <option v-for="f in LIVE_RATES" :key="f" :value="f">{{ f }}</option>
+              </select>
+            </label>
             <UiButton v-if="running && stream.may && stream.may.stop" @click="emit('stop-stream', stream)"><Square :size="13" aria-hidden="true"/> Stop</UiButton>
             <UiButton v-else-if="may.stream !== false" variant="primary" :disabled="!mayStart" :title="mayStart ? undefined : startWhy" @click="emit('start')"><Play :size="14" aria-hidden="true"/> Run a workflow</UiButton>
             <a v-if="workflowLink" class="button" :href="workflowLink" title="Opens the Workflow Builder with this camera's events as the trigger"><Workflow :size="14" aria-hidden="true"/> Build a workflow</a>
@@ -640,12 +664,6 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
             <div v-for="name in names" :key="name" class="sp-count"><span class="sp-num">{{ answered ? countOf(last, name) : '–' }}</span><span class="sp-what">{{ name }}</span></div>
             <div v-if="!names.length" class="sp-count"><span class="sp-num">{{ answered ? 0 : '–' }}</span><span class="sp-what">found</span></div>
           </div>
-          <section v-if="lineCounts.length" class="sp-codes" aria-labelledby="sp-lines-h">
-            <h4 id="sp-lines-h">Counted across lines <small>this stream</small></h4>
-            <ul class="sp-line-counts">
-              <li v-for="c in lineCounts" :key="c.line"><strong>{{ c.name }}</strong> <span>in {{ c.in }}</span> <span>out {{ c.out }}</span> <span>inside now {{ Math.max(0, c.in - c.out) }}</span></li>
-            </ul>
-          </section>
           <div v-if="answers && bars.length" class="sp-strip" title="Everything found in each of the newest frames">
             <span v-for="b in bars" :key="b.frame" :class="{ failed: b.failed }" :style="{ height: `${b.h}px` }"></span>
           </div>
@@ -659,6 +677,8 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
 </template>
 
 <style scoped>
+.sp-rate{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.sp-rate .text-input{width:auto;min-height:36px}
 .sp{margin:0 0 12px}
 .sp-head{padding:0 0 16px;margin:0 0 18px;border-bottom:1px solid #e3e8ef}
 .sp-crumbs{display:flex;align-items:center;gap:6px;color:#64748b;font-size:13px}
@@ -800,8 +820,6 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
 .sp-days button.on{background:var(--aadml-soft);border-color:var(--aadml-primary);color:var(--aadml-primary);font-weight:600}
 .sp-ev-acts{display:flex;gap:4px;margin-left:auto;align-items:center}
 .sp-on{outline:2px solid var(--aadml-primary)}
-.sp-line-counts{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}
-.sp-line-counts li{display:flex;gap:12px;flex-wrap:wrap}
 .sp-rule-form{display:grid;gap:10px;padding:12px;border:1px solid #eef1f5;border-radius:10px;background:#f8fafc}
 .spin{animation:sp-spin 1.1s linear infinite}
 @keyframes sp-spin{to{transform:rotate(360deg)}}

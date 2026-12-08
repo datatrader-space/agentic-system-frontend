@@ -7,6 +7,7 @@
 //   readModels      Read text: the same as askModels
 //   soundModels     Sounds heard: the hosted sound models (bare keys)
 //   poseModels      Find keypoints: the hosted pose models (bare keys; none today)
+//   exemplarModels  Find objects like this: the hosted models that find objects like examples (bare keys; ADM-843)
 // and `soundLabels`, the sounds a Sounds heard step may listen for (plain strings, not options).
 // One read gives every list: a workflow with Classify and Find keypoints asks the server once.
 import { reactive } from 'vue'
@@ -15,7 +16,7 @@ import api from '@/services/api'
 // optionsKey -> the answer's key.
 const LIST_KEYS = Object.freeze({
   visionModels: 'models', classifyModels: 'classifyModels', askModels: 'askModels', readModels: 'readModels',
-  soundModels: 'soundModels', poseModels: 'poseModels',
+  soundModels: 'soundModels', poseModels: 'poseModels', exemplarModels: 'exemplarModels',
 })
 /** The optionsKeys this module loads. */
 export const MODEL_LIST_KEYS = Object.freeze(Object.keys(LIST_KEYS))
@@ -28,6 +29,7 @@ export const EMPTY_MODEL_LIST = Object.freeze({
   readModels: 'No model that sees images is turned on. Your default model is used.',
   soundModels: 'No sound model runs yet. The step waits until AADML runs one.',
   poseModels: 'No pose model runs yet. The step waits until AADML runs one.',
+  exemplarModels: 'No model that finds objects like examples runs yet. The step waits until AADML runs one.',
 })
 
 // graphId -> { loading, error, models, lists: { <optionsKey>: [...] } | null, soundLabels: [...], pending }

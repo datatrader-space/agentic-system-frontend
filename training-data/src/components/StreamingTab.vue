@@ -36,7 +36,7 @@ import {
   streamingApi, downloadResults, POLL_MS, addressProblem, addressShown, fileProblem, megabytes, streamState, isActive,
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, windowText, chargeText, termsRequired, answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH,
-  WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo, workflowCostReader,
+  WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo, workflowCostReader, FPS_WORDS,
   machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START,
 } from '../api/streaming.js';
 import { inputFormValues, inputsPayload } from '../../../src/utils/frameInputs.js';
@@ -48,7 +48,7 @@ const streams = computed(() => page.value?.streams || []);
 const listQuery = ref(''); const listStatus = ref('');
 const listStates = computed(() => [...new Map(streams.value.map(s => [s.state, { value: s.state, label: streamState(s)[1] }])).values()]);
 const visibleStreams = computed(() => streams.value.filter(s => (!listStatus.value || s.state === listStatus.value) && [s.source, s.project.name, streamWhat(s)].join(' ').toLowerCase().includes(listQuery.value.trim().toLowerCase())));
-const options = computed(() => page.value?.options || { projects: [], fps: [1, 2], default_fps: 1, cap: null, upload: {} });
+const options = computed(() => page.value?.options || { projects: [], fps: [1, 2, 5, 10], default_fps: 1, live_fps: [2, 5, 10], live_default_fps: 5, cap: null, upload: {} });
 const may = computed(() => page.value?.may || {});
 let gone = false; let listTimer = null; let viewTimer = null;
 
@@ -207,6 +207,16 @@ watch(machineOffered, on => { if (!on) form.value.onMachine = false; });
 const onMachine = computed(() => machineOffered.value && form.value.onMachine);
 // A continuous stream answers a frame or two every second until it is stopped: say what an hour of it is.
 const continuousCharge = computed(() => chargeText({ fps: form.value.fps }));
+// A live camera (continuous) is answered at the person's choice of 2, 5 or 10 frames a second, each with its cost an
+// hour; 5 is only pre-selected (ADM-843). A video or an address at any of the offered rates.
+const liveCamera = computed(() => form.value.source === 'saved' && !!form.value.continuous && !onMachine.value);
+const fpsChoices = computed(() => (liveCamera.value ? (options.value.live_fps || [2, 5, 10]) : (options.value.fps || [1, 2])));
+watch(liveCamera, (on) => {
+  if (!form.value) return;
+  if (!fpsChoices.value.includes(Number(form.value.fps))) {
+    form.value.fps = on ? (options.value.live_default_fps || 5) : (options.value.default_fps || 1);
+  }
+});
 const capMinutes = computed(() => Math.round((Number(options.value.cap?.seconds) || 600) / 60));
 const file = ref(null); const fileInput = ref(null);
 const fieldErrors = ref({}); const formError = ref(''); const addressTouched = ref(false);
@@ -329,6 +339,10 @@ async function download(row) {
 
 const started = row => timeAgo(row.started_at || row.created_at);
 onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer); });
+// Live viewing, measured (ADM-843 item 20): shown at once, charged once the owner sets its prices (the line says which).
+const liveUsage = ref(null);
+streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch(() => { /* the line is left out */ });
+
 </script>
 
 <template>
@@ -341,6 +355,7 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
       </div>
     </DeploymentHeader>
     <p v-if="page && page.cost_note" class="st-billing"><Wallet :size="16" aria-hidden="true"/><span>{{ page.cost_note }}</span></p>
+    <p v-if="liveUsage" class="st-billing" data-test="st-live-usage"><Video :size="16" aria-hidden="true"/><span>Live viewing, last {{ liveUsage.days }} days: {{ liveUsage.viewer_hours }} viewer hours, {{ liveUsage.gb_sent }} GB sent, {{ liveUsage.transcode_hours }} hours re-encoded. {{ liveUsage.said }}</span></p>
     <div v-if="said" class="notice" role="status"><Check :size="16" aria-hidden="true"/><span>{{ said }}</span></div>
     <div v-if="error" class="st-error" role="alert">
       <span>{{ error }}</span>
@@ -558,9 +573,9 @@ onUnmounted(() => { gone = true; clearTimeout(listTimer); clearTimeout(viewTimer
         <fieldset class="st-field">
           <legend>Frames a second</legend>
           <div class="st-cards">
-            <label v-for="f in options.fps" :key="f" class="st-card" :class="{chosen: Number(form.fps)===f}">
+            <label v-for="f in fpsChoices" :key="f" class="st-card" :class="{chosen: Number(form.fps)===f}" :data-test="`st-fps-${f}`">
               <input v-model.number="form.fps" type="radio" name="st-fps" :value="f">
-              <span><strong>{{ f }} frame{{ f === 1 ? '' : 's' }} a second</strong><small>{{ f === 1 ? 'One answer for every second of video.' : 'Two answers every second, for quicker movement.' }}</small></span>
+              <span><strong>{{ f }} frame{{ f === 1 ? '' : 's' }} a second</strong><small>{{ FPS_WORDS[f] || '' }}<template v-if="liveCamera && workflowCost.view && workflowCost.view.hourly && workflowCost.view.hourly[f]"> {{ workflowCost.view.hourly[f] }}.</template></small></span>
             </label>
           </div>
           <p v-if="fieldErrors.fps" class="field-error" role="alert">{{ fieldErrors.fps }}</p>

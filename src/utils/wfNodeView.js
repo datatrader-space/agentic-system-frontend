@@ -68,6 +68,7 @@ const CONFIGURED = {
   'vision.faces': (d) => isSet(d.image),
   'vision.sounds': () => true,
   'vision.keypoints': (d) => isSet(d.image) && isSet(d.model),
+  'vision.find_like': (d) => isSet(d.image) && isSet(d.model) && Array.isArray(d.examples) && d.examples.length > 0,
   'vision.draw_masks': (d) => isSet(d.detections),
   'vision.draw_labels': (d) => isSet(d.detections) && isSet(d.text),
   'vision.draw_shapes': (d) => isSet(d.image),

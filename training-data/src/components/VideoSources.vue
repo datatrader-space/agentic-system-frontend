@@ -1,8 +1,8 @@
 <script setup>
 // The Cloud Streaming tab's saved cameras (CLOUD_STREAMING_PLAN.md 3.1, 3.2 item 2 and section 7): the "Video sources"
 // card (chips by state, list or grid, a row opens the source's details), the Summary and Connectors cards beside it,
-// and the "Add video source" dialog (Camera URL, a connector camera and an RTMP stream work; Verkada is said to be
-// coming). An RTMP stream (CLOUD_STREAMING_PLAN.md §14): its camera or encoder pushes to AADML; adding it shows its
+// and the "Add video source" dialog (Camera URL, a connector camera, an RTMP stream, a phone or webcam, and a Verkada
+// organisation's cameras, VerkadaAdd.vue, ADM-843). An RTMP stream (CLOUD_STREAMING_PLAN.md §14): its camera or encoder pushes to AADML; adding it shows its
 // Server and Stream key once (PushDetails.vue), with a warning to keep the key secret. A phone camera
 // (CLOUD_STREAMING_PLAN.md §16): the phone's own camera, sent from its browser; adding it shows its phone link once, as a
 // QR code and a link to copy, with the steps (PhoneLinkDetails.vue). From a
@@ -17,25 +17,25 @@
 // <id>/live/. Seeing and watching need Overview in the workspace; every change needs Manage, and the server decides.
 import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue';
 import {
-  Activity, ArrowRight, Camera, Cctv, Check, CircleQuestionMark, Cloud, Copy, Film, ImageOff, LayoutGrid, Link, List,
-  LoaderCircle, Lock, Pencil, Play, Plug, RadioTower, RefreshCw, Smartphone, Trash2, TriangleAlert, Tv, Video, Wallet, Webcam, Wifi,
+  Activity, ArrowRight, Camera, Cctv, Check, CircleQuestionMark, Cloud, Film, ImageOff, LayoutGrid, Link, List,
+  LoaderCircle, Lock, Plug, RadioTower, RefreshCw, Smartphone, Trash2, TriangleAlert, Video, Wallet, Webcam, Wifi,
 } from 'lucide-vue-next';
 import LiveView from './LiveView.vue';
 import PushDetails from './PushDetails.vue';
 import PhoneLinkDetails from './PhoneLinkDetails.vue';
 import WebcamSend from './WebcamSend.vue';
+import VerkadaAdd from './VerkadaAdd.vue';
 import VideoSourcePage from './VideoSourcePage.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import MachineConnection from './MachineConnection.vue';
 import UiDialog from './UiDialog.vue';
-import { modelName, timeAgo } from '../api/workspace.js';
 import { machinesApi, discoverWhy, foundAddress, foundLine, FOUND_NEXT, MACHINE_COMMANDS, machineLabel } from '../api/machines.js';
 import { Search } from 'lucide-vue-next';
 import {
   videoSources, SOURCE_FILTERS, CONSENT_TEXT, SOURCE_NAME_LIMIT, CREDENTIAL_LIMIT, addressShown,
-  sourceState, sourceCounts, filterSources, sourceShown, sourceKindLabel, sourceLine, runningText, isPublic,
-  thumbnailOf, lastFrameText, limitText, summaryItems, sourceForm, sourceFormProblems, sourceBody, canWatch, streamState,
+  sourceState, sourceCounts, filterSources, sourceLine, runningText, isPublic,
+  thumbnailOf, lastFrameText, limitText, summaryItems, sourceForm, sourceFormProblems, sourceBody,
   connectorRows, connectorLine, sizeText,
   pairingApi, PAIRING_POLL_MS, formFromScan, privateHost, pushDetails, phoneLinkDetails, termsRequired,
 } from '../api/streaming.js';
@@ -146,14 +146,7 @@ const detailMay = computed(() => (detail.value ? {
   check: mayDo(detail.value, 'check'), change: mayDo(detail.value, 'change'), remove: mayDo(detail.value, 'remove'),
   stream: mayDo(detail.value, 'stream'),
 } : {}));
-// Another dialog takes over from the details.
-function from(fn) { return (source) => { closeDetail(); fn(source); }; }
-const watchFrom = from(s => { watching.value = s; });
-const startFrom = from(s => emit('start', s));
-const editFrom = from(s => openEdit(s));
-const removeFrom = from(s => askRemove(s));
 function openStream(stream) { closeDetail(); emit('open-stream', stream.id); }
-const streamWhen = stream => timeAgo(stream.started_at || stream.created_at);
 
 // ── "Watch live": anyone who sees the source may watch it (LiveView.vue) ─────────────────────────
 const watching = ref(null);
@@ -650,7 +643,7 @@ onUnmounted(() => { gone = true; clearTimeout(timer); stopPairing(); });
       </div>
 
       <div id="vs-way-panel" class="vs-way-panel" :role="editing ? undefined : 'tabpanel'" :aria-labelledby="editing ? undefined : `vs-way-${way}`">
-        <!-- Connect a camera: the connector is not released yet; nothing here pretends it is. -->
+        <!-- Connect a camera: one of the workspace's machines, running AADML's machine agent, reads it on its own network. -->
         <div v-if="!editing && way==='connector' && machineRows !== null && (!usableMachines.length || addingMachine)" class="vs-add-machine">
           <p class="dialog-description">A camera on your own network is read by one of your computers on that network, running AADML's machine agent. It only reaches out to AADML: no port is opened on your router. Make the command below, run it once in a terminal on that computer, and the computer appears here.</p>
           <p v-if="machinesError" class="field-error" role="alert">{{ machinesError }}</p>
@@ -684,21 +677,8 @@ onUnmounted(() => { gone = true; clearTimeout(timer); stopPairing(); });
         <!-- Webcam: this computer's own camera, sent from this tab (closing the window stops it) -->
         <WebcamSend v-else-if="!editing && way==='webcam'" :consent-text="page?.consent_text || CONSENT_TEXT" :projects="projectChoices" @added="webcamAdded"/>
 
-        <!-- Verkada: the form it will have, switched off -->
-        <div v-else-if="!editing && way==='verkada'">
-          <p class="dialog-description">Add the cameras of a Verkada organisation, with no connector to install. <UiBadge>Coming soon</UiBadge></p>
-          <p class="vs-help">In Verkada Command, an organisation admin creates an API key that may use the Streaming API. The organisation ID is the ID of that organisation.</p>
-          <fieldset class="vs-off" disabled>
-            <legend class="vs-sr">Verkada connection, not available yet</legend>
-            <div class="vs-row">
-              <div class="vs-field"><label for="vs-vk-name">Connection name</label><input id="vs-vk-name" class="text-input" type="text" placeholder="Head office"></div>
-              <div class="vs-field"><label for="vs-vk-region">Region</label><select id="vs-vk-region" class="text-input"><option>Choose a region</option></select></div>
-            </div>
-            <div class="vs-field"><label for="vs-vk-org">Organisation ID</label><input id="vs-vk-org" class="text-input" type="text"></div>
-            <div class="vs-field"><label for="vs-vk-key">API key</label><input id="vs-vk-key" class="text-input" type="password" aria-describedby="vs-vk-key-help"><p id="vs-vk-key-help" class="vs-help">It will be stored encrypted and never shown again.</p></div>
-            <UiButton variant="primary" class="vs-inline-submit" disabled>Connect Verkada</UiButton>
-          </fieldset>
-        </div>
+        <!-- Verkada: the organisation's cameras, chosen and added (ADM-843) -->
+        <VerkadaAdd v-else-if="!editing && way==='verkada'" :consent-text="page?.consent_text || CONSENT_TEXT" :projects="projectChoices" @added="webcamAdded"/>
 
         <!-- RTMP stream, just added: its Server and Stream key, shown this once -->
         <div v-else-if="!editing && way==='rtmp' && addedPush" class="vs-pushed">
@@ -956,8 +936,6 @@ onUnmounted(() => { gone = true; clearTimeout(timer); stopPairing(); });
 .vs-code{margin:0 0 12px;padding:14px;border:1px solid #e3e8ef;border-top:0;border-radius:0 0 8px 8px;background:#f8fafc;font-size:13px;line-height:1.6;color:#33415a}
 .vs-pushed{display:grid;gap:14px;margin-top:16px}
 .vs-pushed > .vs-notice{margin:0}
-.vs-off{margin:0;padding:0;border:0;min-width:0}
-.vs-off .text-input{background:#f4f6f9;color:#8491a4}
 .vs-form{margin:0}
 .vs-field{display:block;margin:16px 0 0;min-width:0}
 .vs-field > label{display:block;font-size:13px;font-weight:600;color:#1d2a42;margin:0 0 6px}

@@ -72,8 +72,8 @@ describe('a video source page', () => {
     expect(w.text()).not.toMatch(/Roboflow|Workflow to run/);
   });
 
-  it('plays an RTSP camera inline and shows an HLS one as its newest frame', () => {
-    expect(page().findComponent({ name: 'LiveView' }).exists()).toBe(false);
+  it('plays an RTSP camera and an HLS one inline (an HLS camera is read through AADML, ADM-843)', () => {
+    expect(page().findComponent({ name: 'LiveView' }).exists()).toBe(true);
     const rtsp = page({ source: { ...HLS, shown_address: 'rtsp://cam.example.com' } });
     expect(rtsp.findComponent({ name: 'LiveView' }).exists()).toBe(true);
     expect(rtsp.find('.sp-kind').text()).toContain('RTSP camera');
