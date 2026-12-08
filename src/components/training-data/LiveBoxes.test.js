@@ -35,6 +35,16 @@ describe('BoxTimeline', () => {
     expect(t.boxesAt(5)).toEqual([]);
   });
 
+  it('moves a tracked box on along its path when the answer is late, so it walks with the person (ADM-843)', () => {
+    const t = new BoxTimeline();
+    t.add(frame(10, [{ class: 'person', track: 1, box: [0.1, 0.1, 0.2, 0.3] }, { class: 'cup', box: [0.5, 0.5, 0.6, 0.6] }]), 10.1);
+    t.add(frame(11, [{ class: 'person', track: 1, box: [0.2, 0.1, 0.3, 0.3] }, { class: 'cup', box: [0.5, 0.5, 0.6, 0.6] }]), 11.1);
+    const [person, cup] = t.boxesAt(13);                                  // 2 s after the newest answer
+    expect(person.box.map(v => Math.round(v * 100) / 100)).toEqual([0.4, 0.1, 0.5, 0.3]);   // 0.1 a second to the right
+    expect(cup.box).toEqual([0.5, 0.5, 0.6, 0.6]);                       // untracked: stays where it was
+    expect(t.boxesAt(18)[0].box.map(v => Math.round(v * 100) / 100)).toEqual([0.5, 0.1, 0.6, 0.3]);   // 7 s late: moved 3 s at most
+  });
+
   it('says how far behind the video the newest answer is', () => {
     const t = new BoxTimeline();
     t.add(frame(100, []), 100.1);

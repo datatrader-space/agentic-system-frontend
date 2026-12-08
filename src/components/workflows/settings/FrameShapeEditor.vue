@@ -87,7 +87,12 @@
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
         <polyline v-if="kind === 'line' || points.length < 3" :points="zoneSvgPoints(points)" class="fse-shape" :class="{ 'is-line': kind === 'line' }" />
         <polygon v-else :points="zoneSvgPoints(points)" class="fse-shape" />
+        <!-- A line's in side (ADM-843): an arrow across its middle, pointing to where crossing counts as "in". -->
+        <line v-if="inSide" :x1="inSide.from[0] * 1000" :y1="inSide.from[1] * 1000" :x2="inSide.to[0] * 1000" :y2="inSide.to[1] * 1000" class="fse-in-arrow" />
+        <polygon v-if="inSide" :points="inSide.head" class="fse-in-head" />
       </svg>
+      <span v-if="inSide" class="fse-side fse-side-in" data-test="fse-in-label" :style="{ left: `${inSide.inAt[0] * 100}%`, top: `${inSide.inAt[1] * 100}%` }">IN</span>
+      <span v-if="inSide" class="fse-side fse-side-out" data-test="fse-out-label" :style="{ left: `${inSide.outAt[0] * 100}%`, top: `${inSide.outAt[1] * 100}%` }">OUT</span>
       <button
         v-for="(p, i) in points" :key="i" ref="handles" type="button" class="fse-point" :class="{ 'is-on': active === i }"
         :style="{ left: `${p[0] * 100}%`, top: `${p[1] * 100}%` }" :disabled="disabled"
@@ -99,6 +104,7 @@
 
     <div class="fse-row">
       <button type="button" class="fse-btn" :disabled="disabled || !left" @click="addMiddle"><Icon icon="lucide:circle-plus" aria-hidden="true" />Add a point in the middle</button>
+      <button v-if="kind === 'line'" type="button" class="fse-btn" :disabled="disabled || points.length !== 2" data-test="fse-swap" @click="emitShape({ points: [points[1], points[0]] })"><Icon icon="lucide:arrow-up-down" aria-hidden="true" />Swap in and out</button>
       <button type="button" class="fse-btn" :disabled="disabled || !points.length" @click="emitShape({ points: [] })"><Icon icon="lucide:eraser" aria-hidden="true" />Clear the points</button>
     </div>
 
@@ -156,10 +162,24 @@ const shape = computed(() => {
   return out
 })
 const points = computed(() => shape.value.points)
+// The in side of a line (the server's rule, camera_core.side_of): crossing onto the RIGHT-hand side walking from point
+// 1 to point 2 on the picture (y grows downwards) counts as in. The arrow from the middle points that way (-dy, dx).
+const inSide = computed(() => {
+  if (props.kind !== 'line' || points.value.length !== 2) return null
+  const [[ax, ay], [bx, by]] = points.value
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy)
+  if (!len) return null
+  const nx = -dy / len, ny = dx / len, mx = (ax + bx) / 2, my = (ay + by) / 2, arm = 0.08
+  const clamp = v => Math.min(0.97, Math.max(0.03, v))
+  const to = [mx + nx * arm, my + ny * arm]
+  const head = [[to[0] + nx * 0.025, to[1] + ny * 0.025], [to[0] - ny * 0.02, to[1] + nx * 0.02], [to[0] + ny * 0.02, to[1] - nx * 0.02]]
+  return { from: [mx - nx * arm, my - ny * arm], to, head: head.map(([x, y]) => `${x * 1000},${y * 1000}`).join(' '),
+    inAt: [clamp(mx + nx * arm * 1.7), clamp(my + ny * arm * 1.7)], outAt: [clamp(mx - nx * arm * 1.7), clamp(my - ny * arm * 1.7)] }
+})
 const left = computed(() => pointsLeft(props.kind, points.value))
 const problem = computed(() => zoneProblems({ name: shape.value.name || 'named', kind: props.kind, points: points.value }).points || '')
 const hint = computed(() => {
-  if (props.kind === 'line') return left.value ? 'Click two points on the picture. The in side is on the left of the line from point 1 to point 2.' : 'The line has its two points. Drag a point to move it.'
+  if (props.kind === 'line') return left.value ? 'Click two points on the picture. Crossing toward the arrow counts as in, the other way as out.' : 'The arrow points to the in side: crossing that way counts as in, the other way as out. Drag a point to move the line, or Swap in and out.'
   return left.value ? 'Click the zone\'s corners on the picture, in order (3 to 50).' : 'The zone has 50 points, the most it can have.'
 })
 
@@ -317,6 +337,11 @@ watch(() => props.kind, () => { savedPick.value = '' })
 .fse-none :deep(svg) { width: 22px; height: 22px; }
 .fse-shape { fill: rgba(250, 204, 21, .18); stroke: #facc15; stroke-width: 5; }
 .fse-shape.is-line { fill: none; stroke-width: 8; }
+.fse-in-arrow { stroke: #16a34a; stroke-width: 6; }
+.fse-in-head { fill: #16a34a; }
+.fse-side { position: absolute; transform: translate(-50%, -50%); padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; pointer-events: none; }
+.fse-side-in { background: #16a34a; }
+.fse-side-out { background: #475569; }
 .fse-point {
   position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0;
   border: 2px solid #0f172a; border-radius: 50%; background: #facc15; color: #0f172a; font: 600 11px/1 var(--vm-font, inherit);

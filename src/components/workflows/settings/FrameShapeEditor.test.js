@@ -90,7 +90,7 @@ describe('FrameShapeEditor', () => {
     await click(180, 50)
     await click(100, 10)
     expect(shape.value).toEqual({ name: '', points: [[0.1, 0.5], [0.9, 0.5]] })
-    expect(wrapper.text()).toContain('The line has its two points.')
+    expect(wrapper.text()).toContain('The arrow points to the in side')
     expect(wrapper.findAll('button').find((b) => b.text() === 'Add a point in the middle').attributes('disabled')).toBeDefined()
   })
 
@@ -143,6 +143,27 @@ describe('FrameShapeEditor', () => {
     await wrapper.get('#shape-saved').setValue(BAY)
     await wrapper.findAll('button').find((b) => b.text() === 'Copy its points').trigger('click')
     expect(shape.value).toEqual({ name: 'Bay', points: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5]], anchor: 'center' })
+  })
+
+  it("a line shows its in side with an arrow and IN / OUT, and Swap in and out flips it (ADM-843)", async () => {
+    // The server's rule (camera_core.side_of): crossing onto the right-hand side from point 1 to point 2 is "in". A
+    // line drawn left to right across the picture: in is BELOW it (y grows downwards), out above.
+    const shape = mountEditor({ kind: 'line', value: { name: 'Door', points: [[0.1, 0.5], [0.9, 0.5]] } })
+    await flushPromises()
+    const top = (sel) => parseFloat(wrapper.get(sel).attributes('style').match(/top: ([\d.]+)%/)[1])
+    expect(top('[data-test="fse-in-label"]')).toBeGreaterThan(50)
+    expect(top('[data-test="fse-out-label"]')).toBeLessThan(50)
+    expect(wrapper.text()).toContain('The arrow points to the in side')
+    await wrapper.get('[data-test="fse-swap"]').trigger('click')
+    expect(shape.value.points).toEqual([[0.9, 0.5], [0.1, 0.5]])
+    await flushPromises()
+    expect(top('[data-test="fse-in-label"]')).toBeLessThan(50)                   // now in is above the line
+  })
+
+  it('a zone has no in side and no Swap button', () => {
+    mountEditor({ kind: 'zone', value: { name: 'Bay', points: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.5]], anchor: 'center' } })
+    expect(wrapper.find('[data-test="fse-in-label"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="fse-swap"]').exists()).toBe(false)
   })
 
   it('a line copies a saved line of the camera', async () => {

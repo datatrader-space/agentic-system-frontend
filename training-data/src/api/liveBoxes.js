@@ -14,6 +14,9 @@ const MATCH_SECONDS = 1.5;                // a frame further than this from the 
 // ...except the NEWEST answer, up to this late: a model slower than the video can be held back (OWLv2 about 5 s,
 // found live 2026-12-08) still shows where it last found things, with the "behind" note, instead of no boxes at all.
 const LATE_SECONDS = 8;
+// A late answer's tracked boxes are moved on along each object's path (its speed between its last two answers) to the
+// moment the video shows, at most this far ahead: the box walks with the person instead of waiting where they were.
+const PREDICT_SECONDS = 3;
 
 export class BoxTimeline {
   constructor() { this.frames = []; this.offset = null; }
@@ -47,6 +50,26 @@ export class BoxTimeline {
 
   // The objects to draw at server moment ``at``: those of the frame just before it, moved along their tracks toward
   // the frame just after it. [] when no frame is near enough.
+  // The newest answer's objects at moment ``at`` (later than it): a tracked object moved on by its own speed (between
+  // its two newest answers), for at most PREDICT_SECONDS; an untracked one, or one seen once, stays where it was.
+  predicted(frame, at) {
+    const ahead = Math.min(PREDICT_SECONDS, Math.max(0, at - frame.wall));
+    const index = this.frames.indexOf(frame);
+    const clamp = v => Math.min(1, Math.max(0, v));
+    return (frame.objects || []).map((object) => {
+      if (!Number.isInteger(object.track) || !Array.isArray(object.box) || !ahead) return object;
+      let earlier = null;
+      for (let i = index - 1; i >= 0 && !earlier; i -= 1) {
+        const seen = (this.frames[i].objects || []).find(o => o.track === object.track);
+        if (seen && Array.isArray(seen.box) && frame.wall - this.frames[i].wall > 0) earlier = { box: seen.box, wall: this.frames[i].wall };
+      }
+      if (!earlier) return object;
+      const dt = frame.wall - earlier.wall;
+      const box = object.box.map((v, k) => clamp(v + ((v - earlier.box[k]) / dt) * ahead));
+      return box[2] > box[0] && box[3] > box[1] ? { ...object, box } : object;
+    });
+  }
+
   boxesAt(at) {
     let before = null; let after = null;
     for (const frame of this.frames) {
@@ -54,7 +77,8 @@ export class BoxTimeline {
     }
     if (!before && !after) return [];
     if (!before) return Math.abs(after.wall - at) <= MATCH_SECONDS ? after.objects || [] : [];
-    if (at - before.wall > MATCH_SECONDS) return !after && at - before.wall <= LATE_SECONDS ? before.objects || [] : [];
+    if (!after && at - before.wall > 0.05) return at - before.wall <= LATE_SECONDS ? this.predicted(before, at) : [];
+    if (at - before.wall > MATCH_SECONDS) return [];
     if (!after || after.wall === before.wall) return before.objects || [];
     const share = Math.min(1, Math.max(0, (at - before.wall) / (after.wall - before.wall)));
     const next = new Map((after.objects || []).filter(o => Number.isInteger(o.track)).map(o => [o.track, o]));
