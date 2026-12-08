@@ -18,7 +18,6 @@
 import { ref, computed, readonly } from 'vue'
 import tenancyApi from '../services/tenancyApi'
 import { clearApiCache } from '../services/api'
-import { notify } from './useNotify'
 import {
     WORKSPACE_ID_KEY, getActiveWorkspaceId, readStoredWorkspace, storeActiveWorkspace, storeActiveWorkspaceId,
     forgetActiveWorkspace, onWorkspaceSignal,
@@ -266,6 +265,9 @@ async function adoptLinkWorkspace(to) {
     if (!myOrgs.value.length) await loadMyOrgs()
     const hit = findWorkspace(wanted)
     if (!hit) {
+        // Loaded here, not at the top: app.vue imports this file, and the public pages' prerender (a Node SSR build,
+        // scripts/prerender.mjs) cannot import vue-toastification's CommonJS named export (2026-12-08 build failure).
+        const { notify } = await import('./useNotify')
         notify.error(myOrgs.value.length
             ? 'This link is for a workspace you cannot open. Ask its owner to invite you. You are still in your current workspace.'
             : 'Could not check the workspace this link is for. You are still in your current workspace.')

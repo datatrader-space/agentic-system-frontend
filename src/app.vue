@@ -157,11 +157,12 @@ import { ref, onMounted, provide, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import api from './services/api'
 import { lazyComponent } from './utils/lazyComponent'
-import ConfirmDialog from './components/ConfirmDialog.vue'
+// The confirm host shows whatever confirmState holds, so it can arrive just after the first paint without missing a
+// question asked before it mounted. Lazy: it kept the first-load JS over the 200 kB budget (2026-12-08, ADM-1418).
+const ConfirmDialog = lazyComponent(() => import('./components/ConfirmDialog.vue'), { showLoading: false })
 import { clearStudioDrafts } from './services/studioDrafts'
 import NavProgress from './components/app-shell/NavProgress.vue'
 import { useTheme } from './composables/useTheme'
-import { identify } from './composables/useAnalytics'
 import { isStudioPath } from './services/studioPaths'
 import { useWorkspace } from './composables/useWorkspace'
 
@@ -247,7 +248,8 @@ const loadCurrentUser = async () => {
     const response = await api.getCurrentUser()
     currentUser.value = response.data.user
     // Link this visitor to the signed-in user (no-op without analytics consent).
-    identify()
+    // Loaded when first needed, not with the page (the first-load JS budget, 2026-12-08).
+    import('./composables/useAnalytics').then((m) => m.identify()).catch(() => {})
     // Settle the active workspace (stored, else the server default, else the first) once signed in
     // (ADM-1418). Not awaited: the page's own requests already carry the stored one, or none on a new device,
     // where the server uses the person's default and names it.

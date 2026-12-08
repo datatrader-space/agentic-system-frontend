@@ -13,7 +13,6 @@ import { TOAST_OPTIONS } from './config/toastOptions'
 import 'vue-toastification/dist/index.css'
 import api from './services/api'
 import axios from 'axios'
-import { trackPageview } from './composables/useAnalytics'
 import 'virtual:icon-subset'
 import { useAadmlIconApi } from './services/iconifyProvider'
 import { startNavProgress, doneNavProgress } from './components/app-shell/NavProgress.vue'
@@ -608,7 +607,8 @@ router.afterEach((to) => {
     try { performance.measure('nav', 'nav:start', 'nav:end') } catch { /* no matching start */ }
   }
   if (to.meta?.public && !to.path.startsWith('/a/') && !to.path.startsWith('/embed/')) {
-    trackPageview(to)
+    // Loaded when first needed, not with the page (the first-load JS budget, 2026-12-08).
+    import('./composables/useAnalytics').then((m) => m.trackPageview(to)).catch(() => {})
   }
 })
 
