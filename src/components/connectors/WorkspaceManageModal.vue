@@ -60,13 +60,19 @@
               <button @click="regenerate" :disabled="busy" class="text-[11px] font-semibold text-violet-700 hover:underline disabled:opacity-50">Regenerate</button>
             </div>
             <div class="flex items-center gap-2">
-              <code class="flex-1 text-[12px] text-ink bg-white border border-slate-200 rounded-lg px-3 py-2 truncate">{{ showToken ? ws.token : maskedToken }}</code>
-              <button @click="showToken = !showToken" class="ws-icon-btn" :title="showToken ? 'Hide' : 'Show'">
+              <code class="flex-1 text-[12px] text-ink bg-white border border-slate-200 rounded-lg px-3 py-2 truncate" data-test="ws-token">{{ ws.token && showToken ? ws.token : maskedToken }}</code>
+              <button v-if="ws.token" @click="showToken = !showToken" class="ws-icon-btn" :title="showToken ? 'Hide' : 'Show'">
                 <svg v-if="showToken" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                 <svg v-else class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
-              <button @click="copy(ws.token)" class="ws-icon-btn" title="Copy"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+              <button v-if="ws.token" @click="copy(ws.token)" class="ws-icon-btn" title="Copy" data-test="ws-token-copy"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
             </div>
+            <!-- A machine token is shown once: in the answer that made or regenerated it, never on a later visit. -->
+            <p class="mt-1.5 text-[11px] text-ink-faint" data-test="ws-token-note">
+              {{ ws.token
+                ? 'Copy it now: the token is shown only this once. It is not shown again when you come back.'
+                : 'The token is shown only when the sandbox is made or regenerated. To set up a computer again, press Regenerate (the computer already connected then needs the new token).' }}
+            </p>
           </div>
         </section>
 
@@ -194,9 +200,12 @@ async function syncCredential() {
   }
 }
 
+// The token itself is only here right after the sandbox was made or regenerated (those answers carry it once);
+// on any later visit the server sends only `token_hint`, its last 4 characters, to recognise it.
 const maskedToken = computed(() => {
   const t = ws.value.token || ''
-  return t ? t.slice(0, 8) + '••••••••' + t.slice(-4) : '— no token —'
+  if (t) return t.slice(0, 8) + '••••••••' + t.slice(-4)
+  return ws.value.token_hint ? 'dt_ws_••••••••' + ws.value.token_hint : '— no token —'
 })
 const wsServerUrl = computed(() => {
   const loc = window.location
