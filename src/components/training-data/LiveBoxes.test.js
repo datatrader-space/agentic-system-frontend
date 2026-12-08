@@ -30,7 +30,8 @@ describe('BoxTimeline', () => {
     t.add(frame(10, [{ class: 'cup', box: [0.1, 0.1, 0.2, 0.2] }]), 10.2);
     t.add(frame(10.5, [{ class: 'cup', box: [0.5, 0.5, 0.6, 0.6] }]), 10.7);
     expect(t.boxesAt(10.25)[0].box).toEqual([0.1, 0.1, 0.2, 0.2]);
-    expect(t.boxesAt(20)).toEqual([]);
+    expect(t.boxesAt(20)).toEqual([]);                          // the newest answer is 9.5 s late: too late
+    expect(t.boxesAt(15)[0].box).toEqual([0.5, 0.5, 0.6, 0.6]); // 4.5 s late: the newest boxes, with the note
     expect(t.boxesAt(5)).toEqual([]);
   });
 

@@ -11,6 +11,9 @@ import { streamingApi } from './streaming.js';
 
 const KEEP_SECONDS = 15;                  // frames kept to match against the video
 const MATCH_SECONDS = 1.5;                // a frame further than this from the video's moment is not drawn
+// ...except the NEWEST answer, up to this late: a model slower than the video can be held back (OWLv2 about 5 s,
+// found live 2026-12-08) still shows where it last found things, with the "behind" note, instead of no boxes at all.
+const LATE_SECONDS = 8;
 
 export class BoxTimeline {
   constructor() { this.frames = []; this.offset = null; }
@@ -51,7 +54,7 @@ export class BoxTimeline {
     }
     if (!before && !after) return [];
     if (!before) return Math.abs(after.wall - at) <= MATCH_SECONDS ? after.objects || [] : [];
-    if (at - before.wall > MATCH_SECONDS) return [];
+    if (at - before.wall > MATCH_SECONDS) return !after && at - before.wall <= LATE_SECONDS ? before.objects || [] : [];
     if (!after || after.wall === before.wall) return before.objects || [];
     const share = Math.min(1, Math.max(0, (at - before.wall) / (after.wall - before.wall)));
     const next = new Map((after.objects || []).filter(o => Number.isInteger(o.track)).map(o => [o.track, o]));
