@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
   getPermissionRules: vi.fn(), addPermissionRule: vi.fn(), updatePermissionRule: vi.fn(), deletePermissionRule: vi.fn(),
   getProjectHooks: vi.fn(), setProjectHooks: vi.fn(),
 }))
-vi.mock('@/services/api', () => ({ default: api }))
+vi.mock('@/services/lcRulesApi', () => ({ default: api }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('@/composables/useNotify', () => ({ notify }))
 const confirm = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))

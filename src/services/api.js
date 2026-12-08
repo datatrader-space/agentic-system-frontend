@@ -1222,14 +1222,6 @@ export default {
   // GET -> { variables: [{ key, updated_at }] }; PUT { changes: { KEY: 'value' | null } } (null removes one).
   getProjectEnv: (repoId) => api.get(`/lets-code/projects/${repoId}/env/`, { noCache: true }),
   saveProjectEnv: (repoId, changes) => api.put(`/lets-code/projects/${repoId}/env/`, { changes }),
-  // The project's permission rules (allow / ask / deny, AADML Code's syntax) and its hooks (ADM-1484), in the active
-  // workspace (the X-Workspace-ID header every request carries).
-  getPermissionRules: (repoId) => api.get(`/lets-code/projects/${repoId}/permission-rules/`, { noCache: true }),
-  addPermissionRule: (repoId, behavior, rule) => api.post(`/lets-code/projects/${repoId}/permission-rules/`, { behavior, rule }),
-  updatePermissionRule: (repoId, ruleId, patch) => api.patch(`/lets-code/projects/${repoId}/permission-rules/${ruleId}/`, patch),
-  deletePermissionRule: (repoId, ruleId) => api.delete(`/lets-code/projects/${repoId}/permission-rules/${ruleId}/`),
-  getProjectHooks: (repoId) => api.get(`/lets-code/projects/${repoId}/hooks/`, { noCache: true }),
-  setProjectHooks: (repoId, body) => api.post(`/lets-code/projects/${repoId}/hooks/`, body),
   getProjectBranches: (repoId) => api.get(`/lets-code/projects/${repoId}/branches/`, { noCache: true }),
   switchProjectBranch: (repoId, branch) => api.post(`/lets-code/projects/${repoId}/switch-branch/`, { branch }),
   // Put the project's files back to the checkpoint taken before a chat message's turn changed them (git-ignored files

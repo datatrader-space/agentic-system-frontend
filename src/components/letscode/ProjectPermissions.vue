@@ -216,7 +216,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { returnFocus } from './returnFocus'
 import { Icon } from '@iconify/vue'
-import api from '@/services/api'
+import api from '@/services/lcRulesApi'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import { useIdeTheme } from '@/composables/useIdeTheme'
