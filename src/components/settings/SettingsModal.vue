@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
       <section ref="panel" class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" :inert="confirmState.open || nestedActive ? '' : undefined">
         <aside class="settings-rail">
           <div class="settings-brand"><Settings :size="17" aria-hidden="true" /><h2>Settings</h2></div>
-          <label class="settings-search"><Search :size="15" aria-hidden="true" /><input ref="search" v-model="query" type="search" placeholder="Search settings" aria-label="Search settings sections" /></label>
+          <label class="settings-search"><Search :size="15" aria-hidden="true" /><input ref="search" v-model="query" type="search" name="settings-search" autocomplete="off" placeholder="Search settings" aria-label="Search settings sections" /></label>
           <nav aria-label="Settings sections">
             <div v-for="group in groups" :key="group.label" class="settings-group">
               <h3>{{ group.label }}</h3>

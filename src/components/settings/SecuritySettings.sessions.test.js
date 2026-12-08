@@ -2,6 +2,7 @@
 // ADM-1488: "Where you're signed in" lists the account's sessions and signs out one of them.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { ref } from 'vue'
 
 const api = vi.hoisted(() => ({
   twofaStatus: vi.fn(async () => ({ data: { enabled: false, recovery_codes_remaining: 0 } })),
@@ -78,6 +79,23 @@ describe('SecuritySettings — where you are signed in', () => {
     await w.find('.load-error__retry').trigger('click')
     await flushPromises()
     expect(w.findAll('.sess-row')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it("gives the password manager the account's username, so it never fills the Settings search box", async () => {
+    api.listSignedInSessions.mockResolvedValue({ data: { sessions: [LAPTOP], count: 1 } })
+    const w = mount(SecuritySettings, { global: {
+      stubs: { 'router-link': { template: '<a><slot /></a>' } },
+      provide: { currentUser: ref({ email: 'person@example.com', username: 'person' }) },
+    } })
+    await flushPromises()
+    const u = w.find('input[autocomplete="username"]')
+    expect(u.exists()).toBe(true)
+    expect(u.element.value).toBe('person@example.com')
+    expect(u.attributes('hidden')).toBeDefined()
+    // The username field comes before every password field, so the browser pairs them with it.
+    const inputs = w.findAll('input').map(i => i.attributes('autocomplete'))
+    expect(inputs.indexOf('username')).toBeLessThan(inputs.indexOf('current-password'))
     w.unmount()
   })
 

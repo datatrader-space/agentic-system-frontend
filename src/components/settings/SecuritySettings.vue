@@ -1,5 +1,9 @@
 <template>
   <div class="panel">
+    <!-- The account's own username for the browser's password manager: the password fields below belong to this
+         account, so it fills them here instead of treating the Settings search box as the username (ADM-1488). -->
+    <input type="text" name="username" autocomplete="username" :value="currentUser?.email || currentUser?.username || ''"
+           readonly hidden aria-hidden="true" tabindex="-1" class="pm-username" />
     <!-- Session -->
     <div class="card">
       <h3 class="card-title">Session</h3>
