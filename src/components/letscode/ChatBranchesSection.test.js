@@ -49,7 +49,7 @@ describe('Chats’ branches', () => {
   })
 
   it('lists each chat with its branch and what it holds, and hands the list to the chat tabs', async () => {
-    api.getChatWorktrees.mockResolvedValue(list([wt(), wt({ chat_id: CHAT_78, chat_title: '', chat_exists: false, branch: 'aadml/chat-78',
+    api.getChatWorktrees.mockResolvedValue(list([wt(), wt({ chat_id: null, chat_title: '', chat_exists: false, branch: 'aadml/chat-78',
       ahead: 0, behind: 3, changes: 1, working: true })]))
     const w = await mountSection()
     expect(api.getChatWorktrees).toHaveBeenCalledWith(SYSTEM, REPO)
@@ -60,8 +60,9 @@ describe('Chats’ branches', () => {
     expect(rows[1].text()).toContain('A deleted chat')
     expect(rows[1].text()).toContain('3 behind main · 1 change not committed')
     expect(rows[1].find('[data-test="cbs-working"]').exists()).toBe(true)
-    expect(w.find(`[data-test="cbs-merge-${CHAT_78}"]`).attributes('disabled')).toBeDefined()
-    expect(w.find(`[data-test="cbs-discard-${CHAT_78}"]`).attributes('disabled')).toBeDefined()
+    // A deleted chat has no UUID (ADM-1452): its row is named by its branch.
+    expect(w.find('[data-test="cbs-merge-aadml/chat-78"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-test="cbs-discard-aadml/chat-78"]').attributes('disabled')).toBeDefined()
     expect(w.emitted('branches')[0][0]).toHaveLength(2)
   })
 
@@ -162,6 +163,32 @@ describe('Chats’ branches', () => {
     await w.find(`[data-test="cbs-discard-${CHAT_77}"]`).trigger('click')
     await flushPromises()
     expect(notify.success).toHaveBeenCalledWith('This chat has no copy of its own any more.')
+  })
+})
+
+describe('Chats’ branches: a deleted chat’s branch (ADM-1452)', () => {
+  const gone = () => wt({ chat_id: null, chat_title: '', chat_exists: false, branch: 'aadml/chat-78', changes: 0, ahead: 1 })
+
+  it('is discarded and merged by its branch, never by a number', async () => {
+    api.getChatWorktrees.mockResolvedValue(list([gone()]))
+    api.discardChatWorktree.mockResolvedValueOnce({ data: {} })
+    api.mergeChatWorktree.mockResolvedValueOnce({ data: { merged: true } })
+    const w = await mountSection()
+    await w.find('[data-test="cbs-merge-aadml/chat-78"]').trigger('click')
+    await flushPromises()
+    expect(api.mergeChatWorktree).toHaveBeenCalledWith(SYSTEM, REPO, { branch: 'aadml/chat-78' }, undefined)
+    await w.find('[data-test="cbs-discard-aadml/chat-78"]').trigger('click')
+    await flushPromises()
+    expect(api.discardChatWorktree).toHaveBeenCalledWith(SYSTEM, REPO, { branch: 'aadml/chat-78' })
+  })
+
+  it('does not read the shared copy as its changes', async () => {
+    api.getChatWorktrees.mockResolvedValue(list([gone()]))
+    const w = await mountSection()
+    await w.find('.cbs-open').trigger('click')
+    await flushPromises()
+    expect(api.getSourceControlStatus).not.toHaveBeenCalled()
+    expect(w.find('[data-test="cbs-note-aadml/chat-78"]').text()).toContain('This chat was deleted')
   })
 })
 

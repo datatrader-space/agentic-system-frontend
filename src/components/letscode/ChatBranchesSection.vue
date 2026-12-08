@@ -14,7 +14,7 @@
     <p v-if="error" class="cbs-note err" role="alert">{{ error }}</p>
 
     <ul class="cbs-list">
-      <li v-for="w in list" :key="w.chat_id" class="cbs-item" :data-test="`cbs-row-${w.chat_id}`">
+      <li v-for="w in list" :key="key(w)" class="cbs-item" :data-test="`cbs-row-${key(w)}`">
         <div class="cbs-row">
           <button type="button" class="cbs-open" :aria-expanded="openId === key(w) ? 'true' : 'false'"
                   :disabled="!w.present" :title="w.present ? 'Show this chat\'s changes' : 'This chat\'s copy is not there any more'"
@@ -59,30 +59,30 @@
         </form>
         <div v-else class="cbs-actions">
           <button type="button" class="cbs-btn" :disabled="!!busy || w.working || !w.has_work"
-                  :title="mergeHint(w)" :data-test="`cbs-merge-${w.chat_id}`" @click="startMerge(w)">
+                  :title="mergeHint(w)" :data-test="`cbs-merge-${key(w)}`" @click="startMerge(w)">
             <Icon icon="lucide:git-merge" aria-hidden="true" /> {{ busy === 'merge:' + key(w) ? 'Merging…' : `Merge into ${into || 'the project'}` }}
           </button>
           <!-- ADM-1327: the chat's branch to a pull request (pushed first when GitHub lacks its commits), and links. -->
           <a v-if="w.pull_request_url" class="cbs-btn" :href="w.pull_request_url" target="_blank" rel="noopener noreferrer"
-             title="Open the pull request on GitHub" :data-test="`cbs-pr-link-${w.chat_id}`">
+             title="Open the pull request on GitHub" :data-test="`cbs-pr-link-${key(w)}`">
             <Icon icon="lucide:git-pull-request" aria-hidden="true" /> Pull request
           </a>
           <button v-else-if="w.chat_exists !== false" type="button" class="cbs-btn" :disabled="!!busy || !!pullRequestBlocker(w)"
                   :title="pullRequestBlocker(w) || `Open a pull request from ${w.branch} into ${w.base || 'the project\'s branch'}`"
-                  :data-test="`cbs-open-pr-${w.chat_id}`" @click="openPr(w)">
+                  :data-test="`cbs-open-pr-${key(w)}`" @click="openPr(w)">
             <Icon icon="lucide:git-pull-request" aria-hidden="true" /> {{ busy === 'pr:' + key(w) ? 'Opening…' : 'Open pull request' }}
           </button>
           <a v-if="w.preview && w.preview.state === 'READY' && w.preview.url" class="cbs-btn" :href="w.preview.url" target="_blank"
-             rel="noopener noreferrer" title="Open this branch's Vercel preview" :data-test="`cbs-preview-link-${w.chat_id}`">
+             rel="noopener noreferrer" title="Open this branch's Vercel preview" :data-test="`cbs-preview-link-${key(w)}`">
             <Icon icon="lucide:external-link" aria-hidden="true" /> Preview
           </a>
           <button type="button" class="cbs-btn danger" :disabled="!!busy || w.working"
                   :title="w.working ? 'The chat is working. Try when it stops.' : 'Delete this chat\'s copy and its branch'"
-                  :aria-label="`Discard ${w.branch}`" :data-test="`cbs-discard-${w.chat_id}`" @click="discard(w)">
+                  :aria-label="`Discard ${w.branch}`" :data-test="`cbs-discard-${key(w)}`" @click="discard(w)">
             <Icon icon="lucide:trash-2" aria-hidden="true" /> {{ busy === 'discard:' + key(w) ? 'Discarding…' : 'Discard' }}
           </button>
         </div>
-        <p v-if="notes[key(w)]" class="cbs-note" :class="{ err: notes[key(w)].err }" role="alert" :data-test="`cbs-note-${w.chat_id}`">
+        <p v-if="notes[key(w)]" class="cbs-note" :class="{ err: notes[key(w)].err }" role="alert" :data-test="`cbs-note-${key(w)}`">
           {{ notes[key(w)].text }}
         </p>
       </li>
@@ -120,7 +120,9 @@ const message = ref('')
 const triedMessage = ref(false)
 let gone = false
 
-const key = (w) => String(w.chat_id)
+// A chat by its UUID (ADM-1452). A deleted chat has none: its row is named by its branch, which merge and discard take.
+const key = (w) => String(w.chat_id || w.branch)
+const target = (w) => (w.chat_id ? w.chat_id : { branch: w.branch })
 const title = (w) => (w.chat_exists === false ? 'A deleted chat' : (String(w.chat_title || '').trim() || 'Untitled chat'))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
@@ -166,6 +168,12 @@ async function toggle(w) {
   openId.value = openId.value === k ? '' : k
   if (!openId.value) return
   delete files[k]
+  if (!w.chat_id) {
+    // A deleted chat's copy is not opened from here (no chat names it any more): merge or discard its branch.
+    files[k] = []
+    setNote(w, 'This chat was deleted, so its changes are not listed here. Merge or discard its branch.', false)
+    return
+  }
   try {
     const { data } = await api.getSourceControlStatus(props.systemId, props.repoId, { chat: w.chat_id })
     files[k] = [...(data?.changes || []), ...(data?.untracked || [])]
@@ -200,7 +208,7 @@ async function merge(w) {
   busy.value = 'merge:' + key(w)
   setNote(w, '')
   try {
-    await api.mergeChatWorktree(props.systemId, props.repoId, w.chat_id, text || undefined)
+    await api.mergeChatWorktree(props.systemId, props.repoId, target(w), text || undefined)
     notify.success(`Merged ${w.branch} into ${into.value || 'the project'}`)
     messageFor.value = ''
     message.value = ''
@@ -275,7 +283,7 @@ async function discard(w) {
   busy.value = 'discard:' + key(w)
   setNote(w, '')
   try {
-    await api.discardChatWorktree(props.systemId, props.repoId, w.chat_id)
+    await api.discardChatWorktree(props.systemId, props.repoId, target(w))
     notify.success(`Discarded ${w.branch}`)
     if (openId.value === key(w)) openId.value = ''
     await load()

@@ -738,13 +738,15 @@ export default {
   // behind, present, changes, active, working, has_work }], count, into }.
   getChatWorktrees: (systemId, repoId) =>
     api.get(`/systems/${systemId}/repositories/${repoId}/source-control/worktrees/`, { noCache: true }),
-  // Merge a chat's branch into the shared copy; `message` commits the chat's uncommitted changes first.
-  mergeChatWorktree: (systemId, repoId, chatId, message) =>
+  // Merge a chat's branch into the shared copy; `message` commits the chat's uncommitted changes first. `chat`: the
+  // chat's UUID, or `{ branch }` for a deleted chat's branch (ADM-1452).
+  mergeChatWorktree: (systemId, repoId, chat, message) =>
     api.post(`/systems/${systemId}/repositories/${repoId}/source-control/worktrees/merge/`,
-      { chat_id: chatId, ...(message ? { message } : {}) }),
+      { ...(chat && typeof chat === 'object' ? chat : { chat_id: chat }), ...(message ? { message } : {}) }),
   // Delete a chat's own copy and its branch: its changes and commits not merged are lost.
-  discardChatWorktree: (systemId, repoId, chatId) =>
-    api.post(`/systems/${systemId}/repositories/${repoId}/source-control/worktrees/discard/`, { chat_id: chatId }),
+  discardChatWorktree: (systemId, repoId, chat) =>
+    api.post(`/systems/${systemId}/repositories/${repoId}/source-control/worktrees/discard/`,
+      chat && typeof chat === 'object' ? chat : { chat_id: chat }),
   // More of Source control (ADM-1205, phase C): pull, a merge's conflicts, discard all, a branch, history.
   pullSourceControl: (systemId, repoId, opts) => projectJob(systemId, repoId,
     () => api.post(`${_projectBase(systemId, repoId)}/source-control/pull/`, {}), opts),
