@@ -160,7 +160,6 @@ import { lazyComponent } from './utils/lazyComponent'
 // The confirm host shows whatever confirmState holds, so it can arrive just after the first paint without missing a
 // question asked before it mounted. Lazy: it kept the first-load JS over the 200 kB budget (2026-12-08, ADM-1418).
 const ConfirmDialog = lazyComponent(() => import('./components/ConfirmDialog.vue'), { showLoading: false })
-import { clearStudioDrafts } from './services/studioDrafts'
 import NavProgress from './components/app-shell/NavProgress.vue'
 import { useTheme } from './composables/useTheme'
 import { isStudioPath } from './services/studioPaths'
@@ -312,6 +311,13 @@ watch(() => route.path, async () => {
   }
 })
 
+// Unsent Studio drafts are named first at sign-out: they must go even if the storage wipe is ever narrowed. Loaded
+// here, not at the top: app.vue's imports are the first-load JS (200 kB gzip budget). A failed load leaves them to the
+// full wipe that follows.
+async function forgetStudioDrafts() {
+  try { (await import('./services/studioDrafts')).clearStudioDrafts() } catch { /* the wipe below still clears them */ }
+}
+
 // Logout
 const handleLogout = async () => {
   try {
@@ -322,7 +328,7 @@ const handleLogout = async () => {
     currentUser.value = null
 
     // Unsent Studio drafts are named first: they must go even if the wipe below is ever narrowed.
-    clearStudioDrafts()
+    await forgetStudioDrafts()
     
     // Clear ALL localStorage (not just 'user')
     localStorage.clear()
@@ -342,7 +348,7 @@ const handleLogout = async () => {
     
     // Even if backend logout fails, clear frontend state
     currentUser.value = null
-    clearStudioDrafts()
+    await forgetStudioDrafts()
     localStorage.clear()
     sessionStorage.clear()
     
