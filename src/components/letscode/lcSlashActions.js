@@ -10,6 +10,7 @@ import { ref } from 'vue'
 import { t } from './messages'
 import { helpRows, copyTarget, conversationMarkdown, usageTotals } from './lcSlashCommands'
 import { fmtTokens, fmtCost } from '@/composables/tokens'
+import { balanceText } from '@/utils/money'
 
 const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high']
 const FAST_BACK_KEY = (agentId) => `aadml.lc.fastBack.${agentId}`
@@ -23,6 +24,13 @@ function listOf(data, key) {
 function errorText(e) {
   const d = e?.response?.data
   return String((d && (d.error || d.detail)) || e?.message || 'unknown error')
+}
+/** The balance `/billing/wallet/` answers (the active organization's wallet, ADM-1418), as the sidebar shows it; null
+ * when the answer has none. The balance is under `wallet`: reading `balance_usd` at the top said "could not be read"
+ * while the sidebar showed it (production, 2026-12-08). */
+function walletBalance(data) {
+  const v = data?.wallet?.balance_exact_usd
+  return v != null && v !== '' ? balanceText(v) : null
 }
 function rowOf(item, detailKeys = ['description']) {
   const label = String(item?.name || item?.title || item?.display_name || item?.slug || item?.id || '')
@@ -189,9 +197,8 @@ export function createSlashActions(deps) {
                                                  completion: fmtTokens(tot.completion), cached: fmtTokens(tot.cached) })]
       if (tot.priced) lines.push(t('slash.usage.cost', { cost: fmtCost(tot.cost) }))
       try {
-        const { data } = await deps.api.billingWallet()
-        const bal = data && data.balance_usd
-        lines.push(bal != null ? t('slash.usage.balance', { balance: `$${bal}` }) : t('slash.usage.noBalance'))
+        const bal = walletBalance((await deps.api.billingWallet()).data)
+        lines.push(bal != null ? t('slash.usage.balance', { balance: bal }) : t('slash.usage.noBalance'))
       } catch { lines.push(t('slash.usage.noBalance')) }
       return { text: lines.join('\n'), actions: [{ label: t('slash.usage.billing'), run: () => deps.go('/dashboard/billing') }] }
     })
@@ -332,9 +339,8 @@ export function createSlashActions(deps) {
         } catch { /* left out when the server cannot say */ }
       }
       try {
-        const { data } = await deps.api.billingWallet()
-        const bal = data && data.balance_usd
-        rows.push({ label: t('slash.status.balance'), detail: bal != null ? `$${bal}` : unknown })
+        const bal = walletBalance((await deps.api.billingWallet()).data)
+        rows.push({ label: t('slash.status.balance'), detail: bal != null ? bal : unknown })
       } catch { rows.push({ label: t('slash.status.balance'), detail: unknown }) }
       rows.push({ label: t('slash.status.connection'), detail: deps.chat.connectionLost ? t('chat.reconnecting') : t('chat.connected') })
       return { text: '', rows }

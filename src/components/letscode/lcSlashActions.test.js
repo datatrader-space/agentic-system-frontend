@@ -14,7 +14,8 @@ beforeEach(() => {
   api = {
     get: vi.fn(), post: vi.fn(), updateConversation: vi.fn(() => Promise.resolve({ data: {} })),
     getAgentModelOptions: vi.fn(), selectAgentModel: vi.fn(), getAgentReasoningOptions: vi.fn(),
-    billingWallet: vi.fn(() => Promise.resolve({ data: { balance_usd: '12.40' } })),
+    billingWallet: vi.fn(() => Promise.resolve({ data: { wallet: { balance_usd: '12.40', balance_exact_usd: '12.40987' },
+                                                         organization: {}, limits: {} } })),
     getConnectors: vi.fn(), listSchedules: vi.fn(), getWorkflowGraphs: vi.fn(), listAssignableAgentTypes: vi.fn(),
   }
   deps = {
@@ -99,16 +100,19 @@ describe('the model, the effort and fast mode', () => {
   })
 
   it("/fast switches to the platform's fast model and back to the person's own pick", async () => {
-    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5', yours: true }, fast: { id: 9, name: 'Mini' } } })
-    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: 9, name: 'Mini' } } })
+    // Models are named by their UUIDs (ADM-1452): the fast model's id is the one the picker sends back.
+    const M3 = '00000000-0000-4000-8000-000000000003'
+    const M9 = '00000000-0000-4000-8000-000000000009'
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: M3, name: 'GPT-5', yours: true }, fast: { id: M9, name: 'Mini' } } })
+    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: M9, name: 'Mini' } } })
     await s.ctx.fast('')
-    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, 9)
-    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 9, name: 'Mini', yours: true }, fast: { id: 9, name: 'Mini' } } })
-    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' } } })
+    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, M9)
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: M9, name: 'Mini', yours: true }, fast: { id: M9, name: 'Mini' } } })
+    api.selectAgentModel.mockResolvedValueOnce({ data: { current: { id: M3, name: 'GPT-5' } } })
     await s.ctx.fast('off')
-    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, 3)
+    expect(api.selectAgentModel).toHaveBeenLastCalledWith(7, M3)
     expect(s.panel.value.text).toBe('Fast mode is off. The chat uses GPT-5 again.')
-    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' }, fast: {} } })
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: M3, name: 'GPT-5' }, fast: {} } })
     await s.ctx.fast('on')
     expect(s.panel.value.level).toBe('warning')
   })
@@ -182,6 +186,20 @@ describe('the page commands', () => {
     await s.ctx.status()
     const rows = Object.fromEntries(s.panel.value.rows.map((r) => [r.label, r.detail]))
     expect(rows).toMatchObject({ Model: 'GPT-5', Branch: 'lets-code/61', 'Output style': 'Concise', Goal: 'tests pass', Balance: '$12.40' })
+  })
+
+  it('/usage and /status read the balance where the wallet answer has it, and say plainly when it has none', async () => {
+    // Production 2026-12-08: the sidebar showed $3.12 while /usage said "could not be read" (it read a top-level key).
+    api.billingWallet.mockResolvedValueOnce({ data: { wallet: { balance_usd: '3.12', balance_exact_usd: '3.1299' } } })
+    await s.ctx.usage()
+    expect(s.panel.value.text).toContain('Balance: $3.12.')
+    api.billingWallet.mockResolvedValueOnce({ data: { balance_usd: '3.12' } })
+    await s.ctx.usage()
+    expect(s.panel.value.text).toContain('The balance could not be read.')
+    api.getAgentModelOptions.mockResolvedValueOnce({ data: { current: { id: 3, name: 'GPT-5' } } })
+    api.billingWallet.mockRejectedValueOnce(new Error('offline'))
+    await s.ctx.status()
+    expect(Object.fromEntries(s.panel.value.rows.map((r) => [r.label, r.detail])).Balance).toBe('not known')
   })
 })
 
