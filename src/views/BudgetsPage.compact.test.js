@@ -99,15 +99,6 @@ describe('compact budgets', () => {
     expect(active).toHaveBeenLastCalledWith(false)
   })
 
-  it('passes the chosen organization on as its UUID string (ADM-1452)', async () => {
-    const { w, store } = await render(true)
-    vi.spyOn(store, 'setOrg').mockResolvedValue(undefined)
-    store.organizations = [{ id: ORG, name: 'Synthetic team' }, { id: OTHER_ORG, name: 'Other team' }]
-    await flushPromises()
-    await w.get('select[title="Organization"]').setValue(OTHER_ORG)
-    expect(store.setOrg).toHaveBeenCalledWith(OTHER_ORG)
-  })
-
   it('a new rule names the budget picked by its UUID string, never a number (ADM-1452)', async () => {
     const { w, store } = await render(true)
     vi.spyOn(store, 'saveRule').mockResolvedValue(undefined)

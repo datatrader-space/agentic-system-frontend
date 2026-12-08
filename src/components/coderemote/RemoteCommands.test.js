@@ -158,7 +158,7 @@ describe('the remote / menu (page)', () => {
     expect(inDialog('[data-test="report-description"]').getAttribute('aria-invalid')).toBe('true')
     expect(apiMock.post).not.toHaveBeenCalled()
 
-    apiMock.post.mockResolvedValue({ data: { report_id: 42, number: 42 } })
+    apiMock.post.mockResolvedValue({ data: { report_id: '0c5c4d4e-1d2b-4c71-9a35-6c2f0e7a4042', reference: 'RPT-7KQ2M9XD' } })
     const box = inDialog('[data-test="report-description"]')
     box.value = 'The diff never shows.'
     box.dispatchEvent(new Event('input'))
@@ -166,7 +166,7 @@ describe('the remote / menu (page)', () => {
     expect(apiMock.post).toHaveBeenCalledWith('/code/remote/reports/', {
       description: 'The diff never shows.', kind: 'bug', device_id: DEVICE, session_id: SESSION,
     })
-    expect(inDialog('[data-test="report-sent"]').textContent).toContain('Report #42 sent.')
+    expect(inDialog('[data-test="report-sent"]').textContent).toContain('Report RPT-7KQ2M9XD sent.')
     expect(commandsSent(sock).length).toBe(before)
     w.unmount()
   })
@@ -179,7 +179,7 @@ describe('the remote / menu (page)', () => {
     const include = inDialog('[data-test="report-include"]')
     include.checked = true
     include.dispatchEvent(new Event('change'))
-    apiMock.post.mockResolvedValue({ data: { report_id: 7, number: 7 } })
+    apiMock.post.mockResolvedValue({ data: { report_id: '0c5c4d4e-1d2b-4c71-9a35-6c2f0e7a4007', reference: 'RPT-3HQ8W2ZB' } })
     await click(inDialog('[data-test="report-send"]'))
     const [path, body] = apiMock.post.mock.calls[0]
     expect(path).toBe('/code/remote/reports/')
@@ -188,7 +188,7 @@ describe('the remote / menu (page)', () => {
       { role: 'user', text: 'Why does the login test fail?' },
       { role: 'assistant', text: 'The token has expired in the fixture.' },
     ], omitted: 0 })
-    expect(inDialog('[data-test="report-sent"]').textContent).toContain('Feedback #7 sent. Thank you.')
+    expect(inDialog('[data-test="report-sent"]').textContent).toContain('Feedback RPT-3HQ8W2ZB sent. Thank you.')
     w.unmount()
   })
 

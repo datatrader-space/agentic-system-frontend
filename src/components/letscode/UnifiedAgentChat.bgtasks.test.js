@@ -468,7 +468,7 @@ describe('the agents chip (ADM-1483)', () => {
   it("reads the project's commands for the / menu", async () => {
     const w = await mountChat([])
     await settle()
-    expect(extApi.extensions).toHaveBeenCalledWith(14, null)
+    expect(extApi.extensions).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000014', null)
     w.unmount()
   })
 })

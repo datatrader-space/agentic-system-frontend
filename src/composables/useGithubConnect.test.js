@@ -89,7 +89,7 @@ describe('githubConnectionStatus', () => {
   it('reads the built-in GitHub service status and returns the login it recorded', async () => {
     const api = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => ({ data: { connected: true, is_valid: true, account_login: 'octo' } })) }
     await expect(githubConnectionStatus(api)).resolves.toEqual({ available: true, connected: true, login: 'octo' })
-    expect(api.getOAuthStatus).toHaveBeenCalledWith(21)
+    expect(api.getOAuthStatus).toHaveBeenCalledWith(SERVICE_GITHUB)
     expect(api.startOAuth).not.toHaveBeenCalled()
   })
 
