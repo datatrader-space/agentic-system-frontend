@@ -74,17 +74,25 @@ describe('the Plugins panel', () => {
   })
 
   it('installs in the background and reads the list again until the install ends', async () => {
-    const w = await mountPanel()
-    client.plugins.mockResolvedValueOnce({ data: { plugins: [installed, { ...installed, id: 'p2', plugin_id: 'lint@tools', state: 'installed' }], marketplaces: [market] } })
-    await w.find('[data-test="lc-install-lint"]').trigger('click')
-    await flushPromises()
-    expect(client.install).toHaveBeenCalledWith(14, 'm1', 'lint')
-    expect(w.text()).toContain('Installing…')
-    await new Promise((r) => setTimeout(r, 20))
-    await flushPromises()
-    expect(client.plugins).toHaveBeenCalledTimes(2)
-    expect(w.text()).not.toContain('Installing…')
-    w.unmount()
+    // The poll's timer is faked so the test, not the machine's speed, decides when the list is read again (a real 5 ms
+    // timer could fire before the "Installing…" check on a busy machine). flushPromises uses setImmediate, not faked.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const w = await mountPanel()
+      client.plugins.mockResolvedValueOnce({ data: { plugins: [installed, { ...installed, id: 'p2', plugin_id: 'lint@tools', state: 'installed' }], marketplaces: [market] } })
+      await w.find('[data-test="lc-install-lint"]').trigger('click')
+      await flushPromises()
+      expect(client.install).toHaveBeenCalledWith(14, 'm1', 'lint')
+      expect(w.text()).toContain('Installing…')
+      expect(client.plugins).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5)
+      await flushPromises()
+      expect(client.plugins).toHaveBeenCalledTimes(2)
+      expect(w.text()).not.toContain('Installing…')
+      w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('adds a marketplace and says why one was refused', async () => {
