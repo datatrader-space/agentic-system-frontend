@@ -131,6 +131,19 @@ describe('Billing', () => {
     expect(w.find('[data-test="scope-line"]').text()).toContain('Design')
   })
 
+  // ADM-1418: "your personal organization" only for its owner; a member of another person's personal org sees its name.
+  it("names another person's personal org to a member, and says 'your personal organization' to its owner", async () => {
+    const theirs = { ...OWNER, name: "owner@example.test's Organization", is_personal: true, role: 'member' }
+    api.billingWallet.mockResolvedValue(wallet('3.00', { organization: theirs }))
+    w = mount(Billing); await flushPromises()
+    expect(w.find('[data-test="scope-line"]').text()).toContain("owner@example.test's Organization")
+    expect(w.find('[data-test="scope-line"]').text()).not.toContain('your personal organization')
+    w.unmount()
+    api.billingWallet.mockResolvedValue(wallet('3.00', { organization: { ...theirs, role: 'owner' } }))
+    w = mount(Billing); await flushPromises()
+    expect(w.find('[data-test="scope-line"]').text()).toContain('your personal organization')
+  })
+
   it('a member sees no top-up form and only their own spend', async () => {
     const member = { ...OWNER, role: 'member', can_top_up: false, can_read_org: false, can_read_workspace: false,
       can_manage_limits: false }

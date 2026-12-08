@@ -29,7 +29,7 @@
             <div v-else-if="error" class="ws-empty" role="alert"><p>Could not load your workspaces.</p><button type="button" class="ws-create-link" @click="retry">Try again</button></div>
             <template v-else>
               <div v-for="org in filteredOrgs" :key="org.id" class="ws-org-group">
-                <div class="ws-org-label"><Building2 :size="13" class="ws-org-icon" aria-hidden="true" /><span class="ws-org-name" :title="org.name">{{ org.name }}</span><span v-if="org.is_personal" class="ws-personal-badge">Your org</span></div>
+                <div class="ws-org-label"><Building2 :size="13" class="ws-org-icon" aria-hidden="true" /><span class="ws-org-name" :title="org.name">{{ org.name }}</span><span v-if="isOwnOrg(org)" class="ws-personal-badge">Your org</span></div>
                 <button v-for="ws in org.workspaces" :key="ws.id" type="button" class="ws-item" :class="{ 'ws-item--active': activeWorkspace?.id === ws.id }" :aria-current="activeWorkspace?.id === ws.id ? 'true' : undefined" :title="ws.name" @click="select(ws, org.original)">
                   <span class="ws-item-icon" :style="{ color: stringToColor(ws.name) }">{{ ws.name?.trim().charAt(0).toUpperCase() || 'W' }}</span>
                   <span class="ws-item-copy"><span class="ws-item-name">{{ ws.name }}</span><span v-if="ws.member_count != null" class="ws-item-description">{{ ws.member_count }} {{ ws.member_count === 1 ? 'member' : 'members' }}</span></span>
@@ -175,10 +175,16 @@ function updateDropdownPos() {
   }
 }
 
-// An org's name; the personal org is the person's own org, said so.
+// "Your org" only for the person's OWN personal org (they are its owner). A member of someone else's personal org
+// sees its plain name (ADM-1418 live check, 2026-12-08: a member was told another person's org was theirs).
+function isOwnOrg(org) {
+  return Boolean(org?.is_personal && org?.my_role === 'owner')
+}
+
+// An org's name; the person's own org is said so.
 function orgLabel(org) {
   if (!org) return ''
-  return org.is_personal ? `${org.name} (your org)` : org.name
+  return isOwnOrg(org) ? `${org.name} (your org)` : org.name
 }
 
 // Generate consistent color from workspace name

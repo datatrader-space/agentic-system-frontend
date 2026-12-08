@@ -35,12 +35,13 @@ describe('useOrganizationStore.load', () => {
 
   it('starts the budget summary alongside the org lookup, not after the overview', async () => {
     let resolveOrgs
+    localStorage.setItem(WORKSPACE_ID_KEY, '5')
     tenancy.getMyOrgs.mockReturnValue(new Promise((r) => { resolveOrgs = r }))
     tenancy.getOrgOverview.mockResolvedValue({ data: { organization: { slug: 'acme' } } })
     const store = useOrganizationStore()
     const done = store.load()
     expect(api.getBudgetsSummary).toHaveBeenCalledTimes(1)
-    resolveOrgs({ data: [{ slug: 'acme' }] })
+    resolveOrgs({ data: [{ slug: 'acme', workspaces: [{ id: 5 }] }] })
     await done
     expect(store.loaded).toBe(true)
   })
@@ -63,13 +64,21 @@ describe('useOrganizationStore.load', () => {
     await expect(store.resolveOrgSlug()).resolves.toBe('my-own')
   })
 
-  it('falls back to a non-personal org only when no listed org holds the active workspace', async () => {
+  // Negative: no fallback to "a non-personal org" or "the first org" when no listed org holds the active workspace.
+  it('fails closed when no listed org holds the active workspace', async () => {
     localStorage.setItem(WORKSPACE_ID_KEY, '99')
-    tenancy.getMyOrgs.mockResolvedValueOnce({ data: [
+    const orgs = { data: [
       { slug: 'my-own', is_personal: true, workspaces: [{ id: 7 }] },
       { slug: 'team-org', is_personal: false, workspaces: [{ id: 3 }] },
-    ] })
+    ] }
+    tenancy.getMyOrgs.mockResolvedValueOnce(orgs)
+    await expect(useOrganizationStore().resolveOrgSlug()).resolves.toBeNull()
+    setActivePinia(createPinia())
+    tenancy.getMyOrgs.mockResolvedValueOnce(orgs)
     const store = useOrganizationStore()
-    await expect(store.resolveOrgSlug()).resolves.toBe('team-org')
+    await store.load()
+    expect(store.error).toBeTruthy()
+    expect(store.error).not.toBe('no_org')
+    expect(tenancy.getOrgOverview).not.toHaveBeenCalled()
   })
 })

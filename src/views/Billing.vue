@@ -6,7 +6,7 @@
         video, search, sandboxes and training. Top up any time; there is no plan or subscription.</p>
       <p v-if="org" class="scope-line" data-test="scope-line">
         <Building2 :size="15" aria-hidden="true" />
-        <span>Paid by <strong>{{ org.is_personal ? 'your personal organization' : org.name }}</strong></span>
+        <span>Paid by <strong>{{ org.is_personal && org.role === 'owner' ? 'your personal organization' : org.name }}</strong></span>
         <template v-if="workspace">
           <span aria-hidden="true">·</span>
           <span>Workspace <strong>{{ workspace.name }}</strong></span>

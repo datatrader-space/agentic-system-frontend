@@ -25,7 +25,7 @@ async function render(rect = { left: 16, right: 212, top: 72, bottom: 118, width
 beforeEach(() => {
   vi.stubGlobal('requestIdleCallback', vi.fn(() => 1))
   state.loading.value = false; state.error.value = null
-  state.myOrgs.value = [{ id: 1, slug: 'example-team', name: 'team-administrator@example.test', is_personal: true, workspaces: [{ id: 10, name: 'Default', member_count: 1 }, { id: 11, name: 'Customer support workspace', member_count: 12 }] }]
+  state.myOrgs.value = [{ id: 1, slug: 'example-team', name: 'team-administrator@example.test', is_personal: true, my_role: 'owner', workspaces: [{ id: 10, name: 'Default', member_count: 1 }, { id: 11, name: 'Customer support workspace', member_count: 12 }] }]
   // There is always an active workspace (ADM-1418): the personal org's Default here.
   state.activeWorkspace.value = state.myOrgs.value[0].workspaces[0]; state.activeOrg.value = state.myOrgs.value[0]
 })
@@ -46,6 +46,15 @@ describe('workspace switcher popover', () => {
     expect(actions.switchWorkspace).not.toHaveBeenCalled()
     expect(actions.createWorkspace).not.toHaveBeenCalled()
     expect(actions.createOrg).not.toHaveBeenCalled()
+  })
+
+  // ADM-1418 live check (2026-12-08): a member of another person's personal org was told it was "your org".
+  it("does not call another person's personal org 'your org' for a member of it", async () => {
+    state.myOrgs.value = [{ id: 2, slug: 'someone-else', name: "owner@example.test's Organization", is_personal: true, my_role: 'member', workspaces: [{ id: 20, name: 'Default', member_count: 3 }] }]
+    state.activeWorkspace.value = state.myOrgs.value[0].workspaces[0]; state.activeOrg.value = state.myOrgs.value[0]
+    const w = await render()
+    expect(w.get('.ws-context').text()).toBe("owner@example.test's Organization")
+    expect(popup().querySelector('.ws-personal-badge')).toBeNull()
   })
 
   it('filters workspaces while preserving the original organization and selected workspace', async () => {
