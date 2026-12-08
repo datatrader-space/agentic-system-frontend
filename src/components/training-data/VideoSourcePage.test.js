@@ -256,6 +256,18 @@ describe('a video source page', () => {
     w.unmount();
   });
 
+  it("shows a counting workflow's own output values (in, out, total, in view) instead of the class counts (ADM-843)", async () => {
+    const counter = { ...RUNNING, workflow: { id: DESK_WATCH, name: 'People in/out counter', version: 1 },
+      last: { frame: 11, t: 11, classes: { person: 2 }, values: { in: 3, out: 1, total: 4, in_view: 2 } } };
+    read.stream = counter;
+    const w = page({ streams: [counter] });
+    await flushPromises();
+    read.stream = null;
+    const counts = Object.fromEntries(w.findAll('.sp-count').map(c => [c.find('.sp-what').text(), c.find('.sp-num').text()]));
+    expect(counts).toEqual({ in: '3', out: '1', total: '4', 'in view': '2' });
+    w.unmount();
+  });
+
   it('has no rules editor; its events show their name and the workflow that raised them (ADM-1448)', async () => {
     calls.length = 0;
     const w = page({ may: { change: true } });

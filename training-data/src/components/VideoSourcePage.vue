@@ -101,6 +101,16 @@ const running = computed(() => !!stream.value && isActive(stream.value));
 const last = computed(() => stream.value?.last || null);
 const answered = computed(() => !!last.value && !last.value.error);
 const names = computed(() => (stream.value ? classNames(stream.value, 12) : []));
+// The workflow's own output values (ADM-843: a people counter's in, out, total, in view), shown instead of the class
+// counts when the workflow outputs any; each as a tile, its name made readable ("in_view" -> "in view").
+const outputValues = computed(() => {
+  const values = last.value?.values;
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return [];
+  return Object.entries(values).slice(0, 12).map(([name, value]) => ({
+    name, label: String(name).replace(/_/g, ' '),
+    shown: typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null || value === undefined ? '–' : String(value),
+  }));
+});
 const bars = computed(() => recentBars(stream.value?.recent, 56));
 const endless = s => !!s?.continuous || !Number(s?.max_frames);
 const started = s => timeAgo(s.started_at || s.created_at);
@@ -661,8 +671,13 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
           </p>
           <p v-if="last && last.error" class="sp-frame-error">This frame got no answer: {{ last.error }}</p>
           <div v-if="answers" class="sp-counts" :class="{ waiting: !answered }">
-            <div v-for="name in names" :key="name" class="sp-count"><span class="sp-num">{{ answered ? countOf(last, name) : '–' }}</span><span class="sp-what">{{ name }}</span></div>
-            <div v-if="!names.length" class="sp-count"><span class="sp-num">{{ answered ? 0 : '–' }}</span><span class="sp-what">found</span></div>
+            <template v-if="outputValues.length">
+              <div v-for="v in outputValues" :key="v.name" class="sp-count" data-test="sp-output-value"><span class="sp-num">{{ answered ? v.shown : '–' }}</span><span class="sp-what">{{ v.label }}</span></div>
+            </template>
+            <template v-else>
+              <div v-for="name in names" :key="name" class="sp-count"><span class="sp-num">{{ answered ? countOf(last, name) : '–' }}</span><span class="sp-what">{{ name }}</span></div>
+              <div v-if="!names.length" class="sp-count"><span class="sp-num">{{ answered ? 0 : '–' }}</span><span class="sp-what">found</span></div>
+            </template>
           </div>
           <div v-if="answers && bars.length" class="sp-strip" title="Everything found in each of the newest frames">
             <span v-for="b in bars" :key="b.frame" :class="{ failed: b.failed }" :style="{ height: `${b.h}px` }"></span>
