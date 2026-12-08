@@ -38,7 +38,11 @@ watch(state, value => emit('state', value), { immediate: true });
 let hls = null; let renewTimer = null; let token = ''; let run = 0;
 // How it plays: 'webrtc' (well under a second behind) or 'hls' (a few seconds behind); '' before it plays.
 const mode = ref(''); let rtc = null; let rtcTimer = null;
-const WHEP_FIRST_MS = 5000;
+// WebRTC gets this long to show its first picture: connecting takes about a second, and the camera's next full picture
+// (keyframe) can take a few more. Only when nothing is decoded by then is the slower HLS stream played instead.
+const WHEP_FIRST_MS = 10000;
+// How often the WebRTC receiver is asked whether a frame was decoded yet.
+const WHEP_FRAME_POLL_MS = 250;
 const RETRY_MS = 15000;
 // A connector camera (CLOUD_STREAMING_PLAN.md §12): its machine is asked to send it, and the page asks again every
 // START_POLL_MS (following that live job) until the video has reached the relay, for at most START_MOST_MS. An RTMP
@@ -150,14 +154,28 @@ async function playWebrtc(live, mine, pushed) {
   }
   if (mine !== run || !video.value) { opened.close(); return mine === run ? false : true; }
   rtc = opened;
+  // It plays once the video element says so OR the receiver has decoded a frame: a browser may hold the 'playing'
+  // event back (a tab in the background), and a decoded frame is the real proof the camera reached this page.
+  let framePoll = null;
   const playsInTime = new Promise((resolve) => {
     rtcTimer = setTimeout(() => resolve(false), WHEP_FIRST_MS);
     video.value.addEventListener('playing', () => resolve(true), { once: true });
+    framePoll = setInterval(async () => {
+      try {
+        for (const receiver of opened.receivers?.() || []) {
+          if (receiver.track?.kind !== 'video' || typeof receiver.getStats !== 'function') continue;
+          (await receiver.getStats()).forEach((stat) => {
+            if (stat.type === 'inbound-rtp' && Number(stat.framesDecoded) > 0) resolve(true);
+          });
+        }
+      } catch { /* asked again on the next tick */ }
+    }, WHEP_FRAME_POLL_MS);
   });
   video.value.srcObject = opened.stream;
   video.value.play().catch(() => { /* the controls can start it */ });
   const plays = await playsInTime;
   clearTimeout(rtcTimer); rtcTimer = null;
+  clearInterval(framePoll);
   if (mine !== run) return true;
   if (!plays) { opened.close(); rtc = null; video.value.srcObject = null; return false; }
   mode.value = 'webrtc'; state.value = 'playing'; message.value = '';

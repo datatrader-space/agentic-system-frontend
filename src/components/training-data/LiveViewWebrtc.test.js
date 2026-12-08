@@ -63,6 +63,39 @@ describe('live view, WebRTC first', () => {
     w.unmount();
   });
 
+  it('stays on WebRTC when frames are decoded though the browser holds the playing event back', async () => {
+    window.HTMLMediaElement.prototype.play = vi.fn(async () => {});          // no 'playing' event (a background tab)
+    vi.useFakeTimers();
+    try {
+      live.mockResolvedValue(ANSWER);
+      const receiver = { track: { kind: 'video' }, getStats: async () => new Map([['v', { type: 'inbound-rtp', framesDecoded: 3 }]]) };
+      whep.open.mockResolvedValue({ stream: {}, close: vi.fn(), onLost: () => {}, receivers: () => [receiver] });
+      const w = mountView();
+      await vi.advanceTimersByTimeAsync(600);                                 // two frame checks, far below the limit
+      expect(players).toHaveLength(0);                                        // never fell back to HLS
+      expect(w.find('.lv-mode').text()).toBe('Live');
+      w.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('falls back to HLS only when nothing was decoded within 10 seconds', async () => {
+    window.HTMLMediaElement.prototype.play = vi.fn(async () => {});
+    vi.useFakeTimers();
+    try {
+      live.mockResolvedValue(ANSWER);
+      const receiver = { track: { kind: 'video' }, getStats: async () => new Map([['v', { type: 'inbound-rtp', framesDecoded: 0 }]]) };
+      const close = vi.fn();
+      whep.open.mockResolvedValue({ stream: {}, close, onLost: () => {}, receivers: () => [receiver] });
+      const w = mountView();
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(players).toHaveLength(0);                                        // still waiting for WebRTC at 9 s
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(close).toHaveBeenCalled();
+      expect(players).toHaveLength(1);                                        // then the HLS stream
+      w.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('plays HLS as before when no WebRTC address is given', async () => {
     live.mockResolvedValue({ ...ANSWER, whep: null });
     const w = mountView();
