@@ -82,6 +82,12 @@
         <!-- ADM-1448 Phase 2: Object removed watches its zone; Left behind the whole frame or a zone; Sounds heard ticks
              its sounds from the server's list -->
         <ShapeStepSettings v-else-if="type === 'vision.object_removed'" shape-key="zone" />
+        <!-- ADM-1492: Feeding and pellets draws the floor zone uneaten pellets reach; Where people look a zone they face. -->
+        <ShapeStepSettings v-else-if="type === 'vision.feeding'" shape-key="zone" anchor="center" />
+        <ShapeStepSettings
+          v-else-if="type === 'vision.gaze'" shape-key="zone" optional anchor="center"
+          on-text="The people facing this zone are listed in looking."
+        />
         <ShapeStepSettings
           v-else-if="type === 'vision.left_behind'" shape-key="zone" optional anchor="center"
           on-text="Only objects left inside this zone count."

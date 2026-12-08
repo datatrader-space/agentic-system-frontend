@@ -80,6 +80,47 @@ const CONFIGURED = {
   'action.record_clip': (d) => isSet(d.event),
   // ADM-1448 Phase 3: Custom code (frame) needs its code and the picture it is given.
   'action.frame_code': (d) => isSet(d.code) && isSet(d.image),
+  // ADM-1490 (Phase 1): the tracked objects each works on; Action recognition two actions or more; Aggregate a value
+  // with its name and what it totals.
+  'vision.action': (d) => isSet(d.detections) && listItems(d.actions).length >= 2,
+  'vision.speed': (d) => isSet(d.detections),
+  'vision.heatmap': (d) => isSet(d.detections),
+  'vision.stabilize': (d) => isSet(d.detections),
+  'logic.aggregate': (d) => Array.isArray(d.values) && d.values.length > 0 && d.values.every((v) => isSet(v?.name) && isSet(v?.value)),
+  // ADM-1491 (Phase 2).
+  'vision.distance': (d) => isSet(d.detections) && isSet(d.from_classes),
+  'vision.overlap': (d) => isSet(d.detections) && isSet(d.classes) && isSet(d.with_classes),
+  'vision.ppe': (d) => isSet(d.detections) && isSet(d.required),
+  'vision.tampering': (d) => isSet(d.image),
+  'vision.behaviour': (d) => isSet(d.detections),
+  'vision.reid': (d) => isSet(d.detections) && isSet(d.model),
+  'vision.content_safety': (d) => isSet(d.image),
+  // ADM-1492 (Phase 3).
+  'vision.inspect': (d) => isSet(d.detections) && isSet(d.model),
+  'vision.slice': (d) => isSet(d.image) && isSet(d.model),
+  'vision.find_similar': (d) => isSet(d.model) && (listItems(d.words).length > 0 || isSet(d.example)),
+  'vision.attributes': (d) => isSet(d.detections) && (!Array.isArray(d.attributes) || d.attributes.length === 0 || isSet(d.model)),
+  'vision.depth': (d) => isSet(d.image) && isSet(d.model),
+  'vision.evidence': (d) => isSet(d.image),
+  'vision.measure': (d) => isSet(d.detections) && (d.scale === 'reference' ? isSet(d.reference_class) && Number(d.reference_cm) > 0 : Number(d.metres_across) > 0),
+  'vision.feeding': (d) => isSet(d.detections) && shapeDrawn(d.zone, 3),
+  'vision.scene_change': (d) => isSet(d.image),
+  'vision.consensus': (d) => Array.isArray(d.sources) && d.sources.filter((s) => isSet(s?.detections)).length >= 2,
+  'vision.rows': (d) => isSet(d.detections),
+  'vision.gaze': (d) => isSet(d.detections) && (!d.zone || shapeDrawn(d.zone, 3)),
+  // ADM-1493 (Phase 4).
+  'vision.enhance': (d) => isSet(d.image),
+  'vision.floor_map': (d) => isSet(d.detections) && Array.isArray(d.points) && d.points.length === 4 && d.points.every((p) => ['x', 'y', 'map_x', 'map_y'].every((k) => isSet(p?.[k]))),
+  'vision.geo': (d) => isSet(d.detections) && (d.source !== 'corners' || ['north', 'south', 'east', 'west'].every((k) => isSet(d[k]))),
+  'logic.only_changed': (d) => isSet(d.value),
+  'logic.rate_limit': (d) => Number(d.times) > 0 && Number(d.seconds) > 0,
+  'action.mqtt': (d) => isSet(d.host) && isSet(d.topic),
+  'action.modbus': (d) => isSet(d.host) && isSet(d.address),
+  'action.opcua': (d) => String(d.url ?? '').trim().startsWith('opc.tcp://') && isSet(d.node),
+  'action.ptz_follow': (d) => isSet(d.detections) && isSet(d.ptz_url),
+  'action.sensor_save': (d) => isSet(d.sensor) && isSet(d.value),
+  'data.sensor': (d) => isSet(d.sensor),
+  'action.report': (d) => isSet(d.table) && isSet(d.to),
   // Data (ADM-1363): a table, or a connection and what it reads (the server's check says the rest on Validate).
   'data.table': (d) => isSet(d.table),
   'trigger.table': (d) => isSet(d.table),
@@ -247,6 +288,57 @@ export function nodeConfigPreview(type, data) {
       return [d.zone && zone ? `in ${zone}` : 'whole picture', Number(d.stay_seconds) > 0 ? `alone ${d.stay_seconds}s` : ''].filter(Boolean).join(' · ')
     }
     if (type === 'action.frame_code') return frameCodePreview(d)
+    if (type === 'vision.action') return isSet(d.alert_on) ? `alert on ${String(d.alert_on).trim()}` : (isSet(d.actions) ? String(d.actions).trim() : '')
+    if (type === 'vision.speed') {
+      return [Number(d.metres_across) > 0 ? 'km/h' : '%/s', Number(d.too_fast) > 0 ? `too fast > ${d.too_fast}` : '', isSet(d.direction) ? `right way ${d.direction}°` : '']
+        .filter(Boolean).join(' · ')
+    }
+    if (type === 'vision.heatmap') return optionLabel(type, 'show', d.show || 'both')
+    if (type === 'vision.stabilize') return `seen ${Number(d.appear_frames) || 3} frames · hold ${Number(d.hold_seconds ?? 1)}s`
+    if (type === 'vision.distance') {
+      const to = isSet(d.to_classes) ? String(d.to_classes).trim() : String(d.from_classes ?? '').trim()
+      return [`${String(d.from_classes ?? '').trim()} to ${to}`, Number(d.too_close) > 0 ? `too close < ${d.too_close}${Number(d.metres_across) > 0 ? ' m' : '%'}` : '']
+        .filter(Boolean).join(' · ')
+    }
+    if (type === 'vision.overlap') return `${String(d.classes ?? '').trim()} ${optionLabel(type, 'mode', d.mode || 'inside').split(' (')[0].toLowerCase()} ${String(d.with_classes ?? '').trim()}`
+    if (type === 'vision.ppe') return isSet(d.required) ? `must wear ${String(d.required).trim()}` : ''
+    if (type === 'vision.tampering') return `wrong for ${Number(d.seconds) || 10}s`
+    if (type === 'vision.behaviour') return `learn ${Number(d.learn_minutes) || 10} min · still ${Number(d.still_seconds) || 60}s`
+    if (type === 'vision.reid') return isSet(d.classes) ? `follow ${String(d.classes).trim()}` : 'follow person'
+    if (type === 'vision.content_safety') return isSet(d.categories) ? String(d.categories).trim() : 'nudity, violence, weapon …'
+    if (type === 'vision.inspect') return isSet(d.find) ? `find ${String(d.find).trim()}` : (isSet(d.classes) ? `each ${String(d.classes).trim()}` : 'each object')
+    if (type === 'vision.slice') return `${Number(d.tiles) || 3}×${Number(d.tiles) || 3} tiles${isSet(d.find) ? ` · ${String(d.find).trim()}` : ''}`
+    if (type === 'vision.find_similar') return isSet(d.words) ? `like ${String(d.words).trim()}` : 'like the example'
+    if (type === 'vision.attributes') {
+      const names = (Array.isArray(d.attributes) ? d.attributes : []).map((a) => String(a?.name ?? '').trim()).filter(Boolean)
+      return ['colour', ...names].join(', ')
+    }
+    if (type === 'vision.depth') return 'near 0 · far 1'
+    if (type === 'vision.evidence') return `keep at most every ${Number(d.every_seconds) || 60}s`
+    if (type === 'vision.measure') {
+      const scale = d.scale === 'reference' ? `by ${String(d.reference_class ?? '').trim() || 'reference'}` : (Number(d.metres_across) > 0 ? `${d.metres_across} m across` : '')
+      return [scale, Number(d.weight_a) > 0 ? 'weight' : ''].filter(Boolean).join(' · ')
+    }
+    if (type === 'vision.feeding') return `stop at ${Number(d.stop_at ?? 5)} uneaten`
+    if (type === 'vision.scene_change') return `sensitivity ${Number(d.sensitivity ?? 0.5)}`
+    if (type === 'vision.consensus') return optionLabel(type, 'mode', d.mode || 'most')
+    if (type === 'vision.rows') return `rows ${d.direction === 'horizontal' ? 'across' : 'up and down'}`
+    if (type === 'vision.gaze') return String(d.zone?.name ?? '').trim() ? `looking at ${String(d.zone.name).trim()}` : 'head direction'
+    if (type === 'vision.enhance') return d.preset && d.preset !== 'none' ? optionLabel(type, 'preset', d.preset).split(' (')[0] : 'fix-up'
+    if (type === 'vision.floor_map') return 'to the plan, in metres'
+    if (type === 'vision.geo') return d.source === 'corners' ? 'from its corners' : 'from its GPS'
+    if (type === 'logic.only_changed') return Number(d.by_at_least) > 0 ? `changed by ${d.by_at_least}` : 'on any change'
+    if (type === 'logic.rate_limit') return `at most ${Number(d.times) || 1} in ${Number(d.seconds) || 60}s`
+    if (type === 'action.mqtt') return isSet(d.topic) ? `to ${String(d.topic).trim()}` : ''
+    if (type === 'action.opcua') return isSet(d.node) ? String(d.node).trim() : ''
+    if (type === 'action.modbus') return isSet(d.address) ? `${d.kind || 'coil'} ${d.address}` : ''
+    if (type === 'action.ptz_follow') return isSet(d.classes) ? `follow ${String(d.classes).trim()}` : 'follow'
+    if (type === 'action.sensor_save' || type === 'data.sensor') return isSet(d.sensor) ? String(d.sensor).trim() : ''
+    if (type === 'action.report') return `the last ${Number(d.days) || 7} days`
+    if (type === 'logic.aggregate') {
+      const names = (Array.isArray(d.values) ? d.values : []).map((v) => String(v?.name ?? '').trim()).filter(Boolean)
+      return [optionLabel(type, 'window', d.window || 'hour'), names.join(', ')].filter(Boolean).join(' · ')
+    }
     if (type === 'action.record_clip') return `${Number(d.before_seconds) || 0}s before · ${Number(d.after_seconds) || 0}s after`
     if (type === 'data.table') return d.operation === 'exists' ? 'exists / missing' : optionLabel(type, 'operation', d.operation || 'insert')
     if (type === 'trigger.table') return optionLabel(type, 'on', d.on || 'added')

@@ -77,12 +77,21 @@ describe('the registry taken from the server', () => {
     // Raise event, Outputs, Motion) runs on each frame; Alert people and Camera device run only in the event workflow.
     // ADM-1448 Phase 2: the model steps, the drawings, Blur, Object removed and Left behind run on each frame too; Record
     // clip only in the event workflow. ADM-1448 Phase 3: Custom code (frame) runs on each frame, in its stream's sandbox.
-    expect(frame).toEqual(['action.frame_code', 'data.set_variable', 'data.sql', 'data.table', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
-      'logic.iterator', 'logic.only_every', 'logic.router', 'logic.schedule_window', 'logic.stays', 'logic.text_aggregator', 'output.frame',
-      'trigger.frame', 'vision.ask', 'vision.blur', 'vision.classify', 'vision.count', 'vision.crop', 'vision.draw', 'vision.draw_keypoints',
-      'vision.draw_labels', 'vision.draw_masks', 'vision.draw_shapes', 'vision.event', 'vision.faces', 'vision.filter', 'vision.keypoints',
-      'vision.left_behind', 'vision.line_counter', 'vision.model', 'vision.motion', 'vision.object_removed', 'vision.read_codes',
-      'vision.read_text', 'vision.sounds', 'vision.time_in_zone', 'vision.track', 'vision.write_text', 'vision.zone'])
+    // ADM-1490: Action recognition, Speed and direction, Heatmap and paths, Steady detections and Aggregate over time too.
+    // ADM-1491..1493: the safety, measuring, inspecting, world and device steps, Sensor reading, Only on change and
+    // Rate limiter run on each frame too; Save sensor reading and Compliance report only in an event workflow.
+    expect(frame).toEqual(['action.frame_code', 'action.modbus', 'action.mqtt', 'action.opcua', 'action.ptz_follow', 'data.sensor',
+      'data.set_variable', 'data.sql', 'data.table', 'logic.aggregate', 'logic.array_aggregator', 'logic.condition', 'logic.foreach',
+      'logic.iterator', 'logic.only_changed', 'logic.only_every', 'logic.rate_limit', 'logic.router', 'logic.schedule_window',
+      'logic.stays', 'logic.text_aggregator', 'output.frame', 'trigger.frame', 'vision.action', 'vision.ask', 'vision.attributes',
+      'vision.behaviour', 'vision.blur', 'vision.classify', 'vision.consensus', 'vision.content_safety', 'vision.count', 'vision.crop',
+      'vision.depth', 'vision.distance', 'vision.draw', 'vision.draw_keypoints', 'vision.draw_labels', 'vision.draw_masks',
+      'vision.draw_shapes', 'vision.enhance', 'vision.event', 'vision.evidence', 'vision.faces', 'vision.feeding', 'vision.filter',
+      'vision.find_similar', 'vision.floor_map', 'vision.gaze', 'vision.geo', 'vision.heatmap', 'vision.inspect', 'vision.keypoints',
+      'vision.left_behind', 'vision.line_counter', 'vision.measure', 'vision.model', 'vision.motion', 'vision.object_removed',
+      'vision.overlap', 'vision.ppe', 'vision.read_codes', 'vision.read_text', 'vision.reid', 'vision.rows', 'vision.scene_change',
+      'vision.slice', 'vision.sounds', 'vision.speed', 'vision.stabilize', 'vision.tampering', 'vision.time_in_zone', 'vision.track',
+      'vision.write_text', 'vision.zone'])
     expect(wfDef('action.alert').frameMode).toBe(false)
     expect(wfDef('action.record_clip').frameMode).toBe(false)
     expect(wfDef('action.camera_device').frameMode).toBe(false)

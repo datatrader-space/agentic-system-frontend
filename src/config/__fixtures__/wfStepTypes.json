@@ -1579,8 +1579,8 @@
    "type": "action.channel",
    "category": "action",
    "label": "Send to channel",
-   "sub": "log / slack / webhook / telegram / email",
-   "order": 17,
+   "sub": "log / slack / webhook / telegram / email / teams",
+   "order": 20,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -1623,6 +1623,10 @@
       [
        "email",
        "Email"
+      ],
+      [
+       "teams",
+       "Microsoft Teams"
       ]
      ]
     },
@@ -1638,11 +1642,16 @@
     {
      "key": "url",
      "type": "string",
+     "insertable": true,
      "title": "Webhook URL",
      "placeholder": "https://…",
      "showIf": {
-      "kind": "webhook"
-     }
+      "kind": [
+       "webhook",
+       "teams"
+      ]
+     },
+     "help": "Teams: the channel's Workflows URL (\"Post to a channel when a webhook request is received\"); keep it as one of the workflow's secrets, {{vars.teams_url}}, and insert it here."
     },
     {
      "key": "chat_id",
@@ -1678,7 +1687,10 @@
      "title": "Subject",
      "placeholder": "Workflow notification",
      "showIf": {
-      "kind": "email"
+      "kind": [
+       "email",
+       "teams"
+      ]
      }
     },
     {
@@ -7085,6 +7097,4289 @@
     }
    },
    "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "vision.speed",
+   "category": "vision",
+   "label": "Speed and direction",
+   "sub": "How fast each object moves and which way",
+   "order": 40,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "metres_across": null,
+    "too_fast": null,
+    "direction": null,
+    "tolerance": 45,
+    "window_seconds": 1
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "metres_across",
+     "type": "number",
+     "min": 0.1,
+     "max": 100000,
+     "title": "Metres across the picture (optional)",
+     "help": "How wide the picture is in metres where the objects walk or drive. Set it to get speeds in km/h; empty gives the share of the picture's width crossed each second (%/s)."
+    },
+    {
+     "key": "too_fast",
+     "type": "number",
+     "min": 0,
+     "max": 100000,
+     "title": "Too fast (optional)",
+     "help": "Objects faster than this (km/h, or %/s without metres) are listed in too_fast."
+    },
+    {
+     "key": "direction",
+     "type": "number",
+     "min": 0,
+     "max": 359,
+     "title": "The right way (degrees, optional)",
+     "help": "The way objects should go: 0 toward the top of the picture, 90 right, 180 down, 270 left. Objects going the opposite way are listed in wrong_way."
+    },
+    {
+     "key": "tolerance",
+     "type": "number",
+     "min": 1,
+     "max": 179,
+     "title": "Wrong way within (degrees)",
+     "help": "How close to the opposite way counts as wrong way. 45 unless you change it."
+    },
+    {
+     "key": "window_seconds",
+     "type": "number",
+     "min": 0.2,
+     "max": 10,
+     "title": "Measured over (seconds)",
+     "help": "The speed is measured over this long, so one jumpy frame does not count. 1 unless changed."
+    }
+   ],
+   "hint": "Needs a Track objects step before it. Each object gains speed, heading (degrees), direction (up, down-left …) and moving. An object still within a frame's width over two seconds has no heading.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "car",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        120
+       ],
+       "track": 3,
+       "speed": 42.5,
+       "speed_unit": "km/h",
+       "heading": 90,
+       "direction": "right",
+       "moving": true
+      }
+     ]
+    },
+    "too_fast": {
+     "kind": "detections",
+     "items": []
+    },
+    "wrong_way": {
+     "kind": "detections",
+     "items": []
+    },
+    "fastest": 42.5,
+    "moving": 1,
+    "unit": "km/h"
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "every object, each with speed, heading, direction and moving"
+    },
+    "too_fast": {
+     "kind": "detections",
+     "description": "the objects faster than Too fast"
+    },
+    "wrong_way": {
+     "kind": "detections",
+     "description": "the objects going the opposite of the right way"
+    },
+    "fastest": {
+     "kind": "number",
+     "description": "the fastest object's speed"
+    },
+    "moving": {
+     "kind": "number",
+     "description": "how many objects are moving"
+    },
+    "unit": {
+     "kind": "text",
+     "description": "km/h, or %/s without metres"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.heatmap",
+   "category": "vision",
+   "label": "Heatmap and paths",
+   "sub": "Where objects spend their time, and their paths",
+   "order": 41,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "",
+    "show": "both",
+    "cells": 32,
+    "path_seconds": 10,
+    "decay_minutes": 0,
+    "opacity": 0.5,
+    "anchor": "bottom"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Picture (optional)",
+     "placeholder": "the objects' own picture",
+     "help": "Draw on another picture of the same size (for example a Draw step's), else on the objects' own."
+    },
+    {
+     "key": "show",
+     "type": "enum",
+     "title": "Show",
+     "options": [
+      [
+       "both",
+       "Heat and paths"
+      ],
+      [
+       "heat",
+       "Heat only"
+      ],
+      [
+       "paths",
+       "Paths only"
+      ]
+     ]
+    },
+    {
+     "key": "cells",
+     "type": "number",
+     "min": 4,
+     "max": 96,
+     "title": "Cells across",
+     "help": "How finely the picture is divided: more cells, finer heat. 32 unless changed."
+    },
+    {
+     "key": "path_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 600,
+     "title": "Paths last (seconds)",
+     "help": "How long each object's path stays drawn. Paths need a Track objects step before."
+    },
+    {
+     "key": "decay_minutes",
+     "type": "number",
+     "min": 0,
+     "max": 10080,
+     "title": "Fade by half every (minutes)",
+     "help": "0 keeps all the time since the stream started; 60 makes the last hour count most."
+    },
+    {
+     "key": "opacity",
+     "type": "number",
+     "min": 0.1,
+     "max": 1,
+     "title": "Opacity"
+    },
+    {
+     "key": "anchor",
+     "type": "enum",
+     "title": "Where an object is",
+     "options": [
+      [
+       "bottom",
+       "Its feet (bottom of the box)"
+      ],
+      [
+       "center",
+       "Its middle"
+      ]
+     ]
+    }
+   ],
+   "hint": "Each cell adds the seconds objects stand in it (a photo counts one second each). The grid output holds the seconds behind the colours, for a report or a Data table.",
+   "output_sample": {
+    "image": null,
+    "grid": [
+     [
+      0,
+      1.5
+     ],
+     [
+      0.4,
+      12.0
+     ]
+    ],
+    "count": 2,
+    "paths": {
+     "3": [
+      [
+       0.4,
+       0.8
+      ]
+     ]
+    },
+    "hottest": {
+     "seconds": 12.0,
+     "row": 1,
+     "col": 1,
+     "x": 0.75,
+     "y": 0.75
+    }
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "the picture with the heat and the paths drawn"
+    },
+    "grid": {
+     "kind": "list",
+     "description": "rows of cells: the seconds objects spent in each"
+    },
+    "hottest": {
+     "kind": "object",
+     "description": "the busiest cell: seconds, row, col, and x, y as fractions of the picture"
+    },
+    "paths": {
+     "kind": "object",
+     "description": "each track's recent path: [[x, y], ...] as fractions of the picture"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are on this frame"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.stabilize",
+   "category": "vision",
+   "label": "Steady detections",
+   "sub": "No flicker: show an object once it is sure",
+   "order": 42,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "appear_frames": 3,
+    "hold_seconds": 1,
+    "smooth": 0.5,
+    "lock_class": true
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "appear_frames",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "title": "Seen in at least (frames)",
+     "help": "An object is shown once it was found on this many frames, so a one-frame mistake never shows."
+    },
+    {
+     "key": "hold_seconds",
+     "type": "number",
+     "min": 0,
+     "max": 10,
+     "title": "Keep a lost object for (seconds)",
+     "help": "A missed frame does not make an object vanish: it is kept (held) this long."
+    },
+    {
+     "key": "smooth",
+     "type": "number",
+     "min": 0,
+     "max": 0.9,
+     "title": "Smoothing (0 to 0.9)",
+     "help": "How much each box keeps of its last place: 0 none, 0.5 steady, 0.9 very smooth (but late)."
+    },
+    {
+     "key": "lock_class",
+     "type": "boolean",
+     "title": "One class per object",
+     "switchLabel": "Keep the class seen most often for each track"
+    }
+   ],
+   "hint": "Needs a Track objects step before it. Put it before counting, zones and drawing for steady numbers and boxes. A held object carries held: true.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "track": 1
+      }
+     ]
+    },
+    "count": 1,
+    "appeared": [
+     1
+    ],
+    "lost": []
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the steady objects (held ones carry held: true)"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are shown"
+    },
+    "appeared": {
+     "kind": "list",
+     "description": "the tracks shown for the first time on this frame"
+    },
+    "lost": {
+     "kind": "list",
+     "description": "the tracks no longer shown from this frame"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "logic.aggregate",
+   "category": "logic",
+   "label": "Aggregate over time",
+   "sub": "Totals per minute, hour or day, per class or zone",
+   "order": 51,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "values": [
+     {
+      "name": "people",
+      "value": "",
+      "op": "unique",
+      "group": ""
+     }
+    ],
+    "window": "hour",
+    "seconds": 300,
+    "tz": "Asia/Karachi"
+   },
+   "fields": [
+    {
+     "key": "values",
+     "type": "kv",
+     "title": "Values",
+     "addLabel": "+ Add value",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "{{nodes.track.output.detections}} or a number"
+      },
+      {
+       "key": "op",
+       "ph": "how",
+       "options": [
+        [
+         "sum",
+         "Sum"
+        ],
+        [
+         "avg",
+         "Average"
+        ],
+        [
+         "min",
+         "Least"
+        ],
+        [
+         "max",
+         "Most"
+        ],
+        [
+         "last",
+         "Last"
+        ],
+        [
+         "count",
+         "How many"
+        ],
+        [
+         "unique",
+         "Unique objects"
+        ]
+       ]
+      },
+      {
+       "key": "group",
+       "ph": "per",
+       "options": [
+        [
+         "",
+         "Not grouped"
+        ],
+        [
+         "class",
+         "Per class"
+        ],
+        [
+         "zone",
+         "Per zone"
+        ]
+       ]
+      }
+     ],
+     "help": "Each value totalled over the window. Objects: Unique objects counts each track once; Sum, Average and Most total how many objects each frame has. A number: its sum, average, least, most or last. Per zone groups the objects by the zones an In zone step marked."
+    },
+    {
+     "key": "window",
+     "type": "enum",
+     "title": "Window",
+     "options": [
+      [
+       "minute",
+       "Each minute"
+      ],
+      [
+       "15_minutes",
+       "Each 15 minutes"
+      ],
+      [
+       "hour",
+       "Each hour"
+      ],
+      [
+       "day",
+       "Each day"
+      ],
+      [
+       "seconds",
+       "Every N seconds"
+      ]
+     ]
+    },
+    {
+     "key": "seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Seconds",
+     "showIf": {
+      "window": "seconds"
+     }
+    },
+    {
+     "key": "tz",
+     "type": "string",
+     "title": "Time zone",
+     "placeholder": "Asia/Karachi",
+     "showIf": {
+      "window": [
+       "minute",
+       "15_minutes",
+       "hour",
+       "day"
+      ]
+     },
+     "help": "The clock the hours and days follow."
+    }
+   ],
+   "hint": "The closed handle runs once, on the frame a window ends, with that window's totals in last (write them to a Data table there); the open handle runs on every other frame. current holds the totals so far.",
+   "output_sample": {
+    "closed": true,
+    "current": {
+     "people": 2
+    },
+    "last": {
+     "people": 41
+    },
+    "change": {
+     "people": 5
+    },
+    "window": "hour",
+    "window_start": "2026-12-08T10:00:00+00:00",
+    "window_end": "2026-12-08T11:00:00+00:00",
+    "last_start": "2026-12-08T09:00:00+00:00",
+    "last_end": "2026-12-08T10:00:00+00:00"
+   },
+   "outputs": {
+    "closed": {
+     "kind": "boolean",
+     "description": "whether a window ended on this frame"
+    },
+    "current": {
+     "kind": "object",
+     "description": "each value's total so far in this window (per class or zone when grouped)"
+    },
+    "last": {
+     "kind": "object",
+     "description": "each value's total in the window that ended last"
+    },
+    "change": {
+     "kind": "object",
+     "description": "how much each total changed from the window before (when it closed)"
+    },
+    "window": {
+     "kind": "text",
+     "description": "the window"
+    },
+    "window_start": {
+     "kind": "text",
+     "description": "when this window started"
+    },
+    "window_end": {
+     "kind": "text",
+     "description": "when it ends"
+    },
+    "last_start": {
+     "kind": "text",
+     "description": "when the last window started"
+    },
+    "last_end": {
+     "kind": "text",
+     "description": "when it ended"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "closed",
+    "open"
+   ]
+  },
+  {
+   "type": "vision.action",
+   "category": "vision",
+   "label": "Action recognition",
+   "sub": "What each tracked person or animal is doing",
+   "order": 58,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "model": "",
+    "actions": "walking, standing, running, falling, lying down",
+    "alert_on": "falling, lying down",
+    "classes": "person",
+    "frames": 4,
+    "clip_seconds": 2,
+    "every_seconds": 5,
+    "prompt": ""
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "askModels",
+     "title": "Model",
+     "placeholder": "Your default",
+     "help": "A model that sees images (yours or the platform's), or a hosted vision model. Leave empty to use your default model."
+    },
+    {
+     "key": "actions",
+     "type": "string",
+     "title": "Actions",
+     "placeholder": "walking, running, falling, fighting",
+     "help": "The model answers one of these for each object. Comma separated, at least two."
+    },
+    {
+     "key": "alert_on",
+     "type": "string",
+     "title": "Alert on (optional)",
+     "placeholder": "falling, fighting",
+     "help": "The objects doing one of these are listed in alerts (for Raise event or Alert people)."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes",
+     "placeholder": "person",
+     "help": "Which objects to watch. Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "frames",
+     "type": "number",
+     "min": 1,
+     "max": 8,
+     "title": "Pictures of each object",
+     "help": "The model is shown this many pictures of the object over the clip, in time order. 4 unless changed."
+    },
+    {
+     "key": "clip_seconds",
+     "type": "number",
+     "min": 0.5,
+     "max": 30,
+     "title": "Over (seconds)",
+     "help": "How long the clip of each object lasts. 2 unless changed."
+    },
+    {
+     "key": "prompt",
+     "type": "textarea",
+     "rows": 2,
+     "insertable": true,
+     "title": "More to tell the model (optional)",
+     "placeholder": "This is a warehouse; people lift boxes."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "Each object is asked about at most this often (5 unless changed); between, its last action stands."
+    }
+   ],
+   "hint": "Needs a Track objects step before it. Each object gains action and action_age. Lameness, waving or lifting: name them as actions. On a machine's camera it runs on AADML. A Test run calls no model.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "track": 1,
+       "action": "falling",
+       "action_age": 0
+      }
+     ]
+    },
+    "actions": {
+     "falling": 1
+    },
+    "alerts": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 1,
+    "asked": true
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with action and action_age (seconds)"
+    },
+    "actions": {
+     "kind": "object",
+     "description": "how many objects are doing each action"
+    },
+    "alerts": {
+     "kind": "detections",
+     "description": "the objects doing an action of Alert on"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are in alerts"
+    },
+    "asked": {
+     "kind": "boolean",
+     "description": "whether the model was asked on this frame"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the provider's cost of the calls (a hosted model)"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.distance",
+   "category": "vision",
+   "label": "Distance between objects",
+   "sub": "How far apart objects are; too close",
+   "order": 43,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "from_classes": "person",
+    "to_classes": "",
+    "metres_across": null,
+    "too_close": null,
+    "anchor": "bottom"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "from_classes",
+     "type": "string",
+     "title": "From",
+     "placeholder": "person",
+     "help": "The objects measured from. Comma separated."
+    },
+    {
+     "key": "to_classes",
+     "type": "string",
+     "title": "To (optional)",
+     "placeholder": "forklift",
+     "help": "The objects measured to. Empty: the same as From (people to each other)."
+    },
+    {
+     "key": "metres_across",
+     "type": "number",
+     "min": 0.1,
+     "max": 100000,
+     "title": "Metres across the picture (optional)",
+     "help": "How wide the picture is in metres where the objects stand, for distances in metres; empty gives the share of the picture's width (%)."
+    },
+    {
+     "key": "too_close",
+     "type": "number",
+     "min": 0,
+     "max": 100000,
+     "title": "Too close (optional)",
+     "help": "Pairs nearer than this (metres, or % without metres) are listed in too_close."
+    },
+    {
+     "key": "anchor",
+     "type": "enum",
+     "title": "Where an object is",
+     "options": [
+      [
+       "bottom",
+       "Its feet (bottom of the box)"
+      ],
+      [
+       "center",
+       "Its middle"
+      ]
+     ]
+    }
+   ],
+   "hint": "Each From object gains nearest (the distance), nearest_class and nearest_to. Pairs are listed nearest first.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "too_close": {
+     "kind": "detections",
+     "items": []
+    },
+    "pairs": [
+     {
+      "a": 1,
+      "a_class": "person",
+      "b": 4,
+      "b_class": "forklift",
+      "distance": 1.8
+     }
+    ],
+    "count": 0,
+    "closest": {
+     "a": 1,
+     "a_class": "person",
+     "b": 4,
+     "b_class": "forklift",
+     "distance": 1.8
+    },
+    "unit": "m"
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "every object; From objects carry nearest, nearest_class, nearest_to"
+    },
+    "pairs": {
+     "kind": "list",
+     "description": "each From-To pair with its distance, nearest first"
+    },
+    "too_close": {
+     "kind": "detections",
+     "description": "the objects of a pair nearer than Too close"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are too close"
+    },
+    "closest": {
+     "kind": "object",
+     "description": "the nearest pair"
+    },
+    "unit": {
+     "kind": "text",
+     "description": "m, or % without metres"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.overlap",
+   "category": "vision",
+   "label": "Overlap checks",
+   "sub": "Objects inside, holding or touching other objects",
+   "order": 44,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "person",
+    "with_classes": "forklift",
+    "mode": "inside",
+    "share": 0.5
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Objects",
+     "placeholder": "person",
+     "help": "The objects checked. Comma separated."
+    },
+    {
+     "key": "with_classes",
+     "type": "string",
+     "title": "Against",
+     "placeholder": "forklift, vehicle",
+     "help": "What they are checked against. Comma separated."
+    },
+    {
+     "key": "mode",
+     "type": "enum",
+     "title": "Check",
+     "options": [
+      [
+       "inside",
+       "Inside (a person on a forklift)"
+      ],
+      [
+       "contains",
+       "Holds (a crate holding bottles)"
+      ],
+      [
+       "overlaps",
+       "Overlaps (a hand touching a machine)"
+      ]
+     ]
+    },
+    {
+     "key": "share",
+     "type": "number",
+     "min": 0.05,
+     "max": 1,
+     "title": "How much (0.05 to 1)",
+     "help": "Inside or Holds: the share of the box that must be covered (0.5 unless changed). Overlaps: the overlap of the two boxes (0.1 unless changed)."
+    }
+   ],
+   "hint": "Each checked object gains overlaps: the objects it is inside, holds or overlaps.",
+   "output_sample": {
+    "matched": {
+     "kind": "detections",
+     "items": []
+    },
+    "alone": {
+     "kind": "detections",
+     "items": []
+    },
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "every object; checked ones carry overlaps"
+    },
+    "matched": {
+     "kind": "detections",
+     "description": "the checked objects that are inside, hold or overlap one"
+    },
+    "alone": {
+     "kind": "detections",
+     "description": "the checked objects that do not"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many checked objects matched"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.ppe",
+   "category": "vision",
+   "label": "Safety gear",
+   "sub": "Each person's helmet, vest, gloves, mask; what is missing",
+   "order": 45,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "person_classes": "person",
+    "required": "helmet, vest"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Objects found with the people AND their gear, for example Find objects with SAM 3 and What to find \"person, helmet, vest\", or a safety gear model."
+    },
+    {
+     "key": "person_classes",
+     "type": "string",
+     "title": "People",
+     "placeholder": "person",
+     "help": "The class of the people (worker, person). Comma separated."
+    },
+    {
+     "key": "required",
+     "type": "string",
+     "title": "Gear each must wear",
+     "placeholder": "helmet, vest, gloves",
+     "help": "Head gear (helmet, hat, mask, goggles) is looked for on the head, boots at the feet, the rest anywhere on the person."
+    }
+   ],
+   "hint": "Each person gains wearing, missing and gear_ok. Use missing (the people without all their gear) for Raise event, once per object.",
+   "output_sample": {
+    "missing": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "track": 2,
+       "wearing": [
+        "vest"
+       ],
+       "missing": [
+        "helmet"
+       ],
+       "gear_ok": false
+      }
+     ]
+    },
+    "ok": {
+     "kind": "detections",
+     "items": []
+    },
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 1,
+    "people": 1,
+    "missing_by_gear": {
+     "helmet": 1
+    },
+    "all_ok": false
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "every object; people carry wearing, missing and gear_ok"
+    },
+    "missing": {
+     "kind": "detections",
+     "description": "the people missing some gear"
+    },
+    "ok": {
+     "kind": "detections",
+     "description": "the people wearing all of it"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many people miss some gear"
+    },
+    "people": {
+     "kind": "number",
+     "description": "how many people"
+    },
+    "missing_by_gear": {
+     "kind": "object",
+     "description": "how many people miss each piece"
+    },
+    "all_ok": {
+     "kind": "boolean",
+     "description": "whether everyone wears all of it"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.tampering",
+   "category": "vision",
+   "label": "Camera tampering",
+   "sub": "Covered, black, out of focus, moved or frozen",
+   "order": 46,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "seconds": 10,
+    "sensitivity": 0.5
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "seconds",
+     "type": "number",
+     "min": 1,
+     "max": 3600,
+     "title": "For at least (seconds)",
+     "help": "How long the picture must stay wrong before it counts, so a passing shadow does not. 10 unless changed."
+    },
+    {
+     "key": "sensitivity",
+     "type": "number",
+     "min": 0.1,
+     "max": 1,
+     "title": "Sensitivity (0.1 to 1)",
+     "help": "Higher notices smaller changes. 0.5 unless changed."
+    }
+   ],
+   "hint": "It learns the usual picture from the first frames and follows slow light changes. The tampered path runs while the picture is covered, black, out of focus, moved or frozen; reasons says which. It calls no model.",
+   "output_sample": {
+    "tampered": false,
+    "reasons": [],
+    "seen": [],
+    "brightness": 120.5,
+    "contrast": 48.2,
+    "sharpness": 14.3,
+    "learning": false
+   },
+   "outputs": {
+    "tampered": {
+     "kind": "boolean",
+     "description": "whether the camera has been tampered with for the seconds set"
+    },
+    "reasons": {
+     "kind": "list",
+     "description": "covered, dark, out_of_focus, moved, frozen"
+    },
+    "seen": {
+     "kind": "list",
+     "description": "what looks wrong on this frame, even before the seconds pass"
+    },
+    "brightness": {
+     "kind": "number",
+     "description": "the picture's brightness, 0 to 255"
+    },
+    "contrast": {
+     "kind": "number",
+     "description": "how much the picture varies"
+    },
+    "sharpness": {
+     "kind": "number",
+     "description": "how sharp the picture is"
+    },
+    "learning": {
+     "kind": "boolean",
+     "description": "whether it is still learning the usual picture"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "tampered",
+    "ok"
+   ]
+  },
+  {
+   "type": "vision.behaviour",
+   "category": "vision",
+   "label": "Unusual behaviour",
+   "sub": "Unlike the usual, not moving, crowding, a group changed",
+   "order": 47,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "",
+    "learn_minutes": 10,
+    "sigma": 3,
+    "still_seconds": 60
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes (optional)",
+     "placeholder": "fish",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "learn_minutes",
+     "type": "number",
+     "min": 1,
+     "max": 10080,
+     "title": "Learn the usual for (minutes)",
+     "help": "From the stream's start it learns the usual speed, stay and number of objects. 10 unless changed."
+    },
+    {
+     "key": "sigma",
+     "type": "number",
+     "min": 1,
+     "max": 10,
+     "title": "How unusual (1 to 10)",
+     "help": "How far from the usual counts: 3 standard deviations unless changed; lower notices more."
+    },
+    {
+     "key": "still_seconds",
+     "type": "number",
+     "min": 5,
+     "max": 86400,
+     "title": "Not moving for (seconds)",
+     "help": "Objects that have not moved this long are listed in still: a fish on the bottom, a person down."
+    }
+   ],
+   "hint": "Needs a Track objects step before it. Each object gains speed_now and stayed; unusual ones carry unusual (too fast, too slow, staying too long). together is how much the group moves the same way (1: all together, as a school of fish); together_changed says it changed from the usual.",
+   "output_sample": {
+    "unusual": {
+     "kind": "detections",
+     "items": []
+    },
+    "still": {
+     "kind": "detections",
+     "items": []
+    },
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0,
+    "still_count": 0,
+    "crowding": false,
+    "usual_count": 12.4,
+    "present": 13,
+    "together": 0.82,
+    "together_changed": false,
+    "learning": false,
+    "anything": false
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "every object; tracked ones carry speed_now and stayed"
+    },
+    "unusual": {
+     "kind": "detections",
+     "description": "the objects moving unlike the usual (with why in unusual)"
+    },
+    "still": {
+     "kind": "detections",
+     "description": "the objects that have not moved for the seconds set"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects are unusual"
+    },
+    "still_count": {
+     "kind": "number",
+     "description": "how many objects are not moving"
+    },
+    "crowding": {
+     "kind": "boolean",
+     "description": "far more objects than usual"
+    },
+    "usual_count": {
+     "kind": "number",
+     "description": "the usual number of objects"
+    },
+    "present": {
+     "kind": "number",
+     "description": "how many now"
+    },
+    "together": {
+     "kind": "number",
+     "description": "0 to 1: how much the objects move the same way"
+    },
+    "together_changed": {
+     "kind": "boolean",
+     "description": "the group's movement changed from the usual"
+    },
+    "learning": {
+     "kind": "boolean",
+     "description": "whether it is still learning the usual"
+    },
+    "anything": {
+     "kind": "boolean",
+     "description": "whether anything above is unusual"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.reid",
+   "category": "vision",
+   "label": "Same object across cameras",
+   "sub": "One id for a person or vehicle on every camera",
+   "order": 82,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "model": "",
+    "classes": "person",
+    "match": 0.82,
+    "forget_minutes": 30,
+    "every_seconds": 5
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "appearanceModels",
+     "title": "Appearance model",
+     "placeholder": "Select a model…",
+     "help": "A model AADML hosts that describes what an object looks like."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes",
+     "placeholder": "person, car",
+     "help": "Which objects to follow. People only while an Admin has face recognition switched on (Workplace)."
+    },
+    {
+     "key": "match",
+     "type": "number",
+     "min": 0.5,
+     "max": 0.99,
+     "title": "How alike (0.5 to 0.99)",
+     "help": "How alike two looks must be to be the same object. 0.82 unless changed; higher is stricter."
+    },
+    {
+     "key": "forget_minutes",
+     "type": "number",
+     "min": 1,
+     "max": 1440,
+     "title": "Remember for (minutes)",
+     "help": "An object not seen on any camera this long is forgotten. 30 unless changed."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "A new object is looked at once; while it has no id it is asked again at most this often (5 unless changed)."
+    }
+   ],
+   "hint": "Needs a Track objects step before it. Each object gains global_id (the same on every camera of the workspace) and seen_on (the cameras). Only what an object looks like is kept, in this workspace only, and forgotten after the minutes set; never a face or a name.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "track": 3,
+       "global_id": "a1b2c3d4",
+       "seen_on": [
+        "Gate",
+        "Lobby"
+       ]
+      }
+     ]
+    },
+    "new": [],
+    "returning": [
+     "a1b2c3d4"
+    ],
+    "count": 1
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with global_id and seen_on"
+    },
+    "new": {
+     "kind": "list",
+     "description": "the ids seen for the first time on this frame"
+    },
+    "returning": {
+     "kind": "list",
+     "description": "the ids seen before (here or on another camera)"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many different ids are on this frame"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the appearance model's calls"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.content_safety",
+   "category": "vision",
+   "label": "Content safety",
+   "sub": "Weapons, violence, nudity, blood or drugs on the picture",
+   "order": 83,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "model": "",
+    "categories": "nudity, violence, weapon, blood, drugs",
+    "every_seconds": 10,
+    "prompt": ""
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "askModels",
+     "title": "Model",
+     "placeholder": "Your default",
+     "help": "A model that sees images (yours or the platform's), or a hosted vision model. Leave empty to use your default model."
+    },
+    {
+     "key": "categories",
+     "type": "string",
+     "title": "Look for",
+     "placeholder": "weapon, violence, nudity",
+     "help": "Comma separated. Empty: nudity, violence, weapon, blood, drugs, self-harm."
+    },
+    {
+     "key": "prompt",
+     "type": "textarea",
+     "rows": 2,
+     "insertable": true,
+     "title": "More to tell the model (optional)",
+     "placeholder": "Kitchen knives in the kitchen are fine."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "The unsafe path runs when the model sees one of them, the safe path otherwise. A Test run calls no model.",
+   "output_sample": {
+    "unsafe": false,
+    "found": [],
+    "answer": {
+     "weapon": false,
+     "violence": false
+    },
+    "asked": true
+   },
+   "outputs": {
+    "unsafe": {
+     "kind": "boolean",
+     "description": "whether the picture shows one of them"
+    },
+    "found": {
+     "kind": "list",
+     "description": "the ones it shows"
+    },
+    "answer": {
+     "kind": "object",
+     "description": "each one, true or false"
+    },
+    "asked": {
+     "kind": "boolean",
+     "description": "whether the model was asked on this frame"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the provider's cost of the call (a hosted model)"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "unsafe",
+    "safe"
+   ]
+  },
+  {
+   "type": "vision.inspect",
+   "category": "vision",
+   "label": "Inspect each object",
+   "sub": "A second model on each object: lice on a fish …",
+   "order": 59,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "",
+    "model": "",
+    "find": "",
+    "threshold": null,
+    "max_objects": 10,
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The objects to look at closely, from Find objects or Track objects."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Objects to inspect (optional)",
+     "placeholder": "fish",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "visionModels",
+     "title": "Model",
+     "placeholder": "Select a model…",
+     "help": "The model that looks at each object's own picture: for example your sea lice model, a leaf disease model, or SAM 3 with what to find."
+    },
+    {
+     "key": "find",
+     "type": "string",
+     "title": "What to find on each (SAM 3, optional)",
+     "placeholder": "adult female lice, mobile lice, lesion"
+    },
+    {
+     "key": "threshold",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Least confidence (optional)"
+    },
+    {
+     "key": "max_objects",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "title": "At most (objects a frame)",
+     "help": "How many objects are looked at on one frame (each is a model call). 10 unless changed."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "Each tracked object is looked at again at most this often (10 unless changed); between, what was found on it moves with it."
+    }
+   ],
+   "hint": "Each inspected object gains found ({\"adult female lice\": 3}), found_total and one field per class found (adult_female_lice: 3), for Draw labels: \"{{adult_female_lice}} lice · {{zones}}\". found holds what was found, on the whole picture, each with its parent. A Test run calls no model.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "fish",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        210,
+        120
+       ],
+       "track": 4,
+       "found": {
+        "adult female lice": 3
+       },
+       "found_total": 3,
+       "adult_female_lice": 3
+      }
+     ]
+    },
+    "found": {
+     "kind": "detections",
+     "items": []
+    },
+    "classes": {
+     "adult female lice": 3
+    },
+    "count": 3,
+    "inspected": 1
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each inspected one with found and found_total"
+    },
+    "found": {
+     "kind": "detections",
+     "description": "what was found on them, on the whole picture, each with its parent"
+    },
+    "classes": {
+     "kind": "object",
+     "description": "how many of each class were found in all"
+    },
+    "by_class": {
+     "kind": "object",
+     "description": "the same, each name with _ for spaces (adult_female_lice), for a Router"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many were found in all"
+    },
+    "inspected": {
+     "kind": "number",
+     "description": "how many objects were looked at on this frame"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the model calls"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.slice",
+   "category": "vision",
+   "label": "Find small objects",
+   "sub": "Find objects on tiles of a large picture",
+   "order": 60,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "model": "",
+    "find": "",
+    "threshold": null,
+    "tiles": 3,
+    "overlap": 0.2
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "visionModels",
+     "title": "Model",
+     "placeholder": "Select a model…",
+     "help": "A model of one of your Training Data projects, a ready model, or SAM 3 with what to find."
+    },
+    {
+     "key": "find",
+     "type": "string",
+     "title": "What to find (SAM 3, optional)",
+     "placeholder": "pellet, apple"
+    },
+    {
+     "key": "threshold",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Least confidence (optional)"
+    },
+    {
+     "key": "tiles",
+     "type": "number",
+     "min": 2,
+     "max": 6,
+     "title": "Tiles across",
+     "help": "The picture is cut into this many tiles across and down (3: 9 tiles, 9 model calls)."
+    },
+    {
+     "key": "overlap",
+     "type": "number",
+     "min": 0,
+     "max": 0.5,
+     "title": "Overlap (0 to 0.5)",
+     "help": "How much tiles overlap, so an object on a tile's edge is still found whole. 0.2 unless changed."
+    }
+   ],
+   "hint": "For objects too small to find on the whole picture: pellets, lice, fruit on a tree, people far away. Objects found twice where tiles overlap are kept once. Each tile is one model call.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0,
+    "classes": {},
+    "tiles": 9
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects of every tile, on the whole picture"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects"
+    },
+    "classes": {
+     "kind": "object",
+     "description": "how many of each class"
+    },
+    "tiles": {
+     "kind": "number",
+     "description": "how many tiles were asked"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the model calls"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.find_similar",
+   "category": "vision",
+   "label": "Find similar",
+   "sub": "Objects that look like words or an example picture",
+   "order": 61,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "image": "{{trigger.image}}",
+    "model": "",
+    "words": "",
+    "example": "",
+    "threshold": null,
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Objects (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Give a Find objects (or Track objects) step's detections to ask about each object on its own (a crop of its box); leave empty to ask about the whole image."
+    },
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "The picture, when no objects are given."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "appearanceModels",
+     "title": "Appearance model",
+     "placeholder": "Select a model…",
+     "help": "A model AADML hosts that describes what an object looks like."
+    },
+    {
+     "key": "words",
+     "type": "string",
+     "title": "Looks like (words)",
+     "placeholder": "a red car, a person in a yellow vest",
+     "help": "Comma separated. Each object is matched to the words it looks most like (or to none)."
+    },
+    {
+     "key": "example",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Or like this picture (optional)",
+     "placeholder": "",
+     "help": "An example picture (an image input or an earlier step's): objects that look like it."
+    },
+    {
+     "key": "threshold",
+     "type": "number",
+     "min": 0.05,
+     "max": 0.99,
+     "title": "How sure (0.05 to 0.99)",
+     "help": "Words: 0.5 unless changed. A picture: how alike, 0.85 unless changed."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "Each object gains similar_to (the words it looks like, or none) and similarity.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "matched": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with similar_to and similarity"
+    },
+    "matched": {
+     "kind": "detections",
+     "description": "the objects that look like the words or the picture"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many match"
+    },
+    "match": {
+     "kind": "text",
+     "description": "what the whole picture looks like (no objects given)"
+    },
+    "score": {
+     "kind": "number",
+     "description": "how sure (no objects given)"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the model calls"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ],
+    "image": [
+     "image"
+    ],
+    "example": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.attributes",
+   "category": "vision",
+   "label": "Attributes",
+   "sub": "Each object's colour, and what it is like",
+   "order": 62,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "",
+    "model": "",
+    "attributes": [],
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Classes (optional)",
+     "placeholder": "person, car",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "appearanceModels",
+     "title": "Appearance model (for the attributes below)",
+     "placeholder": "Select a model…",
+     "help": "A model AADML hosts that describes what an object looks like."
+    },
+    {
+     "key": "attributes",
+     "type": "kv",
+     "title": "Attributes (optional)",
+     "addLabel": "+ Add attribute",
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "choices",
+       "ph": "choices: jacket, t-shirt, coat"
+      }
+     ],
+     "help": "Each attribute's choices, comma separated: clothing (jacket, t-shirt, coat), vehicle (car, van, truck), ripeness (green, ripe, overripe), grade (A, B, reject). The object gets the one it looks most like."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "Each object gains colour (its main colour, no model needed) and each attribute by its name, with <name>_score.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": [
+      {
+       "class": "person",
+       "score": 0.9,
+       "box": [
+        10,
+        20,
+        110,
+        220
+       ],
+       "colour": "red",
+       "clothing": "jacket",
+       "clothing_score": 0.81
+      }
+     ]
+    }
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with colour and its attributes"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the model calls"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.depth",
+   "category": "vision",
+   "label": "Depth",
+   "sub": "How near each object is to the camera",
+   "order": 63,
+   "trigger": false,
+   "executable": true,
+   "billable": true,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "detections": "",
+    "model": "",
+    "every_seconds": 10
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Objects (optional)",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Objects to give a depth each (optional)."
+    },
+    {
+     "key": "model",
+     "type": "enum",
+     "optionsKey": "depthModels",
+     "title": "Depth model",
+     "placeholder": "Select a model…",
+     "help": "A depth model AADML hosts."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Run at most every (seconds)",
+     "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
+    }
+   ],
+   "hint": "Depth is relative within the picture: 0 is the nearest part, 1 the farthest. image is the depth picture (white near, black far).",
+   "output_sample": {
+    "image": null,
+    "nearest": {
+     "class": "person",
+     "track": 2,
+     "depth": 0.12
+    },
+    "detections": {
+     "kind": "detections",
+     "items": []
+    }
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "the depth picture: white near, black far"
+    },
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with depth (0 near, 1 far)"
+    },
+    "nearest": {
+     "kind": "object",
+     "description": "the nearest object"
+    },
+    "cost_usd": {
+     "kind": "number",
+     "description": "the cost of the model call"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ],
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.evidence",
+   "category": "vision",
+   "label": "Keep evidence picture",
+   "sub": "Keep the picture behind a count or a record",
+   "order": 64,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "",
+    "every_seconds": 60
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{nodes.draw.output.image}}",
+     "help": "The picture to keep: a drawing of the frame (Draw objects, Draw labels) or the frame."
+    },
+    {
+     "key": "every_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "Keep at most every (seconds)",
+     "help": "On a camera, one picture at most this often (60 unless changed). Put it on the path that writes the record (after a window closes, an event) to keep exactly the picture behind that record."
+    }
+   ],
+   "hint": "Write evidence_id or evidence_link next to the number in a Data table row: an auditor opens the picture behind any count, lice record or welfare score. Pictures are kept in this workspace only.",
+   "output_sample": {
+    "kept": true,
+    "evidence": null,
+    "evidence_id": "8f14e45f-ea7d-4c6b-9b1c-3c7d2f0a1b2c",
+    "evidence_link": "/api/workflow-graphs/images/8f14e45f-ea7d-4c6b-9b1c-3c7d2f0a1b2c/"
+   },
+   "outputs": {
+    "kept": {
+     "kind": "boolean",
+     "description": "whether a picture was kept on this frame"
+    },
+    "evidence": {
+     "kind": "image",
+     "description": "the kept picture"
+    },
+    "evidence_id": {
+     "kind": "text",
+     "description": "its id, for a Data table row"
+    },
+    "evidence_link": {
+     "kind": "text",
+     "description": "its link in AADML"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.measure",
+   "category": "vision",
+   "label": "Measure size and weight",
+   "sub": "Length, area and weight: fish biomass, parcels",
+   "order": 65,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "",
+    "scale": "metres",
+    "metres_across": null,
+    "reference_class": "",
+    "reference_cm": null,
+    "weight_a": null,
+    "weight_b": null
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Measure (optional)",
+     "placeholder": "fish",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "scale",
+     "type": "enum",
+     "title": "Scale",
+     "options": [
+      [
+       "metres",
+       "The picture's width in metres"
+      ],
+      [
+       "reference",
+       "A reference object of known size"
+      ]
+     ]
+    },
+    {
+     "key": "metres_across",
+     "type": "number",
+     "min": 0.01,
+     "max": 100000,
+     "title": "Metres across the picture",
+     "showIf": {
+      "scale": "metres"
+     },
+     "help": "How wide the picture is in metres where the objects are (on a measuring board or at a known depth)."
+    },
+    {
+     "key": "reference_class",
+     "type": "string",
+     "title": "Reference object's class",
+     "placeholder": "marker",
+     "showIf": {
+      "scale": "reference"
+     }
+    },
+    {
+     "key": "reference_cm",
+     "type": "number",
+     "min": 0.1,
+     "max": 100000,
+     "title": "Reference length (cm)",
+     "showIf": {
+      "scale": "reference"
+     }
+    },
+    {
+     "key": "weight_a",
+     "type": "number",
+     "min": 0,
+     "max": 1000,
+     "title": "Weight: a (optional)",
+     "help": "Weight in grams = a × length in cm ^ b, the species' formula (Atlantic salmon about a 0.0098, b 3.0). Empty: no weight."
+    },
+    {
+     "key": "weight_b",
+     "type": "number",
+     "min": 0,
+     "max": 10,
+     "title": "Weight: b (optional)"
+    }
+   ],
+   "hint": "Each measured object gains length_cm, width_cm, area_cm2 (from its outline when it has one) and weight_g. Totals: the mean and median length, the total weight (biomass) and a size distribution.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 12,
+    "mean_length_cm": 41.2,
+    "median_length_cm": 40.8,
+    "total_weight_kg": 8.75,
+    "mean_weight_g": 729.2,
+    "sizes": [
+     {
+      "from_cm": 35.0,
+      "to_cm": 37.5,
+      "count": 2
+     }
+    ],
+    "cm_per_pixel": 0.08
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, measured ones with length_cm, width_cm, area_cm2, weight_g"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many were measured"
+    },
+    "mean_length_cm": {
+     "kind": "number",
+     "description": "the mean length"
+    },
+    "median_length_cm": {
+     "kind": "number",
+     "description": "the median length"
+    },
+    "total_weight_kg": {
+     "kind": "number",
+     "description": "the total weight (biomass) in kg"
+    },
+    "mean_weight_g": {
+     "kind": "number",
+     "description": "the mean weight in grams"
+    },
+    "sizes": {
+     "kind": "list",
+     "description": "the size distribution: from_cm, to_cm, count"
+    },
+    "cm_per_pixel": {
+     "kind": "number",
+     "description": "the scale used"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.feeding",
+   "category": "vision",
+   "label": "Feeding and pellets",
+   "sub": "Uneaten pellets; stop feeding when appetite drops",
+   "order": 66,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "pellet_classes": "pellet",
+    "fish_classes": "fish",
+    "zone": {
+     "name": "Floor",
+     "points": [],
+     "anchor": "center"
+    },
+    "surface_share": 0.3,
+    "window_seconds": 60,
+    "stop_at": 5
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "Pellets (and fish) found on the frame, for example by Find small objects."
+    },
+    {
+     "key": "pellet_classes",
+     "type": "string",
+     "title": "Pellets",
+     "placeholder": "pellet"
+    },
+    {
+     "key": "fish_classes",
+     "type": "string",
+     "title": "Fish",
+     "placeholder": "fish"
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Where uneaten pellets fall (zone)",
+     "help": "Draw the zone pellets reach when no fish eats them: the bottom of the view or below the feeding area."
+    },
+    {
+     "key": "surface_share",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Near the surface (top share)",
+     "help": "Fish in this top share of the picture count as feeding activity. 0.3 unless changed."
+    },
+    {
+     "key": "window_seconds",
+     "type": "number",
+     "min": 5,
+     "max": 3600,
+     "title": "Averaged over (seconds)"
+    },
+    {
+     "key": "stop_at",
+     "type": "number",
+     "min": 0,
+     "max": 100000,
+     "title": "Stop feeding at (uneaten pellets)",
+     "help": "When the uneaten pellets, averaged over the window, reach this, the stop path runs."
+    }
+   ],
+   "hint": "The stop path runs while appetite is low (send it to the feeder with an HTTP, MQTT or Modbus output); the feed path otherwise.",
+   "output_sample": {
+    "stop": false,
+    "uneaten": 1.4,
+    "on_floor": 1,
+    "falling": 12,
+    "near_surface": 8,
+    "activity": 7.6
+   },
+   "outputs": {
+    "stop": {
+     "kind": "boolean",
+     "description": "whether feeding should stop now"
+    },
+    "uneaten": {
+     "kind": "number",
+     "description": "uneaten pellets, averaged over the window"
+    },
+    "on_floor": {
+     "kind": "number",
+     "description": "pellets in the floor zone now"
+    },
+    "falling": {
+     "kind": "number",
+     "description": "pellets elsewhere now"
+    },
+    "near_surface": {
+     "kind": "number",
+     "description": "fish near the surface now"
+    },
+    "activity": {
+     "kind": "number",
+     "description": "fish near the surface, averaged over the window"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": [
+    "stop",
+    "feed"
+   ]
+  },
+  {
+   "type": "vision.scene_change",
+   "category": "vision",
+   "label": "Scene change",
+   "sub": "The picture is unlike the last minutes'",
+   "order": 67,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "sensitivity": 0.5,
+    "memory_seconds": 60
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "sensitivity",
+     "type": "number",
+     "min": 0.05,
+     "max": 1,
+     "title": "Sensitivity (0.05 to 1)"
+    },
+    {
+     "key": "memory_seconds",
+     "type": "number",
+     "min": 5,
+     "max": 86400,
+     "title": "Compared with the last (seconds)",
+     "help": "The usual picture follows changes slower than this, so only a real change counts."
+    }
+   ],
+   "hint": "The changed path runs when the scene changes (something arrived or left, the light changed, a new shot); change says how much (0 to 1). It calls no model.",
+   "output_sample": {
+    "changed": false,
+    "change": 0.08,
+    "first": false
+   },
+   "outputs": {
+    "changed": {
+     "kind": "boolean",
+     "description": "whether the picture changed"
+    },
+    "change": {
+     "kind": "number",
+     "description": "how much, 0 to 1"
+    },
+    "first": {
+     "kind": "boolean",
+     "description": "the first picture (nothing to compare)"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": [
+    "changed",
+    "same"
+   ]
+  },
+  {
+   "type": "vision.consensus",
+   "category": "vision",
+   "label": "Combine models",
+   "sub": "Keep the objects several models agree on",
+   "order": 68,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "sources": [
+     {
+      "detections": ""
+     },
+     {
+      "detections": ""
+     }
+    ],
+    "mode": "most",
+    "iou": 0.5,
+    "same_class": true
+   },
+   "fields": [
+    {
+     "key": "sources",
+     "type": "kv",
+     "title": "Objects of",
+     "addLabel": "+ Add a model's objects",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "detections",
+       "ph": "{{nodes.find.output.detections}}",
+       "mono": true
+      }
+     ],
+     "help": "The objects of two or more Find objects steps, on the same picture."
+    },
+    {
+     "key": "mode",
+     "type": "enum",
+     "title": "Keep",
+     "options": [
+      [
+       "most",
+       "What most of the models found"
+      ],
+      [
+       "all",
+       "What every model found"
+      ],
+      [
+       "any",
+       "What any model found (merged)"
+      ]
+     ]
+    },
+    {
+     "key": "iou",
+     "type": "number",
+     "min": 0.1,
+     "max": 0.95,
+     "title": "Same object when they overlap (0.1 to 0.95)"
+    },
+    {
+     "key": "same_class",
+     "type": "boolean",
+     "title": "Same class",
+     "switchLabel": "Only boxes of the same class are the same object"
+    }
+   ],
+   "hint": "Boxes of one object are averaged, weighted by how sure each model was; each object gains votes.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0,
+    "sources": 2
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects kept, each with votes"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects"
+    },
+    "sources": {
+     "kind": "number",
+     "description": "how many models were combined"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "vision.rows",
+   "category": "vision",
+   "label": "Rows, stands and gaps",
+   "sub": "Plants per row, planting gaps, row spacing",
+   "order": 69,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "",
+    "direction": "vertical",
+    "gap_factor": 1.8,
+    "metres_across": null
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "The plants (seedlings, trees) found, for example by Find small objects."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Plants (optional)",
+     "placeholder": "seedling",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "direction",
+     "type": "enum",
+     "title": "The rows run",
+     "options": [
+      [
+       "vertical",
+       "Up and down the picture"
+      ],
+      [
+       "horizontal",
+       "Across the picture"
+      ]
+     ]
+    },
+    {
+     "key": "gap_factor",
+     "type": "number",
+     "min": 1.1,
+     "max": 10,
+     "title": "A gap is (times the usual spacing)",
+     "help": "A space this many times the row's usual plant spacing is a gap. 1.8 unless changed."
+    },
+    {
+     "key": "metres_across",
+     "type": "number",
+     "min": 0.01,
+     "max": 100000,
+     "title": "Metres across the picture (optional)",
+     "help": "For spacing and gaps in metres."
+    }
+   ],
+   "hint": "rows holds each row's plants, gaps and missing plants; gaps holds where each gap is (x, y as fractions of the picture).",
+   "output_sample": {
+    "rows": [
+     {
+      "row": 1,
+      "plants": 24,
+      "gaps": 1,
+      "missing": 2,
+      "spacing": 0.3
+     }
+    ],
+    "row_count": 1,
+    "plants": 24,
+    "gaps": [
+     {
+      "row": 1,
+      "missing": 2,
+      "x": 0.21,
+      "y": 0.6,
+      "length": 0.9
+     }
+    ],
+    "gap_count": 1,
+    "missing": 2,
+    "row_spacing": null,
+    "unit": "m"
+   },
+   "outputs": {
+    "rows": {
+     "kind": "list",
+     "description": "each row: plants, gaps, missing, spacing"
+    },
+    "row_count": {
+     "kind": "number",
+     "description": "how many rows"
+    },
+    "plants": {
+     "kind": "number",
+     "description": "how many plants (the stand count)"
+    },
+    "gaps": {
+     "kind": "list",
+     "description": "each gap: row, missing, x, y, length"
+    },
+    "gap_count": {
+     "kind": "number",
+     "description": "how many gaps"
+    },
+    "missing": {
+     "kind": "number",
+     "description": "how many plants are missing in the gaps"
+    },
+    "row_spacing": {
+     "kind": "number",
+     "description": "the usual distance between rows"
+    },
+    "unit": {
+     "kind": "text",
+     "description": "m, or px"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.gaze",
+   "category": "vision",
+   "label": "Where people look",
+   "sub": "Each person's head direction; facing a shelf or a screen",
+   "order": 70,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "zone": null
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "People with their keypoints: a Find keypoints step's detections."
+    },
+    {
+     "key": "zone",
+     "type": "zone",
+     "title": "Looking at (zone, optional)",
+     "help": "Draw the shelf, the screen or the door: the people facing it are listed in looking."
+    }
+   ],
+   "hint": "Each person gains looking (degrees: 0 up the picture, 90 right) and looking_way, and looking_at_zone.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "looking": {
+     "kind": "detections",
+     "items": []
+    },
+    "count": 0,
+    "tracks": []
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the people, each with looking and looking_way"
+    },
+    "looking": {
+     "kind": "detections",
+     "description": "the people facing the zone"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many face it"
+    },
+    "tracks": {
+     "kind": "list",
+     "description": "their track numbers"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.enhance",
+   "category": "vision",
+   "label": "Image fix-up",
+   "sub": "A clearer picture: underwater, night, haze, fisheye",
+   "order": 71,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "image": "{{trigger.image}}",
+    "preset": "none",
+    "rotate": 0,
+    "crop": "",
+    "brightness": null,
+    "contrast": null,
+    "dehaze": null,
+    "colour": false,
+    "denoise": false,
+    "fisheye": null
+   },
+   "fields": [
+    {
+     "key": "image",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Image",
+     "placeholder": "{{trigger.image}}",
+     "help": "An image from an earlier step or from the trigger: a manual trigger's image input, a camera event's {{trigger.image}}, or {{nodes.<id>.output.image}}."
+    },
+    {
+     "key": "preset",
+     "type": "enum",
+     "title": "Preset",
+     "options": [
+      [
+       "none",
+       "None"
+      ],
+      [
+       "underwater",
+       "Underwater (true colours, less haze)"
+      ],
+      [
+       "night",
+       "Night (brighter, less noise)"
+      ],
+      [
+       "haze",
+       "Haze or fog"
+      ],
+      [
+       "low_light",
+       "Low light"
+      ]
+     ]
+    },
+    {
+     "key": "rotate",
+     "type": "enum",
+     "title": "Rotate",
+     "options": [
+      [
+       0,
+       "No"
+      ],
+      [
+       90,
+       "90° right"
+      ],
+      [
+       180,
+       "180°"
+      ],
+      [
+       270,
+       "90° left"
+      ]
+     ]
+    },
+    {
+     "key": "crop",
+     "type": "string",
+     "mono": true,
+     "title": "Crop (optional)",
+     "placeholder": "[0.1, 0, 0.9, 1]",
+     "help": "[left, top, right, bottom] as fractions of the picture."
+    },
+    {
+     "key": "brightness",
+     "type": "number",
+     "min": 0.2,
+     "max": 4,
+     "title": "Brightness (1 unchanged)"
+    },
+    {
+     "key": "contrast",
+     "type": "number",
+     "min": 0.2,
+     "max": 4,
+     "title": "Contrast (1 unchanged)"
+    },
+    {
+     "key": "dehaze",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "title": "Less haze (0 to 1)"
+    },
+    {
+     "key": "colour",
+     "type": "boolean",
+     "title": "True colours",
+     "switchLabel": "Balance the colours (water takes away red)"
+    },
+    {
+     "key": "denoise",
+     "type": "boolean",
+     "title": "Less noise",
+     "switchLabel": "Smooth out grain"
+    },
+    {
+     "key": "fisheye",
+     "type": "number",
+     "min": -1,
+     "max": 1,
+     "title": "Fisheye (-1 to 1)",
+     "help": "Straightens a fisheye or wide lens: a small positive number (0.2) for barrel lines; 0 unchanged."
+    }
+   ],
+   "hint": "Put it right after the frame and give its picture to Find objects: the models see the clearer picture. A preset's settings are its starting point; a setting you give replaces the preset's. It calls no model.",
+   "output_sample": {
+    "image": null,
+    "width": 1280,
+    "height": 720,
+    "preset": "underwater"
+   },
+   "outputs": {
+    "image": {
+     "kind": "image",
+     "description": "the fixed picture"
+    },
+    "width": {
+     "kind": "number",
+     "description": "its width"
+    },
+    "height": {
+     "kind": "number",
+     "description": "its height"
+    },
+    "preset": {
+     "kind": "text",
+     "description": "the preset used"
+    }
+   },
+   "inputs": {
+    "image": [
+     "image"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.floor_map",
+   "category": "vision",
+   "label": "Floor-plan mapping",
+   "sub": "Each object's place on a floor plan, in metres",
+   "order": 72,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "points": [
+     {
+      "x": "",
+      "y": "",
+      "map_x": "",
+      "map_y": ""
+     },
+     {
+      "x": "",
+      "y": "",
+      "map_x": "",
+      "map_y": ""
+     },
+     {
+      "x": "",
+      "y": "",
+      "map_x": "",
+      "map_y": ""
+     },
+     {
+      "x": "",
+      "y": "",
+      "map_x": "",
+      "map_y": ""
+     }
+    ],
+    "anchor": "bottom"
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "points",
+     "type": "kv",
+     "title": "Four points",
+     "addLabel": "+ Add point",
+     "cols": [
+      {
+       "key": "x",
+       "ph": "x on picture (0-1)",
+       "mono": true
+      },
+      {
+       "key": "y",
+       "ph": "y on picture (0-1)",
+       "mono": true
+      },
+      {
+       "key": "map_x",
+       "ph": "x on plan (m)",
+       "mono": true
+      },
+      {
+       "key": "map_y",
+       "ph": "y on plan (m)",
+       "mono": true
+      }
+     ],
+     "help": "Four marks on the floor seen in the picture (corners of a room, tape marks) and where each is on the plan, in metres."
+    },
+    {
+     "key": "anchor",
+     "type": "enum",
+     "title": "Where an object is",
+     "options": [
+      [
+       "bottom",
+       "Its feet (bottom of the box)"
+      ],
+      [
+       "center",
+       "Its middle"
+      ]
+     ]
+    }
+   ],
+   "hint": "Each object gains map_x and map_y (metres on the plan). positions lists them, for a site map or a Data table.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "positions": [
+     {
+      "class": "person",
+      "track": 3,
+      "x": 12.4,
+      "y": 5.1
+     }
+    ],
+    "count": 1
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with map_x and map_y"
+    },
+    "positions": {
+     "kind": "list",
+     "description": "each object's class, track and place on the plan"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many were placed"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "vision.geo",
+   "category": "vision",
+   "label": "Map positions",
+   "sub": "Latitude and longitude of each object (drone pictures)",
+   "order": 73,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "source": "exif",
+    "altitude_m": null,
+    "fov_degrees": 84,
+    "heading": 0,
+    "north": null,
+    "south": null,
+    "east": null,
+    "west": null,
+    "block_m": null
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.find.output.detections}}",
+     "help": "What a Find objects step (or a Filter step) found."
+    },
+    {
+     "key": "source",
+     "type": "enum",
+     "title": "Where the picture is",
+     "options": [
+      [
+       "exif",
+       "Its own GPS (a drone picture)"
+      ],
+      [
+       "corners",
+       "Its corners (an orthomosaic)"
+      ]
+     ]
+    },
+    {
+     "key": "altitude_m",
+     "type": "number",
+     "min": 1,
+     "max": 10000,
+     "title": "Height above the ground (m)",
+     "showIf": {
+      "source": "exif"
+     },
+     "help": "Empty: the picture's own altitude."
+    },
+    {
+     "key": "fov_degrees",
+     "type": "number",
+     "min": 10,
+     "max": 170,
+     "title": "Lens angle (degrees)",
+     "showIf": {
+      "source": "exif"
+     },
+     "help": "The camera's horizontal field of view; 84 for most drone cameras."
+    },
+    {
+     "key": "heading",
+     "type": "number",
+     "min": 0,
+     "max": 359,
+     "title": "Heading (degrees)",
+     "showIf": {
+      "source": "exif"
+     },
+     "help": "Which way the top of the picture faces: 0 north."
+    },
+    {
+     "key": "north",
+     "type": "number",
+     "min": -90,
+     "max": 90,
+     "title": "North edge (latitude)",
+     "showIf": {
+      "source": "corners"
+     }
+    },
+    {
+     "key": "south",
+     "type": "number",
+     "min": -90,
+     "max": 90,
+     "title": "South edge (latitude)",
+     "showIf": {
+      "source": "corners"
+     }
+    },
+    {
+     "key": "west",
+     "type": "number",
+     "min": -180,
+     "max": 180,
+     "title": "West edge (longitude)",
+     "showIf": {
+      "source": "corners"
+     }
+    },
+    {
+     "key": "east",
+     "type": "number",
+     "min": -180,
+     "max": 180,
+     "title": "East edge (longitude)",
+     "showIf": {
+      "source": "corners"
+     }
+    },
+    {
+     "key": "block_m",
+     "type": "number",
+     "min": 1,
+     "max": 100000,
+     "title": "Field blocks (m, optional)",
+     "help": "Counts the objects in square blocks of this size."
+    }
+   ],
+   "hint": "A straight-down drone picture: each object gains lat and lon. An orthomosaic (stitched by your mapping software): give its edges. Use Find small objects first for trees, plants or animals on a large picture.",
+   "output_sample": {
+    "detections": {
+     "kind": "detections",
+     "items": []
+    },
+    "blocks": {
+     "0,0": 12
+    },
+    "metres_across": 96.4,
+    "count": 12
+   },
+   "outputs": {
+    "detections": {
+     "kind": "detections",
+     "description": "the objects, each with lat and lon"
+    },
+    "blocks": {
+     "kind": "object",
+     "description": "how many objects in each block (column,row)"
+    },
+    "metres_across": {
+     "kind": "number",
+     "description": "how wide the picture is on the ground"
+    },
+    "count": {
+     "kind": "number",
+     "description": "how many objects"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
+   "branches": []
+  },
+  {
+   "type": "logic.only_changed",
+   "category": "logic",
+   "label": "Only on change",
+   "sub": "Pass only when a value changed",
+   "order": 74,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "value": "",
+    "by_at_least": 0
+   },
+   "fields": [
+    {
+     "key": "value",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Value",
+     "placeholder": "{{nodes.count.output.count}}"
+    },
+    {
+     "key": "by_at_least",
+     "type": "number",
+     "min": 0,
+     "title": "By at least (numbers, optional)",
+     "help": "A number counts as changed only when it moved this much. 0: any change."
+    }
+   ],
+   "hint": "The changed path runs when the value is not what it was last time (and the first time), the same path otherwise. Put it before an output so a device or a message hears only the changes.",
+   "output_sample": {
+    "changed": true,
+    "value": 4,
+    "previous": 3
+   },
+   "outputs": {
+    "changed": {
+     "kind": "boolean",
+     "description": "whether the value changed"
+    },
+    "value": {
+     "kind": "any",
+     "description": "the value now"
+    },
+    "previous": {
+     "kind": "any",
+     "description": "the value before"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "changed",
+    "same"
+   ]
+  },
+  {
+   "type": "logic.rate_limit",
+   "category": "logic",
+   "label": "Rate limiter",
+   "sub": "At most N times in a period",
+   "order": 75,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "times": 5,
+    "seconds": 3600
+   },
+   "fields": [
+    {
+     "key": "times",
+     "type": "number",
+     "min": 1,
+     "max": 10000,
+     "title": "At most (times)"
+    },
+    {
+     "key": "seconds",
+     "type": "number",
+     "min": 1,
+     "max": 86400,
+     "title": "In (seconds)"
+    }
+   ],
+   "hint": "The pass path runs at most that many times in any such period, the wait path otherwise. In an event workflow every run of the workflow shares the limit.",
+   "output_sample": {
+    "passed": true,
+    "left": 4,
+    "used": 1
+   },
+   "outputs": {
+    "passed": {
+     "kind": "boolean",
+     "description": "whether it let this through"
+    },
+    "left": {
+     "kind": "number",
+     "description": "how many more may pass now"
+    },
+    "used": {
+     "kind": "number",
+     "description": "how many passed in the period"
+    }
+   },
+   "inputs": {},
+   "branches": [
+    "pass",
+    "wait"
+   ]
+  },
+  {
+   "type": "action.mqtt",
+   "category": "action",
+   "label": "MQTT publish",
+   "sub": "A message to a topic: feeders, dashboards, building systems",
+   "order": 76,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "host": "",
+    "port": null,
+    "tls": true,
+    "topic": "",
+    "message": "",
+    "qos": "1",
+    "retain": false,
+    "username": "",
+    "password": ""
+   },
+   "fields": [
+    {
+     "key": "host",
+     "type": "string",
+     "title": "Broker host",
+     "placeholder": "broker.example.com",
+     "help": "From AADML: a broker on the internet. From your own machine: also your site's broker."
+    },
+    {
+     "key": "port",
+     "type": "number",
+     "min": 1,
+     "max": 65535,
+     "title": "Port (optional)",
+     "help": "8883 with TLS, 1883 without, unless you give one."
+    },
+    {
+     "key": "tls",
+     "type": "boolean",
+     "title": "TLS",
+     "switchLabel": "Encrypted (TLS)"
+    },
+    {
+     "key": "topic",
+     "type": "string",
+     "insertable": true,
+     "title": "Topic",
+     "placeholder": "farm/pen4/feeder"
+    },
+    {
+     "key": "message",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Message",
+     "placeholder": "{\"stop\": {{nodes.feed.output.stop}}}"
+    },
+    {
+     "key": "qos",
+     "type": "enum",
+     "title": "Delivery",
+     "options": [
+      [
+       "1",
+       "At least once (QoS 1)"
+      ],
+      [
+       "0",
+       "At most once (QoS 0)"
+      ]
+     ]
+    },
+    {
+     "key": "retain",
+     "type": "boolean",
+     "title": "Retain",
+     "switchLabel": "The broker keeps it for new subscribers"
+    },
+    {
+     "key": "username",
+     "type": "string",
+     "insertable": true,
+     "title": "User name (optional)"
+    },
+    {
+     "key": "password",
+     "type": "string",
+     "insertable": true,
+     "title": "Password (optional)",
+     "placeholder": "{{vars.mqtt_password}}",
+     "help": "Give it as one of the workflow's secrets, {{vars.<name>}}: it is never shown or logged."
+    }
+   ],
+   "hint": "On a camera's frames put Only on change or Rate limiter before it, so the broker hears changes, not every frame.",
+   "output_sample": {
+    "published": true,
+    "topic": "farm/pen4/feeder",
+    "bytes": 14
+   },
+   "outputs": {
+    "published": {
+     "kind": "boolean",
+     "description": "whether the broker took it"
+    },
+    "topic": {
+     "kind": "text",
+     "description": "the topic"
+    },
+    "bytes": {
+     "kind": "number",
+     "description": "the message's size"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.modbus",
+   "category": "action",
+   "label": "Modbus write",
+   "sub": "A PLC's coil or registers: stop, reject, turn on",
+   "order": 77,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "host": "",
+    "port": 502,
+    "unit": 1,
+    "kind": "coil",
+    "address": null,
+    "value": ""
+   },
+   "fields": [
+    {
+     "key": "host",
+     "type": "string",
+     "title": "PLC address",
+     "placeholder": "192.168.1.50"
+    },
+    {
+     "key": "port",
+     "type": "number",
+     "min": 1,
+     "max": 65535,
+     "title": "Port",
+     "help": "502 unless changed."
+    },
+    {
+     "key": "unit",
+     "type": "number",
+     "min": 0,
+     "max": 255,
+     "title": "Unit id"
+    },
+    {
+     "key": "kind",
+     "type": "enum",
+     "title": "Write",
+     "options": [
+      [
+       "coil",
+       "A coil (on or off)"
+      ],
+      [
+       "register",
+       "A register (a number)"
+      ],
+      [
+       "registers",
+       "Registers (numbers, comma separated)"
+      ]
+     ]
+    },
+    {
+     "key": "address",
+     "type": "number",
+     "min": 0,
+     "max": 65535,
+     "title": "Address"
+    },
+    {
+     "key": "value",
+     "type": "string",
+     "insertable": true,
+     "title": "Value",
+     "placeholder": "{{nodes.feed.output.stop}}",
+     "help": "A coil: true or false. A register: 0 to 65535."
+    }
+   ],
+   "hint": "Runs only on your own machine, next to the PLC (start the stream on one of your machines). Put Only on change before it, so the PLC is written when the value changes.",
+   "output_sample": {
+    "written": true,
+    "kind": "coil",
+    "address": 12,
+    "values": [
+     true
+    ]
+   },
+   "outputs": {
+    "written": {
+     "kind": "boolean",
+     "description": "whether the PLC took it"
+    },
+    "kind": {
+     "kind": "text",
+     "description": "coil, register or registers"
+    },
+    "address": {
+     "kind": "number",
+     "description": "the address"
+    },
+    "values": {
+     "kind": "list",
+     "description": "what was written"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.sensor_save",
+   "category": "action",
+   "label": "Save sensor reading",
+   "sub": "Keep a sensor's latest value (oxygen, temperature)",
+   "order": 79,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "sensor": "",
+    "value": "",
+    "unit": ""
+   },
+   "fields": [
+    {
+     "key": "sensor",
+     "type": "string",
+     "insertable": true,
+     "title": "Sensor",
+     "placeholder": "pen4 oxygen"
+    },
+    {
+     "key": "value",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Value",
+     "placeholder": "{{trigger.body.oxygen}}"
+    },
+    {
+     "key": "unit",
+     "type": "string",
+     "title": "Unit (optional)",
+     "placeholder": "mg/L"
+    }
+   ],
+   "hint": "Use it in a workflow your sensor gateway calls (a Webhook trigger). An MQTT broker forwards its messages to that webhook with its own HTTP rule. Camera workflows read it with Sensor reading.",
+   "output_sample": {
+    "saved": true,
+    "sensor": "pen4 oxygen",
+    "value": 6.2,
+    "unit": "mg/L"
+   },
+   "outputs": {
+    "saved": {
+     "kind": "boolean",
+     "description": "whether it was kept"
+    },
+    "sensor": {
+     "kind": "text",
+     "description": "the sensor"
+    },
+    "value": {
+     "kind": "any",
+     "description": "the value"
+    },
+    "unit": {
+     "kind": "text",
+     "description": "the unit"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "data.sensor",
+   "category": "data",
+   "label": "Sensor reading",
+   "sub": "A sensor's latest value, on each camera frame",
+   "order": 80,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "sensor": "",
+    "max_age_seconds": 600
+   },
+   "fields": [
+    {
+     "key": "sensor",
+     "type": "string",
+     "insertable": true,
+     "title": "Sensor",
+     "placeholder": "pen4 oxygen"
+    },
+    {
+     "key": "max_age_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 604800,
+     "title": "Fresh for (seconds)",
+     "help": "A reading older than this is not fresh. 600 unless changed."
+    }
+   ],
+   "hint": "The value a Save sensor reading step kept last, for this workspace. Join it with what the camera sees in a Router: oxygen below 5 AND fish crowding.",
+   "output_sample": {
+    "sensor": "pen4 oxygen",
+    "value": 6.2,
+    "unit": "mg/L",
+    "age_seconds": 42,
+    "fresh": true,
+    "change": -0.3
+   },
+   "outputs": {
+    "sensor": {
+     "kind": "text",
+     "description": "the sensor"
+    },
+    "value": {
+     "kind": "any",
+     "description": "its latest value (empty when none)"
+    },
+    "unit": {
+     "kind": "text",
+     "description": "its unit"
+    },
+    "age_seconds": {
+     "kind": "number",
+     "description": "how old the value is"
+    },
+    "fresh": {
+     "kind": "boolean",
+     "description": "whether it is fresh"
+    },
+    "change": {
+     "kind": "number",
+     "description": "the change from the reading before"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.report",
+   "category": "action",
+   "label": "Compliance report",
+   "sub": "A Data table's rows of a period, CSV and PDF by e-mail",
+   "order": 81,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "table": null,
+    "days": 7,
+    "to": "",
+    "title": "",
+    "pdf": true
+   },
+   "fields": [
+    {
+     "key": "table",
+     "type": "enum",
+     "optionsKey": "tables",
+     "title": "Table",
+     "placeholder": "Select a table",
+     "help": "A Data Table of this workflow's workspace (Workflows > Tables). The workflow reads and writes it as its owner."
+    },
+    {
+     "key": "days",
+     "type": "number",
+     "min": 1,
+     "max": 366,
+     "title": "The last (days)"
+    },
+    {
+     "key": "to",
+     "type": "string",
+     "insertable": true,
+     "title": "Send to",
+     "placeholder": "auditor@example.com"
+    },
+    {
+     "key": "title",
+     "type": "string",
+     "insertable": true,
+     "title": "Title (optional)",
+     "placeholder": "Weekly welfare report, pen 4"
+    },
+    {
+     "key": "pdf",
+     "type": "boolean",
+     "title": "PDF",
+     "switchLabel": "Attach a PDF beside the CSV"
+    }
+   ],
+   "hint": "Start it with a Schedule trigger (every Monday at 08:00). The rows keep their evidence links, so the report shows the picture behind each record.",
+   "output_sample": {
+    "sent": true,
+    "rows": 168,
+    "to": [
+     "auditor@example.com"
+    ],
+    "pdf": true,
+    "csv": "..."
+   },
+   "outputs": {
+    "sent": {
+     "kind": "boolean",
+     "description": "whether it was sent"
+    },
+    "rows": {
+     "kind": "number",
+     "description": "how many rows"
+    },
+    "to": {
+     "kind": "list",
+     "description": "who got it"
+    },
+    "pdf": {
+     "kind": "boolean",
+     "description": "whether a PDF was attached"
+    },
+    "csv": {
+     "kind": "text",
+     "description": "the CSV (first 20,000 characters)"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.opcua",
+   "category": "action",
+   "label": "OPC UA write",
+   "sub": "A value to a node of a PLC or SCADA over OPC UA",
+   "order": 78,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "url": "",
+    "node": "",
+    "type": "boolean",
+    "value": "",
+    "username": "",
+    "password": ""
+   },
+   "fields": [
+    {
+     "key": "url",
+     "type": "string",
+     "title": "Server address",
+     "placeholder": "opc.tcp://192.168.1.60:4840"
+    },
+    {
+     "key": "node",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Node",
+     "placeholder": "ns=2;s=Feeder.Stop"
+    },
+    {
+     "key": "type",
+     "type": "enum",
+     "title": "Value type",
+     "options": [
+      [
+       "boolean",
+       "Boolean"
+      ],
+      [
+       "int",
+       "Whole number (Int32)"
+      ],
+      [
+       "float",
+       "Number (Double)"
+      ],
+      [
+       "string",
+       "Text"
+      ]
+     ]
+    },
+    {
+     "key": "value",
+     "type": "string",
+     "insertable": true,
+     "title": "Value",
+     "placeholder": "{{nodes.feed.output.stop}}"
+    },
+    {
+     "key": "username",
+     "type": "string",
+     "insertable": true,
+     "title": "User name (optional)"
+    },
+    {
+     "key": "password",
+     "type": "string",
+     "insertable": true,
+     "title": "Password (optional)",
+     "placeholder": "{{vars.opcua_password}}",
+     "help": "Give it as one of the workflow's secrets, {{vars.<name>}}: it is never shown or logged."
+    }
+   ],
+   "hint": "Runs only on your own machine, next to the server (start the stream on one of your machines). Put Only on change before it, so the server is written when the value changes.",
+   "output_sample": {
+    "written": true,
+    "node": "ns=2;s=Feeder.Stop",
+    "value": true
+   },
+   "outputs": {
+    "written": {
+     "kind": "boolean",
+     "description": "whether the server took it"
+    },
+    "node": {
+     "kind": "text",
+     "description": "the node"
+    },
+    "value": {
+     "kind": "any",
+     "description": "what was written"
+    }
+   },
+   "inputs": {},
+   "branches": []
+  },
+  {
+   "type": "action.ptz_follow",
+   "category": "action",
+   "label": "PTZ follow",
+   "sub": "A PTZ camera turns to keep an object in the middle",
+   "order": 79,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": true,
+   "custom": false,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "detections": "",
+    "classes": "person",
+    "ptz_url": "",
+    "profile": "Profile_1",
+    "username": "",
+    "password": "",
+    "speed": 0.5,
+    "deadzone": 0.1,
+    "zoom": true
+   },
+   "fields": [
+    {
+     "key": "detections",
+     "type": "string",
+     "insertable": true,
+     "mono": true,
+     "title": "Detections",
+     "placeholder": "{{nodes.track.output.detections}}",
+     "help": "What a Track objects step gave: each object carries its track number."
+    },
+    {
+     "key": "classes",
+     "type": "string",
+     "title": "Follow",
+     "placeholder": "person",
+     "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "ptz_url",
+     "type": "string",
+     "title": "Camera's ONVIF PTZ address",
+     "placeholder": "http://192.168.1.64/onvif/ptz_service"
+    },
+    {
+     "key": "profile",
+     "type": "string",
+     "title": "Media profile",
+     "placeholder": "Profile_1"
+    },
+    {
+     "key": "username",
+     "type": "string",
+     "insertable": true,
+     "title": "User name"
+    },
+    {
+     "key": "password",
+     "type": "string",
+     "insertable": true,
+     "title": "Password",
+     "placeholder": "{{vars.camera_password}}",
+     "help": "Give it as one of the workflow's secrets, {{vars.<name>}}: it is never shown or logged."
+    },
+    {
+     "key": "speed",
+     "type": "number",
+     "min": 0.05,
+     "max": 1,
+     "title": "Speed (0.05 to 1)"
+    },
+    {
+     "key": "deadzone",
+     "type": "number",
+     "min": 0,
+     "max": 0.5,
+     "title": "Middle (0 to 0.5)",
+     "help": "How far off the middle the object may be before the camera turns. 0.1 unless changed."
+    },
+    {
+     "key": "zoom",
+     "type": "boolean",
+     "title": "Zoom",
+     "switchLabel": "Zoom to keep the object a good size"
+    }
+   ],
+   "hint": "Needs Track objects before it, on the same camera's frames. Runs only on your own machine, next to the camera. It follows the same object until it is lost, then the largest one.",
+   "output_sample": {
+    "moving": true,
+    "target": 3,
+    "pan": 0.2,
+    "tilt": 0.0,
+    "zoom": 0.25
+   },
+   "outputs": {
+    "moving": {
+     "kind": "boolean",
+     "description": "whether the camera is turning"
+    },
+    "target": {
+     "kind": "number",
+     "description": "the track followed"
+    },
+    "pan": {
+     "kind": "number",
+     "description": "pan speed"
+    },
+    "tilt": {
+     "kind": "number",
+     "description": "tilt speed"
+    },
+    "zoom": {
+     "kind": "number",
+     "description": "zoom speed"
+    }
+   },
+   "inputs": {
+    "detections": [
+     "detections"
+    ]
+   },
    "branches": []
   }
  ],

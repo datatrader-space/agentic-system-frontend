@@ -120,3 +120,108 @@ describe('the camera steps in the builder', () => {
     expect(nodeConfigPreview('action.alert', { who: 'managers' })).toBe('The camera managers')
   })
 })
+
+// ADM-1490 (CAMERA_WORKFLOW_STEPS_PLAN.md Phase 1): Action recognition, Speed and direction, Heatmap and paths, Steady
+// detections and Aggregate over time.
+describe('the Phase 1 analytics steps in the builder', () => {
+  const PHASE1 = {
+    'vision.action': ['vision', 'lucide:footprints'],
+    'vision.speed': ['vision', 'lucide:gauge'],
+    'vision.heatmap': ['vision', 'lucide:flame'],
+    'vision.stabilize': ['vision', 'lucide:anchor'],
+    'logic.aggregate': ['logic', 'lucide:sigma'],
+  }
+
+  it('each has its category, its own icon and a place in the picker', () => {
+    const palette = wfPaletteItems().map((i) => i.type)
+    for (const [type, [category, icon]] of Object.entries(PHASE1)) {
+      expect(wfCategory(type)).toBe(category)
+      expect(wfIcon(type)).toBe(icon)
+      expect(palette).toContain(type)
+      expect(wfDef(type).frameMode).toBe(true)
+    }
+  })
+
+  it('Aggregate over time routes by closed (a window ended) and open', () => {
+    expect(wfBranchHandles('logic.aggregate', {})).toEqual(['closed', 'open'])
+    const { w } = card({ type: 'logic.aggregate', data: { values: [{ name: 'people', value: '{{x}}', op: 'unique' }], window: 'hour' } })
+    expect(sources(w)).toEqual(['closed', 'open'])
+  })
+
+  it('a step needs its key settings before it is ready', () => {
+    expect(nodeIsConfigured('vision.speed', { detections: '' })).toBe(false)
+    expect(nodeIsConfigured('vision.speed', { detections: '{{nodes.track.output.detections}}' })).toBe(true)
+    expect(nodeIsConfigured('vision.heatmap', { detections: 'd' })).toBe(true)
+    expect(nodeIsConfigured('vision.stabilize', { detections: '' })).toBe(false)
+    expect(nodeIsConfigured('vision.action', { detections: 'd', actions: 'walking' })).toBe(false)
+    expect(nodeIsConfigured('vision.action', { detections: 'd', actions: 'walking, falling' })).toBe(true)
+    expect(nodeIsConfigured('logic.aggregate', { values: [] })).toBe(false)
+    expect(nodeIsConfigured('logic.aggregate', { values: [{ name: 'people', value: '' }] })).toBe(false)
+    expect(nodeIsConfigured('logic.aggregate', { values: [{ name: 'people', value: '{{nodes.track.output.detections}}' }] })).toBe(true)
+  })
+
+  it('says what each does in one line', () => {
+    expect(nodeConfigPreview('vision.action', { actions: 'walking, falling', alert_on: 'falling' })).toBe('alert on falling')
+    expect(nodeConfigPreview('vision.action', { actions: 'walking, falling', alert_on: '' })).toBe('walking, falling')
+    expect(nodeConfigPreview('vision.speed', { metres_across: 30, too_fast: 40, direction: 90 })).toBe('km/h · too fast > 40 · right way 90°')
+    expect(nodeConfigPreview('vision.speed', {})).toBe('%/s')
+    expect(nodeConfigPreview('vision.heatmap', { show: 'paths' })).toBe('Paths only')
+    expect(nodeConfigPreview('vision.stabilize', { appear_frames: 3, hold_seconds: 1 })).toBe('seen 3 frames · hold 1s')
+    expect(nodeConfigPreview('logic.aggregate', { window: 'hour', values: [{ name: 'people' }, { name: 'per_zone' }] })).toBe('Each hour · people, per_zone')
+  })
+})
+
+// ADM-1491..1493 (CAMERA_WORKFLOW_STEPS_PLAN.md Phases 2 to 4).
+describe('the Phase 2 to 4 steps in the builder', () => {
+  const STEPS = {
+    'vision.distance': ['vision', 'lucide:ruler'], 'vision.overlap': ['vision', 'lucide:layers'],
+    'vision.ppe': ['vision', 'lucide:hard-hat'], 'vision.tampering': ['vision', 'lucide:camera-off'],
+    'vision.behaviour': ['vision', 'lucide:fish'], 'vision.reid': ['vision', 'lucide:fingerprint'],
+    'vision.content_safety': ['vision', 'lucide:shield-alert'], 'vision.inspect': ['vision', 'lucide:microscope'],
+    'vision.slice': ['vision', 'lucide:grid-3x3'], 'vision.find_similar': ['vision', 'lucide:search-check'],
+    'vision.attributes': ['vision', 'lucide:palette'], 'vision.depth': ['vision', 'lucide:mountain'],
+    'vision.evidence': ['vision', 'lucide:file-check-2'], 'vision.measure': ['vision', 'lucide:ruler-dimension-line'],
+    'vision.feeding': ['vision', 'lucide:utensils'], 'vision.scene_change': ['vision', 'lucide:git-compare'],
+    'vision.consensus': ['vision', 'lucide:combine'], 'vision.rows': ['vision', 'lucide:rows-3'],
+    'vision.gaze': ['vision', 'lucide:eye'], 'vision.enhance': ['vision', 'lucide:wand-sparkles'],
+    'vision.floor_map': ['vision', 'lucide:map'], 'vision.geo': ['vision', 'lucide:map-pin'],
+    'logic.only_changed': ['logic', 'lucide:filter'], 'logic.rate_limit': ['logic', 'lucide:timer'],
+    'action.mqtt': ['action', 'lucide:radio-tower'], 'action.modbus': ['action', 'lucide:cpu'], 'action.opcua': ['action', 'lucide:factory'],
+    'action.ptz_follow': ['action', 'lucide:move'], 'action.sensor_save': ['action', 'lucide:thermometer'],
+    'data.sensor': ['data', 'lucide:gauge-circle'], 'action.report': ['action', 'lucide:file-spreadsheet'],
+  }
+
+  it('each has its category, its own icon and a place in the picker', () => {
+    const palette = wfPaletteItems().map((i) => i.type)
+    for (const [type, [category, icon]] of Object.entries(STEPS)) {
+      expect(wfCategory(type), type).toBe(category)
+      expect(wfIcon(type), type).toBe(icon)
+      expect(palette, type).toContain(type)
+    }
+  })
+
+  it('the deciding steps route by their two named outputs', () => {
+    expect(wfBranchHandles('vision.tampering', {})).toEqual(['tampered', 'ok'])
+    expect(wfBranchHandles('vision.content_safety', {})).toEqual(['unsafe', 'safe'])
+    expect(wfBranchHandles('vision.feeding', {})).toEqual(['stop', 'feed'])
+    expect(wfBranchHandles('vision.scene_change', {})).toEqual(['changed', 'same'])
+    expect(wfBranchHandles('logic.only_changed', {})).toEqual(['changed', 'same'])
+    expect(wfBranchHandles('logic.rate_limit', {})).toEqual(['pass', 'wait'])
+  })
+
+  it('a step needs its key settings before it is ready, and says what it does', () => {
+    expect(nodeIsConfigured('vision.ppe', { detections: 'd', required: '' })).toBe(false)
+    expect(nodeIsConfigured('vision.ppe', { detections: 'd', required: 'helmet, vest' })).toBe(true)
+    expect(nodeIsConfigured('vision.reid', { detections: 'd', model: '' })).toBe(false)
+    expect(nodeIsConfigured('vision.measure', { detections: 'd', scale: 'metres', metres_across: 3 })).toBe(true)
+    expect(nodeIsConfigured('vision.measure', { detections: 'd', scale: 'reference', reference_class: 'marker' })).toBe(false)
+    expect(nodeIsConfigured('vision.consensus', { sources: [{ detections: 'a' }] })).toBe(false)
+    expect(nodeIsConfigured('vision.consensus', { sources: [{ detections: 'a' }, { detections: 'b' }] })).toBe(true)
+    expect(nodeIsConfigured('action.modbus', { host: '192.168.1.5', address: 12 })).toBe(true)
+    expect(nodeIsConfigured('action.report', { table: '', to: 'a@b.c' })).toBe(false)
+    expect(nodeConfigPreview('vision.ppe', { required: 'helmet, vest' })).toBe('must wear helmet, vest')
+    expect(nodeConfigPreview('vision.inspect', { find: 'adult female lice' })).toBe('find adult female lice')
+    expect(nodeConfigPreview('logic.rate_limit', { times: 4, seconds: 3600 })).toBe('at most 4 in 3600s')
+    expect(nodeConfigPreview('action.modbus', { kind: 'coil', address: 12 })).toBe('coil 12')
+  })
+})

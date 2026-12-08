@@ -132,6 +132,48 @@ export const WF_ICONS = Object.freeze({
   'action.record_clip': 'lucide:clapperboard',
   // ADM-1448 Phase 3 (plan §3.2 Custom code, D8): the person's Python on each frame, in one sandbox per stream.
   'action.frame_code': 'lucide:file-code-2',
+  // ADM-1490 (CAMERA_WORKFLOW_STEPS_PLAN.md Phase 1): action, speed, heatmap, steady detections, aggregate.
+  'vision.action': 'lucide:footprints',
+  'vision.speed': 'lucide:gauge',
+  'vision.heatmap': 'lucide:flame',
+  'vision.stabilize': 'lucide:anchor',
+  'logic.aggregate': 'lucide:sigma',
+  // ADM-1491 (Phase 2): distance, overlap, safety gear, tampering, behaviour, the same object across cameras, content safety.
+  'vision.distance': 'lucide:ruler',
+  'vision.overlap': 'lucide:layers',
+  'vision.ppe': 'lucide:hard-hat',
+  'vision.tampering': 'lucide:camera-off',
+  'vision.behaviour': 'lucide:fish',
+  'vision.reid': 'lucide:fingerprint',
+  'vision.content_safety': 'lucide:shield-alert',
+  // ADM-1492 (Phase 3): inspect, small objects, similar, attributes, depth, evidence, measure, feeding, scene change,
+  // combine models, rows, gaze.
+  'vision.inspect': 'lucide:microscope',
+  'vision.slice': 'lucide:grid-3x3',
+  'vision.find_similar': 'lucide:search-check',
+  'vision.attributes': 'lucide:palette',
+  'vision.depth': 'lucide:mountain',
+  'vision.evidence': 'lucide:file-check-2',
+  'vision.measure': 'lucide:ruler-dimension-line',
+  'vision.feeding': 'lucide:utensils',
+  'vision.scene_change': 'lucide:git-compare',
+  'vision.consensus': 'lucide:combine',
+  'vision.rows': 'lucide:rows-3',
+  'vision.gaze': 'lucide:eye',
+  // ADM-1493 (Phase 4): image fix-up, floor plan, map positions, on change, rate limiter, MQTT, Modbus, PTZ follow,
+  // sensor readings, compliance report.
+  'vision.enhance': 'lucide:wand-sparkles',
+  'vision.floor_map': 'lucide:map',
+  'vision.geo': 'lucide:map-pin',
+  'logic.only_changed': 'lucide:filter',
+  'logic.rate_limit': 'lucide:timer',
+  'action.mqtt': 'lucide:radio-tower',
+  'action.modbus': 'lucide:cpu',
+  'action.opcua': 'lucide:factory',
+  'action.ptz_follow': 'lucide:move',
+  'action.sensor_save': 'lucide:thermometer',
+  'data.sensor': 'lucide:gauge-circle',
+  'action.report': 'lucide:file-spreadsheet',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the
