@@ -1,53 +1,50 @@
 // @vitest-environment jsdom
-// The legacy AppHeader no longer carries the old "Connect GitHub" (it sent the browser to /api/auth/github/login, a
-// sign-in that could not store the credential in a workspace since ADM-1418, and was removed) nor a status dot keyed
-// off the account's `github_username`. app.vue renders this header only when NOBODY is signed in (showLegacyHeader),
-// so a signed-in account menu here was never seen; GitHub is connected from the Connectors page, Let's Code and
-// Settings > Security > Connected accounts, all through the GitHub service's own sign-in.
+// The legacy AppHeader is the public top bar of signed-out, non-marketing pages: app.vue renders it only when NOBODY is
+// signed in (showLegacyHeader). Its signed-in half (account menu, workspace switcher, signed-in links, the old
+// "Connect GitHub" that sent the browser to the removed /api/auth/github/login) was never seen and was removed
+// (2026-12-08). GitHub is connected from the Connectors page, Let's Code and Settings > Security > Connected accounts.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
   return { useRoute: () => reactive({ path: '/' }) }
-})
-vi.mock('../../composables/useWorkspace', async () => {
-  const { ref } = await import('vue')
-  return { useWorkspace: () => ({ activeOrg: ref(null) }) }
 })
 
 import AppHeader from './AppHeader.vue'
 
 const stubs = {
   RouterLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' },
-  WorkspaceSwitcher: { template: '<div class="ws-stub" />' },
   BrandMark: { template: '<span />' },
-  Transition: false,
 }
 let w
 afterEach(() => { w?.unmount(); document.body.innerHTML = '' })
 
-describe('AppHeader: no old GitHub sign-in', () => {
-  it('signed out: offers Sign In, and nothing about GitHub', () => {
-    w = mount(AppHeader, { props: { currentUser: null }, global: { stubs } })
-    expect(w.text()).toContain('Sign In')
-    expect(w.text()).not.toMatch(/GitHub/i)
-  })
-
-  it('the account menu has no "Connect GitHub" and no GitHub status dot, whatever the old account field says', async () => {
-    for (const user of [{ username: 'alice' }, { username: 'alice', github_username: 'octo' }]) {
-      w = mount(AppHeader, { props: { currentUser: user }, attachTo: document.body, global: { stubs } })
-      await w.find('.user-menu-trigger').trigger('click')
-      await flushPromises()
-      expect(w.find('.user-dropdown').exists()).toBe(true)
-      expect(w.text()).not.toContain('Connect GitHub')
-      expect(w.find('.avatar-status').exists()).toBe(false)
-      w.unmount()
-      w = null
+describe('AppHeader: the signed-out public bar only', () => {
+  it('offers the public links, Sign In and Get Started, and nothing about GitHub', () => {
+    w = mount(AppHeader, { global: { stubs } })
+    for (const label of ['Home', 'Features', 'Docs', 'Pricing', 'Blog', 'Sign In', 'Get Started']) {
+      expect(w.text()).toContain(label)
     }
+    expect(w.text()).not.toMatch(/GitHub/i)
+    expect(w.find('a[href="/login"]').exists()).toBe(true)
   })
 
-  it('declares no connect-github event any more: only logout', () => {
-    expect(AppHeader.emits).toEqual(['logout'])
+  it('has no signed-in parts: no account menu, no workspace switcher, no props or events', () => {
+    w = mount(AppHeader, { global: { stubs } })
+    expect(w.find('.user-menu-trigger').exists()).toBe(false)
+    expect(w.find('.user-section').exists()).toBe(false)
+    expect(AppHeader.props).toBeUndefined()
+    expect(AppHeader.emits).toBeUndefined()
+  })
+
+  it('the mobile menu opens with the same public links and closes on Escape', async () => {
+    w = mount(AppHeader, { attachTo: document.body, global: { stubs } })
+    await w.find('.mobile-toggle').trigger('click')
+    expect(w.find('.mobile-drawer').exists()).toBe(true)
+    expect(w.find('.mobile-drawer').text()).toContain('Get Started Free')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await w.vm.$nextTick()
+    expect(w.find('.mobile-drawer').exists()).toBe(false)
   })
 })

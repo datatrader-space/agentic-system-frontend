@@ -43,13 +43,7 @@
            as a public-navbar fallback for logged-out non-marketing pages.
            Also gated on routerReady so the initial async auth guard can't flash it
            before the shell resolves. -->
-      <AppHeader
-        v-if="showLegacyHeader"
-        :current-user="currentUser"
-        :theme="theme"
-        @logout="handleLogout"
-        @toggle-theme="handleToggleTheme"
-      />
+      <AppHeader v-if="showLegacyHeader" />
 
       <!-- Main Content -->
       <main v-if="!isAppShell" :class="mainContentClass">
@@ -179,14 +173,7 @@ router.isReady().then(() => { routerReady.value = true })
 // Initialize the theme system. Honors the user's saved choice (useTheme reads
 // localStorage on first use and defaults brand-new sessions to light). Dark mode
 // is still in beta, so the toggle in Settings warns about possible inconsistencies.
-const { theme, toggleTheme } = useTheme()
-
-const handleToggleTheme = () => {
-  toggleTheme()
-  if (theme.value === 'dark') {
-    addNotification('Note: Dark theme is currently in beta. You may see some inconsistencies.', 'info')
-  }
-}
+useTheme()
 
 // Layout computed properties
 const isFullScreen = computed(() => route.name === 'agent-playground')

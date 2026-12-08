@@ -1,4 +1,7 @@
 <template>
+  <!-- The public top bar of signed-out pages that are not marketing pages (app.vue shows it only with no signed-in
+       person). Signed-in people live in the AppShell, which has its own header: the signed-in half that was here
+       (account menu, workspace switcher, signed-in links) was never shown and was removed (2026-12-08). -->
   <header
     class="app-header"
     :class="{
@@ -11,7 +14,7 @@
         <div class="header-left">
           <!-- Logo -->
           <router-link
-            :to="currentUser ? '/dashboard' : '/'"
+            to="/"
             class="logo-link"
             @click="closeMobileMenu"
           >
@@ -29,46 +32,22 @@
             <!-- Divider -->
             <div class="nav-divider"></div>
 
-            <!-- Public Navigation -->
-            <template v-if="!currentUser">
-              <router-link
-                v-for="link in publicLinks"
-                :key="link.to"
-                :to="link.to"
-                class="nav-link"
-                :class="{ 'nav-link-active': isActiveRoute(link.to, link.exact) }"
-              >
-                <component :is="link.iconComponent" v-if="link.iconComponent" class="nav-link-icon" />
-                <span>{{ link.label }}</span>
-              </router-link>
-            </template>
-
-            <!-- Authenticated Navigation -->
-            <template v-else>
-              <div class="nav-group">
-                <router-link
-                  v-for="link in authLinks"
-                  :key="link.to"
-                  :to="link.to"
-                  class="nav-link"
-                  :class="{
-                    'nav-link-active': isActiveRoute(link.to, link.exact),
-                    'nav-link-highlight': link.highlight
-                  }"
-                >
-                  <component :is="link.iconComponent" v-if="link.iconComponent" class="nav-link-icon" />
-                  <span>{{ link.label }}</span>
-                  <span v-if="link.badge" class="nav-badge">{{ link.badge }}</span>
-                </router-link>
-              </div>
-            </template>
+            <router-link
+              v-for="link in publicLinks"
+              :key="link.to"
+              :to="link.to"
+              class="nav-link"
+              :class="{ 'nav-link-active': isActiveRoute(link.to, link.exact) }"
+            >
+              <component :is="link.iconComponent" v-if="link.iconComponent" class="nav-link-icon" />
+              <span>{{ link.label }}</span>
+            </router-link>
           </nav>
         </div>
 
-        <!-- Right Section: Auth -->
+        <!-- Right Section: Sign In / Get Started -->
         <div class="header-right">
-          <!-- Public: Login/Signup -->
-          <div v-if="!currentUser" class="auth-buttons">
+          <div class="auth-buttons">
             <router-link to="/login" class="btn-ghost">
               Sign In
             </router-link>
@@ -78,83 +57,6 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
               </svg>
             </router-link>
-          </div>
-
-
-          <!-- Authenticated: Workspace + User -->
-          <div v-if="currentUser" class="user-section">
-            <!-- Workspace Switcher -->
-            <WorkspaceSwitcher class="header-workspace-switcher" />
-
-            <!-- Separator -->
-            <div class="header-separator"></div>
-
-            <!-- User Menu -->
-            <div class="user-menu-container" ref="userMenuRef">
-              <button
-                @click.stop="toggleUserMenu"
-                class="user-menu-trigger"
-                :class="{ 'user-menu-open': showUserMenu }"
-                aria-haspopup="true"
-                :aria-expanded="showUserMenu"
-              >
-                <div class="user-avatar">
-                  <span class="avatar-text">{{ userInitials }}</span>
-                </div>
-                <div class="user-info">
-                  <span class="user-name">{{ currentUser?.username }}</span>
-                  <span class="user-role">{{ currentUser?.email || '' }}</span>
-                </div>
-                <svg class="dropdown-chevron" :class="{ 'rotated': showUserMenu }" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              <!-- User Dropdown -->
-              <Transition name="dropdown">
-                <div v-if="showUserMenu" class="user-dropdown">
-                  <!-- Profile Header -->
-                  <div class="dropdown-profile">
-                    <div class="profile-avatar">
-                      <span>{{ userInitials }}</span>
-                    </div>
-                    <div class="profile-info">
-                      <span class="profile-name">{{ currentUser?.username }}</span>
-                      <span class="profile-email">{{ currentUser?.email || 'No email set' }}</span>
-                    </div>
-                  </div>
-
-                  <div class="dropdown-divider"></div>
-
-                  <!-- Menu Items -->
-                  <div class="dropdown-menu">
-                    <!-- Org Settings -->
-                    <router-link
-                      v-if="activeOrg"
-                      :to="`/org/${activeOrg.slug}/settings`"
-                      class="dropdown-item"
-                      @click="showUserMenu = false"
-                    >
-                      <svg class="item-icon" viewBox="0 0 20 20" fill="currentColor">
-                        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 110 2h-3a1 1 0 01-1-1v-2a1 1 0 00-1-1H9a1 1 0 00-1 1v2a1 1 0 01-1 1H4a1 1 0 110-2V4zm3 1h2v2H7V5zm2 4H7v2h2V9zm2-4h2v2h-2V5zm2 4h-2v2h2V9z" clip-rule="evenodd"/>
-                      </svg>
-                      <span>Organisation Settings</span>
-                    </router-link>
-
-                    <div class="dropdown-divider"></div>
-
-                    <button @click="handleLogout" class="dropdown-item dropdown-item-danger">
-                      <svg class="item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
-                        <polyline points="16 17 21 12 16 7"/>
-                        <line x1="21" y1="12" x2="9" y2="12"/>
-                      </svg>
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
-                </div>
-              </Transition>
-            </div>
           </div>
 
           <!-- Mobile Menu Toggle -->
@@ -187,85 +89,30 @@
 
           <!-- Mobile Nav Content -->
           <div class="mobile-content">
-            <!-- Public Links -->
-            <template v-if="!currentUser">
-              <div class="mobile-nav-section">
-                <router-link
-                  v-for="link in publicLinks"
-                  :key="link.to"
-                  :to="link.to"
-                  class="mobile-link"
-                  :class="{ 'mobile-link-active': isActiveRoute(link.to, link.exact) }"
-                  @click="closeMobileMenu"
-                >
-                  <component :is="link.iconComponent" v-if="link.iconComponent" class="mobile-link-icon" />
-                  <span>{{ link.label }}</span>
-                </router-link>
-              </div>
-
-              <div class="mobile-divider"></div>
-
-              <div class="mobile-auth">
-                <router-link to="/login" class="mobile-btn-ghost" @click="closeMobileMenu">
-                  Sign In
-                </router-link>
-                <router-link to="/login" class="mobile-btn-primary" @click="closeMobileMenu">
-                  Get Started Free
-                </router-link>
-              </div>
-            </template>
-
-            <!-- Authenticated Links -->
-            <template v-else>
-              <div class="mobile-nav-section">
-                <router-link
-                  v-for="link in authLinks"
-                  :key="link.to"
-                  :to="link.to"
-                  class="mobile-link"
-                  :class="{ 'mobile-link-active': isActiveRoute(link.to, link.exact) }"
-                  @click="closeMobileMenu"
-                >
-                  <component :is="link.iconComponent" v-if="link.iconComponent" class="mobile-link-icon" />
-                  <span>{{ link.label }}</span>
-                  <span v-if="link.badge" class="mobile-badge">{{ link.badge }}</span>
-                </router-link>
-
-                <a
-                  href="https://mazily-nippy-dionna.ngrok-free.dev/admin"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mobile-link"
-                  @click="closeMobileMenu"
-                >
-                  <svg class="mobile-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                  </svg>
-                  <span>Admin Panel</span>
-                  <svg class="external-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M7 17L17 7M17 7H7M17 7v10"/>
-                  </svg>
-                </a>
-              </div>
-            </template>
-          </div>
-
-          <!-- Mobile Footer -->
-          <div class="mobile-footer" v-if="currentUser">
-            <div class="mobile-user">
-              <div class="mobile-avatar">{{ userInitials }}</div>
-              <div class="mobile-user-info">
-                <span class="mobile-user-name">{{ currentUser?.username }}</span>
-                <span class="mobile-user-email">{{ currentUser?.email || '' }}</span>
-              </div>
+            <div class="mobile-nav-section">
+              <router-link
+                v-for="link in publicLinks"
+                :key="link.to"
+                :to="link.to"
+                class="mobile-link"
+                :class="{ 'mobile-link-active': isActiveRoute(link.to, link.exact) }"
+                @click="closeMobileMenu"
+              >
+                <component :is="link.iconComponent" v-if="link.iconComponent" class="mobile-link-icon" />
+                <span>{{ link.label }}</span>
+              </router-link>
             </div>
-            <button @click="handleLogout" class="mobile-logout">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
-                <polyline points="16 17 21 12 16 7"/>
-                <line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
-            </button>
+
+            <div class="mobile-divider"></div>
+
+            <div class="mobile-auth">
+              <router-link to="/login" class="mobile-btn-ghost" @click="closeMobileMenu">
+                Sign In
+              </router-link>
+              <router-link to="/login" class="mobile-btn-primary" @click="closeMobileMenu">
+                Get Started Free
+              </router-link>
+            </div>
           </div>
         </nav>
       </div>
@@ -275,13 +122,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, h } from 'vue'
+import { ref, onMounted, onUnmounted, watch, h } from 'vue'
 import { useRoute } from 'vue-router'
 import BrandMark from '../common/BrandMark.vue'
-import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
-import { useWorkspace } from '../../composables/useWorkspace'
-
-const { activeOrg } = useWorkspace()
 
 // Icon Components (inline SVG as render functions)
 const HomeIcon = {
@@ -320,86 +163,12 @@ const DocsIcon = {
   ])
 }
 
-const DashboardIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('rect', { x: '3', y: '3', width: '7', height: '9', rx: '1' }),
-    h('rect', { x: '14', y: '3', width: '7', height: '5', rx: '1' }),
-    h('rect', { x: '14', y: '12', width: '7', height: '9', rx: '1' }),
-    h('rect', { x: '3', y: '16', width: '7', height: '5', rx: '1' })
-  ])
-}
-
-const AIIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('path', { d: 'M12 2a4 4 0 014 4c0 1.95-1.4 3.58-3.25 3.93' }),
-    h('path', { d: 'M8.56 6.22A4 4 0 0112 2' }),
-    h('path', { d: 'M12 18a8 8 0 01-8-8' }),
-    h('path', { d: 'M20 10a8 8 0 01-8 8' }),
-    h('circle', { cx: '12', cy: '12', r: '2' })
-  ])
-}
-
-const BenchmarkIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('line', { x1: '18', y1: '20', x2: '18', y2: '10' }),
-    h('line', { x1: '12', y1: '20', x2: '12', y2: '4' }),
-    h('line', { x1: '6', y1: '20', x2: '6', y2: '14' })
-  ])
-}
-
-const ServicesIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('circle', { cx: '12', cy: '12', r: '3' }),
-    h('path', { d: 'M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z' })
-  ])
-}
-
-const MCPIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('path', { d: 'M18.36 6.64a9 9 0 11-12.73 0' }),
-    h('line', { x1: '12', y1: '2', x2: '12', y2: '12' })
-  ])
-}
-
-const AgentLibraryIcon = {
-  render: () => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }, [
-    h('path', { d: 'M12 2L2 7l10 5 10-5-10-5z' }),
-    h('path', { d: 'M2 17l10 5 10-5' }),
-    h('path', { d: 'M2 12l10 5 10-5' })
-  ])
-}
-
-// Props
-const props = defineProps({
-  currentUser: {
-    type: Object,
-    default: null
-  },
-})
-
-// Emits
-const emit = defineEmits(['logout'])
-
 // Route
 const route = useRoute()
 
 // Refs
-const userMenuRef = ref(null)
-const showUserMenu = ref(false)
 const showMobileMenu = ref(false)
 const isScrolled = ref(false)
-
-// Computed
-
-const userInitials = computed(() => {
-  if (!props.currentUser?.username) return '?'
-  return props.currentUser.username
-    .split(' ')
-    .map(word => word.charAt(0))
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-})
 
 // Navigation Links
 const publicLinks = [
@@ -410,24 +179,10 @@ const publicLinks = [
   { to: '/blog', label: 'Blog', exact: false, iconComponent: BlogIcon }
 ]
 
-const authLinks = [
-  { to: '/dashboard', label: 'Dashboard', exact: true, iconComponent: DashboardIcon },
-  { to: '/dashboard/billing', label: 'Billing', exact: true, iconComponent: AIIcon },
-  { to: '/ai-dashboard', label: 'AI Dashboard', exact: true, iconComponent: BenchmarkIcon },
-  { to: '/agents', label: 'Agent Library', exact: true, iconComponent: AgentLibraryIcon },
-  { to: '/services', label: 'Services', exact: true, iconComponent: ServicesIcon },
-  { to: '/mcp', label: 'MCP', exact: true, iconComponent: MCPIcon, highlight: true },
-  { to: '/workspaces', label: 'Workspaces', exact: true, iconComponent: MCPIcon, badge: 'New' }
-]
-
 // Methods
 const isActiveRoute = (path, exact = false) => {
   if (exact) return route.path === path
   return route.path.startsWith(path)
-}
-
-const toggleUserMenu = () => {
-  showUserMenu.value = !showUserMenu.value
 }
 
 const toggleMobileMenu = () => {
@@ -435,20 +190,9 @@ const toggleMobileMenu = () => {
   document.body.style.overflow = showMobileMenu.value ? 'hidden' : ''
 }
 
-
 const closeMobileMenu = () => {
   showMobileMenu.value = false
   document.body.style.overflow = ''
-}
-
-const closeUserMenu = () => {
-  showUserMenu.value = false
-}
-
-const handleLogout = () => {
-  closeUserMenu()
-  closeMobileMenu()
-  emit('logout')
 }
 
 // Scroll handler
@@ -456,17 +200,9 @@ const handleScroll = () => {
   isScrolled.value = window.scrollY > 10
 }
 
-// Click outside handler
-const handleClickOutside = (event) => {
-  if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
-    closeUserMenu()
-  }
-}
-
 // Keyboard handler
 const handleKeydown = (event) => {
   if (event.key === 'Escape') {
-    closeUserMenu()
     closeMobileMenu()
   }
 }
@@ -474,20 +210,17 @@ const handleKeydown = (event) => {
 // Watch for route changes
 watch(() => route.path, () => {
   closeMobileMenu()
-  closeUserMenu()
 })
 
 // Lifecycle
 onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true })
-  window.addEventListener('click', handleClickOutside)
   window.addEventListener('keydown', handleKeydown)
   handleScroll()
 })
 
 onUnmounted(() => {
   window.removeEventListener('scroll', handleScroll)
-  window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('keydown', handleKeydown)
   document.body.style.overflow = ''
 })
@@ -539,41 +272,6 @@ onUnmounted(() => {
   background: var(--header-bg-solid);
 }
 
-/* Dark theme for public pages */
-.app-header.header-dark {
-  --header-bg: rgba(3, 7, 18, 0.8);
-  --header-bg-solid: rgba(3, 7, 18, 0.95);
-  --text-primary: #ffffff;
-  --text-secondary: #d1d5db;
-  --text-muted: #9ca3af;
-  --border: rgba(255, 255, 255, 0.1);
-  --border-light: rgba(255, 255, 255, 0.05);
-}
-
-.app-header.header-dark .logo-text-sub {
-  color: var(--vm-ink-faint);
-}
-
-.app-header.header-dark .nav-link {
-  color: #d1d5db;
-}
-
-.app-header.header-dark .nav-link:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.app-header.header-dark .nav-link-active {
-  color: var(--vm-link);
-  background: rgba(139, 92, 246, 0.15);
-}
-
-.app-header.header-dark .nav-divider {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* Removed .header-dark specific overrides as we now use CSS variables */
-
 .header-container {
   max-width: 100%;
   padding: 0 16px;
@@ -617,7 +315,6 @@ onUnmounted(() => {
   transition: transform var(--transition-fast);
 }
 
-
 .logo-wrapper {
   position: relative;
   width: 36px;
@@ -657,13 +354,6 @@ onUnmounted(() => {
   background-clip: text;
 }
 
-.logo-text-sub {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--text-muted);
-  letter-spacing: 0.5px;
-}
-
 /* ===== Desktop Navigation ===== */
 .desktop-nav {
   display: none;
@@ -680,12 +370,6 @@ onUnmounted(() => {
   height: 24px;
   background: var(--border);
   margin-right: 12px;
-}
-
-.nav-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
 }
 
 .nav-link {
@@ -721,14 +405,6 @@ onUnmounted(() => {
   background: var(--primary-light);
 }
 
-.nav-link-highlight {
-  color: var(--accent);
-}
-
-.nav-link-highlight.nav-link-active {
-  background: var(--vm-surface-soft);
-}
-
 .nav-link-icon {
   width: 18px;
   height: 18px;
@@ -739,26 +415,6 @@ onUnmounted(() => {
 .nav-link-active .nav-link-icon {
   opacity: 1;
 }
-
-.nav-badge {
-  padding: 2px 6px;
-  font-size: 0.625rem;
-  font-weight: 600;
-  color: white;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
-  border-radius: 10px;
-}
-
-.nav-link-external { gap: 6px; }
-
-.external-icon {
-  width: 14px;
-  height: 14px;
-  opacity: 0.4;
-  transition: opacity var(--transition-fast);
-}
-
-.nav-link:hover .external-icon { opacity: 0.7; }
 
 /* ===== Header Right ===== */
 .header-right {
@@ -816,196 +472,6 @@ onUnmounted(() => {
   width: 16px;
   height: 16px;
   transition: transform var(--transition-fast);
-}
-
-
-/* ===== User Section ===== */
-.user-section {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Header Separator */
-.header-separator {
-  width: 1px;
-  height: 28px;
-  background: var(--border);
-}
-
-/* ===== User Menu ===== */
-.user-menu-container {
-  position: relative;
-  display: none;
-}
-
-@media (min-width: 640px) {
-  .user-menu-container { display: block; }
-}
-
-.user-menu-trigger {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px;
-  padding-right: 12px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 50px;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.user-menu-trigger:hover,
-.user-menu-trigger.user-menu-open {
-  background: var(--border-light);
-  border-color: var(--border);
-}
-
-.user-avatar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-}
-
-.avatar-text {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: white;
-}
-
-.user-info {
-  display: none;
-  flex-direction: column;
-  text-align: left;
-  line-height: 1.2;
-}
-
-@media (min-width: 768px) {
-  .user-info { display: flex; }
-}
-
-.user-name {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  max-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-role {
-  font-size: 0.6875rem;
-  color: var(--text-muted);
-}
-
-.dropdown-chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--text-muted);
-  transition: transform var(--transition-fast);
-}
-
-.dropdown-chevron.rotated {
-  transform: rotate(180deg);
-}
-
-/* User Dropdown */
-.user-dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 280px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
-  overflow: hidden;
-}
-
-.dropdown-profile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  background: linear-gradient(135deg, var(--primary-light) 0%, #faf5ff 100%);
-}
-
-.profile-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: white;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-  border-radius: 12px;
-}
-
-.profile-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.profile-name {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.profile-email {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.dropdown-divider {
-  height: 1px;
-  background: var(--border);
-}
-
-.dropdown-menu {
-  padding: 8px;
-}
-
-.dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.dropdown-item:hover {
-  background: var(--border-light);
-  color: var(--text-primary);
-}
-
-.dropdown-item-danger:hover {
-  background: var(--vm-red-soft);
-  color: var(--danger);
-}
-
-.item-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
 }
 
 /* ===== Mobile Toggle ===== */
@@ -1142,23 +608,6 @@ onUnmounted(() => {
   opacity: 1;
 }
 
-.mobile-badge {
-  margin-left: auto;
-  padding: 2px 8px;
-  font-size: 0.625rem;
-  font-weight: 600;
-  color: white;
-  background: var(--gradient-primary);
-  border-radius: 10px;
-}
-
-.external-arrow {
-  width: 16px;
-  height: 16px;
-  margin-left: auto;
-  opacity: 0.4;
-}
-
 .mobile-divider {
   height: 1px;
   margin: 16px 0;
@@ -1208,156 +657,6 @@ onUnmounted(() => {
   opacity: 0.9;
 }
 
-.mobile-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.mobile-user {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.mobile-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: white;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-  border-radius: 10px;
-}
-
-.mobile-user-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mobile-user-name {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.mobile-user-email {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.mobile-logout {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  color: var(--danger);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.mobile-logout:hover {
-  background: var(--vm-red-soft);
-}
-
-.mobile-logout svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* ===== Search Modal ===== */
-.search-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 120px;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  z-index: 2000;
-}
-
-.search-modal {
-  width: 100%;
-  max-width: 580px;
-  margin: 0 20px;
-  background: white;
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
-  overflow: hidden;
-}
-
-.search-input-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.search-icon {
-  width: 22px;
-  height: 22px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  font-size: 1rem;
-  color: var(--text-primary);
-  background: transparent;
-  border: none;
-  outline: none;
-}
-
-.search-input::placeholder {
-  color: var(--text-muted);
-}
-
-.search-kbd {
-  padding: 4px 8px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  font-family: inherit;
-  color: var(--text-muted);
-  background: var(--border-light);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-.search-hints {
-  padding: 16px 20px;
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-  background: var(--border-light);
-}
-
-/* ===== Transitions ===== */
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition: all var(--transition-normal);
-}
-
-.dropdown-enter-from,
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.96);
-}
-
 .mobile-drawer-enter-active,
 .mobile-drawer-leave-active {
   transition: all var(--transition-slow);
@@ -1378,33 +677,11 @@ onUnmounted(() => {
   transform: translateX(100%);
 }
 
-.modal-enter-active,
-.modal-leave-active {
-  transition: all var(--transition-normal);
-}
-
-.modal-enter-active .search-modal,
-.modal-leave-active .search-modal {
-  transition: all var(--transition-normal);
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .search-modal,
-.modal-leave-to .search-modal {
-  transform: scale(0.95) translateY(-10px);
-}
-
 /* ===== Focus States ===== */
 .nav-link:focus-visible,
 .btn-ghost:focus-visible,
 .btn-primary:focus-visible,
-.user-menu-trigger:focus-visible,
 .mobile-toggle:focus-visible,
-.dropdown-item:focus-visible,
 .mobile-link:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
