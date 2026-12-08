@@ -28,6 +28,21 @@ async function render(canManage, provide = {}) {
 const tab = (w, label) => w.findAll('nav[aria-label="Budget sections"] button').find(button => button.text().includes(label))
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = ''; vi.clearAllMocks() })
 describe('compact budgets', () => {
+  // ADM-1418 (owner 2026-12-08): a plain member is refused the org's budgets (403 budget_access_denied).
+  it("a member refused by the server is told why, pointed to Billing, and shown none of the org's figures", async () => {
+    const { w, store } = await render(false)
+    store.$patch({ error: 'budget_access_denied' })
+    await flushPromises()
+    expect(w.get('[data-test="budget-denied"]').text()).toContain('owners, admins and billing members')
+    expect(w.get('[data-test="budget-denied"] a').attributes('href')).toBe('/dashboard/billing')
+    expect(w.find('.budget-table').exists()).toBe(false)
+    expect(w.find('.metric-grid').exists()).toBe(false)
+    store.$patch({ error: '' })
+    await flushPromises()
+    expect(w.find('[data-test="budget-denied"]').exists()).toBe(false)
+    expect(w.find('.budget-table').exists()).toBe(true)
+  })
+
   it('keeps limits, rules, approvals, activity, presets and export reachable without writes on open', async () => {
     const { w, store } = await render(false)
     expect(w.find('.budget-table').exists()).toBe(true)

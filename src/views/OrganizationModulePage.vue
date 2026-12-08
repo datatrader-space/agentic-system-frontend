@@ -27,6 +27,12 @@
       </RouterLink>
     </nav>
 
+    <!-- ADM-1418: the org's spend and budgets are for its owners, admins and billing role (403 budget_access_denied). -->
+    <p v-if="spendRefused" class="module-notice" role="status" data-test="module-spend-refused">
+      The organization's spend and budgets are for its owners, admins and billing members. Your own spend and limits
+      are on <RouterLink to="/dashboard/billing">Billing</RouterLink>.
+    </p>
+
     <section class="metric-grid">
       <article v-for="metric in active.metrics" :key="metric.label" class="metric-card">
         <span>{{ metric.label }}</span>
@@ -371,6 +377,8 @@ const usd = (v) => (v == null ? '—' : `$${Number(v).toLocaleString(undefined, 
 const titleCase = (s = '') => s.charAt(0).toUpperCase() + s.slice(1)
 
 const loading = ref(false)
+// The server refused this person the org's spend (403 budget_access_denied), so a budget module stays empty.
+const spendRefused = ref(false)
 const liveMetrics = ref(null)
 const liveColumns = ref(null)
 const liveRows = ref(null)
@@ -573,6 +581,7 @@ const active = computed(() => ({
 setBreadcrumbLabel(() => active.value?.title || active.value?.name)
 
 function resetLive() {
+  spendRefused.value = false
   liveMetrics.value = null
   liveColumns.value = null
   liveRows.value = null
@@ -680,7 +689,8 @@ async function loadModule() {
       }
     }
   } catch (e) {
-    /* the module stays empty on error */
+    // The module stays empty on error; a refused org spend says so (a member: their own spend is on Billing).
+    spendRefused.value = e?.response?.status === 403 && e?.response?.data?.error === 'budget_access_denied'
   } finally {
     loading.value = false
   }
@@ -830,6 +840,8 @@ h1 {
   box-shadow: 0 12px 22px rgba(49, 86, 233, .18);
 }
 
+.module-notice { margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--vm-line-2); border-radius: 10px;
+  background: var(--vm-surface-2, #f7f7f9); color: var(--vm-ink-soft); font-size: 13px; font-weight: 700; }
 .module-tabs {
   flex-wrap: wrap;
   margin-bottom: 14px;

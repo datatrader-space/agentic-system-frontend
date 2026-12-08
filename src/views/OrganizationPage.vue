@@ -140,7 +140,7 @@
       </section>
 
       <section v-if="!compact || compactTab === 'overview'" class="bottom-grid">
-        <article class="panel billing-panel">
+        <article v-if="store.canSeeSpend" class="panel billing-panel">
           <header class="panel-head">
             <h2>Budget & Billing</h2>
             <RouterLink to="/dashboard/organization/budgets-finance">View details</RouterLink>
@@ -511,7 +511,7 @@ const workspaces = computed(() => store.workspaces.map((w, i) => ({
   avatarTone: toneFor(i, AVATAR_TONES),
   members: w.members ?? 0,
   agents: w.agents ?? 0,
-  budgetLabel: w.budget_used_pct == null ? 'No budget' : `${Math.round(w.budget_used_pct)}% used`,
+  budgetLabel: !store.canSeeSpend ? '—' : (w.budget_used_pct == null ? 'No budget' : `${Math.round(w.budget_used_pct)}% used`),
   percent: w.budget_used_pct == null ? null : `${Math.round(w.budget_used_pct)}%`,
 })))
 

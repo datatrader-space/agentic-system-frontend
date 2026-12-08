@@ -81,4 +81,18 @@ describe('useOrganizationStore.load', () => {
     expect(store.error).not.toBe('no_org')
     expect(tenancy.getOrgOverview).not.toHaveBeenCalled()
   })
+
+  // ADM-1418 (owner 2026-12-08): the org's spend is for its owners, admins and billing role (Billing's can_read_org).
+  it("shows the org's Monthly Spend to owners, admins and billing, and not to a member", () => {
+    const store = useOrganizationStore()
+    const spendTile = () => store.metricCards.find((c) => c.label === 'Monthly Spend')
+    for (const role of ['owner', 'admin', 'billing']) {
+      store.$patch({ org: { role }, metrics: { monthly_spend_usd: 21.21 } })
+      expect(store.canSeeSpend).toBe(true)
+      expect(spendTile().value).toBe('$21.21')
+    }
+    store.$patch({ org: { role: 'member' }, metrics: { monthly_spend_usd: null } })
+    expect(store.canSeeSpend).toBe(false)
+    expect(spendTile()).toBeUndefined()
+  })
 })

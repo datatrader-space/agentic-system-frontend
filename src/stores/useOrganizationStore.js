@@ -8,6 +8,9 @@ import tenancyApi from '../services/tenancyApi'
 import api from '../services/api'
 import { getActiveWorkspaceId } from '../services/activeWorkspace'
 
+// Roles that see the organization's spend and budgets (the server's billing can_read_org).
+export const SPEND_ROLES = ['owner', 'admin', 'billing']
+
 export const useOrganizationStore = defineStore('organization', {
   state: () => ({
     orgSlug: null,
@@ -25,6 +28,9 @@ export const useOrganizationStore = defineStore('organization', {
   getters: {
     role: (s) => s.org?.role || null,
     isAdmin: (s) => ['owner', 'admin'].includes(s.org?.role),
+    // The organization's spend and budgets: its owners, admins and billing role only (ADM-1418, Billing's
+    // can_read_org; the server sends a member no org spend and refuses the budget APIs with 403).
+    canSeeSpend: (s) => SPEND_ROLES.includes(s.org?.role),
     // Headline metric cards. Cards with no backend yet are flagged placeholder.
     metricCards: (s) => {
       const m = s.metrics || {}
@@ -35,11 +41,11 @@ export const useOrganizationStore = defineStore('organization', {
         { label: 'Agents', value: String(m.agents ?? 0), tone: 'indigo', icon: 'lucide:network' },
         { label: 'Organization Credentials', value: '—', tone: 'blue', icon: 'lucide:key-round', placeholder: true },
         { label: 'Pending Approvals', value: '—', tone: 'indigo', icon: 'lucide:clock-3', placeholder: true },
-        {
+        ...(SPEND_ROLES.includes(s.org?.role) ? [{
           label: 'Monthly Spend',
           value: spend == null ? '$0.00' : `$${Number(spend).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
           tone: 'money', icon: 'lucide:circle-dollar-sign',
-        },
+        }] : []),
       ]
     },
   },

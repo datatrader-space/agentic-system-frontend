@@ -47,6 +47,18 @@ describe('organization modules with no backend yet', () => {
     expect(w.find('.module-actions button.primary').exists()).toBe(true)
   })
 
+  // ADM-1418 (owner 2026-12-08): the org's spend is for its owners, admins and billing role.
+  it("a member refused the org's spend is told why and where their own spend is; an owner is not", async () => {
+    api.getBudgetsSummary.mockRejectedValueOnce({ response: { status: 403, data: { error: 'budget_access_denied' } } })
+    let w = await render('budgets-finance')
+    expect(w.get('[data-test="module-spend-refused"]').text()).toContain('owners, admins and billing members')
+    expect(w.get('[data-test="module-spend-refused"] a').attributes('href')).toBe('/dashboard/billing')
+    w.unmount()
+    api.getBudgetsSummary.mockResolvedValueOnce({ data: { metrics: { current_spend: 3 } } })
+    w = await render('budgets-finance')
+    expect(w.find('[data-test="module-spend-refused"]').exists()).toBe(false)
+  })
+
   it('a live module still shows what the backend returned, not the empty state', async () => {
     tenancy.getOrgOverview.mockResolvedValue({ data: { workspaces: [{ id: 3, name: 'Real workspace', owner: 'Owner', members: 2, agents: 1 }], metrics: { workspaces: 1 } } })
     const w = await render('workspaces')

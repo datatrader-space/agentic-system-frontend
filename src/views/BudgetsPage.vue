@@ -23,11 +23,20 @@
         <button v-for="tab in compactTabs" :key="tab.key" type="button" :class="{ active: compactTab === tab.key }" :aria-current="compactTab === tab.key ? 'page' : undefined" @click="compactTab = tab.key">{{ tab.label }}<span v-if="tab.key === 'approvals' && store.approvals.length">{{ store.approvals.length }}</span></button>
       </nav>
       <div v-if="store.loading && !store.loaded" class="state-banner">Loading budgets…</div>
+      <!-- ADM-1418: budgets and the org's spend are for its owners, admins and billing role (Billing's rule). -->
+      <div v-else-if="store.error === 'budget_access_denied'" class="state-banner" data-test="budget-denied">
+        Budgets and the organization's spend are for its owners, admins and billing members. Your own spend and limits
+        are on <RouterLink to="/dashboard/billing">Billing</RouterLink>.
+      </div>
+      <div v-else-if="store.error === 'organization_not_active'" class="state-banner" data-test="budget-not-active">
+        That organization is not the active one. Switch to one of its workspaces first.
+      </div>
       <div v-else-if="store.error" class="state-banner error">{{ store.error }}</div>
       <div v-else-if="!store.hasBudget" class="state-banner empty">
         No organization budget yet. <button class="link-btn" :disabled="!store.canManage" @click="openNewBudget">Create your first budget</button> to start tracking spend against a limit.
       </div>
 
+      <template v-if="!refused">
       <section v-if="!compact || compactTab === 'limits'" class="metric-grid">
         <article v-for="metric in metrics" :key="metric.label" class="metric-card">
           <div>
@@ -208,6 +217,7 @@
         </table>
         <p v-else class="muted-row">No budget events yet.</p>
       </section>
+      </template>
     </section>
 
     <aside v-if="!compact || compactTab === 'help'" class="budgets-rail">
@@ -273,6 +283,8 @@ onMounted(() => store.load())
 
 // ── Display data (real, from the store) ──────────────────────────────────
 const metrics = computed(() => store.metricsList)
+// The server refused this person the org's budgets (403 budget_access_denied / organization_not_active).
+const refused = computed(() => ['budget_access_denied', 'organization_not_active'].includes(store.error))
 const donuts = computed(() => store.donuts)
 const totalSpendLabel = computed(() => `$${Number(store.metrics?.current_spend || 0).toFixed(2)}`)
 
