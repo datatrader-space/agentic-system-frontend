@@ -14,7 +14,7 @@
 // message's entries are cached by the message and a signature of what it shows, so a 5,000-message chat
 // re-reads only the message that changed while a turn streams.
 import { applyEvent, createChatState } from '@aadml/chat-core'
-import { workRows, isSubagent, needsLoad, outputText, fileDiffs, subagentResult } from '@/components/chat/workRail'
+import { workRows, isSubagent, needsLoad, outputText, fileDiffs, subagentResult, sentMessageResult } from '@/components/chat/workRail'
 
 const SESSION = 'lets-code'
 
@@ -149,7 +149,12 @@ function turnEvents(m, steps, loaded, fullText, diffs, followLine = null) {
       case 'subagent': {
         const status = toolStatus(s.status, streaming)
         const input = inputObject(s.input)
-        const head = s.output != null && s.output !== '' ? outputText(s.output) : String(s.outputHead || s.error || '')
+        const isMessage = String(s.tool || s.title || '') === SEND_MESSAGE
+        const out = s.output != null && s.output !== '' ? s.output : null
+        // ADM-1434: a SEND_MESSAGE result reads as who it went to, queued/resumed/delivered and the replies, never
+        // its JSON for the model (live check 2026-12-09).
+        const head = isMessage ? (sentMessageResult(out != null ? out : s.outputHead) || String(s.error || ''))
+          : out != null ? outputText(out) : String(s.outputHead || s.error || '')
         const ref = needsLoad(s) ? String(s.ioRef) : null
         if (row.kind === 'subagent' || isSubagent(s)) {
           events.push({ type: 'subagent.started', subagent_id: key, agent_type: String(input.subagent_type || 'Subagent'),
@@ -166,7 +171,6 @@ function turnEvents(m, steps, loaded, fullText, diffs, followLine = null) {
           break
         }
         // ADM-1434: a SEND_MESSAGE row's label is the call's `summary` (Claude Code's SendMessage).
-        const isMessage = String(s.tool || s.title || '') === SEND_MESSAGE
         const summary = isMessage && typeof input.summary === 'string' ? input.summary.trim() : ''
         events.push({ type: 'tool.started', id: key, name: String(s.tool || s.title || 'Tool'), label: summary || String(s.label || ''), input })
         if (status !== 'running') {

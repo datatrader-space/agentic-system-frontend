@@ -331,6 +331,23 @@ describe('a SEND_MESSAGE row follows the subagent it reached', () => {
     expect(plain.find((x) => x.kind === 'tool').label).toBe('Send message')
   })
 
+  it('the expanded row reads who it went to and the reply, never the JSON for the model (live check 2026-12-09)', () => {
+    const queued = sent({ output: JSON.stringify({ ok: true, success: true, to_kind: 'subagent', task_id: TASK,
+      agent_id: '1a2b3c4d-0000', message_id: 'b6f0c3d2-0000-4000-8000-000000000002',
+      to: { kind: 'subagent', task_id: TASK, name: 'Review the API' }, state: 'queued', delivery: 'at its next step',
+      note: 'It takes this in at its next tool round.',
+      replies_so_far: [{ message_id: 'c', reply_to: null, text: 'Two tests fail.', at: '' }] }) })
+    const done = messageEvents(answer('a1', 'Asked.', [queued])).find((e) => e.type === 'tool.finished')
+    expect(done.head).toBe('Sent to Review the API.\nQueued: it takes this in at its next step.\n\nIts reply:\nTwo tests fail.')
+    expect(done.head).not.toContain(TASK)
+    const failed = messageEvents(answer('a1', 'No.', [sent({ status: 'failed', output: JSON.stringify({ ok: false, error: 'There is no subagent' }) })]))
+      .find((e) => e.type === 'tool.finished')
+    expect(failed.head).toBe('There is no subagent')
+    const other = messageEvents(answer('a1', 'Ran.', [tool('s1', { output: JSON.stringify({ ok: true, to: { name: 'x' } }) })]))
+      .find((e) => e.type === 'tool.finished')
+    expect(other.head).toContain('"ok": true')
+  })
+
   it('the message is built again when its subagent moves on, and kept while nothing it shows changed', () => {
     const cache = new WeakMap()
     const msgs = [answer('a1', 'Asked.', [sent()])]

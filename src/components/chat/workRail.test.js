@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   workRows, toolDescription, toolName, ioText, outputText, diffLines, dotState, thoughtLabel, subagentChildren, compactIo,
-  needsLoad, stripBase64, elapsedText, INLINE_IO_CHARS, PREVIEW_LINES,
+  needsLoad, stripBase64, elapsedText, INLINE_IO_CHARS, PREVIEW_LINES, subagentResult, sentMessageResult,
 } from './workRail'
 
 const B64 = 'QUJD'.repeat(80)
@@ -154,5 +154,58 @@ describe('outputText: what a tool produced, not the model\'s header line (phase 
     expect(outputText('plain words')).toBe('plain words')
     expect(outputText('{"a": 1}')).toBe(ioText('{"a": 1}'))
     expect(outputText({ a: 1 })).toBe(ioText({ a: 1 }))
+  })
+})
+
+// Let's Code live check 2026-12-09: the expanded SEND_MESSAGE row showed the tool's JSON for the model. It reads as who
+// it went to, queued/resumed/delivered and the replies so far; ids never show.
+describe('sentMessageResult — a SEND_MESSAGE result as a person reads it', () => {
+  const TASK = 'a5f0c3d2-0000-4000-8000-000000000001'
+  const queued = {
+    ok: true, success: true, message: 'Message queued for delivery to reviewer at its next tool round.',
+    to_kind: 'subagent', task_id: TASK, agent_id: '1a2b3c4d-0000', message_id: 'b6f0c3d2-0000-4000-8000-000000000002',
+    to: { kind: 'subagent', task_id: TASK, name: 'Review the API' }, state: 'queued', delivery: 'at its next step',
+    note: 'It takes this in at its next tool round.', replies_so_far: [],
+  }
+
+  it('a queued message names the subagent and says it is queued, with no ids or JSON', () => {
+    const out = sentMessageResult(JSON.stringify(queued))
+    expect(out).toBe('Sent to Review the API.\nQueued: it takes this in at its next step.')
+    for (const leak of [TASK, '1a2b3c4d', 'message_id', '{', 'replies_so_far']) expect(out).not.toContain(leak)
+  })
+
+  it('the replies so far follow, one or several', () => {
+    const one = sentMessageResult({ ...queued, replies_so_far: [{ message_id: 'x', reply_to: null, text: 'Two tests fail.', at: '' }] })
+    expect(one).toBe('Sent to Review the API.\nQueued: it takes this in at its next step.\n\nIts reply:\nTwo tests fail.')
+    const two = sentMessageResult({ ...queued, replies_so_far: [{ text: 'Looking.' }, { text: 'Done.' }, { text: ' ' }] })
+    expect(two).toContain('Its replies (2):\nLooking.\nDone.')
+  })
+
+  it('a finished subagent resumed by the message, a message to the parent, and a refusal', () => {
+    expect(sentMessageResult({ ok: true, delivery: 'resumed', state: 'delivered', to: { kind: 'subagent', name: 'Explore' } }))
+      .toBe('Sent to Explore.\nIt had finished, so it was resumed in the background with this message.')
+    expect(sentMessageResult({ ok: true, state: 'delivered', delivery: 'as a line of your task',
+                               to: { kind: 'parent', conversation_id: '00000000-0000-4000-8000-000000000009' } }))
+      .toBe('Sent to the agent that launched this one.\nDelivered: it is told at its next step.')
+    expect(sentMessageResult({ ok: false, error: "There is no subagent 'x' launched from this chat." }))
+      .toBe("There is no subagent 'x' launched from this chat.")
+    expect(sentMessageResult({ ok: true, state: 'delivered', to: {} })).toBe('Sent to the subagent.\nDelivered.')
+  })
+
+  it('a long result kept as its start reads its error or message; plain text and nothing as they are', () => {
+    const head = '{"ok": true, "success": true, "message": "Message queued for delivery to reviewer at its next tool round.", "to_kind": "sub'
+    expect(sentMessageResult(head)).toBe('Message queued for delivery to reviewer at its next tool round.')
+    expect(sentMessageResult('There is no subagent')).toBe('There is no subagent')
+    expect(sentMessageResult(null)).toBe('')
+    expect(sentMessageResult('')).toBe('')
+    expect(sentMessageResult({ ok: true, state: 'queued', to: { name: B64 } })).toContain('<base64>')
+  })
+
+  it('subagentResult still reads an Agent result as before (the shared parse)', () => {
+    expect(subagentResult(JSON.stringify({ delegation_id: 'd', response: 'The answer.' }))).toBe('The answer.')
+    expect(subagentResult('{"delegation_id": "d", "response": "cut ans')).toBe('cut ans')
+    expect(subagentResult({ status: 'running' })).toBe('Working in the background.')
+    expect(subagentResult('plain')).toBe('plain')
+    expect(subagentResult(null)).toBe('')
   })
 })

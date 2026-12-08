@@ -44,27 +44,65 @@ function jsonStringAt(text, key) {
   const kept = m[1].replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, '').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')
   try { return JSON.parse(`"${kept}"`) } catch { return m[1] }
 }
-export function subagentResult(value) {
-  if (value == null) return ''
-  let o = value
-  if (typeof value === 'string') {
-    const t = value.trim()
-    if (!t) return ''
-    if (!t.startsWith('{')) return ioText(value)
-    try { o = JSON.parse(t) } catch {
-      for (const key of SUBAGENT_TEXT_KEYS) {
-        const kept = jsonStringAt(t, key)
-        if (kept.trim()) return stripBase64(kept.trim())
-      }
-      return ioText(value)
-    }
+// A JSON result as an object (`{ o }`), or, when it is not one (a saved long result keeps only its head, cut JSON),
+// the first of `keys` that was kept, or the value as ioText reads it (`{ text }`). `{}` for nothing.
+function resultObject(value, keys) {
+  if (value == null) return {}
+  if (typeof value !== 'string') {
+    return (typeof value === 'object' && !Array.isArray(value)) ? { o: value } : { text: ioText(value) }
   }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return ioText(value)
+  const t = value.trim()
+  if (!t) return {}
+  if (!t.startsWith('{')) return { text: ioText(value) }
+  try {
+    const o = JSON.parse(t)
+    return (o && typeof o === 'object' && !Array.isArray(o)) ? { o } : { text: ioText(value) }
+  } catch {
+    for (const key of keys) {
+      const kept = jsonStringAt(t, key)
+      if (kept.trim()) return { text: stripBase64(kept.trim()) }
+    }
+    return { text: ioText(value) }
+  }
+}
+
+export function subagentResult(value) {
+  const { o, text } = resultObject(value, SUBAGENT_TEXT_KEYS)
+  if (!o) return text || ''
   for (const key of SUBAGENT_TEXT_KEYS) {
     if (typeof o[key] === 'string' && o[key].trim()) return stripBase64(o[key].trim())
   }
   if (o.status === 'running') return 'Working in the background.'
   return ioText(value)
+}
+
+// What a SEND_MESSAGE call (a message to a subagent, or a subagent's to the agent that launched it) came back with, as
+// a person reads it: who it went to, whether it was queued, resumed or delivered, and the replies so far; never the
+// tool's JSON for the model (`ok, task_id, agent_id, message_id, to{}, ...`, Let's Code live check 2026-12-09). The
+// result is the backend's `lets_code_ext.messaging.send` payload. A refusal reads as its `error`.
+const MESSAGE_TEXT_KEYS = ['error', 'message', 'note']
+export function sentMessageResult(value) {
+  const { o, text } = resultObject(value, MESSAGE_TEXT_KEYS)
+  if (!o) return text || ''
+  if (o.ok === false) return stripBase64(String(o.error || 'The message was not sent.'))
+  const to = (o.to && typeof o.to === 'object') ? o.to : {}
+  const parent = to.kind === 'parent'
+  const who = parent ? 'the agent that launched this one' : (String(to.name || '').trim() || 'the subagent')
+  let how = ''
+  if (o.delivery === 'resumed') how = 'It had finished, so it was resumed in the background with this message.'
+  else if (parent) how = 'Delivered: it is told at its next step.'
+  else if (o.state === 'queued') how = 'Queued: it takes this in at its next step.'
+  else if (o.state === 'delivered') how = 'Delivered.'
+  else if (String(o.state || '').trim()) how = `State: ${o.state}.`
+  const lines = [`Sent to ${who}.`]
+  if (how) lines.push(how)
+  const replies = Array.isArray(o.replies_so_far)
+    ? o.replies_so_far.filter((r) => r && typeof r.text === 'string' && r.text.trim()) : []
+  if (replies.length) {
+    lines.push('', replies.length === 1 ? 'Its reply:' : `Its replies (${replies.length}):`)
+    for (const r of replies) lines.push(r.text.trim())
+  }
+  return stripBase64(lines.join('\n'))
 }
 
 // IN or OUT as the text the rail prints: a string as it is (JSON pretty-printed, so a structured result reads line by
