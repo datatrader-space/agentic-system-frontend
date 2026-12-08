@@ -30,6 +30,36 @@ describe('useAgentTimeline — a Work turn', () => {
     expect(rows[2].step.text).toBe('The file prints 1.')
   })
 
+  // Live check 2026-12-08: a model that streams reasoning and text interleaved split the answer into one row per chunk
+  // ("I / 'll / inspect…", "ident / ify").
+  it('a round whose reasoning and text come interleaved keeps its text in ONE row', () => {
+    const tl = useAgentTimeline()
+    tl.reset('work')
+    const chunks = ['I', '’ll', ' inspect the ', 'ident', 'ify function.']
+    chunks.forEach((c, i) => {
+      tl.ingest({ type: 'reasoning_delta', step_id: `s${i}`, text: 'hmm ' })
+      tl.ingest({ type: 'reasoning_done', step_id: `s${i}`, duration_ms: 10 })
+      tl.addText(c, i === 0)
+    })
+    const texts = workRows(tl.steps.value).filter((r) => r.kind === 'text').map((r) => r.step.text)
+    expect(texts).toEqual(['I’ll inspect the identify function.'])
+  })
+
+  it('a new round or a tool call still starts a new text row after a thought', () => {
+    const tl = useAgentTimeline()
+    tl.reset('work')
+    tl.addText('Reading it.', true)
+    tl.ingest({ type: 'tool_call', tool: 'CODE_READ_FILE', title: 'Read', tool_call_id: 'c1', tool_input: { path: 'a.py' } })
+    tl.ingest({ type: 'agent_step_started', step_id: 'step_c1', tool_call_id: 'c1', phase: 'reading', label: 'Reading a file' })
+    tl.addText('After the call.')
+    tl.ingest({ type: 'reasoning_delta', step_id: 'r2', text: 'next round' })
+    tl.ingest({ type: 'reasoning_done', step_id: 'r2', duration_ms: 10 })
+    tl.addText('Second round.', true)
+    expect(workRows(tl.steps.value).map((r) => [r.kind, r.step?.text])).toEqual([
+      ['text', 'Reading it.'], ['tool', undefined], ['text', 'After the call.'], ['thought', undefined], ['text', 'Second round.'],
+    ])
+  })
+
   it('a call carries its tool, its whole IN and OUT and its ref, even though the raw frame came first', () => {
     const tl = useAgentTimeline()
     tl.reset('work')

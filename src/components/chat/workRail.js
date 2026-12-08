@@ -31,6 +31,42 @@ export function isSubagent(row) {
   return !!row && SUBAGENT_TOOLS.has(String(row.tool || ''))
 }
 
+// What a subagent (`Agent`) call came back with, as a person reads it: the subagent's own answer (`response`), or why
+// it paused or failed, or that it works in the background; never the tool's JSON for the model (Let's Code live check
+// 2026-12-08: the row showed `{"delegation_id": ..., "response": ...}`). The result is the backend's
+// `agent_tool` payload (`delegation_tools._delegate_one`, `background_agents.launch`). A saved long result keeps only
+// its head (`outputHead`, cut JSON): its `response` is read as far as it was kept. Anything else reads as ioText does.
+const SUBAGENT_TEXT_KEYS = ['paused', 'response', 'error']
+function jsonStringAt(text, key) {
+  const m = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)`).exec(text)
+  if (!m) return ''
+  // The head may end inside an escape (`\` or `\u00`): what was kept up to it.
+  const kept = m[1].replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, '').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')
+  try { return JSON.parse(`"${kept}"`) } catch { return m[1] }
+}
+export function subagentResult(value) {
+  if (value == null) return ''
+  let o = value
+  if (typeof value === 'string') {
+    const t = value.trim()
+    if (!t) return ''
+    if (!t.startsWith('{')) return ioText(value)
+    try { o = JSON.parse(t) } catch {
+      for (const key of SUBAGENT_TEXT_KEYS) {
+        const kept = jsonStringAt(t, key)
+        if (kept.trim()) return stripBase64(kept.trim())
+      }
+      return ioText(value)
+    }
+  }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return ioText(value)
+  for (const key of SUBAGENT_TEXT_KEYS) {
+    if (typeof o[key] === 'string' && o[key].trim()) return stripBase64(o[key].trim())
+  }
+  if (o.status === 'running') return 'Working in the background.'
+  return ioText(value)
+}
+
 // IN or OUT as the text the rail prints: a string as it is (JSON pretty-printed, so a structured result reads line by
 // line), anything else as indented JSON. Never cut.
 export function ioText(value) {

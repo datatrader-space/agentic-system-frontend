@@ -605,7 +605,11 @@ export function useAgentTimeline() {
   // WORK MODE: what the model wrote in a round, as its own row between the rows of its tool calls, in the order it
   // happened (Claude Code's narration). The first chunk of each model round (`replace`) opens a new row; the rest of
   // the round is added to it. A status phase in between ("Generating response") does not end it: phases are not rows
-  // on the rail. A Chat or Plan turn keeps none (its card shows the answer once, under it).
+  // on the rail. Nor does a thought of the SAME round: a model that streams its reasoning and its text interleaved
+  // (the server closes the thought at each text chunk and opens another at the next reasoning chunk) had every chunk
+  // after a thought open a row of its own, so the answer read "I / 'll / inspect…" and "ident / ify" (Let's Code live
+  // check 2026-12-08). Only a new round (`replace`) or a tool call ends the row. A Chat or Plan turn keeps none (its
+  // card shows the answer once, under it).
   function addText(text, replace = false) {
     if (mode.value !== 'work') return
     const t = String(text || '')
@@ -615,7 +619,7 @@ export function useAgentTimeline() {
       for (let i = steps.value.length - 1; i >= 0; i--) {
         const s = steps.value[i]
         if (s.isText) { open = s; break }
-        if (!s.isPhase || s.phase === 'reasoning') break
+        if (!s.isPhase) break
       }
     }
     if (open) { open.text += t; return }

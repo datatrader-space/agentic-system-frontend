@@ -14,7 +14,7 @@
 // message's entries are cached by the message and a signature of what it shows, so a 5,000-message chat
 // re-reads only the message that changed while a turn streams.
 import { applyEvent, createChatState } from '@aadml/chat-core'
-import { workRows, isSubagent, needsLoad, outputText, fileDiffs } from '@/components/chat/workRail'
+import { workRows, isSubagent, needsLoad, outputText, fileDiffs, subagentResult } from '@/components/chat/workRail'
 
 const SESSION = 'lets-code'
 
@@ -155,9 +155,13 @@ function turnEvents(m, steps, loaded, fullText, diffs, followLine = null) {
           events.push({ type: 'subagent.started', subagent_id: key, agent_type: String(input.subagent_type || 'Subagent'),
                         description: String(input.description || input.prompt || s.label || ''), background: !!input.run_in_background })
           if (status !== 'running') {
+            // What the subagent answered (or why it paused or failed), never the tool's JSON for the model (live check
+            // 2026-12-08). A saved long result keeps only its head; its answer is read as far as it was kept.
+            const result = subagentResult(s.output != null && s.output !== '' ? s.output : s.outputHead)
+              || String(s.error || '')
             events.push({ type: 'subagent.finished', subagent_id: key,
                           status: status === 'ok' ? 'ok' : status === 'interrupted' ? 'interrupted' : 'failed',
-                          ...(head ? { summary: head } : {}) })
+                          ...(result ? { summary: result } : {}) })
           }
           break
         }

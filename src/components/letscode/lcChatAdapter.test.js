@@ -84,6 +84,32 @@ describe('messageEvents', () => {
     expect(ev.find((e) => e.type === 'notice')).toMatchObject({ text: 'You added: use pnpm' })
   })
 
+  // Live check 2026-12-08: an Agent row showed the tool's JSON for the model (`{"delegation_id": …, "response": …}`).
+  it('a subagent row says what the subagent answered, never the tool\'s JSON', () => {
+    const agent = (output, extra = {}) => ({ stepId: 'g1', tool: 'AGENT', status: 'ok', input: { subagent_type: 'Explore' },
+                                             output, ...extra })
+    const summary = (step) => messageEvents(answer('a1', 'done', [step])).find((e) => e.type === 'subagent.finished')
+    const done = JSON.stringify({ delegation_id: 'd1', agent_id: 'a1', status: 'completed', verified: true,
+                                  response: 'Found 3 routes in src/routes.', tools_used: ['CODE_GREP'] })
+    expect(summary(agent(done))).toMatchObject({ status: 'ok', summary: 'Found 3 routes in src/routes.' })
+    expect(summary(agent(done)).summary).not.toContain('delegation_id')
+    // Launched in the background: it works there (its task is in the background list).
+    expect(summary(agent(JSON.stringify({ status: 'running', task_id: 't1', agent_id: 'a1' }))).summary)
+      .toBe('Working in the background.')
+    // Paused or failed: why, in words.
+    expect(summary(agent(JSON.stringify({ status: 'completed', response: 'half', paused: 'Paused: a spending budget is reached.' }),
+                         { status: 'failed' }))).toMatchObject({ status: 'failed', summary: 'Paused: a spending budget is reached.' })
+    expect(summary(agent('', { status: 'failed', error: 'No such agent type' }))).toMatchObject({ summary: 'No such agent type' })
+    // A saved long result keeps only its head (cut JSON): its answer as far as it was kept.
+    const whole = JSON.stringify({ delegation_id: 'd1', status: 'completed', response: 'Line one\nLine two "quoted" and more' })
+    const head = whole.slice(0, whole.indexOf(' and more') + ' and mo'.length)
+    expect(summary(agent(null, { outputHead: head, outputChars: 9000, ioRef: 'r1' })).summary)
+      .toBe('Line one\nLine two "quoted" and mo')
+    // Cut inside an escape: what was kept before it.
+    expect(summary(agent(null, { outputHead: whole.slice(0, whole.indexOf('\\"')) + '\\', ioRef: 'r1' })).summary)
+      .toBe('Line one\nLine two')
+  })
+
   it('the person\'s message: its text, its files as chips, its restore point as the rewind target', () => {
     const [e] = messageEvents(user('u1', 'look', { serverId: 41, restoreCheckpointId: 'cp', attachments: [{ name: 'a.png', isImage: true }] }))
     expect(e).toMatchObject({ type: 'message.user', message_id: 'u1', record_id: '41', text: 'look', chips: [{ kind: 'image', label: 'a.png' }] })

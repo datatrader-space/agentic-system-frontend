@@ -163,6 +163,34 @@ describe('AgentModelPicker', () => {
     expect(wrapper.find('[data-test="model-picker-menu"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="model-picker-trigger"]').attributes('aria-expanded')).toBe('false')
   })
+
+  // Live check 2026-12-08: /model in Let's Code opens the picker with the focus in the model search, and Escape there
+  // closed only the list (`.stop` kept the key from the document handler), so the menu stayed open.
+  it('Escape in an empty model search closes the whole picker and gives the focus back to its button', async () => {
+    const wrapper = mount(AgentModelPicker, { props: { agentId: AGENT }, attachTo: document.body,
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, Icon: { template: '<i />' } } } })
+    await flushPromises()
+    await openModels(wrapper)
+    await wrapper.get('[data-test="model-search"]').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(wrapper.find('[data-test="model-picker-menu"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="model-picker-trigger"]').attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(wrapper.get('[data-test="model-picker-trigger"]').element)
+    wrapper.unmount()
+  })
+
+  it('Escape in a model search with text clears the search first and keeps the list open', async () => {
+    const wrapper = mountPicker()
+    await flushPromises()
+    await openModels(wrapper)
+    const search = wrapper.get('[data-test="model-search"]')
+    await search.setValue('opus')
+    await search.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(search.element.value).toBe('')
+    expect(wrapper.find('[data-test="model-picker-model-flyout"]').exists()).toBe(true)
+    expect(names(wrapper)).toEqual(['Sonnet 4.5', 'Opus 4.1', 'GPT-5'])
+  })
 })
 
 describe('AgentModelPicker — models load on demand and a long list never freezes the page', () => {

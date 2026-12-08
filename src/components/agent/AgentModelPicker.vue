@@ -7,7 +7,7 @@
   runs on. `placement="down"`: the menu opens under the trigger, aligned to its right edge (a header at the top).
 -->
 <template>
-  <div v-if="agentId" class="amp" :class="{ 'amp--down': placement === 'down' }">
+  <div v-if="agentId" ref="rootEl" class="amp" :class="{ 'amp--down': placement === 'down' }">
     <button
       v-if="icon"
       type="button"
@@ -197,6 +197,7 @@ const props = defineProps({
 const emit = defineEmits(['changed'])
 
 const open = ref(false)
+const rootEl = ref(null)
 // What Effort may offer: depends on the model THIS user runs the shared agent on, so it reloads after a pick.
 const { options: reasoningOptions, reload: reloadReasoning } = useReasoningOptions(() => props.agentId)
 const showModels = ref(false)
@@ -363,9 +364,18 @@ function closeModelCard() {
   modelQuery.value = ''
 }
 
+// Escape in the model search: a typed search is cleared first (a search field's own Escape); an empty one closes the
+// whole picker and gives the focus back to its button. Before this it closed only the model list and stopped the key
+// (`.stop`), so the menu stayed open over the composer: /model in Let's Code opens the picker on this search box, and
+// Escape "did not close" it (live check 2026-12-08).
 function onSearchEscape() {
-  if (modelQuery.value) clearModelSearch()
-  else closeModelCard()
+  if (modelQuery.value) { clearModelSearch(); return }
+  close()
+  nextTick(() => triggerEl()?.focus())
+}
+
+function triggerEl() {
+  return rootEl.value?.querySelector('[data-test="model-picker-trigger"]') || null
 }
 
 function pickFirstFilteredModel() {
