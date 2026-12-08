@@ -12,7 +12,7 @@ import { helpRows, copyTarget, conversationMarkdown, usageTotals } from './lcSla
 import { fmtTokens, fmtCost } from '@/composables/tokens'
 import { balanceText } from '@/utils/money'
 
-const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high']
+const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const FAST_BACK_KEY = (agentId) => `aadml.lc.fastBack.${agentId}`
 
 function listOf(data, key) {
@@ -142,10 +142,12 @@ export function createSlashActions(deps) {
       const { data } = await deps.api.getAgentReasoningOptions(deps.agentId())
       const o = data || {}
       if (!o.supported || !o.enabled) return { text: t('slash.effort.noControl') }
-      const allowed = ['auto', ...EFFORTS.filter((e) => (o.levels || []).includes(e))]
+      // Off only where the model really stops reasoning (some always reason); then the levels it takes, up to Max.
+      const allowed = ['auto', ...EFFORTS.filter((e) => (e === 'off' ? !!o.can_turn_off : (o.levels || []).includes(e)))]
       const want = String(arg || '').toLowerCase()
       if (!want) {
-        return { text: t('slash.effort.now', { level: deps.chat.reasoningEffort || 'auto', levels: allowed.join('|') }) }
+        const now = deps.chat.reasoningEffort || (o.default ? `auto (${o.default})` : 'auto')
+        return { text: t('slash.effort.now', { level: now, levels: allowed.join('|') }) }
       }
       if (!allowed.includes(want)) return { text: t('slash.effort.takes', { levels: allowed.join(', ') }), level: 'warning' }
       deps.chat.reasoningEffort = want === 'auto' ? '' : want

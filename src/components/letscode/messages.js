@@ -250,7 +250,7 @@ const en = {
   'slash.model.none': 'There is no model "{name}" you may use. /model lists them.',
   'slash.model.done': 'Model: {name}.',
   'slash.effort': 'Choose how hard the model thinks',
-  'slash.effort.hint': '[auto|off|minimal|low|medium|high]',
+  'slash.effort.hint': '[auto|off|low|medium|high|xhigh|max]',
   'slash.effort.now': 'Thinking effort: {level}. Choose one: /effort {levels}.',
   'slash.effort.noControl': 'This model has no thinking control.',
   'slash.effort.takes': 'This model takes {levels}.',

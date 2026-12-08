@@ -99,6 +99,22 @@ describe('the model, the effort and fast mode', () => {
     expect(chat.reasoningEffort).toBe('')
   })
 
+  it('/effort offers Extra high and Max where the model takes them, and Off only where it really stops', async () => {
+    api.getAgentReasoningOptions.mockResolvedValue({ data: { supported: true, enabled: true, can_turn_off: true,
+      default: 'high', levels: ['low', 'medium', 'high', 'xhigh', 'max'] } })
+    await s.ctx.effort('')
+    expect(s.panel.value.text).toBe('Thinking effort: auto (high). Choose one: /effort auto|off|low|medium|high|xhigh|max.')
+    await s.ctx.effort('max')
+    expect(chat.reasoningEffort).toBe('max')
+    await s.ctx.effort('xhigh')
+    expect(chat.reasoningEffort).toBe('xhigh')
+    api.getAgentReasoningOptions.mockResolvedValue({ data: { supported: true, enabled: true, can_turn_off: false,
+      default: 'high', levels: ['low', 'medium', 'high', 'xhigh', 'max'] } })
+    await s.ctx.effort('off')
+    expect(s.panel.value).toMatchObject({ level: 'warning', text: 'This model takes auto, low, medium, high, xhigh, max.' })
+    expect(chat.reasoningEffort).toBe('xhigh')
+  })
+
   it("/fast switches to the platform's fast model and back to the person's own pick", async () => {
     // Models are named by their UUIDs (ADM-1452): the fast model's id is the one the picker sends back.
     const M3 = '00000000-0000-4000-8000-000000000003'
