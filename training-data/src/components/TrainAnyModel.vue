@@ -50,11 +50,14 @@ watch([chosen, task], () => { form.value = settingsForm(startingSettings(chosen.
 const taskOf = computed(() => tasks.value.find(t => t.value === task.value) || null);
 const trainedElse = computed(() => !!(chosen.value?.train_task && task.value && task.value !== chosen.value.train_task));
 
-// Where it trains: the server's answer for THIS version, model, task and epochs, with what the run needs.
+// Where it trains: the server's answer for THIS version, model, task and settings, with what the run needs. Settings
+// the form refuses are not sent: the picker then shows the task's starting ones until they are fixed.
 const compute = ref(''); const picker = ref(null); const needs = ref(null); const tooSmall = ref('');
 const canAsk = computed(() => !!(version.value && chosen.value?.trainable && task.value));
 const loadPlaces = computed(() => {
-  const asked = machinesQuery({ version: version.value, model: chosen.value?.value, task: task.value, epochs: form.value.epochs });
+  const body = settingsBody(form.value);
+  const asked = machinesQuery({ version: version.value, model: chosen.value?.value, task: task.value, epochs: form.value.epochs,
+                                settings: body.error ? null : body.settings });
   const ref_ = props.projectRef;
   return async () => {
     needs.value = null; tooSmall.value = '';

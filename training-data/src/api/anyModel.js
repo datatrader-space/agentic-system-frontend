@@ -114,10 +114,13 @@ export function needsLine(needs) {
   return `About ${needs.gpu_gb} GB of GPU memory${needs.estimated ? ' (estimated)' : ''}${needs.settings ? `: ${needs.settings}` : ''}.`;
 }
 
-// The query of runs/machines/: an open photo model's (``task``) or a generation model's (``generation``). Settings
-// are not sent (a query carries no object); epochs is, as the server reads it.
-export function machinesQuery({ version, model, task, epochs, generation } = {}) {
-  const pairs = generation ? { generation: 1, version, model, task } : { version, model, task, epochs };
+// The query of runs/machines/: an open photo model's (``task``) or a generation model's (``generation``). An open
+// model's run ``settings`` go JSON-encoded (app_api._machines_asked), so the GPU estimate and the machines that can take
+// it follow the batch, side, LoRA and frozen backbone the person set, not the task's starting ones (a batch of 4 was
+// still sized as 16 and kept a 24 GB TITAN out: ADM-1462 live walk, 2026-12-08).
+export function machinesQuery({ version, model, task, epochs, settings, generation } = {}) {
+  const sent = settings && typeof settings === 'object' && Object.keys(settings).length ? JSON.stringify(settings) : '';
+  const pairs = generation ? { generation: 1, version, model, task } : { version, model, task, epochs, settings: sent };
   return Object.fromEntries(Object.entries(pairs).filter(([, v]) => v !== '' && v !== null && v !== undefined));
 }
 

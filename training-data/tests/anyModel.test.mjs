@@ -78,6 +78,26 @@ test('where it trains is asked with the task, or as a generation run', async () 
   assert.equal(sent.url, '/api/training-data/app/projects/~3/runs/machines/?generation=1&version=v1&model=sdxl&task=text-to-image');
 });
 
+test('where an open model trains is asked with the settings the person set, so a batch of 4 is sized as 4', async () => {
+  // ADM-1462 live walk, 2026-12-08: the query carried epochs only, so a ViTPose run at batch 4 was sized at the task's
+  // batch 16 (29 GB) and the 24 GB TITAN it trained on before was kept out.
+  const settings = settingsBody({ ...settingsForm({ epochs: 2, learning_rate: 5e-5, batch_size: 4, resolution: 512, weight_decay: 0 }),
+                                  lora_enabled: true, lora_r: 8, lora_alpha: 16, lora_dropout: 0.05 }).settings;
+  const asked = machinesQuery({ version: 'v2', model: 'k1', task: 'keypoint-detection', epochs: 2, settings });
+  assert.deepEqual(JSON.parse(asked.settings), settings);
+  assert.equal(JSON.parse(asked.settings).batch_size, 4);
+  assert.deepEqual(JSON.parse(asked.settings).lora, { enabled: true, r: 8, alpha: 16, dropout: 0.05 });
+  const sent = await sentBy(() => trainApi.machines('~3', asked));
+  const query = new URL(sent.url, 'https://aadml.test').searchParams;
+  assert.deepEqual(JSON.parse(query.get('settings')), settings);
+  assert.equal(query.get('task'), 'keypoint-detection');
+  // No settings (or the form's refused ones, sent as null) and a generation run send none.
+  for (const none of [undefined, null, {}]) {
+    assert.equal('settings' in machinesQuery({ version: 'v2', model: 'k1', task: 'keypoint-detection', settings: none }), false);
+  }
+  assert.equal('settings' in machinesQuery({ generation: true, version: 'v1', model: 'sdxl', settings }), false);
+});
+
 test('a generation LoRA’s settings: rank, steps, learning rate, trigger words and sample prompts', () => {
   const form = generationForm({ rank: 16, alpha: 16, learning_rate: 1e-4, max_train_steps: 1000 });
   assert.deepEqual(generationBody(form).settings, { rank: 16, max_train_steps: 1000, learning_rate: 1e-4 });
