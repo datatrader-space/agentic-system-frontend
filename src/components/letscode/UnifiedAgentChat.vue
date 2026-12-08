@@ -486,9 +486,16 @@ async function loadDiffs() {
   }
 }
 watch(() => [chat.conversationId, chat.messages.length, chat.isStreaming], loadDiffs, { immediate: true })
+// ADM-1434: the line under a SEND_MESSAGE row follows the subagent it reached, from the chat's background tasks. Its
+// code is a lazy chunk (this panel is in the page's first load), loaded once the panel is up.
+const messageFollow = ref(null)
+onMounted(() => {
+  import('./lcMessageFollow').then((m) => { messageFollow.value = m }).catch(() => { /* no line: the row stays */ })
+})
 const tx = computed(() => buildLcChatState(chat.messages, {
   liveSteps: chat.liveSteps, loaded: loadedIo, fullText, diffs: diffsByCall, streaming: !!chat.isStreaming,
   hasMore: !!chat.messagesHasMore, cache: txCache,
+  followLine: messageFollow.value ? messageFollow.value.followLines(bg.listFor(bg.conversationId)) : null,
 }))
 const lightboxEl = ref(null)
 // An answer's picture is shown as a link (chat-ui never loads a remote image by itself); it opens in the lightbox.

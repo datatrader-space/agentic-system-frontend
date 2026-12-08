@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { UiEventSchema } from '@aadml/protocol'
 import { messageEvents, buildLcChatState, callsWithoutDiffs } from './lcChatAdapter'
+import { followLines } from './lcMessageFollow'
 
 const user = (id, content, extra = {}) => ({ id, role: 'user', content, status: 'done', ...extra })
 const answer = (id, content, steps = [], extra = {}) => ({
@@ -247,5 +248,70 @@ describe('a saved edit gets its diff from the server', () => {
     const own = { ...DIFF, path: 'own.ts' }
     const third = buildLcChatState([answer('a1', 'Done.', [saved('e1', { diff: [own] })])], { diffs })
     expect(third.state.entries[0].items.find((x) => x.kind === 'tool').diff).toEqual([own])
+  })
+})
+
+// ADM-1434: SEND_MESSAGE in the Let's Code chat as Claude Code's SendMessage row: its label is the call's summary, and
+// directly under it a line follows the subagent it reached (its background task), live, until it finishes.
+describe('a SEND_MESSAGE row follows the subagent it reached', () => {
+  const TASK = 'a5f0c3d2-0000-4000-8000-000000000001'
+  const sent = (extra = {}) => tool('m1', {
+    tool: 'SEND_MESSAGE', title: 'Send message', label: 'Send message',
+    input: { to: 'reviewer', summary: 'Ask the reviewer about the tests', message: 'Check the tests too.' },
+    output: JSON.stringify({ ok: true, success: true, message: 'Resuming agent 1a2b3c4d', resumedAgentId: '1a2b3c4d-0000',
+                             to_kind: 'subagent', task_id: TASK, agent_id: '1a2b3c4d-0000', delivery: 'resumed' }),
+    ...extra,
+  })
+  const task = (extra = {}) => ({ id: TASK, kind: 'subagent', name: 'Review the API', state: 'running', status: '', activity: '', ...extra })
+  const rowsOf = (state) => state.entries.find((e) => e.kind === 'turn').items
+  const build = (msgs, tasks) => buildLcChatState(msgs, { followLine: followLines(tasks) })
+
+  it('the row is labelled by the summary; the line says what the subagent does now, then that it finished', () => {
+    const msgs = [user('u1', 'ask it'), answer('a1', 'Asked.', [sent()])]
+    let items = rowsOf(build(msgs, [task({ activity: 'Reading api/views.py' })]).state)
+    const row = items.find((x) => x.kind === 'tool')
+    expect(row.label).toBe('Ask the reviewer about the tests')
+    const line = items[items.indexOf(row) + 1]
+    expect(line).toMatchObject({ kind: 'notice', text: 'Working in the background: Reading api/views.py · type /tasks to see its transcript' })
+    items = rowsOf(build(msgs, [task({ activity: '' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Working in the background · type /tasks to see its transcript')
+    items = rowsOf(build(msgs, [task({ status: 'needs_approval' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Waiting for your approval in its chat · type /tasks to see its transcript')
+    items = rowsOf(build(msgs, [task({ state: 'finished', status: 'succeeded' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Finished · type /tasks to see its transcript')
+    items = rowsOf(build(msgs, [task({ state: 'finished', status: 'failed' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Failed · type /tasks to see its transcript')
+    items = rowsOf(build(msgs, [task({ state: 'stopped', status: 'cancelled' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Stopped · type /tasks to see its transcript')
+  })
+
+  it('a queued message (to a running run) follows it too; a long result kept as its start still names the task', () => {
+    const queued = sent({ output: undefined, outputHead: `{"ok": true, "success": true, "message": "Message queued for delivery to reviewer at its next tool round.", "to_kind": "subagent", "task_id": "${TASK}", "agent_id": "1a2b`, ioRef: 'r1' })
+    const items = rowsOf(build([answer('a1', 'Sent.', [queued])], [task({ activity: 'Running npm test' })]).state)
+    expect(items.find((x) => x.kind === 'notice').text).toBe('Working in the background: Running npm test · type /tasks to see its transcript')
+  })
+
+  it('no line before the follow code is loaded, without a known task, for a failed call, or for any other tool; a row without a summary keeps its label', () => {
+    const before = buildLcChatState([answer('a1', 'Asked.', [sent()])]).state.entries[0].items
+    expect(before.some((x) => x.kind === 'notice')).toBe(false)
+    expect(before.find((x) => x.kind === 'tool').label).toBe('Ask the reviewer about the tests')
+    const noTask = rowsOf(build([answer('a1', 'Asked.', [sent()])], []).state)
+    expect(noTask.some((x) => x.kind === 'notice')).toBe(false)
+    const failed = rowsOf(build([answer('a1', 'No.', [sent({ status: 'failed', output: 'There is no subagent' })])], [task()]).state)
+    expect(failed.some((x) => x.kind === 'notice')).toBe(false)
+    const other = rowsOf(build([answer('a1', 'Ran.', [tool('s1', { output: JSON.stringify({ to_kind: 'subagent', task_id: TASK }) })])], [task()]).state)
+    expect(other.some((x) => x.kind === 'notice')).toBe(false)
+    const plain = rowsOf(build([answer('a1', 'Asked.', [sent({ input: { to: 'reviewer', message: 'hi' } })])], [task()]).state)
+    expect(plain.find((x) => x.kind === 'tool').label).toBe('Send message')
+  })
+
+  it('the message is built again when its subagent moves on, and kept while nothing it shows changed', () => {
+    const cache = new WeakMap()
+    const msgs = [answer('a1', 'Asked.', [sent()])]
+    const one = buildLcChatState(msgs, { followLine: followLines([task({ activity: 'Reading a.py' })]), cache }).state.entries[0]
+    expect(buildLcChatState(msgs, { followLine: followLines([task({ activity: 'Reading a.py' })]), cache }).state.entries[0]).toBe(one)
+    const two = buildLcChatState(msgs, { followLine: followLines([task({ state: 'finished', status: 'succeeded' })]), cache }).state.entries[0]
+    expect(two).not.toBe(one)
+    expect(two.items.find((x) => x.kind === 'notice').text).toBe('Finished · type /tasks to see its transcript')
   })
 })

@@ -54,6 +54,11 @@ function withLoaded(step, loaded) {
 
 const STOP_REASONS = { balance_empty: 'wallet_empty', cost_budget_reached: 'spend_limit' }
 
+// ADM-1434: a SEND_MESSAGE row (Claude Code's SendMessage). The line under it that follows the subagent it reached is
+// made by `lcMessageFollow.js` (a lazy chunk: this file is in the page's first load); the panel hands it in as
+// `followLine(step)`, '' for no line.
+const SEND_MESSAGE = 'SEND_MESSAGE'
+
 // A step's diffs: the ones its live frame carried, else the server's copy by its call id (`diffs`, ADM-1478).
 function stepDiff(s, diffs) {
   if (Array.isArray(s.diff) && s.diff.length) return s.diff
@@ -106,7 +111,7 @@ function userEvents(m) {
 }
 
 /** One answer of the agent: its rail (thoughts, narration, tools, subagents, steers, compactions) and its answer. */
-function turnEvents(m, steps, loaded, fullText, diffs) {
+function turnEvents(m, steps, loaded, fullText, diffs, followLine = null) {
   const streaming = m.status === 'streaming'
   const turnId = `t${m.id}`
   // A long answer's whole text, once loaded ("Show full answer"), in place of the stub the history keeps.
@@ -156,7 +161,10 @@ function turnEvents(m, steps, loaded, fullText, diffs) {
           }
           break
         }
-        events.push({ type: 'tool.started', id: key, name: String(s.tool || s.title || 'Tool'), label: String(s.label || ''), input })
+        // ADM-1434: a SEND_MESSAGE row's label is the call's `summary` (Claude Code's SendMessage).
+        const isMessage = String(s.tool || s.title || '') === SEND_MESSAGE
+        const summary = isMessage && typeof input.summary === 'string' ? input.summary.trim() : ''
+        events.push({ type: 'tool.started', id: key, name: String(s.tool || s.title || 'Tool'), label: summary || String(s.label || ''), input })
         if (status !== 'running') {
           // ADM-1478: what a file edit did, as the server diffed it: live from its `tool_result.diff`, after a reload
           // from the server's own copy (`diffs`, by call id). The edit card shows it, side by side when the chat is
@@ -165,6 +173,9 @@ function turnEvents(m, steps, loaded, fullText, diffs) {
           events.push({ type: 'tool.finished', id: key, status, head, ref,
                         duration_ms: s.durationMs != null ? Math.max(0, Math.round(s.durationMs)) : 0,
                         ...(diff.length ? { diff } : {}) })
+          // ADM-1434: directly under the call, the subagent it reached, live (its background task).
+          const line = status === 'ok' && isMessage && followLine ? followLine(s) : ''
+          if (line) events.push({ type: 'notice', text: line, level: 'info' })
         }
         break
       }
@@ -200,9 +211,9 @@ function turnEvents(m, steps, loaded, fullText, diffs) {
  * streams); `loaded`: full tool texts loaded on demand, by ref. A server-written run prompt is not the person's
  * message and gives nothing.
  */
-export function messageEvents(m, { liveSteps = [], loaded = null, fullText = null, diffs = null } = {}) {
+export function messageEvents(m, { liveSteps = [], loaded = null, fullText = null, diffs = null, followLine = null } = {}) {
   if (!m) return []
-  if (m.role === 'assistant') return turnEvents(m, stepsOf(m, liveSteps), loaded, fullText, diffs)
+  if (m.role === 'assistant') return turnEvents(m, stepsOf(m, liveSteps), loaded, fullText, diffs, followLine)
   if (m.role === 'user' && m.authoredBy === 'system' && m.kind !== 'system_event') return []
   if (m.role === 'user') return userEvents(m)
   return []
@@ -233,7 +244,7 @@ function scoped(prefix, s) {
 }
 
 // What a message shows, cheaply: enough to know its entries must be built again. Never its whole text.
-function signature(m, steps, loaded, fullText, diffs) {
+function signature(m, steps, loaded, fullText, diffs, followLine = null) {
   const c = String((fullText && fullText[m.id]) || m.content || '')
   let sig = `${m.role}|${m.status}|${m.kind || ''}|${m.queued ? 1 : 0}|${m.serverId ?? ''}|${m.restoreCheckpointId ?? ''}|` +
     `${m.errorCode || ''}|${m.stopReason || ''}|${c.length}|${c.slice(-24)}|${(m.attachments || []).length}|${steps.length}`
@@ -241,6 +252,8 @@ function signature(m, steps, loaded, fullText, diffs) {
     if (!s) continue
     sig += `;${s.stepId}:${s.status}:${String(s.text || '').length}:${String(s.reasoningText || '').length}:` +
       `${s.output != null ? 1 : 0}${s.ioRef && loaded && loaded[s.ioRef] ? 'L' : ''}:${(stepDiff(s, diffs) || []).length}`
+    // ADM-1434: a SEND_MESSAGE row's line follows its subagent's task.
+    if (followLine && String(s.tool || s.title || '') === SEND_MESSAGE) sig += `:${followLine(s)}`
   }
   return sig
 }
@@ -251,7 +264,7 @@ function signature(m, steps, loaded, fullText, diffs) {
  * Returns the state plus `messageOf`: entry id -> the store message it came from (for the panel's own lines).
  */
 export function buildLcChatState(messages, { liveSteps = [], loaded = null, fullText = null, diffs = null, streaming = false, hasMore = false,
-                                             cache = new WeakMap() } = {}) {
+                                             followLine = null, cache = new WeakMap() } = {}) {
   const state = createChatState()
   const entries = []
   const permissions = {}
@@ -264,10 +277,10 @@ export function buildLcChatState(messages, { liveSteps = [], loaded = null, full
   for (const m of messages || []) {
     if (!m) continue
     const steps = m.role === 'assistant' ? stepsOf(m, liveSteps) : []
-    const sig = signature(m, steps, loaded, fullText, diffs)
+    const sig = signature(m, steps, loaded, fullText, diffs, followLine)
     let built = cache.get(m)
     if (!built || built.sig !== sig) {
-      const s = stateFromEvents(messageEvents(m, { liveSteps, loaded, fullText, diffs }))
+      const s = stateFromEvents(messageEvents(m, { liveSteps, loaded, fullText, diffs, followLine }))
       const ids = scoped(String(m.id), s)
       built = { sig, entries: ids.entries, permissions: s.permissions, questions: s.questions, plans: s.plans,
                 lastError: ids.lastError, activeTurnId: s.activeTurnId }
