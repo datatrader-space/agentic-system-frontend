@@ -48,7 +48,7 @@
 /* ── controls ──────────────────────────────────────────────────────────── */
 .infra-page .toolbar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 16px; }
 .infra-page .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.infra-page .field select, .infra-page .moment-form input { height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.infra-page .field select, .infra-page .field input, .infra-page .moment-form input { height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 .infra-page .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; border-radius: 8px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 650; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; transition: background .15s, border-color .15s; }
 .infra-page .btn:hover:not(:disabled) { background: var(--soft); }
 .infra-page .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -245,3 +245,63 @@
 .infra-page .account-line { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
 .infra-page .account-line svg { color: var(--accent); }
 .infra-page .unavailable { margin: 0; padding: 14px 16px; border: 1px dashed var(--warn-line); border-radius: 10px; color: var(--warn); font-size: 13px; background: var(--warn-soft); }
+
+/* ── Cost ──────────────────────────────────────────────────────────────── */
+/* Toolbar: the range (presets, then From and To) on the left, the last read and Refresh on the right. */
+.infra-page .cost-toolbar { align-items: flex-end; }
+.infra-page .cost-toolbar .read-at { align-self: center; }
+.infra-page .range { display: flex; align-items: flex-end; gap: 10px 14px; flex-wrap: wrap; min-width: 0; }
+.infra-page .range .segmented { flex-wrap: wrap; }
+.infra-page .range .segmented button { white-space: nowrap; }
+.infra-page .dates { display: flex; gap: 10px; }
+.infra-page .dates input { min-width: 150px; color-scheme: light; }
+.admin-shell[data-admin-theme="dark"] .infra-page .dates input { color-scheme: dark; }
+.infra-page .range-error { margin: -8px 0 14px; font-size: 12.5px; color: var(--bad); font-weight: 600; }
+.infra-page .cost-note { display: flex; align-items: center; gap: 6px; margin: -6px 0 16px; font-size: 12.5px; line-height: 1.5; }
+.infra-page .cost-note svg { flex: none; }
+
+/* One account: its line, the tiles, then the panels stacked at full width. */
+.infra-page .acct { min-width: 0; transition: opacity .15s; }
+.infra-page .acct.is-loading { opacity: .6; }
+.infra-page .acct + .acct { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+.infra-page .acct-name { margin: 0; font-size: 15px; font-weight: 700; }
+.infra-page .cost-stack { display: grid; gap: 14px; min-width: 0; }
+.infra-page .tiles.cost-tiles { margin: 0; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
+.infra-page .tiles.cost-tiles .tile { padding-bottom: 14px; border-top: 0; border-left: 1px solid var(--line); }
+.infra-page .tiles.cost-tiles .tile:first-child { border-left: 0; }
+.infra-page .panel-sub { margin: -4px 0 10px; }
+.infra-page .panel h4 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
+.infra-page .panel h3 code { font-size: 12px; font-weight: 600; background: var(--soft); border: 1px solid var(--line); padding: 0 6px; border-radius: 5px; }
+
+/* Cost by resource. */
+.infra-page .coverage { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: var(--muted); max-width: 120ch; }
+.infra-page .res-tbl .row-toggle { align-items: flex-start; text-align: left; }
+.infra-page .res-tbl .row-toggle .chev { margin-top: 3px; }
+.infra-page .res-name { overflow-wrap: anywhere; }
+.infra-page .res-tbl tbody th[scope="row"] { min-width: 220px; }
+.infra-page .res-tbl .who small { font-weight: 400; white-space: nowrap; }
+.infra-page .res-tbl .svc { min-width: 160px; max-width: 280px; color: var(--muted); }
+.infra-page .share-col { width: 18%; min-width: 130px; }
+.infra-page .share { display: flex; align-items: center; gap: 8px; }
+.infra-page .share .hbar { flex: 1; min-width: 50px; }
+.infra-page .share small { width: 44px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.infra-page .itbl tfoot th, .infra-page .itbl tfoot td { border-top: 1px solid var(--line); border-bottom: 0; background: var(--soft); font-weight: 600; }
+.infra-page .res-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px); gap: 14px; align-items: center; }
+.infra-page .res-spark-wrap { display: grid; gap: 4px; }
+.infra-page .res-spark { position: relative; height: 60px; }
+.infra-page .no-resource { margin-top: 18px; display: grid; gap: 6px; max-width: 640px; }
+.infra-page .no-resource p { margin: 0 0 4px; }
+.infra-page .cost-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+.infra-page .bar-tbl .bar-col { width: 30%; }
+
+@media (max-width: 760px) {
+  .infra-page .range, .infra-page .range .segmented, .infra-page .dates { width: 100%; }
+  .infra-page .range .segmented button { flex: 1 1 auto; }
+  .infra-page .dates .field { flex: 1; min-width: 0; }
+  .infra-page .dates input { min-width: 0; width: 100%; }
+  .infra-page .tiles.cost-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .infra-page .tiles.cost-tiles .tile:nth-child(odd) { border-left: 0; }
+  .infra-page .tiles.cost-tiles .tile:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .infra-page .res-detail { grid-template-columns: minmax(0, 1fr); }
+  .infra-page .cost-toolbar .read-at { order: 0; width: auto; flex: 1; min-width: 0; }
+}

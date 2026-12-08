@@ -23,23 +23,44 @@ const figures = (extra = {}) => ({
   by_service: [{ name: 'Amazon EC2', label: 'Amazon EC2', usd: '20.50' }],
   shared_by_service: [{ name: 'Amazon S3', label: 'Amazon S3', usd: '1.25' }],
   by_tag: { platform: [{ name: 'aadml', label: 'AADML', usd: '23.00' }, { name: 'kurumera', label: "Kurumera (not AADML's)", usd: '7.00' }] },
-  daily: [{ date: '2026-11-01', usd: '13.00', shared_usd: '1.25' }, { date: '2026-11-02', usd: '10.00', shared_usd: '0.00' }],
-  forecast: { usd: '120.00', error: '' }, ...extra,
+  daily: [{ date: '2026-11-08', usd: '13.00', shared_usd: '1.25' }, { date: '2026-11-09', usd: '10.00', shared_usd: '0.00' }],
+  forecast: { usd: '120.00', rest_usd: '97.00', error_code: '', error: '' }, ...extra,
+})
+const coverage = (extra = {}) => ({
+  export_status: 'ok', export_error: '', export_from: '2026-12-07', export_to: '2026-12-07',
+  explorer_status: 'ok', explorer_error: '', explorer_from: '2026-11-23', explorer_to: '2026-12-06',
+  covered_from: '2026-11-23', covered_to: '2026-12-07', covered_days: 15, range_days: 30, ...extra,
+})
+const resItems = () => [
+  { resource_id: 'vol-0abc', name: '', kind: 'volume', service: 'EC2 - Other', platform: '', usd: '2.40',
+    by_usage: [{ usage_type: 'USW1-EBS:VolumeUsage.gp3', usd: '2.40' }], daily: [{ date: '2026-12-05', usd: '0.20' }, { date: '2026-12-06', usd: '0.20' }] },
+  { resource_id: 'i-02ae1d25b9d47d403', name: 'agentic-backend', kind: 'instance', service: 'Amazon Elastic Compute Cloud - Compute', platform: 'aadml', usd: '30.10',
+    by_usage: [{ usage_type: 'USW1-BoxUsage:m7i.xlarge', usd: '28.00' }, { usage_type: 'USW1-DataTransfer-Out-Bytes', usd: '2.10' }],
+    daily: [{ date: '2026-12-05', usd: '4.30' }, { date: '2026-12-06', usd: '4.30' }] },
+  { resource_id: 'i-0kurumera', name: 'kurumera-shop', kind: 'instance', service: 'Amazon Elastic Compute Cloud - Compute', platform: 'kurumera', usd: '5.00', by_usage: [], daily: [] },
+  { resource_id: 'eipalloc-1', name: '', kind: 'elastic_ip', service: 'Amazon Virtual Private Cloud', platform: 'unallocated', usd: '1.12', by_usage: [], daily: [] },
+]
+const costResources = (extra = {}) => ({ coverage: coverage(), total_usd: '38.62', items: resItems(), no_resource: [{ service: 'Tax', usd: '3.50' }], ...extra })
+const PRESETS = [
+  { key: 'this_month', label: 'This month', from: '2026-12-01', to: '2026-12-07' },
+  { key: 'last_month', label: 'Last month', from: '2026-11-01', to: '2026-11-30' },
+  { key: 'last_7', label: 'Last 7 days', from: '2026-12-01', to: '2026-12-07' },
+  { key: 'last_30', label: 'Last 30 days', from: '2026-11-08', to: '2026-12-07' },
+  { key: 'last_90', label: 'Last 90 days', from: '2026-09-09', to: '2026-12-07' },
+]
+const account = (extra = {}) => ({
+  key: 'aadml', name: 'AADML account', account_id: '627073650116', region: 'us-west-1', holds: 'Production box, frontend box',
+  tag_keys: ['platform'], own_tag: { key: 'platform', value: 'aadml' }, status: 'ok', error_code: '', error: '',
+  fetched_at: '2026-12-07T13:00:00+00:00', requests: 4, figures: figures(), resources: costResources(), ...extra,
 })
 const page = (over = {}) => ({
-  month: '2026-11', current_month: true, months: ['2026-11', '2026-10'], fresh_seconds: 21600,
+  from: '2026-11-08', to: '2026-12-07', today: '2026-12-07', min_from: '2025-12-01', presets: PRESETS,
+  fresh_seconds: 21600, request_price_usd: '0.01',
   refresh: { min_interval_seconds: 1800, wait_seconds: 0, next_allowed_at: null },
-  accounts: [
-    { key: 'aadml', name: 'AADML account', account_id: '627073650116', region: 'us-west-1', holds: 'Production box, frontend box',
-      tag_keys: ['platform'], own_tag: { key: 'platform', value: 'aadml' }, status: 'ok', error_code: '', error: '',
-      fetched_at: '2026-11-03T10:00:00Z', final: false, requests: 2, figures: figures() },
-    { key: 'ml', name: 'AADML ML account', account_id: '392894085225', region: 'us-west-2', holds: 'SageMaker',
-      tag_keys: ['aadml-kind', 'project'], own_tag: null, status: 'error', error_code: 'permission_missing',
-      error: 'The role aadml-control is not allowed to read Cost Explorer: it needs ce:GetCostAndUsage.',
-      fetched_at: null, final: false, requests: 1, figures: null },
-  ],
+  accounts: [account()],
   ...over,
 })
+const withResources = (extra) => page({ accounts: [account({ resources: costResources(extra) })] })
 
 const PARTS = [{ key: 'database', label: 'Database (Postgres)' }, { key: 'web', label: 'Web servers' }, { key: 'system', label: 'Linux system and Docker' }]
 const moment = (over = {}) => ({
@@ -96,60 +117,269 @@ beforeEach(() => {
   api.billingAdminInfraResources.mockResolvedValue({ data: resources() })
 })
 
-describe('AdminInfraCost', () => {
-  it('shows both accounts side by side, AADML’s own share with shared apart, and a missing permission in words', async () => {
-    const w = mount(AdminInfraCost)
-    await flushPromises()
-    await openTab(w, 'cost')
+async function openCost () {
+  const w = mount(AdminInfraCost)
+  await flushPromises()
+  await openTab(w, 'cost')
+  return w
+}
+const resRows = (w) => w.findAll('[data-testid="resource-table"] tbody tr[data-resource]').map((r) => r.attributes('data-resource'))
+
+describe('Cost', () => {
+  it('reads the server default range, then shows the account line, the tiles, the day chart and the tables', async () => {
+    const w = await openCost()
     expect(api.billingAdminInfraCost).toHaveBeenCalledTimes(1)
-    expect(w.find('[data-testid="cost-tab"]').exists()).toBe(true)
-    const text = w.text()
-    expect(text).toContain('AADML account')
-    expect(text).toContain('AADML ML account')
-    expect(text).toContain("AADML's own")
-    expect(text).toContain('$23.00')
-    expect(text).toContain('$1.25')
-    expect(text).toContain("Kurumera (not AADML's)")
-    expect(text).toContain('needs ce:GetCostAndUsage')
-    expect(text).toContain('Not read yet')
-    expect(w.findAll('.bar-stub')).toHaveLength(1)
-    expect(w.find('[role="alert"]').exists()).toBe(true)
+    expect(api.billingAdminInfraCost).toHaveBeenLastCalledWith(undefined)
+    const line = w.find('[data-testid="cost-account"]').text()
+    expect(line).toContain('AADML account')
+    expect(line).toContain('627073650116')
+    expect(line).toContain('Holds production box, frontend box')
+    expect(w.find('[data-tile="own"]').text()).toContain("AADML's own")
+    expect(w.find('[data-tile="own"] .tile-value').text()).toBe('$23.00')
+    expect(w.find('[data-tile="shared"] .tile-value').text()).toBe('$1.25')
+    expect(w.find('[data-tile="account"] .tile-value').text()).toBe('$32.40')
+    expect(w.find('[data-tile="forecast"] .tile-value').text()).toBe('$120.00')
+    expect(w.find('[data-tile="forecast"]').text()).toContain('$97.00 still to come')
+    expect(w.find('[data-testid="range-from"]').element.value).toBe('2026-11-08')
+    expect(w.find('[data-testid="range-to"]').element.value).toBe('2026-12-07')
+    expect(w.find('[data-testid="range-from"]').attributes('min')).toBe('2025-12-01')
+    expect(w.find('[data-testid="range-to"]').attributes('max')).toBe('2026-12-07')
+    expect(w.find('[data-testid="cost-note"]').text()).toContain('AWS charges $0.01 for every Cost Explorer request')
+    expect(w.find('[data-testid="cost-note"]').text()).toContain('after 6 hours')
+    expect(w.find('[data-testid="read-at"]').text()).toContain('Read from AWS')
+    expect(w.findAll('.chart-box[role="img"] .bar-stub')).toHaveLength(1)
+    expect(w.find('.chart-box[role="img"]').attributes('aria-label')).toContain("AADML's own $23.00")
+    expect(w.find('[data-testid="by-service"]').text()).toContain('Amazon EC2')
+    expect(w.find('[data-testid="shared-by-service"]').text()).toContain('Amazon S3')
+    expect(w.find('[data-testid="by-tag-platform"]').text()).toContain("Kurumera (not AADML's)")
+    expect(w.find('[data-testid="account-error"]').exists()).toBe(false)
   })
 
-  it('shows no customer panel: the accounts carry no customers figures', async () => {
-    const w = mount(AdminInfraCost)
-    await flushPromises()
-    await openTab(w, 'cost')
-    const text = w.text()
-    expect(text).toContain('627073650116 · us-west-1 · Production box, frontend box')
-    expect(text).not.toContain('AWS cost and what customers paid')
-    expect(text).not.toContain('Charged to customers')
-    expect(text).not.toContain('Compute ledger')
-    expect(w.find('.customers').exists()).toBe(false)
+  it('shows "—" for a figure AWS did not report and leaves out the forecast when there is none', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ accounts: [account({ figures: figures({ shared_usd: null, forecast: null }) })] }) })
+    const w = await openCost()
+    expect(w.find('[data-tile="shared"] .tile-value').text()).toBe('—')
+    expect(w.find('[data-tile="forecast"]').exists()).toBe(false)
+    expect(w.findAll('.cost-tiles .tile')).toHaveLength(3)
   })
 
-  it('picks another month and asks the server for it', async () => {
-    const w = mount(AdminInfraCost)
+  it('renders the presets from the API and a preset asks for its days', async () => {
+    const w = await openCost()
+    const buttons = w.findAll('[data-testid="range-presets"] button')
+    expect(buttons.map((b) => b.text())).toEqual(['This month', 'Last month', 'Last 7 days', 'Last 30 days', 'Last 90 days'])
+    expect(w.find('[data-preset="last_30"]').attributes('aria-pressed')).toBe('true')
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ from: '2026-11-01', to: '2026-11-30' }) })
+    await w.find('[data-preset="last_month"]').trigger('click')
     await flushPromises()
-    await openTab(w, 'cost')
-    await w.find('select').setValue('2026-10')
-    await flushPromises()
-    expect(api.billingAdminInfraCost).toHaveBeenLastCalledWith('2026-10')
+    expect(api.billingAdminInfraCost).toHaveBeenLastCalledWith({ from: '2026-11-01', to: '2026-11-30' })
+    expect(w.find('[data-preset="last_month"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-preset="last_30"]').attributes('aria-pressed')).toBe('false')
   })
 
-  it('a refused refresh says when it may run again and turns the button off', async () => {
-    api.billingAdminInfraCostRefresh.mockRejectedValue({ response: { status: 429, data: {
-      error: 'refresh_too_soon', retry_after_seconds: 600, detail: 'Try again in 10 minutes.' } } })
+  it('keeps the clicked preset highlighted when another names the same days', async () => {
+    const w = await openCost()
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ from: '2026-12-01', to: '2026-12-07' }) })
+    await w.find('[data-preset="last_7"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-preset="last_7"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-preset="this_month"]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('custom From and To days are asked for and kept in the address', async () => {
+    const w = await openCost()
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ from: '2026-10-03', to: '2026-11-20' }) })
+    await w.find('[data-testid="range-from"]').setValue('2026-10-03')
+    await flushPromises()
+    expect(api.billingAdminInfraCost).toHaveBeenLastCalledWith({ from: '2026-10-03', to: '2026-12-07' })
+    await w.find('[data-testid="range-to"]').setValue('2026-11-20')
+    await flushPromises()
+    expect(api.billingAdminInfraCost).toHaveBeenLastCalledWith({ from: '2026-10-03', to: '2026-11-20' })
+    const q = new URLSearchParams(window.location.search)
+    expect(q.get('tab')).toBe('cost')
+    expect(q.get('from')).toBe('2026-10-03')
+    expect(q.get('to')).toBe('2026-11-20')
+    expect(w.findAll('[data-testid="range-presets"] [aria-pressed="true"]')).toHaveLength(0)
+  })
+
+  it('a reload with the range in the address asks for those days', async () => {
+    window.history.replaceState(null, '', '/admin-dashboard/infra-cost?tab=cost&from=2026-09-01&to=2026-09-30')
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ from: '2026-09-01', to: '2026-09-30' }) })
     const w = mount(AdminInfraCost)
     await flushPromises()
-    await openTab(w, 'cost')
-    const button = w.find('button.btn.primary')
-    await button.trigger('click')
+    expect(api.billingAdminInfraCost).toHaveBeenCalledWith({ from: '2026-09-01', to: '2026-09-30' })
+    expect(w.find('[data-testid="range-from"]').element.value).toBe('2026-09-01')
+  })
+
+  it('a From day after the To day is not sent', async () => {
+    const w = await openCost()
+    await w.find('[data-testid="range-from"]').setValue('2026-12-10')
     await flushPromises()
-    expect(api.billingAdminInfraCostRefresh).toHaveBeenCalledWith('2026-11')
-    expect(notify.error).toHaveBeenCalledWith('Try again in 10 minutes.')
-    expect(w.find('button.btn.primary').attributes('disabled')).toBeDefined()
-    expect(w.text()).toContain('Refresh is available again in 10 minutes')
+    expect(api.billingAdminInfraCost).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-testid="range-error"]').text()).toContain('on or before the To day')
+  })
+
+  it("shows the server's reason when it refuses the days, and keeps the days it showed", async () => {
+    const w = await openCost()
+    api.billingAdminInfraCost.mockRejectedValue({ response: { status: 400, data: { error: 'invalid_range', detail: 'The range can be at most 400 days.' } } })
+    await w.find('[data-testid="range-to"]').setValue('2026-12-06')
+    await flushPromises()
+    expect(w.find('[data-testid="range-error"]').text()).toBe('The range can be at most 400 days.')
+    expect(w.find('[data-testid="range-to"]').element.value).toBe('2026-12-07')
+    expect(w.find('[data-tile="own"] .tile-value').text()).toBe('$23.00')
+  })
+
+  it('lists each resource by cost, highest first, and hides other products until the filter is off', async () => {
+    const w = await openCost()
+    expect(resRows(w)).toEqual(['i-02ae1d25b9d47d403', 'vol-0abc', 'eipalloc-1'])
+    const table = w.find('[data-testid="resource-table"]')
+    const first = table.find('tr[data-resource="i-02ae1d25b9d47d403"]').text()
+    expect(first).toContain('agentic-backend')
+    expect(first).toContain('Instance')
+    expect(first).toContain('AADML')
+    expect(first).toContain('$30.10')
+    expect(first).toContain('78%')
+    expect(table.find('tr[data-resource="vol-0abc"]').text()).toContain('No tag')
+    expect(table.find('tr[data-resource="eipalloc-1"]').text()).toContain('Elastic IP')
+    expect(table.find('tr[data-resource="eipalloc-1"]').text()).toContain('Unallocated')
+    expect(table.find('tfoot').text()).toContain('3 resources shown, 1 from other products hidden')
+    expect(table.find('tfoot').text()).toContain('of $38.62')
+    const sw = w.find('[data-testid="resources-filter"]')
+    expect(sw.attributes('aria-checked')).toBe('true')
+    await sw.trigger('click')
+    expect(sw.attributes('aria-checked')).toBe('false')
+    expect(resRows(w)).toEqual(['i-02ae1d25b9d47d403', 'i-0kurumera', 'vol-0abc', 'eipalloc-1'])
+    expect(w.find('tr[data-resource="i-0kurumera"]').text()).toContain('Kurumera')
+  })
+
+  it('a resource opens to its usage lines and a daily sparkline', async () => {
+    const w = await openCost()
+    expect(w.find('[data-testid="resource-detail"]').exists()).toBe(false)
+    const toggle = w.find('tr[data-resource="i-02ae1d25b9d47d403"] button.row-toggle')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const detail = w.find('[data-testid="resource-detail"]')
+    expect(detail.attributes('id')).toBe(toggle.attributes('aria-controls'))
+    expect(detail.text()).toContain('USW1-BoxUsage:m7i.xlarge')
+    expect(detail.text()).toContain('$28.00')
+    expect(detail.text()).toContain('USW1-DataTransfer-Out-Bytes')
+    expect(detail.find('.res-spark[role="img"] .line-stub').exists()).toBe(true)
+    expect(detail.find('.res-spark').attributes('aria-label')).toContain('Daily cost of agentic-backend')
+    await toggle.trigger('click')
+    expect(w.find('[data-testid="resource-detail"]').exists()).toBe(false)
+  })
+
+  it('names the days without per-resource costs and lists what is not tied to one resource', async () => {
+    const w = await openCost()
+    const note = w.find('[data-testid="coverage-note"]').text()
+    expect(note).toContain("AWS's Data Export")
+    expect(note).toContain("Cost Explorer's 14-day resource data")
+    expect(note).toContain('15 of the 30 days in this range have them')
+    expect(note).toMatch(/Per-resource costs start on .*23.*; days before that show totals by service only\./)
+    expect(w.find('[data-testid="coverage-warning"]').exists()).toBe(false)
+    const nr = w.find('[data-testid="no-resource"]').text()
+    expect(nr).toContain('Not tied to one resource')
+    expect(nr).toContain('Tax')
+    expect(nr).toContain('$3.50')
+  })
+
+  it('warns when the Data Export has not delivered and when resource-level data is off in Cost Explorer', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: withResources({ coverage: coverage({
+      export_status: 'waiting', export_from: null, export_to: null,
+      explorer_status: 'not_enabled', explorer_error: 'Resource-level data is not enabled for this account.', explorer_from: null, explorer_to: null,
+      covered_from: null, covered_to: null, covered_days: 0 }), items: [], total_usd: null, no_resource: [] }) })
+    const w = await openCost()
+    const warnings = w.findAll('[data-testid="coverage-warning"]')
+    expect(warnings.map((x) => x.attributes('data-source'))).toEqual(['export', 'explorer'])
+    expect(warnings[0].text()).toContain('has not delivered its first file yet')
+    expect(warnings[0].text()).toContain('within 24 hours')
+    expect(warnings[1].text()).toContain('Resource-level data is not turned on in Cost Explorer')
+    expect(warnings[1].text()).toContain('Cost Explorer preferences')
+    expect(warnings[1].text()).toContain('within 48 hours')
+    expect(warnings[1].text()).toContain('AWS said: Resource-level data is not enabled for this account.')
+    const empty = w.find('[data-testid="resources-empty"]').text()
+    expect(empty).toContain('No per-resource costs for these days yet')
+    expect(empty).toContain('once the sources named above report')
+    expect(w.find('[data-testid="resource-table"]').exists()).toBe(false)
+    expect(w.find('[data-testid="no-resource"]').exists()).toBe(false)
+    expect(w.find('[data-testid="coverage-note"]').text()).toContain('No day in this range has per-resource costs')
+  })
+
+  it('with every source read and no resource cost, the empty table says the days are outside the resource data', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: withResources({ coverage: coverage({ covered_from: null, covered_to: null, covered_days: 0 }), items: [], total_usd: null }) })
+    const w = await openCost()
+    expect(w.find('[data-testid="coverage-warning"]').exists()).toBe(false)
+    expect(w.find('[data-testid="resources-empty"]').text()).toContain('Cost Explorer keeps only the last 14 days')
+  })
+
+  it('an error from a source shows its text', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: withResources({ coverage: coverage({ export_status: 'error', export_error: 'AccessDenied on s3://aadml-cur' }) }) })
+    const w = await openCost()
+    const warn = w.find('[data-testid="coverage-warning"][data-source="export"]').text()
+    expect(warn).toContain('The Data Export could not be read.')
+    expect(warn).toContain('AccessDenied on s3://aadml-cur')
+    expect(resRows(w)).toHaveLength(3)
+  })
+
+  it('a refused refresh turns the button off with a countdown, and sends the days shown', async () => {
+    vi.useFakeTimers()
+    try {
+      api.billingAdminInfraCostRefresh.mockRejectedValue({ response: { status: 429, data: {
+        error: 'refresh_too_soon', retry_after_seconds: 600, detail: 'Try again in 10 minutes.' } } })
+      const w = await openCost()
+      await w.find('[data-testid="cost-refresh"]').trigger('click')
+      await flushPromises()
+      expect(api.billingAdminInfraCostRefresh).toHaveBeenCalledWith({ from: '2026-11-08', to: '2026-12-07' })
+      expect(w.find('[data-testid="cost-refresh"]').attributes('disabled')).toBeDefined()
+      expect(w.find('[data-testid="refresh-wait"]').text()).toBe('Refresh is available again in 10 minutes.')
+      vi.advanceTimersByTime(61000)
+      await flushPromises()
+      expect(w.find('[data-testid="refresh-wait"]').text()).toBe('Refresh is available again in 9 minutes.')
+      vi.advanceTimersByTime(540000)
+      await flushPromises()
+      expect(w.find('[data-testid="refresh-wait"]').exists()).toBe(false)
+      expect(w.find('[data-testid="cost-refresh"]').attributes('disabled')).toBeUndefined()
+      w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a refresh shows the new read', async () => {
+    api.billingAdminInfraCostRefresh.mockResolvedValue({ data: page({ accounts: [account({ figures: figures({ total_usd: '25.00' }) })] }) })
+    const w = await openCost()
+    await w.find('[data-testid="cost-refresh"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-tile="own"] .tile-value').text()).toBe('$25.00')
+    expect(notify.success).toHaveBeenCalledWith('Read again from AWS.')
+  })
+
+  it('an account AWS could not read shows the reason, and the last good figures when there are some', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ accounts: [account({ status: 'error', error_code: 'permission_missing',
+      error: 'The role aadml-control is not allowed to read Cost Explorer: it needs ce:GetCostAndUsage.' })] }) })
+    const w = await openCost()
+    const err = w.find('[data-testid="account-error"]')
+    expect(err.attributes('role')).toBe('alert')
+    expect(err.text()).toContain('needs ce:GetCostAndUsage')
+    expect(err.text()).toContain('The figures below are from the last good read.')
+    expect(w.find('[data-tile="own"]').exists()).toBe(true)
+  })
+
+  it('an account never read says so', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ accounts: [account({ status: 'never', fetched_at: null, figures: null, resources: null })] }) })
+    const w = await openCost()
+    expect(w.find('[data-testid="account-not-read"]').text()).toContain('Not read yet')
+    expect(w.find('[data-testid="read-at"]').text()).toBe('Not read from AWS yet')
+    expect(w.find('.cost-tiles').exists()).toBe(false)
+  })
+
+  it('leaving the tab drops the range from the address', async () => {
+    const w = await openCost()
+    await w.find('[data-preset="last_month"]').trigger('click')
+    await flushPromises()
+    expect(new URLSearchParams(window.location.search).get('from')).toBe('2026-11-01')
+    await openTab(w, 'aws')
+    expect(window.location.search).toBe('?tab=aws')
   })
 })
 

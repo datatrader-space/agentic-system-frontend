@@ -57,9 +57,25 @@ export function axisLabel (iso, hours) {
 
 export function minutesText (s) { const m = Math.max(1, Math.ceil(Number(s || 0) / 60)); return `${m} minute${m === 1 ? '' : 's'}` }
 
-// The `platform` tag value AWS resources carry. Untagged ('') stays visible under the default filter.
-const PLATFORM_LABELS = { aadml: 'AADML', shared: 'Shared', kurumera: 'Kurumera', '': 'No tag' }
+// The `platform` tag value AWS resources carry. Untagged ('') stays visible under the default filter, and so does
+// 'unallocated' (a cost AWS could not put under any tag value): hiding it could hide AADML's own cost.
+const PLATFORM_LABELS = { aadml: 'AADML', shared: 'Shared', kurumera: 'Kurumera', unallocated: 'Unallocated', '': 'No tag' }
 export function platformLabel (p) { return PLATFORM_LABELS[p ?? ''] ?? p }
-export function isOurs (p) { return ['aadml', 'shared', ''].includes(p ?? '') }
+export function isOurs (p) { return ['aadml', 'shared', 'unallocated', ''].includes(p ?? '') }
+
+// Dollars with cents; a value AWS did not report is "—", never $0.00.
+export function money (v) {
+  return isNum(v) ? `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : DASH
+}
+
+// A calendar day from the API (YYYY-MM-DD). Read as UTC so the day never shifts with the browser's time zone.
+const asDay = (d) => new Date(`${d}T00:00:00Z`)
+export const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(asDay(d).getTime())
+export function calendarDay (d) {
+  return isDay(d) ? asDay(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : DASH
+}
+export function shortDay (d) {
+  return isDay(d) ? asDay(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : DASH
+}
 
 export function plural (n, word, many = `${word}s`) { return `${n} ${n === 1 ? word : many}` }

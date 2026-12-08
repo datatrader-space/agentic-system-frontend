@@ -1150,9 +1150,10 @@ export default {
   billingAdminCharges: (params = {}) => api.get('/billing/admin/charges/', { params, noCache: true }),
   billingAdminSpendSummary: (params = {}) => api.get('/billing/admin/spend-summary/', { params, noCache: true }),
   billingAdminChargesCsv: (params = {}) => api.get('/billing/admin/charges.csv', { params, responseType: 'blob', noCache: true }),
-  // What AWS charged both accounts in a month (?month=YYYY-MM); Refresh is rate-limited on the server (429).
-  billingAdminInfraCost: (month) => api.get('/billing/admin/infra-cost/', { params: month ? { month } : {}, noCache: true }),
-  billingAdminInfraCostRefresh: (month) => api.post('/billing/admin/infra-cost/refresh/', { month }),
+  // What AWS charged both accounts in a date range, per service and per resource; Refresh is rate-limited (429).
+  // `range` is { from, to } (YYYY-MM-DD, `to` inclusive); without it the server answers for its default range.
+  billingAdminInfraCost: (range) => api.get('/billing/admin/infra-cost/', { params: range?.from && range?.to ? { from: range.from, to: range.to } : {}, noCache: true }),
+  billingAdminInfraCostRefresh: (range) => api.post('/billing/admin/infra-cost/refresh/', { from: range?.from, to: range?.to }),
   billingAdminInfraMonitor: (hours) => api.get('/billing/admin/infra-monitor/', { params: { hours }, noCache: true }),
   billingAdminInfraMoment: (at) => api.get('/billing/admin/infra-monitor/moment/', { params: { at }, noCache: true }),
   billingAdminInfraResources: () => api.get('/billing/admin/infra-resources/', { noCache: true }),
