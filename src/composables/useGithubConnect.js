@@ -57,6 +57,20 @@ export async function connectGithubService(api, { switchAccount = false } = {}) 
   throw new Error(result.error || 'GitHub connection failed')
 }
 
+// Whether GitHub is connected in the ACTIVE workspace: the GitHub service's own sign-in, read through that service's
+// status (/api/oauth/status/<id>/ runs in the workspace the app names, ADM-1418). Never `user.github_username`, an
+// account-level display field that only the retired /api/auth/github/ sign-in wrote, so a person who connected here
+// still read "Not connected". Resolves { available, connected, login }; `available` is false when the platform has
+// no GitHub service. Rejects when it could not be checked: the caller shows that, never "Not connected".
+export async function githubConnectionStatus(api) {
+  const svc = await findGithubService(api)
+  if (!svc) return { available: false, connected: false, login: '' }
+  const { data } = await api.getOAuthStatus(svc.id)
+  // A turned-off sign-in (is_valid false) is not one the platform signs with.
+  const connected = !!data?.connected && data?.is_valid !== false
+  return { available: true, connected, login: connected ? String(data?.account_login || '') : '' }
+}
+
 // Disconnects GitHub the way the Connectors page does: the service's credential is removed and revoked on
 // GitHub. Rejects with an Error whose message can be shown to the person.
 export async function disconnectGithubService(api) {

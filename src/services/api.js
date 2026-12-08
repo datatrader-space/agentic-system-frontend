@@ -1192,9 +1192,7 @@ export default {
   analyticsVisitor: (vid) => api.get(`/analytics/admin/visitors/${vid}/`),
   analyticsFunnels: (days = 30) => api.get('/analytics/admin/funnels/', { params: { days } }),
 
-  // GitHub OAuth
-  githubConfig: () => api.get('/auth/github/config'),
-  githubLogin: () => api.get('/auth/github/login'),
+  // GitHub repositories, from the GitHub service's sign-in in the active workspace
   githubListRepos: () => api.get('/auth/github/repos'),
   githubGetRepoInfo: (githubUrl) => api.post('/auth/github/repo-info', { github_url: githubUrl }),
 

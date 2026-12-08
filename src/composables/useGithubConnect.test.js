@@ -12,7 +12,7 @@ vi.mock('@/composables/useOAuthPopup', () => ({
   }),
 }))
 
-import { connectGithubService, disconnectGithubService, findGithubService } from './useGithubConnect'
+import { connectGithubService, disconnectGithubService, findGithubService, githubConnectionStatus } from './useGithubConnect'
 
 const rows = [
   { kind: 'mcp', id: 3, slug: 'github' },
@@ -75,5 +75,43 @@ describe('connectGithubService', () => {
   it('finds the service in a plain list too', async () => {
     const api = { getConnectors: vi.fn(async () => ({ data: rows })) }
     expect((await findGithubService(api)).id).toBe(21)
+  })
+})
+
+// "Is GitHub connected" is the GitHub service's sign-in in the ACTIVE workspace (its status endpoint runs there),
+// never the account-level `github_username` only the retired /api/auth/github/ sign-in wrote.
+describe('githubConnectionStatus', () => {
+  it('reads the built-in GitHub service status and returns the login it recorded', async () => {
+    const api = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => ({ data: { connected: true, is_valid: true, account_login: 'octo' } })) }
+    await expect(githubConnectionStatus(api)).resolves.toEqual({ available: true, connected: true, login: 'octo' })
+    expect(api.getOAuthStatus).toHaveBeenCalledWith(21)
+    expect(api.startOAuth).not.toHaveBeenCalled()
+  })
+
+  it('is connected with no login when none was recorded', async () => {
+    const api = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => ({ data: { connected: true, account_login: null } })) }
+    await expect(githubConnectionStatus(api)).resolves.toEqual({ available: true, connected: true, login: '' })
+  })
+
+  it('is not connected when the active workspace has no sign-in, or it is turned off', async () => {
+    const none = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => ({ data: { connected: false } })) }
+    await expect(githubConnectionStatus(none)).resolves.toEqual({ available: true, connected: false, login: '' })
+    const off = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => ({ data: { connected: true, is_valid: false, account_login: 'octo' } })) }
+    await expect(githubConnectionStatus(off)).resolves.toEqual({ available: true, connected: false, login: '' })
+  })
+
+  it('says unavailable when the platform has no GitHub service, and asks no status', async () => {
+    const api = apiWith([{ kind: 'service', id: 9, slug: 'notion' }])
+    await expect(githubConnectionStatus(api)).resolves.toEqual({ available: false, connected: false, login: '' })
+    expect(api.getOAuthStatus).not.toHaveBeenCalled()
+  })
+
+  it('rejects when it could not check (e.g. 403 for the workspace), never answering "not connected"', async () => {
+    const refused = { response: { status: 403, data: { error: 'workspace_access_denied' } } }
+    const api = { ...apiWith(rows), getOAuthStatus: vi.fn(async () => { throw refused }) }
+    await expect(githubConnectionStatus(api)).rejects.toBe(refused)
+    const listFails = { getConnectors: vi.fn(async () => { throw refused }), getOAuthStatus: vi.fn() }
+    await expect(githubConnectionStatus(listFails)).rejects.toBe(refused)
+    expect(listFails.getOAuthStatus).not.toHaveBeenCalled()
   })
 })

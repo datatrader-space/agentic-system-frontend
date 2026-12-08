@@ -192,11 +192,27 @@
     <!-- Connected accounts -->
     <div class="card">
       <h3 class="card-title">Connected accounts</h3>
-      <p class="card-sub">External accounts linked to your profile.</p>
-      <div class="row">
+      <p class="card-sub">External accounts connected in this workspace.</p>
+      <!-- GitHub's own service sign-in in the ACTIVE workspace, the one record the platform reads for GitHub. A failed
+           check is said as such, never as "Not connected". -->
+      <LoadError
+        v-if="github.state === 'error'"
+        compact
+        title="Couldn't check GitHub"
+        @retry="loadGithub"
+      />
+      <div v-else class="row gh-row">
         <div class="row-label">GitHub</div>
-        <span class="chip" :class="currentUser?.github_username ? 'ok' : 'muted'">
-          {{ currentUser?.github_username || 'Not connected' }}
+        <span v-if="github.state === 'loading'" class="row-hint">Checking…</span>
+        <span v-else-if="github.state === 'connected'" class="chip ok" data-test="github-status">
+          {{ github.login ? `Connected as ${github.login}` : 'Connected' }}
+        </span>
+        <span v-else-if="github.state === 'unavailable'" class="chip muted" data-test="github-status">Not available</span>
+        <span v-else class="gh-actions">
+          <span class="chip muted" data-test="github-status">Not connected</span>
+          <button type="button" class="btn-soft sm" data-test="github-connect" :disabled="github.busy" @click="connectGithub">
+            {{ github.busy ? 'Connecting…' : 'Connect' }}
+          </button>
         </span>
       </div>
     </div>
@@ -212,6 +228,7 @@ import { encode } from 'uqr'
 import { Monitor, Smartphone, Tablet, Blocks } from 'lucide-vue-next'
 import { confirm } from '@/composables/useConfirm'
 import { useRelativeTime } from '@/composables/useRelativeTime'
+import { connectGithubService, githubConnectionStatus } from '@/composables/useGithubConnect'
 
 const currentUser = inject('currentUser', ref(null))
 const logout = inject('logout', () => {})
@@ -237,6 +254,36 @@ const pwValid = computed(() => pw.current && pw.next.length >= 8 && pw.next === 
 
 onMounted(refreshTwofa)
 onMounted(loadSessions)
+onMounted(loadGithub)
+
+// ── GitHub, in the active workspace ─────────────────────────────────────────────────────────────────
+// 'loading' | 'connected' | 'not_connected' | 'unavailable' (no GitHub service on the platform) | 'error'
+const github = reactive({ state: 'loading', login: '', busy: false })
+
+async function loadGithub() {
+  github.state = 'loading'
+  try {
+    const s = await githubConnectionStatus(api)
+    github.login = s.login
+    github.state = !s.available ? 'unavailable' : (s.connected ? 'connected' : 'not_connected')
+  } catch {
+    github.state = 'error'
+  }
+}
+
+// The GitHub service's own sign-in, as the Connectors page and Let's Code use. Nothing is awaited before it: the
+// sign-in popup must open inside the click (useOAuthPopup.js).
+function connectGithub() {
+  if (github.busy) return
+  github.busy = true
+  connectGithubService(api)
+    .then(async () => {
+      await loadGithub()
+      notify.success(github.login ? `GitHub connected as ${github.login}` : 'GitHub connected')
+    })
+    .catch((e) => notify.error(e?.message || 'GitHub connection failed'))
+    .finally(() => { github.busy = false })
+}
 
 // ── Where you're signed in (ADM-1488) ───────────────────────────────────────────────────────────────
 const { relativeTime } = useRelativeTime()
@@ -446,6 +493,7 @@ async function copy(text) {
 .chip { padding: 4px 11px; font-size: 0.75rem; font-weight: 500; border-radius: 999px; }
 .chip.ok { color: var(--vm-green-ink); background: var(--vm-green-soft); }
 .chip.muted { color: var(--vm-ink-faint); background: var(--vm-surface-soft); }
+.gh-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .setup { display: flex; flex-direction: column; gap: 10px; }
 .setup-step { font-size: 0.85rem; color: var(--vm-ink-soft); margin: 4px 0; }
 .secret-box { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--vm-surface-soft); border: 1px solid var(--vm-line-2); border-radius: 9px; }

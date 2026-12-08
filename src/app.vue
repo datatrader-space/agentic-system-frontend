@@ -48,7 +48,6 @@
         :current-user="currentUser"
         :theme="theme"
         @logout="handleLogout"
-        @connect-github="connectGitHub"
         @toggle-theme="handleToggleTheme"
       />
 
@@ -261,31 +260,6 @@ const loadCurrentUser = async () => {
 
 // Load user data on mount
 onMounted(async () => {
-  // Check for GitHub OAuth callback
-  const urlParams = new URLSearchParams(window.location.search)
-
-  if (urlParams.get('github_connected')) {
-    const username = urlParams.get('username')
-    addNotification(`GitHub connected successfully as ${username}!`, 'success')
-
-    // Clean up URL
-    window.history.replaceState({}, '', window.location.pathname)
-
-    // Reload user data to update GitHub status
-    await loadCurrentUser()
-  } else if (urlParams.get('github_error')) {
-    const error = urlParams.get('github_error')
-    const errorMessages = {
-      'no_code': 'GitHub authorization was cancelled',
-      'no_token': 'Failed to get GitHub access token',
-      'exchange_failed': 'Failed to connect to GitHub'
-    }
-    addNotification(errorMessages[error] || 'GitHub connection failed', 'error')
-
-    // Clean up URL
-    window.history.replaceState({}, '', window.location.pathname)
-  }
-
   // Load the current user. A signed-in page's guard has just confirmed the session. On a public page ask
   // /auth/check first: it answers a signed-out visitor with a 200 (/auth/me answered 403, an error in the console
   // on every visit), and the guard has often fetched it already (cached 60 s).
@@ -355,28 +329,6 @@ const handleLogout = async () => {
     // Still redirect and reload
     window.location.href = '/login'
   }
-}
-
-// Connect GitHub
-const connectGitHub = () => {
-  // The backend starts the flow. It makes the OAuth `state`, keeps it in the session and checks it on
-  // the callback. This page used to build GitHub's URL itself with a state nobody stored, so the
-  // callback could not tell a flow this browser started from one somebody else did.
-  api.githubConfig()
-    .then((response) => {
-      if (response.data?.configured === false) {
-        addNotification(response.data.error || 'GitHub OAuth is not configured.', 'error')
-        return
-      }
-      window.location.href = '/api/auth/github/login'
-    })
-    .catch((error) => {
-      console.error('Failed to load GitHub OAuth config:', error)
-      addNotification(
-        error.response?.data?.error || 'GitHub OAuth is not configured.',
-        'error'
-      )
-    })
 }
 
 // Notification system

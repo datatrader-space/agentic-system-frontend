@@ -42,10 +42,6 @@
         <label>Email</label>
         <input :value="currentUser?.email || '—'" readonly />
       </div>
-      <div class="field">
-        <label>Plan</label>
-        <input :value="currentUser?.github_username ? 'Pro Plan' : 'Free Plan'" readonly />
-      </div>
     </div>
 
     <div class="card">
