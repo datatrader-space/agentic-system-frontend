@@ -128,8 +128,10 @@ describe('WfAgentBar is the main chat', () => {
     const chat = store.current
     expect(chat.reset).toHaveBeenCalled()
     expect(chat.repoId).toBe(0)
-    expect(chat.workflowContext).toEqual({ graph_id: GRAPH })
-    expect(typeof chat.workflowContext.graph_id).toBe('string')
+    // ADM-1522: a function read at send time; with no unsaved changes, no selection and no run it is the workflow alone.
+    expect(typeof chat.workflowContext).toBe('function')
+    expect(chat.workflowContext()).toEqual({ graph_id: GRAPH })
+    expect(typeof chat.workflowContext().graph_id).toBe('string')
     expect(typeof chat.surfaceHandler).toBe('function')
     expect(chat.setAgent).toHaveBeenCalledWith(SUPER_AGENT)
   })

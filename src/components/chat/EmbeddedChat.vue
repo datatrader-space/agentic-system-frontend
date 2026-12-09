@@ -117,7 +117,8 @@ const props = defineProps({
   // The conversation to open (one this page remembered or made itself); none starts a new one with the first message.
   conversationId: { type: [String, Number], default: null },
   // The page's context on every message: a workflow ({ graph_id }) and/or the page's own text ({ label, text }).
-  workflowContext: { type: Object, default: null },
+  // An object, or a function read at send time (ADM-1522: the Workflow Builder's live canvas).
+  workflowContext: { type: [Object, Function], default: null },
   pageContext: { type: Object, default: null },
   // The page's own frames (returning true takes the frame from the chat), e.g. the builder's `workflow_proposal`.
   surfaceHandler: { type: Function, default: null },

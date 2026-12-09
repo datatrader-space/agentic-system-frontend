@@ -187,7 +187,7 @@
 
       <WfAgentBar
         v-if="doc.meta.id != null && can.edit" ref="agentBar" v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal"
-        :graph-id="doc.meta.id" :explain="explainState" @ideas="openIdeas" @explain-retry="explain"
+        :graph-id="doc.meta.id" :builder-state="builderStateForAi" :explain="explainState" @ideas="openIdeas" @explain-retry="explain"
         @open-run="openRunInConsole"
       />
     </div>
@@ -539,6 +539,13 @@ async function openRunInConsole(runId) {
   else consoleOpen.value = true
   await nextTick()
   consoleEl.value?.showTab('timeline')
+}
+
+// What the AI builder is told is open (ADM-1522), read when a message is sent: the one selected step, and the run the
+// console shows.
+function builderStateForAi() {
+  const ids = canvas.value?.selectedIds?.().nodeIds || []
+  return { selectedNode: ids.length === 1 ? ids[0] : null, consoleRun: run.shownRun.value?.id ?? null }
 }
 
 // ── editing through the history ──

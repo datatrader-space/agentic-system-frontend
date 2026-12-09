@@ -1781,7 +1781,6 @@ export default {
   deleteWorkspaceFile: (agentId, path) => api.post(`/agents/${agentId}/workspace/delete/`, { path }),
   bulkDeleteWorkspaceFiles: (agentId, paths) => api.post(`/agents/${agentId}/workspace/bulk-delete/`, { paths }),
   downloadWorkspaceFile: (agentId, path) => api.post(`/agents/${agentId}/workspace/download/`, { path }, { responseType: 'blob' }),
-  previewAgentPrompt: (agentId) => api.get(`/agents/${agentId}/preview-prompt/`),
 
   // ── Content artifacts (files this chat produced or received; the chat header's Artifacts panel) ──
   // Server-side scope is always the caller's OWN + explicitly-granted artifacts; conversationId only

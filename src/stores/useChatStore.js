@@ -211,6 +211,16 @@ export function normalizeContextUsage(raw) {
   }
 }
 
+// The Workflow Builder panel's context (ADM-1522): an object, or a function read when a message is SENT, so the
+// canvas as it is at that moment (unsaved changes included), the selected step and the run in the console go with it,
+// and nothing is serialised while the person edits.
+export function resolveWorkflowContext(ctx) {
+  if (typeof ctx === 'function') {
+    try { return ctx() || undefined } catch { return undefined }
+  }
+  return ctx || undefined
+}
+
 export const useChatStore = defineStore('chat', {
   state: () => ({
     messages: [],
@@ -1188,7 +1198,7 @@ export const useChatStore = defineStore('chat', {
           imageRequest: opts.imageRequest || undefined,
           studioMode: this.studioMode || undefined,
           studioContext: this.studioContext || undefined,
-          workflowContext: this.workflowContext || undefined,
+          workflowContext: resolveWorkflowContext(this.workflowContext),
           researchMode: this.researchMode || undefined,
           researchDepth: this.researchMode ? this.researchDepth : undefined,
           reasoningEffort: this.reasoningEffort || undefined,
@@ -1273,7 +1283,7 @@ export const useChatStore = defineStore('chat', {
         imageRequest: opts.imageRequest || undefined,
         studioMode: this.studioMode || undefined,
         studioContext: this.studioContext || undefined,
-        workflowContext: this.workflowContext || undefined,
+        workflowContext: resolveWorkflowContext(this.workflowContext),
         researchMode: this.researchMode || undefined,
         researchDepth: this.researchMode ? this.researchDepth : undefined,
         reasoningEffort: this.reasoningEffort || undefined,

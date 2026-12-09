@@ -198,6 +198,8 @@ const props = defineProps({
   history: { type: Object, required: true },
   proposal: { type: Object, required: true },
   graphId: { type: [Number, String], required: true },
+  // () => ({ selectedNode, consoleRun }): the step selected on the canvas and the run open in the console (ADM-1522).
+  builderState: { type: Function, default: null },
   // Explain's answer, from the page: { status: 'idle' | 'loading' | 'done' | 'error', text, error }.
   explain: { type: Object, default: null },
 })
@@ -209,7 +211,20 @@ const panelId = `wfab-panel-${uid}`
 const rootEl = ref(null)
 const chatRef = ref(null)
 const announcement = ref('')
-const workflowContext = computed(() => ({ graph_id: String(props.graphId) }))
+// What is open in the builder, read when a message is SENT (ADM-1522): the workflow, the canvas when it has unsaved
+// changes (else the server reads the saved draft), the selected step and the run open in the console. The server
+// checks the person may open the workflow before any of it is used.
+function liveContext() {
+  const ctx = { graph_id: String(props.graphId) }
+  if (props.doc?.dirty?.value) {
+    try { ctx.canvas = props.doc.currentGraph() } catch { /* a step with invalid input: the step shows it; the saved draft is read */ }
+  }
+  const extra = (typeof props.builderState === 'function' ? props.builderState() : null) || {}
+  if (extra.selectedNode) ctx.selected_node = String(extra.selectedNode)
+  if (extra.consoleRun) ctx.console_run = String(extra.consoleRun)
+  return ctx
+}
+const workflowContext = computed(() => (props.graphId == null ? null : liveContext))
 
 // ── the panel's width: dragged or keyed on its right edge, kept in this browser ──
 const WIDTH_KEY = 'aadml.workflow.builderPanelWidth'
