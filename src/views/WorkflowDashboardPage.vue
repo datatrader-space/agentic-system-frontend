@@ -285,10 +285,6 @@ function barPct(v, max) {
 .wd-link { padding: 0; border: 0; background: none; color: var(--vm-link); font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
 .wd-empty { margin: 0; font-size: 13px; color: var(--vm-ink-faint); }
 
-  position: absolute; top: 0; transform: translateX(-50%); display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--vm-line-2);
-  border-radius: 6px; background: var(--vm-surface); box-shadow: 0 4px 14px rgba(15, 23, 42, .14); font-size: 12px; color: var(--vm-ink-soft);
-  pointer-events: none; white-space: nowrap; z-index: 10;
-}
 
 /* bar lists: label, bar with its value, extra */
 .wd-bars { width: 100%; border-collapse: collapse; table-layout: fixed; }

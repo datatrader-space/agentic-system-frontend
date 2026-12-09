@@ -77,8 +77,9 @@ describe('a frame workflow', () => {
     // keypoints, the five drawings, Blur, Object removed and Left behind (Record clip is an event workflow's).
     // ADM-1448 Phase 3 adds Custom code (frame). ADM-1490 adds 5: Action recognition, Speed and direction, Heatmap and
     // paths, Steady detections, Aggregate over time.
-    // ADM-1491..1493 add 29 more (Phases 2 to 4 of CAMERA_WORKFLOW_STEPS_PLAN.md).
-    expect(labels).toHaveLength(72)
+    // ADM-1491..1493 add 29 more (Phases 2 to 4 of CAMERA_WORKFLOW_STEPS_PLAN.md). ADM-843 adds Find objects like this
+    // (vision.find_like), which runs on a frame: the registry fixture regenerated for ADM-1520 carries it.
+    expect(labels).toHaveLength(73)
     expect(labels).toEqual(expect.arrayContaining(['Action recognition', 'Speed and direction', 'Heatmap and paths', 'Steady detections', 'Aggregate over time']))
     expect(labels).toEqual(expect.arrayContaining(['Custom code (frame)', 'Classify', 'Ask a vision model', 'Sounds heard', 'Blur', 'Object removed', 'Left behind']))
     expect(labels).not.toContain('Record clip')

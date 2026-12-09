@@ -51,7 +51,7 @@ describe('nodeBadge', () => {
   })
   it('the title is the label, else the type name', () => {
     expect(nodeTitle('agent.run', { label: 'Summarise' })).toBe('Summarise')
-    expect(nodeTitle('agent.run', {})).toBe('Run agent')
+    expect(nodeTitle('agent.run', {})).toBe('AI Agent')   // the registry's label (ADM-1471)
   })
 })
 
