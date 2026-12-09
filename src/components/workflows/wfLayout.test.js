@@ -96,7 +96,7 @@ describe('tidyOps: an AI Agent\'s attached nodes (ADM-1471)', () => {
     expect(pos.model.y).toBe(pos.tool.y)
     expect(pos.model.y).toBeGreaterThan(pos.agent.y + 64)
     expect(pos.model.x).toBeLessThan(pos.tool.x)
-    expect(Math.abs((pos.model.x + pos.tool.x + 176) / 2 - (pos.agent.x + 100))).toBeLessThanOrEqual(GRID)
+    expect(Math.abs((pos.model.x + pos.tool.x + 68) / 2 - (pos.agent.x + 115))).toBeLessThanOrEqual(GRID)
     expect(pos.loose).toEqual({ x: 777, y: 777 })
     expect(ops.some((o) => o.id === 'loose')).toBe(false)
   })

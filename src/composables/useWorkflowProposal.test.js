@@ -6,7 +6,7 @@ import { applyWorkflowOps } from './useWorkflowDoc'
 import { useWorkflowHistory } from './useWorkflowHistory'
 import { useWorkflowProposal, REDACTED } from './useWorkflowProposal'
 import { tidyOps } from '@/components/workflows/wfLayout'
-import { ATTACHED_HEIGHT, ATTACHED_WIDTH, isAttachedType } from '@/components/workflows/aiAttach'
+import { ATTACHED_HEIGHT, ATTACHED_WIDTH, isAttachedType, ATTACHED_GAP } from '@/components/workflows/aiAttach'
 
 const clone = (v) => JSON.parse(JSON.stringify(v))
 
@@ -193,7 +193,7 @@ describe('useWorkflowProposal', () => {
       const model = { id: 'model', type: 'ai.model', position: { x: 312, y: 336 }, data: {} }
       const { proposal } = setup({ state: { nodes: [agentNode, model], edges: [{ id: 'pm', source: 'model', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_model' }] } })
       await proposal.receive(frame([add('tool', 'ai.tool', { x: -800, y: -800 }, { tool: 'X' }), plug('tool', 'agent', 'ai_tool')]))
-      expect(proposal.ghostNodes.value[0].position).toEqual({ x: 312 + ATTACHED_WIDTH + 16, y: 336 })
+      expect(proposal.ghostNodes.value[0].position).toEqual({ x: 312 + ATTACHED_WIDTH + ATTACHED_GAP, y: 336 })
     })
   })
 

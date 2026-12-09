@@ -179,8 +179,16 @@ function itemsOf(output) {
   if (Array.isArray(output?.result)) return output.result.length
   return null
 }
+// What the pointer is over (a step or a wire): its wires are lit and every other wire dimmed, so a path is easy to
+// follow in a big workflow (owner 2026-12-09).
+const hoverTarget = ref(null)
+function hover(kind, id, leaving = null) {
+  if (id) hoverTarget.value = { kind, id }
+  else if (!leaving || (hoverTarget.value?.kind === kind && hoverTarget.value?.id === leaving)) hoverTarget.value = null
+}
 const edgeViews = computed(() => {
   const out = {}
+  const h = hoverTarget.value
   for (const e of [...docEdges.value, ...ghostEdges.value]) {
     const ghost = ghostEdgeIds.value.has(e.id)
     const src = states.value[e.source]
@@ -188,6 +196,8 @@ const edgeViews = computed(() => {
     out[e.id] = {
       ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target), attach: isAttachEdge(e),
       kind: edgeKind(e), run: ghost ? 'idle' : edgeRun(states.value, e, isAttachEdge(e)),
+      lit: !!h && (h.kind === 'edge' ? h.id === e.id : e.source === h.id || e.target === h.id),
+      dim: !!h && !(h.kind === 'edge' ? h.id === e.id : e.source === h.id || e.target === h.id),
       // A retry connection (ADM-1520): back to an earlier step, with what is wrong with it ('' when nothing).
       retry: isRetryEdge(e) ? { problem: ghost ? '' : retryEdgeProblem(e, { nodes: docNodes.value, edges: docEdges.value }) } : null,
       items: ran ? itemsOf(src.output) : null,
@@ -261,6 +271,7 @@ watch([flowNodes, flowEdges], ([nextNodes, nextEdges]) => {
 const ai = aiCanvasContext({ nodes: () => docNodes.value, edges: () => docEdges.value, readOnly: () => props.readOnly, history: props.history, emit })
 provide(WF_CANVAS, {
   nodeView: (id) => nodeViews.value[id] || EMPTY_VIEW,
+  hover,
   edgeView: (id) => edgeViews.value[id] || { ghost: false, readOnly: true, ran: false, items: null, mark: null, hunk: null, kind: 'standard', run: 'idle' },
   singleSelected: (id) => {
     const sel = nodes.value.filter((n) => n.selected)

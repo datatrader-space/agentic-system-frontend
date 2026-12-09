@@ -89,11 +89,11 @@ export function resolveShortcut(e, ctx = {}) {
  * The nearest node in direction `dir` from `fromId`, by the centres of the cards, or null. A node counts as being in
  * a direction when it lies inside the 90° cone that faces it; the nearest one wins.
  */
-export function neighbourId(fromId, dir, nodes, sizeOf = () => ({ width: 200, height: 64 })) {
+export function neighbourId(fromId, dir, nodes, sizeOf = () => ({ width: 84, height: 84 })) {
   const from = nodes.find((n) => n.id === fromId)
   if (!from) return null
   const centre = (n) => {
-    const s = sizeOf(n) || { width: 200, height: 64 }
+    const s = sizeOf(n) || { width: 84, height: 84 }
     return { x: n.position.x + s.width / 2, y: n.position.y + s.height / 2 }
   }
   const c = centre(from)

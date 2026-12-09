@@ -44,11 +44,14 @@ const PORT_OF_TYPE = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.typ
 const PORT_BY_ID = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.id, p])))
 
 /** The size of an attached card on the canvas (WfAttachedNode.vue draws it at this size). */
-export const ATTACHED_WIDTH = 176
-export const ATTACHED_HEIGHT = 48
-const ROW_GAP = 16
+// A 68 px circle with its title below it (owner 2026-12-09); the row keeps room for the title (ATTACHED_SLOT wide).
+export const ATTACHED_WIDTH = 68
+export const ATTACHED_HEIGHT = 68
+const ATTACHED_LABEL_ROOM = 40
+export const ATTACHED_GAP = 52
+const ROW_GAP = ATTACHED_GAP
 // How far below the agent card's bottom the attached row starts: room for the port labels and their + buttons.
-const ROW_DROP = 72
+const ROW_DROP = 96
 
 /** Whether a node type is an attached node (never a step of its own). */
 export function isAttachedType(type) { return Object.prototype.hasOwnProperty.call(PORT_OF_TYPE, type) }
@@ -135,10 +138,13 @@ export function attachEdge(nodeId, agentId, portId, edges) {
 /** Where a new attached node goes: in the row under its agent, after the nodes already there. */
 export function attachPosition(agent, portId, nodes, edges) {
   const att = attachmentsOf(agent.id, nodes, edges)
-  const slot = AI_PORTS.reduce((n, p) => n + (att[p.id] || []).length, 0)
-  const x = (agent.position?.x || 0) - 88 + slot * (ATTACHED_WIDTH + ROW_GAP)
-  const y = (agent.position?.y || 0) + 64 + ROW_DROP
-  return { x: Math.round(x), y: Math.round(y) }
+  const there = AI_PORTS.flatMap((p) => att[p.id] || []).filter((n) => n.position)
+  if (there.length) {
+    // After the last one already in the row, on the row's own line.
+    const last = there.reduce((a, b) => (b.position.x > a.position.x ? b : a))
+    return { x: Math.round(last.position.x + ATTACHED_WIDTH + ROW_GAP), y: Math.round(last.position.y) }
+  }
+  return { x: Math.round(agent.position?.x || 0), y: Math.round((agent.position?.y || 0) + 84 + ROW_DROP) }
 }
 
 /** The default data of a new Model or Memory node (the registry's defaults first, then these). */
@@ -415,7 +421,7 @@ export function attachedPlaces(nodes, edges, placed, sizes) {
     const size = (id) => sizes?.[id] || { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT }
     const width = row.reduce((w, n) => w + size(n.id).width, 0) + ROW_GAP * (row.length - 1)
     const a = placed[agent.id]
-    const as = sizes?.[agent.id] || { width: 200, height: 64 }
+    const as = sizes?.[agent.id] || { width: 230, height: 84 }
     let x = a.x + as.width / 2 - width / 2
     const y = a.y + as.height + ROW_DROP
     for (const n of row) {
@@ -434,6 +440,6 @@ export function attachedRoom(agentId, nodes, edges, sizes) {
   const size = (id) => sizes?.[id] || { width: ATTACHED_WIDTH, height: ATTACHED_HEIGHT }
   return {
     width: row.reduce((w, n) => w + size(n.id).width, 0) + ROW_GAP * (row.length - 1),
-    height: ROW_DROP + Math.max(...row.map((n) => size(n.id).height)),
+    height: ROW_DROP + Math.max(...row.map((n) => size(n.id).height)) + ATTACHED_LABEL_ROOM,
   }
 }

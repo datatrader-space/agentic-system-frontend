@@ -2,7 +2,7 @@
    colours are the builder's own (workflow-builder.css), the agent category's violet for the ports and the lines. */
 
 /* ── the three ports under an AI Agent card (WfAiPorts.vue) ── */
-.wfb-root .wf-h.wf-h--ai{width:10px;height:10px;min-width:10px;min-height:10px;border-radius:2px;border-color:var(--wf-cat-agent);background:var(--wf-surface);transform:translate(-50%,50%) rotate(45deg)}
+.wfb-root .wf-h.wf-h--ai{width:9px;height:9px;min-width:9px;min-height:9px;border-radius:2px;border-color:var(--wf-cat-agent);background:var(--wf-surface);transform:translate(-50%,50%) rotate(45deg)}
 .wfb-root .wf-h.wf-h--ai:hover,.wfb-root .wf-h.wf-h--ai.connecting{border-color:var(--wf-accent);background:var(--wf-accent)}
 .wf-ai-port-label{position:absolute;bottom:-24px;z-index:1;transform:translateX(-50%);padding:0 4px;border-radius:4px;background:var(--wf-canvas);color:var(--wf-ink-soft);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;pointer-events:none}
 .wf-plus.wf-plus--ai{top:auto;right:auto;bottom:-62px;transform:translateX(-50%)}
@@ -14,19 +14,20 @@
 .wf-node.has-ai-ports .wf-plus--error{left:88%}
 
 /* ── an attached card (WfAttachedNode.vue): a pill, smaller than a step ── */
-.wf-att{position:relative;display:flex;align-items:center;gap:8px;width:176px;height:48px;padding:0 14px 0 6px;border:1px solid var(--wf-line-2);border-radius:24px;background:var(--wf-surface);color:var(--wf-ink);box-shadow:0 1px 3px var(--wf-shadow-tint);transition:box-shadow .15s,border-color .15s}
+.wf-att{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:68px;height:68px;padding:0;border:1.5px solid var(--wf-line-2);border-radius:50%;background:var(--wf-surface);color:var(--wf-ink);box-shadow:0 1px 3px var(--wf-shadow-tint);transition:box-shadow .15s,border-color .15s}
 .wf-att:hover{border-color:var(--wf-edge)}
 .wf-att.is-selected{border-color:var(--wf-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--wf-accent) 22%,transparent)}
 .wf-att.is-invalid{border:2px dashed var(--wf-danger-ink)}
 .wf-att.is-ghost{border:2px dashed var(--wf-success-ink);background:color-mix(in srgb,var(--wf-success-soft) 60%,var(--wf-surface))}
-.wf-att__tile{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;background:var(--wf-node-cat-soft);color:var(--wf-node-cat)}
-.wf-att__tile svg{width:16px;height:16px}
-.wf-att__body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.wf-att__title{overflow:hidden;font-size:12px;font-weight:600;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
-.wf-att__badge{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;font-size:11px;line-height:1.3;color:var(--wf-muted);text-overflow:ellipsis;white-space:nowrap}
+.wf-att__tile{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;border-radius:50%;background:transparent;color:var(--wf-node-cat)}
+.wf-att__tile svg{width:28px;height:28px}
+/* A Model, Memory or Tool (owner 2026-12-09): a 68 px circle, its diamond on top, its title and badge BELOW it. */
+.wf-att__body{position:absolute;top:calc(100% + 6px);left:50%;display:flex;flex-direction:column;align-items:center;gap:2px;width:120px;text-align:center;transform:translateX(-50%);pointer-events:none}
+.wf-att__title{max-width:120px;overflow:hidden;font-size:12px;font-weight:600;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+.wf-att__badge{display:flex;align-items:center;justify-content:center;gap:4px;max-width:120px;overflow:hidden;font-size:11px;line-height:1.3;color:var(--wf-muted);text-overflow:ellipsis;white-space:nowrap}
 .wf-att__badge.is-setup{color:var(--wf-warn-ink);font-weight:550}
 .wf-att__badge svg{width:12px;height:12px;flex-shrink:0}
-.wf-att__problem{position:absolute;top:-9px;right:-6px;display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--wf-line-2);border-radius:50%;background:var(--wf-surface);color:var(--wf-status-failed)}
+.wf-att__problem{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--wf-line-2);border-radius:50%;background:var(--wf-surface);color:var(--wf-status-failed)}
 .wf-att__problem svg{width:14px;height:14px}
 .wfb-root .wf-h.wf-h--attach{border-color:var(--wf-cat-agent);border-radius:2px;transform:translate(-50%,-50%) rotate(45deg)}
 

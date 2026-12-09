@@ -73,7 +73,7 @@
 <script setup>
 import { computed, inject, ref, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath } from '@xyflow/vue'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath } from '@xyflow/vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { isBackwards, loopPath } from './wfLayout'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
@@ -104,8 +104,17 @@ const path = computed(() => {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty } = props
   // An AI Agent's attachment (ADM-1471) runs up from the attached card to the agent's port: never a loop.
   if (view.value.retry || (!view.value.attach && isBackwards(sx, tx))) return loopPath(sx, sy, tx, ty)
+  // A long jump, or one to another row (an error or fallback branch), goes as a rounded step path along the gaps
+  // between the rows instead of a curve straight across the cards between (owner 2026-12-09).
+  if (!view.value.attach && (Math.abs(tx - sx) > LONG_JUMP || Math.abs(ty - sy) > OTHER_ROW)) {
+    return getSmoothStepPath({ sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition: props.sourcePosition,
+      targetPosition: props.targetPosition, borderRadius: 16, offset: 24 })
+  }
   return getBezierPath({ sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition: props.sourcePosition, targetPosition: props.targetPosition })
 })
+
+const LONG_JUMP = 350
+const OTHER_ROW = 120
 
 const edgeClass = computed(() => ({
   'wf-edge': true,
@@ -118,6 +127,9 @@ const edgeClass = computed(() => ({
   // The wire's colour by its kind, and its part in the run shown (WfCanvas edgeViews).
   [`kind-${view.value.kind || 'standard'}`]: true,
   [`run-${view.value.run || 'idle'}`]: true,
+  // Hovering a step or a wire lights its wires and dims the others (WfCanvas edgeViews).
+  'is-lit': !!view.value.lit,
+  'is-dim': !!view.value.dim,
 }))
 const flowing = computed(() => view.value.run === 'running' && !view.value.ghost)
 
@@ -125,8 +137,8 @@ const hovered = ref(false)
 let timer = null
 function setHover(on) {
   clearTimeout(timer)
-  if (on) hovered.value = true
-  else timer = setTimeout(() => { hovered.value = false }, 200)
+  if (on) { hovered.value = true; ctx.hover?.('edge', props.id) }
+  else timer = setTimeout(() => { hovered.value = false; ctx.hover?.('edge', null, props.id) }, 200)
 }
 onBeforeUnmount(() => clearTimeout(timer))
 // A proposed connection shows only its +/-/~ sign until it is hovered, focused or selected: with its Accept and Reject

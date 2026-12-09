@@ -134,10 +134,30 @@ export function nodeTitle(type, data) {
   return (data && data.label) || presetOf(type, data)?.label || wfDef(type)?.label || type
 }
 
-/** The card's icon: a built-in agent step's own or a resource Tool node's (ADM-1471), else its type's. */
+// The apps' own coloured logos (owner 2026-12-09): a Tool step, an AI Agent's Tool and an app trigger show the logo of
+// the app they use, read from the tool's name prefix (JIRA_ADDISSUECOMMENT) or the trigger's provider.
+const BRAND_ICONS = {
+  jira: 'logos:jira', github: 'logos:github-icon', slack: 'logos:slack-icon', gmail: 'logos:google-gmail',
+  google: 'logos:google-icon', googledrive: 'logos:google-drive', 
+  notion: 'logos:notion-icon', airtable: 'logos:airtable', hubspot: 'logos:hubspot', stripe: 'logos:stripe',
+  twilio: 'logos:twilio-icon', telegram: 'logos:telegram', discord: 'logos:discord-icon', shopify: 'logos:shopify',
+  openai: 'logos:openai-icon', anthropic: 'logos:anthropic-icon', claude: 'logos:claude-icon', gemini: 'logos:google-gemini',
+  supabase: 'logos:supabase-icon', vercel: 'logos:vercel-icon', sentry: 'logos:sentry-icon', linear: 'logos:linear-icon',
+  trello: 'logos:trello', asana: 'logos:asana-icon', salesforce: 'logos:salesforce', dropbox: 'logos:dropbox',
+  zoom: 'logos:zoom-icon', whatsapp: 'logos:whatsapp-icon', aws: 'logos:aws',
+}
+/** The coloured logo of the app a step uses, or ''. */
+export function brandIcon(type, data) {
+  const d = data || {}
+  const tool = String(d.tool || d.tool_name || '').toLowerCase()
+  const key = type === 'trigger.connector' ? String(d.provider || '').toLowerCase() : tool.split('_')[0]
+  return BRAND_ICONS[key] || ''
+}
+
+/** The card's icon: a built-in agent step's own, a resource Tool node's (ADM-1471), the app's logo, else its type's. */
 export function nodeIcon(type, data) {
   const preset = presetOf(type, data)
-  return (preset && PRESET_ICONS[preset.id]) || attachedIcon(type, data) || wfIcon(type)
+  return (preset && PRESET_ICONS[preset.id]) || attachedIcon(type, data) || brandIcon(type, data) || wfIcon(type)
 }
 
 // The keys of password fields (bot tokens): never written to the system clipboard.

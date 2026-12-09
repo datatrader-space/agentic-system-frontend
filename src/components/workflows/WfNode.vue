@@ -1,5 +1,8 @@
 <!--
-  One workflow step on the canvas (plan §3.2): a 200×64 card with its category tile, a title and ONE badge line.
+  One workflow step on the canvas (plan §3.2). n8n-style shapes (owner 2026-12-09): a step is an 84 px square with
+  its icon inside and its title and ONE badge line BELOW it (`shape-box`; a trigger's left side is round, with a bolt
+  before it); an AI Agent is a 230 x 84 card with its title inside and its Model, Memory and Tool ports along the bottom
+  (`shape-agent`). A step's failure output is on its right side, under its other outputs, so it never meets the title.
   Every setting lives in the node window (WfNodeModal); the card shows no fields.
 
   The run state, the validation problem and the agent's proposal marks come from the canvas context (WF_CANVAS), never
@@ -9,7 +12,7 @@
 <template>
   <div
     class="wf-node"
-    :class="[`is-${view.state}`, { 'is-selected': selected, 'is-ghost': view.ghost, 'is-trigger': isTrigger, 'is-off': off, 'has-ai-ports': aiPorts, [`mark-${view.mark}`]: !!view.mark }]"
+    :class="[`is-${view.state}`, aiPorts ? 'shape-agent' : 'shape-box', { 'is-selected': selected, 'is-ghost': view.ghost, 'is-trigger': isTrigger, 'is-off': off, 'has-ai-ports': aiPorts, 'has-error-out': hasErrorOutput, [`mark-${view.mark}`]: !!view.mark }]"
     :style="cardStyle"
     @mouseenter="setHover(true)"
     @mouseleave="setHover(false)"
@@ -18,6 +21,7 @@
   >
     <Handle v-if="!isTrigger" type="target" :position="Position.Left" class="wf-h wf-h--in" :is-connectable="!view.ghost" />
 
+    <span v-if="isTrigger" class="wf-node__bolt" aria-hidden="true"><Icon icon="lucide:zap" /></span>
     <span class="wf-node__tile" aria-hidden="true"><Icon :icon="icon" /></span>
     <span class="wf-node__body">
       <span class="wf-node__title" :title="title">{{ title }}</span>
@@ -56,19 +60,19 @@
       </template>
     </template>
     <template v-else>
-      <Handle type="source" :position="Position.Right" class="wf-h wf-h--out" :is-connectable="!view.ghost" />
+      <Handle type="source" :position="Position.Right" class="wf-h wf-h--out" :style="mainOutStyle" :is-connectable="!view.ghost" />
       <button
         v-if="canAdd && !view.connected.has('')"
-        type="button" class="wf-plus nodrag nopan" :aria-label="`Add a step after ${title}`" title="Add the next step"
+        type="button" class="wf-plus nodrag nopan" :style="mainOutStyle" :aria-label="`Add a step after ${title}`" title="Add the next step"
         @click.stop="ctx.pick({ mode: 'from', source: { nodeId: id, handle: null } })"
       ><Icon icon="lucide:plus" aria-hidden="true" /></button>
     </template>
     <template v-if="hasErrorOutput">
-      <Handle id="error" type="source" :position="Position.Bottom" class="wf-h wf-h--error" :is-connectable="!view.ghost" />
-      <span class="wf-h-label wf-h-label--error" aria-hidden="true">on error</span>
+      <Handle id="error" type="source" :position="aiPorts ? Position.Bottom : Position.Right" class="wf-h wf-h--error" :style="errorStyle" :is-connectable="!view.ghost" />
+      <span class="wf-h-label wf-h-label--error" :style="errorStyle" aria-hidden="true">on error</span>
       <button
         v-if="canAdd && !view.connected.has('error')"
-        type="button" class="wf-plus wf-plus--error nodrag nopan" :aria-label="`Add a step that runs when ${title} fails`"
+        type="button" class="wf-plus wf-plus--error nodrag nopan" :style="errorStyle" :aria-label="`Add a step that runs when ${title} fails`"
         title="Add a step for failures" @click.stop="ctx.pick({ mode: 'from', source: { nodeId: id, handle: 'error' } })"
       ><Icon icon="lucide:plus" aria-hidden="true" /></button>
     </template>
@@ -146,15 +150,19 @@ watch(chosenModel, (m) => { if (m) loadToolInputs(props.data.tool) }, { immediat
 const modelLabel = (tool, model) => choiceLabel(toolInputsState(tool).items, 'model', model)
 const badge = computed(() => nodeBadge(props.type, props.data, { modelLabel }))
 const isTrigger = computed(() => props.type.startsWith('trigger.'))
+// A box step's failure output takes the last slot on its right side (the title is below the box); an AI Agent's stays
+// on its bottom edge, right of its ports.
+const errorOnRight = computed(() => hasErrorOutput.value && !aiPorts.value)
 const branchHandles = computed(() => {
   const hs = wfOutputHandles(props.type, props.data)
   const router = props.type === ROUTER_TYPE
+  const slots = hs.length + (errorOnRight.value ? 1 : 0)
   return hs.map((h, i) => {
     // A route's own id ("route_2") is not a class the stylesheet knows: routes share one look; fallback has its own.
     const look = NAMED.has(h.id) ? h.id : 'route'
     return {
       ...h,
-      top: hs.length === 2 && !router ? BRANCH_TOPS[i] : `${Math.round(((i + 1) * 100) / (hs.length + 1))}%`,
+      top: hs.length === 2 && !router && !errorOnRight.value ? BRANCH_TOPS[i] : `${Math.round(((i + 1) * 100) / (slots + 1))}%`,
       cls: `wf-h--${look}`, labelCls: [`wf-h-label--${look}`, { 'is-route': router }], plusCls: [`wf-plus--${look}`, { 'is-route': router }],
       // A Router's connection carries its route's words (WfEdge), so the card shows a route's label only while it is
       // free; a condition's or Exists step's connection carries none, so its label always stays on the card.
@@ -164,10 +172,17 @@ const branchHandles = computed(() => {
 })
 const cardStyle = computed(() => {
   const style = { '--wf-node-cat': `var(${category.value.token})`, '--wf-node-cat-soft': `var(${category.value.token}-soft)` }
-  const n = branchHandles.value.length
+  const n = branchHandles.value.length + (errorOnRight.value && branchHandles.value.length ? 1 : 0)
   const pitch = props.type === ROUTER_TYPE ? ROUTE_PITCH : BRANCH_PITCH
-  if (n > 2 || (props.type === ROUTER_TYPE && n > 1)) style.height = `${Math.max(64, n * pitch + 8)}px`
+  if (n > 2 || (props.type === ROUTER_TYPE && n > 1)) style.height = `${Math.max(84, n * pitch + 8)}px`
   return style
+})
+// The one output and the failure output share the right side: the output above, the failure output below.
+const mainOutStyle = computed(() => (errorOnRight.value ? { top: '36%' } : {}))
+const errorStyle = computed(() => {
+  if (!errorOnRight.value) return {}
+  const n = branchHandles.value.length
+  return { top: n ? `${Math.round((n + 1) * 100 / (n + 2))}%` : '74%' }
 })
 // How many times the step ran in the shown run, once per item of an Iterator (node_runs `iterations`, plan §9.1).
 const iterations = computed(() => (Number.isInteger(view.value.iterations) && view.value.iterations > 1 ? view.value.iterations : 0))
@@ -188,8 +203,8 @@ const hovered = ref(false)
 let hideTimer = null
 function setHover(on) {
   clearTimeout(hideTimer)
-  if (on) hovered.value = true
-  else hideTimer = setTimeout(() => { hovered.value = false }, 160)
+  if (on) { hovered.value = true; ctx.hover?.('node', props.id) }
+  else hideTimer = setTimeout(() => { hovered.value = false; ctx.hover?.('node', null, props.id) }, 160)
 }
 onBeforeUnmount(() => clearTimeout(hideTimer))
 const toolbarVisible = computed(() => hovered.value || (props.selected && ctx.singleSelected(props.id)))

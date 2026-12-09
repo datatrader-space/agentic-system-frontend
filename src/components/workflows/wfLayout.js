@@ -5,8 +5,19 @@ import dagre from '@dagrejs/dagre'
 import { attachedPlaces, attachedRoom, hasAiPorts, isAttachEdge, isAttachedType } from './aiAttach'
 
 export const GRID = 16
-export const NODE_WIDTH = 200
-export const NODE_HEIGHT = 64
+// The node shapes (owner 2026-12-09, n8n-style): a step is an 84 px square with its title and subtitle BELOW it, an AI
+// Agent a 230 x 84 card with its title inside, an attached Model/Memory/Tool a 68 px circle (aiAttach.js). The one
+// source of these sizes: WfNode / WfAttachedNode draw them, the layout, the keyboard and the proposal read them here.
+export const NODE_WIDTH = 84
+export const NODE_HEIGHT = 84
+export const AGENT_WIDTH = 230
+/** The room a step's title and subtitle take below its shape (WfNode `.wf-node__body`): kept free by the layout. */
+export const LABEL_WIDTH = 160
+export const LABEL_ROOM = 44
+/** A node's drawn size before the canvas has measured it. */
+export function defaultSize(type) {
+  return { width: hasAiPorts(type) ? AGENT_WIDTH : NODE_WIDTH, height: NODE_HEIGHT }
+}
 
 const snap = (v) => Math.round(v / GRID) * GRID
 
@@ -65,7 +76,8 @@ function layOut(ids, edges, sizes) {
   }))
   const main = ids.filter((id) => !errorOnly.has(id))
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 40, ranksep: 88, marginx: 0, marginy: 0 })
+  // n8n-style spacing (owner 2026-12-09): about 280 px between columns and 200+ px between parallel rows.
+  g.setGraph({ rankdir: 'LR', nodesep: 96, ranksep: 120, marginx: 0, marginy: 0 })
   g.setDefaultEdgeLabel(() => ({}))
   for (const id of main) g.setNode(id, { width: sizes[id].width, height: sizes[id].height })
   for (const e of own) {
@@ -89,7 +101,7 @@ function layOut(ids, edges, sizes) {
   }).sort((a, b) => a.x - b.x)
   for (const h of handlers) {
     const x = Math.max(h.x, nextFree)
-    laid[h.id] = { x, y: mainBottom + 72 }
+    laid[h.id] = { x, y: mainBottom + 96 }
     nextFree = x + sizes[h.id].width + 40
   }
   return {
@@ -107,7 +119,7 @@ function layOut(ids, edges, sizes) {
  */
 export function tidyOps(allNodes, allEdges, sizeOf = () => null, { notes = [] } = {}) {
   if (!allNodes.length) return []
-  const sizes = Object.fromEntries(allNodes.map((n) => [n.id, sizeOf(n) || { width: NODE_WIDTH, height: NODE_HEIGHT }]))
+  const sizes = Object.fromEntries(allNodes.map((n) => [n.id, sizeOf(n) || defaultSize(n.type)]))
   // An AI Agent's attached nodes (ADM-1471, aiAttach.js) are not steps of the flow: the steps are laid out with room
   // reserved under each agent, then its attached nodes go in a row under it. An unattached one stays where it is.
   const nodes = allNodes.filter((n) => !isAttachedType(n.type))
@@ -115,6 +127,12 @@ export function tidyOps(allNodes, allEdges, sizeOf = () => null, { notes = [] } 
   const edges = allEdges.filter((e) => !isAttachEdge(e) && e.type !== 'retry')
   if (!nodes.length) return []
   const boxes = { ...sizes }
+  // A step's title sits below its shape (WfNode): its box keeps the label's width free, and the label's height above
+  // as well as below, so every shape stays centred on its row (a step beside an AI Agent on one straight line).
+  for (const n of nodes) {
+    if (hasAiPorts(n.type) || n.type === 'note') continue
+    boxes[n.id] = { width: Math.max(sizes[n.id].width, LABEL_WIDTH), height: sizes[n.id].height + 2 * LABEL_ROOM }
+  }
   for (const n of nodes) {
     if (!hasAiPorts(n.type)) continue
     const room = attachedRoom(n.id, allNodes, allEdges, sizes)

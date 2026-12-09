@@ -57,7 +57,7 @@ export async function openView(flow, nodes, el) {
   if (zoom >= READABLE_ZOOM || !nodes.length) return
   const box = el?.getBoundingClientRect?.()
   if (!box?.width || !box?.height) return
-  const sizeOf = (n) => nodeSize(flow.getInternalNode(n.id)) || { width: 200, height: 64 }
+  const sizeOf = (n) => nodeSize(flow.getInternalNode(n.id)) || { width: 84, height: 128 }   // the shape and its title below
   const left = Math.min(...nodes.map((n) => n.position.x))
   const top = Math.min(...nodes.map((n) => n.position.y))
   const bottom = Math.max(...nodes.map((n) => n.position.y + sizeOf(n).height))

@@ -324,6 +324,37 @@
 .wf-h-label.is-route{max-width:104px;overflow:hidden;text-overflow:ellipsis}
 .wf-plus.is-route{right:-152px}
 .wf-plus.is-route::after{width:112px}
+/* ── n8n-style shapes (owner 2026-12-09; WfNode `shape-box` / `shape-agent`) ───────────────────────────────────────
+   A step: an 84 px square, its icon inside, its title and badge line centred BELOW it. A trigger: the same square with
+   a round left side and a bolt before it. An AI Agent: a 230 x 84 card, its title inside. Every colour a token. */
+.wf-node.shape-box{flex-direction:column;justify-content:center;width:84px;min-height:84px;height:84px;padding:0;border-width:1.5px;border-radius:16px}
+.wf-node.shape-box.is-trigger{border-radius:40px 14px 14px 40px}
+.wf-node.shape-box.is-trigger::before{border-radius:44px 18px 18px 44px}
+.wf-node.shape-box .wf-node__tile{width:52px;height:52px;border-radius:14px;background:transparent}
+.wf-node.shape-box .wf-node__tile svg{width:36px;height:36px}
+.wf-node.shape-box .wf-node__body{position:absolute;top:calc(100% + 8px);left:50%;width:160px;align-items:center;text-align:center;transform:translateX(-50%);pointer-events:none}
+.wf-node.shape-box .wf-node__title{max-width:160px;font-size:13px;font-weight:700}
+.wf-node.shape-box .wf-node__badge{justify-content:center;max-width:160px}
+.wf-node.shape-box .wf-node__badge .wf-node__off{pointer-events:auto}
+.wf-node__bolt{position:absolute;top:50%;left:-22px;display:grid;place-items:center;color:var(--wf-warn-ink);transform:translateY(-50%)}
+.wf-node__bolt svg{width:16px;height:16px}
+.wf-node.shape-agent{width:230px;height:84px;padding:0 14px;border-width:1.5px;border-radius:14px}
+.wf-node.shape-agent .wf-node__tile{width:44px;height:44px;border-radius:12px}
+.wf-node.shape-agent .wf-node__tile svg{width:26px;height:26px}
+/* The run state: a small badge at the bottom-right corner (spinning while running, a check, an alert); a finished
+   step keeps a green border, a failed one a red one. */
+.wf-node .wf-node__status{top:auto;bottom:-9px;right:-9px}
+.wf-node.is-succeeded{border-color:var(--wf-status-succeeded)}
+.wf-node.is-failed{border-color:var(--wf-status-failed)}
+/* The run count moves to the top-right corner (the badge is at the bottom-right). */
+.wf-node .wf-node__iter{top:-9px;right:-9px;bottom:auto;left:auto}
+/* A box step's failure output: on its right side, below its other outputs (WfNode errorStyle). */
+.wf-node.shape-box .wf-h-label--error{left:calc(100% + 10px);bottom:auto;transform:translateY(-50%)}
+.wf-node.shape-box .wf-plus--error{top:auto;right:-80px;bottom:auto;left:auto;transform:translateY(-50%)}
+.wf-node.shape-box .wf-plus--error::after{top:50%;right:100%;bottom:auto;left:auto;width:40px;height:2px;transform:translateY(-50%)}
+/* Branch and route labels beside their outputs: a compact pill, so the text never blends into a wire. */
+.wf-h-label{padding:0 6px;border:1px solid var(--wf-line);border-radius:999px;background:var(--wf-surface);font-size:10px;line-height:15px}
+
 /* how many times a step ran, once per item of an Iterator */
 .wf-node__iter{position:absolute;left:10px;bottom:-9px;z-index:2;padding:0 6px;border:1px solid var(--wf-line-2);border-radius:999px;background:var(--wf-surface);color:var(--wf-ink-soft);font-size:11px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums}
 .wf-plus--error{top:auto;right:auto;bottom:-56px;left:50%;transform:translateX(-50%)}
@@ -343,8 +374,12 @@
 .wfb-root .wf-edge.kind-success{--wf-wire:var(--wf-wire-ok);--wf-wire-on:var(--wf-wire-ok-on);--wf-wire-glow:var(--wf-wire-ok-glow)}
 .wfb-root .wf-edge.kind-error{--wf-wire:var(--wf-wire-err);--wf-wire-on:var(--wf-wire-err-on);--wf-wire-glow:var(--wf-wire-err-glow)}
 .wfb-root .wf-edge.kind-sub{--wf-wire:var(--wf-wire-sub);--wf-wire-on:var(--wf-wire-sub-on);--wf-wire-glow:var(--wf-wire-sub-glow)}
-.wfb-root .wf-edge[class*="kind-"]:not(.kind-retry):not(.is-ghost):not([class*="mark-"]){stroke:var(--wf-wire);stroke-width:2;stroke-dasharray:6 6;stroke-linecap:round;opacity:.75}
-.wfb-root .wf-edge.kind-sub:not(.is-ghost):not([class*="mark-"]){stroke-width:1.5;stroke-dasharray:3 4}
+.wfb-root .wf-edge[class*="kind-"]:not(.kind-retry):not(.is-ghost):not([class*="mark-"]){stroke:var(--wf-wire);stroke-width:1.5;stroke-dasharray:6 6;stroke-linecap:round;opacity:.45;transition:opacity .15s,stroke-width .15s}
+/* Quiet until a path matters: full strength when hovered, selected or carrying data; others dimmed while one is traced. */
+.wfb-root .wf-edge.is-lit:not(.is-ghost),.wfb-root .vue-flow__edge.selected .wf-edge,.wfb-root .vue-flow__edge:hover .wf-edge{opacity:1;stroke-width:2.25}
+.wfb-root .wf-edge.is-dim:not(.run-running):not(.is-ghost){opacity:.2}
+.wfb-root .vue-flow__edge:has(.wf-edge.is-lit){z-index:10}
+.wfb-root .wf-edge.kind-sub:not(.is-ghost):not([class*="mark-"]){stroke-width:1.25;stroke-dasharray:3 4}
 .wfb-root .wf-edge.run-running:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-on);stroke-width:2.5;opacity:1;filter:drop-shadow(0 0 3px var(--wf-wire-glow))}
 .wfb-root .wf-edge.kind-sub.run-running:not(.is-ghost){stroke-width:2}
 .wfb-root .wf-edge.run-succeeded:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-ok);opacity:1}
@@ -368,7 +403,7 @@
 /* A connection's route label at its source end (ADM-1413); scaled back up below 60 % zoom (WfCanvas --wf-label-boost) */
 .wf-edge-src{position:absolute;pointer-events:none;transform-origin:left center}
 .wf-edge-src .wf-edge-label{display:inline-block;max-width:120px;overflow:hidden;text-overflow:ellipsis;transform:scale(var(--wf-label-boost,1));transform-origin:left center;color:var(--wf-cat-logic)}
-.wf-edge-label,.wf-edge-items{padding:2px 6px;border:1px solid var(--wf-line);border-radius:6px;background:var(--wf-surface);color:var(--wf-ink-soft);font-size:11px;white-space:nowrap}
+.wf-edge-label,.wf-edge-items{padding:1px 7px;border:1px solid var(--wf-line);border-radius:999px;background:var(--wf-surface);color:var(--wf-ink-soft);font-size:10px;line-height:15px;white-space:nowrap}
 .wf-edge-items{color:var(--wf-success-ink);border-color:var(--wf-success-line)}
 .wf-edge-sign{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-weight:700}
 .wf-edge-sign.is-add{background:var(--wf-success-soft);color:var(--wf-success-ink)}

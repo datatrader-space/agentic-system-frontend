@@ -8,6 +8,7 @@ vi.mock('@xyflow/vue', () => ({
   BaseEdge: { name: 'BaseEdge', props: ['id', 'path', 'markerEnd', 'interactionWidth'], render() { return h('path', { class: 'base-edge', d: this.path }) } },
   EdgeLabelRenderer: { name: 'EdgeLabelRenderer', render() { return h('div', { class: 'labels' }, this.$slots.default?.()) } },
   getBezierPath: () => ['M 0 0 C 1 1 2 2 3 3', 50, 60],
+  getSmoothStepPath: () => ['M 0 0 L 9 9', 70, 80],
 }))
 const { default: WfEdge } = await import('./WfEdge.vue')
 const { WF_CANVAS } = await import('./wfCanvasContext')
@@ -81,6 +82,17 @@ describe('WfEdge', () => {
     expect(orb.classes()).toContain('kind-error')
     expect(orb.find('animateMotion').attributes('path')).toBe(running.find('.base-edge').attributes('d'))
     expect(edge({ kind: 'standard', run: 'running', ghost: true, mark: 'add' }).w.find('.wf-edge-orb').exists()).toBe(false)
+  })
+
+  it('a long jump or a wire to another row goes as a rounded step path, a short one stays a curve', () => {
+    expect(edge({}, { sourceX: 0, sourceY: 0, targetX: 600, targetY: 0 }).w.find('.base-edge').attributes('d')).toBe('M 0 0 L 9 9')
+    expect(edge({}, { sourceX: 0, sourceY: 0, targetX: 200, targetY: 300 }).w.find('.base-edge').attributes('d')).toBe('M 0 0 L 9 9')
+    expect(edge({}, { sourceX: 0, sourceY: 0, targetX: 200, targetY: 20 }).w.find('.base-edge').attributes('d')).toBe('M 0 0 C 1 1 2 2 3 3')
+  })
+
+  it('hovering lights its wires and dims the others', () => {
+    expect(edge({ lit: true }).w.find('.base-edge').classes()).toContain('is-lit')
+    expect(edge({ dim: true }).w.find('.base-edge').classes()).toContain('is-dim')
   })
 
   it('a backwards connection loops under its source', () => {
