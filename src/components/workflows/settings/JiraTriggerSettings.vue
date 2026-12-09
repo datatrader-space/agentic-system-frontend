@@ -109,6 +109,7 @@
 
       <template v-if="registration === 'dynamic'">
         <p class="jt-help">After you save, AADML registers the webhook in Jira with your Jira connection, and renews it before Jira ends it (30 days).</p>
+        <p v-if="!splitList(data.projects).length" class="jt-help is-err" role="status">Name at least one project above: AADML registers a webhook for named projects only.</p>
         <p v-if="!binding" class="jt-help">Save the workflow to register it.</p>
         <div v-else class="jt-reg" aria-live="polite">
           <span class="jt-badge" :class="`is-${reg.tone}`">
@@ -224,7 +225,8 @@ async function register() {
   regError.value = ''
   try {
     const { data: body } = await props.api.registerTrigger(editor.doc.meta.id, nodeId.value)
-    answered.value = body?.jira_webhook || body || null
+    // The server answers { jira_webhook: { state, ids, expires_at, error, url } } (a Jira refusal is in its error).
+    answered.value = body && typeof body === 'object' && 'jira_webhook' in body ? (body.jira_webhook || { state: 'not_registered' }) : null
     editor.announce(`Webhook at Jira: ${reg.value.label}.`)
   } catch (e) {
     regError.value = serverSentence(e, 'Jira did not register the webhook')

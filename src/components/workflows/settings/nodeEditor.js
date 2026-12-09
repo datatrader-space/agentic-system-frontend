@@ -25,6 +25,9 @@ import {
   connectionOptions, connectionsState, loadConnections, loadSchema, loadTables, schemaState, schemaTableOptions, tablesState,
 } from './dataLists'
 import { inputsNeedAsking, isFrameWorkflow, runInputs } from '../wfFrame'
+import { codeProjectsState, loadCodeProjects, projectOptions } from './codeProjects'
+import { otherWorkspace } from './cameraLists'
+import { connectorEventOptions } from '../automius'
 
 const NODE_EDITOR = Symbol('wfNodeEditor')
 
@@ -180,6 +183,9 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     if (usesList(fields, 'tables')) loadTables(workspace())
     if (usesList(fields, 'databaseConnections')) loadConnections(workspace())
   }, { immediate: true })
+  // ADM-1520: a Roll back deployment step's project (`codeProjects`): the person's Let's Code projects of the ACTIVE
+  // workspace; a workflow of another workspace is offered none (the server checks the project again anyway).
+  watch(() => usesList(def.value?.fields, 'codeProjects') && !otherWorkspace(doc.meta), (uses) => { if (uses) loadCodeProjects() }, { immediate: true })
   watch(() => [connectionId(), usesList(def.value?.fields, 'databaseTables')], ([id, uses]) => {
     if (uses && id !== '' && id !== null) loadSchema(id)
   }, { immediate: true })
@@ -193,6 +199,11 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     }
     if (usesList(fields, 'databaseTables') && connectionId() !== '' && connectionId() !== null) {
       out.databaseTables = stateOf(schemaState(connectionId()), () => loadSchema(connectionId(), { fresh: true }))
+    }
+    if (usesList(fields, 'codeProjects')) {
+      out.codeProjects = otherWorkspace(doc.meta)
+        ? { loading: false, error: 'This workflow is in another workspace. Switch to that workspace to pick one of its projects.', retry: () => {} }
+        : { ...stateOf(codeProjectsState(), () => loadCodeProjects({ force: true })), empty: "You have no Let's Code project yet." }
     }
     if (usesList(fields, 'cameraEvents')) {
       const e = eventsState.value
@@ -239,6 +250,11 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     tables: (tablesState(workspace()).items || []).map((t) => [t.id, t.name]),
     databaseConnections: connectionOptions(connectionsState(workspace()).items, type.value),
     databaseTables: connectionId() !== '' && connectionId() !== null ? schemaTableOptions(schemaState(connectionId()).items) : [],
+    // ADM-1520: the events of the step's provider in the apps catalog (a Jira trigger's `event_types`), and the
+    // person's Let's Code projects (a Roll back deployment step's `code_workspace`), as [value, label].
+    connectorEvents: connectorEventOptions(catalog?.apps?.value, data.value.provider),
+    codeProjects: otherWorkspace(doc.meta) ? [] : projectOptions(codeProjectsState().items)
+      .map((p) => [p.id, p.ready ? p.name : `${p.name} (not ready yet)`]),
   }))
 
   // ── tests run the DRAFT as a dry run up to a node (D4); the draft is saved first by useWorkflowRun ──

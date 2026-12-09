@@ -308,6 +308,22 @@ describe('updates (F18)', () => {
     expect(api.get).toHaveBeenCalledTimes(1)
   })
 
+  // ADM-1520: a retry connection fired (executor `_retry_from`): the log says so, and the retried steps' next results
+  // are logged again, not swallowed as repeats.
+  it('a retrying frame is logged with its attempt, and the retried steps log their next pass', async () => {
+    const { run, socket } = setup()
+    await run.start()
+    await flush()
+    socket.push('node_finished', RUN_10, { node_id: 'qa', status: 'failed', error: 'tests failed' })
+    socket.push('node_finished', RUN_10, { node_id: 'qa', status: 'retrying',
+      retry: { source: 'qa', target: 'dev', attempt: 1, max_retries: 2, when: 'failed', steps: ['dev', 'qa'] } })
+    socket.push('node_finished', RUN_10, { node_id: 'qa', status: 'failed', error: 'tests failed' })
+    const lines = run.log.value.map((l) => l.text)
+    expect(lines).toContain('qa: failed, retry 1 of 2 from dev (attempt 2 of 3)')
+    expect(lines.filter((t) => t === 'qa: failed - tests failed')).toHaveLength(2)
+    expect(run.nodeStates.value.qa.status).toBe('failed')
+  })
+
   it('ignores frames of another run', async () => {
     const { run, socket } = setup()
     await run.start()

@@ -71,6 +71,23 @@ export function groupJiraEvents(events) {
   return groups.filter((g) => g.events.length)
 }
 
+/** The `connectorEvents` option list (the registry's Jira `event_types` field): every event of the apps catalog for
+ *  `provider`, once per event type, in the catalog's order, as [event_type, label]. */
+export function connectorEventOptions(apps, provider) {
+  const want = str(provider).trim().toLowerCase()
+  if (!want) return []
+  const seen = new Set()
+  const out = []
+  for (const app of Array.isArray(apps) ? apps : []) {
+    for (const e of Array.isArray(app?.events) ? app.events : []) {
+      if (!e?.event_type || str(e.provider).toLowerCase() !== want || seen.has(e.event_type)) continue
+      seen.add(e.event_type)
+      out.push([e.event_type, str(e.label) || e.event_type])
+    }
+  }
+  return out
+}
+
 /** Whether Jira can register this event as a dynamic webhook: the apps catalog's `registration` ('dynamic' | 'admin',
  *  backend connector_events.jira_events), or a `dynamic` flag; unknown = yes. */
 export const isDynamicEvent = (e) => e?.registration !== 'admin' && e?.dynamic !== false
@@ -241,6 +258,18 @@ export function retryPasses(attempts) {
     const n = next.get(a?.node_id)
     return n ? `attempt ${n.pass} of ${n.total}` : ''
   })
+}
+
+/** The live tick of a retry (executor `_retry_from`: a `node_finished` frame with status "retrying" and
+ *  retry: { source, target, attempt, max_retries, when, steps }), in words for the console's log, or '' for any
+ *  other frame. */
+export function retryTickText(nodeId, d) {
+  const r = d?.status === 'retrying' && d.retry && typeof d.retry === 'object' ? d.retry : null
+  const n = Number(r?.attempt)
+  const m = Number(r?.max_retries)
+  if (!r || !Number.isInteger(n) || !Number.isInteger(m)) return ''
+  const ended = r.when === 'contract_missed' ? 'missed its contract' : 'failed'
+  return `${nodeId}: ${ended}, retry ${n} of ${m} from ${str(r.target) || nodeId} (attempt ${n + 1} of ${m + 1})`
 }
 
 // ── the AI Agent step's code_workspace (plan §3) ──

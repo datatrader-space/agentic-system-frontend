@@ -2,7 +2,7 @@
   What an Automius step returned, drawn above its output tree (ADM-1520, automius.js; backend plan §5 and §6):
   - an AI Agent step's preview: "Open the preview" (output `preview_url`, a signed link good for 1 hour, with when it
     ends), or why it did not start (`preview_error`; the code work is done all the same);
-  - a Visual diff step: per page, the before, after and difference images side by side (workflow images, through
+  - a Visual check step (action.visual_diff): per page, the before, after and difference images side by side (workflow images, through
     WfImagePreview's short-lived viewer links), the difference percentage, and whether it passed the threshold: said
     with a word and an icon, never colour alone.
   Only http(s) links are shown.
@@ -19,7 +19,7 @@
 
     <section v-if="visual" class="ao-vr" :aria-labelledby="`${uid}-vr`">
       <header class="ao-vr-head">
-        <h4 :id="`${uid}-vr`" class="ao-h">Visual diff</h4>
+        <h4 :id="`${uid}-vr`" class="ao-h">Visual check</h4>
         <span v-if="visual.passed !== null" class="ao-verdict" :class="visual.passed ? 'is-ok' : 'is-bad'">
           <Icon :icon="visual.passed ? 'lucide:circle-check' : 'lucide:circle-alert'" aria-hidden="true" />{{ visual.passed ? 'Passed' : 'Changed' }}
         </span>

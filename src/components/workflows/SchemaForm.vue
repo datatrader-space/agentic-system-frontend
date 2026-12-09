@@ -84,13 +84,13 @@
               <template v-else-if="f.type === 'string' && f.list">
                 <input
                   :id="fieldId(f)" class="sf-in" :class="{ mono: f.mono }" type="text" :list="`${uid}-list-${f.key}`"
-                  :placeholder="f.placeholder" :value="data[f.key] ?? ''" autocomplete="off" spellcheck="false"
+                  :placeholder="f.placeholder" :value="f.list === true ? listText(f) : (data[f.key] ?? '')" autocomplete="off" spellcheck="false"
                   :aria-describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) })"
 
-                  @input="write(f, $event.target.value)"
+                  @input="f.list === true ? writeList(f, $event.target.value) : write(f, $event.target.value)"
                 >
                 <datalist :id="`${uid}-list-${f.key}`">
-                  <option v-for="opt in allLists[f.list] || []" :key="opt" :value="opt" />
+                  <option v-for="opt in datalistOf(f)" :key="opt" :value="opt" />
                 </datalist>
               </template>
 
@@ -183,7 +183,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, useId } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from './WfVarField.vue'
 import WfComboField from './settings/WfComboField.vue'
@@ -192,6 +192,7 @@ import NumberField from './settings/NumberField.vue'
 import FieldShell, { describedBy } from './settings/FieldShell.vue'
 import { useNodeEditor } from './settings/nodeEditor'
 import { wfFieldShown } from '@/config/wfNodeDefinitions'
+import { splitList } from './automius'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
@@ -264,6 +265,24 @@ function setMapped(f, on) { mapOff[f.key] = !on }
 
 // Validation findings that name this field (path `data.<key>`), under it.
 const errorsOf = (f) => (editor.issuesAt?.(`data.${f.key}`) || []).map((i) => i.message)
+
+// A list-valued text field (the registry's `list: true`, ADM-1520: a Jira trigger's projects, labels, statuses): typed
+// comma-separated, saved as a list of trimmed, distinct values; the text is kept as typed while it is being typed.
+// Its suggestions are its `optionsKey` list's values. (`list: '<key>'` is the older datalist of a plain text field.)
+const listTyped = ref({})
+watch(() => editor.node?.value?.id, () => { listTyped.value = {} })
+function listText(f) {
+  const typed = listTyped.value[f.key]
+  return typed !== undefined ? typed : splitList(data.value[f.key]).join(', ')
+}
+function writeList(f, text) {
+  listTyped.value = { ...listTyped.value, [f.key]: text }
+  write(f, splitList(text))
+}
+function datalistOf(f) {
+  if (f.list !== true) return allLists.value[f.list] || []
+  return (f.optionsKey ? allLists.value[f.optionsKey] || [] : []).map((o) => (Array.isArray(o) ? o[0] : (o && typeof o === 'object' ? o.value : o)))
+}
 
 function write(field, value) {
   const values = { [field.key]: value }

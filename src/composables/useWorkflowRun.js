@@ -29,6 +29,7 @@ import { usePoller } from '@/composables/usePoller'
 import { reconnectingSocket } from '@/utils/reconnectingSocket'
 import { RUN_HELD_STATUSES, runStopKind } from '@/utils/workflowRunPolling'
 import { socketUrl } from '@/services/activeWorkspace'
+import { retryTickText } from '@/components/workflows/automius'
 
 // Contract C2, as the engine sends it (agent/services/workflow_graph/events.py NODE_STATUSES).
 export const NODE_RUN_STATUSES = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled']
@@ -181,6 +182,13 @@ export function useWorkflowRun(graphId, {
         const prev = liveNodes.value[d.node_id] || {}
         liveNodes.value = { ...liveNodes.value, [d.node_id]: { ...prev, status, error: d.error ?? (status === 'running' ? null : prev.error ?? null) } }
         logNode(d.node_id, status, d.error || '')
+      } else if (msg.event === 'node_finished' && status === 'retrying') {
+        // ADM-1520: a retry connection fired. Its steps run again, so each one's next result is logged again too.
+        const text = retryTickText(d.node_id, d)
+        if (text) addLog('warn', text, d.node_id, 'retrying')
+        for (const id of Array.isArray(d.retry?.steps) ? d.retry.steps : [d.node_id]) {
+          for (const k of [...logged]) if (k.startsWith(`${id}:`)) logged.delete(k)
+        }
       }
     }
     if (msg.event === 'run_waiting') waitFrame.value = waitingFromFrame(d)

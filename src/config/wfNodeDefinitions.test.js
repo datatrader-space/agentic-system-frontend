@@ -86,7 +86,7 @@ describe('the registry taken from the server', () => {
       'logic.stays', 'logic.text_aggregator', 'output.frame', 'trigger.frame', 'vision.action', 'vision.ask', 'vision.attributes',
       'vision.behaviour', 'vision.blur', 'vision.classify', 'vision.consensus', 'vision.content_safety', 'vision.count', 'vision.crop',
       'vision.depth', 'vision.distance', 'vision.draw', 'vision.draw_keypoints', 'vision.draw_labels', 'vision.draw_masks',
-      'vision.draw_shapes', 'vision.enhance', 'vision.event', 'vision.evidence', 'vision.faces', 'vision.feeding', 'vision.filter',
+      'vision.draw_shapes', 'vision.enhance', 'vision.event', 'vision.evidence', 'vision.faces', 'vision.feeding', 'vision.filter', 'vision.find_like',
       'vision.find_similar', 'vision.floor_map', 'vision.gaze', 'vision.geo', 'vision.heatmap', 'vision.inspect', 'vision.keypoints',
       'vision.left_behind', 'vision.line_counter', 'vision.measure', 'vision.model', 'vision.motion', 'vision.object_removed',
       'vision.overlap', 'vision.ppe', 'vision.read_codes', 'vision.read_text', 'vision.reid', 'vision.rows', 'vision.scene_change',
@@ -105,7 +105,7 @@ describe('the registry taken from the server', () => {
     expect(wfForeachInnerTypes().map((t) => t.value).sort()).toEqual(['action.channel', 'action.http', 'action.subworkflow', 'action.tool',
       'agent.run', 'vision.crop', 'vision.draw', 'vision.filter', 'vision.model'])
     expect(wfForeachInnerTypes({ frame: true }).map((t) => t.value)).toEqual(['vision.model', 'vision.filter', 'vision.crop', 'vision.draw'])
-    expect(wfForeachInnerTypes()[0]).toEqual({ value: 'agent.run', label: 'Run agent' })   // the registry's order and names
+    expect(wfForeachInnerTypes()[0]).toEqual({ value: 'agent.run', label: 'AI Agent' })   // the registry's order and names
     expect(wfForeachInner('llm.call')).toBe(false)
     expect(wfForeachInner('logic.condition', { frame: true })).toBe(false)
     expect(wfForeachInner('no.such_step')).toBe(false)

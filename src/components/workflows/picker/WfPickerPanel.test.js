@@ -73,7 +73,7 @@ describe('sections', () => {
     await w.findAll('[role="tab"]').find((t) => t.text() === 'MCP').trigger('click')
     expect(rowLabels(w)).toEqual(['Fixture MCP'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'AI').trigger('click')
-    expect(rowLabels(w)).toEqual(['Model call', 'Run agent', 'Coding agent', 'Video agent', 'Training Data agent',
+    expect(rowLabels(w)).toEqual(['Model call', 'AI Agent', 'Coding agent', 'Video agent', 'Training Data agent',
       'Generate media', 'Find objects'])
     await w.findAll('[role="tab"]').find((t) => t.text() === 'Logic').trigger('click')
     expect(rowLabels(w)).toContain('Router')
@@ -297,8 +297,8 @@ describe('frame workflows and errors', () => {
     const { w } = panel({ frame: true })
     expect(w.find('[role="note"]').text()).toContain('This workflow starts on each camera frame, so only these steps can follow it:')
     await w.findAll('[role="tab"]').find((t) => t.text() === 'AI').trigger('click')
-    expect(rowBtn(w, 'Run agent').attributes('aria-disabled')).toBe('true')
-    expect(rowBtn(w, 'Run agent').text()).toContain('A stream cannot run this step on a camera frame.')
+    expect(rowBtn(w, 'AI Agent').attributes('aria-disabled')).toBe('true')
+    expect(rowBtn(w, 'AI Agent').text()).toContain('A stream cannot run this step on a camera frame.')
     expect(rowBtn(w, 'Find objects').attributes('aria-disabled')).toBeUndefined()
   })
 
