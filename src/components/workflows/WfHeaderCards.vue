@@ -3,7 +3,7 @@
     left   back, the AI side panel, the name (rename; F2), the status chip (Draft / Published vN / Paused), the
            person's role when shared, the save state, and Workflow settings
     right  Search steps (find a step by name and go to it), the trigger chip (the trigger's summary; opens that step's
-           window), Publish, the Active switch, Help and the ⋮ menu (Share, Versions, Duplicate, Export, Import, Copy and
+           window), Publish, the Active switch, Help and the ⋮ menu (Share, Versions, Dashboard, Duplicate, Export, Import, Copy and
            Paste the workflow, Move to folder, Labels, Theme, Steps as a list, Validate, Shortcuts, Archive)
 
   ACTIVE. On = published and its triggers run; off = triggers paused. A workflow never published has no published
@@ -104,6 +104,8 @@
           <DropdownMenuContent class="wfb-root wfb-layer wfb-menu" align="end" :side-offset="6">
             <DropdownMenuItem v-if="can.share" class="wfb-menu__item" :disabled="loading" @select="emit('share')"><Icon icon="lucide:users" aria-hidden="true" />Share</DropdownMenuItem>
             <DropdownMenuItem class="wfb-menu__item" :disabled="loading" @select="emit('versions')"><Icon icon="lucide:history" aria-hidden="true" />Versions</DropdownMenuItem>
+            <!-- ADM-1520: the workflow's dashboard page (runs, cost, QA pass rate, failures, time per task) -->
+            <DropdownMenuItem class="wfb-menu__item" :disabled="loading" @select="emit('dashboard')"><Icon icon="lucide:layout-dashboard" aria-hidden="true" />Dashboard</DropdownMenuItem>
             <DropdownMenuItem class="wfb-menu__item" :disabled="disabled" @select="emit('duplicate')"><Icon icon="lucide:copy" aria-hidden="true" />Duplicate workflow</DropdownMenuItem>
             <DropdownMenuSeparator class="wfb-menu__sep" />
             <!-- ADM-1487: export for AADML or in n8n's, Make.com's or Zapier's own format (wfInterop.js). -->
@@ -178,7 +180,7 @@ const props = defineProps({
 const emit = defineEmits([
   'back', 'ai', 'rename', 'save', 'settings', 'focus-step', 'open-trigger', 'publish', 'active', 'help',
   'share', 'versions', 'duplicate', 'export', 'import', 'copy', 'paste', 'folder', 'labels', 'theme',
-  'outline', 'validate', 'shortcuts', 'archive',
+  'outline', 'validate', 'shortcuts', 'archive', 'dashboard',
 ])
 
 const THEMES = [

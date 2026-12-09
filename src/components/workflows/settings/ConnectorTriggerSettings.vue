@@ -8,10 +8,13 @@
     text field, as before.
   - For GitHub, numbered steps under the address and the secret say how to add the repository webhook. Content type
     must be application/json: GitHub's default form type arrives with an empty body here, so no filter ever matches.
+  - For Jira (ADM-1520), JiraTriggerSettings draws the Jira keys (the events, grouped and ticked, the filters, the
+    comment command, the Needs Info resume and the webhook at Jira) in place of the registry's fields for them; the
+    inbound address and the signing secret stay shown for an admin webhook.
 -->
 <template>
   <div class="ct">
-    <SchemaForm :fields="fields">
+    <SchemaForm :fields="fields" :exclude="isJiraProvider ? JIRA_KEYS : []">
       <template #field-event_type="{ id }">
         <template v-if="events.length">
           <select
@@ -37,6 +40,7 @@
       </template>
     </SchemaForm>
 
+    <JiraTriggerSettings v-if="isJiraProvider" :events="events" :catalog-loading="!!editor.catalog?.loading?.value" />
     <InboundUrl :path="path" label="Inbound address" method="POST" v-bind="addressNote" />
     <TriggerSecretField :path="path" />
 
@@ -56,7 +60,7 @@
         </li>
       </ol>
     </section>
-    <p v-else class="ct-help">
+    <p v-else-if="!isJiraProvider" class="ct-help">
       Register this address with the provider and give it the signing secret. The event type is read from
       <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
     </p>
@@ -69,6 +73,8 @@ import { Icon } from '@iconify/vue'
 import SchemaForm from '../SchemaForm.vue'
 import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
+import JiraTriggerSettings from './JiraTriggerSettings.vue'
+import { isJira } from '../automius'
 import { useNodeEditor } from './nodeEditor'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
@@ -82,6 +88,8 @@ const fields = computed(() => WF_NODE_DEFS['trigger.connector']?.fields || [])
 const provider = computed(() => String(data.value.provider || '').trim().toLowerCase())
 const eventType = computed(() => data.value.event_type || '')
 const isGithub = computed(() => provider.value === 'github')
+const isJiraProvider = computed(() => isJira(provider.value))
+
 
 // Every event of this provider in the apps catalog, once per event type, in the catalog's order.
 const events = computed(() => {
@@ -97,6 +105,9 @@ const events = computed(() => {
   }
   return out
 })
+// The Jira trigger's own keys (backend plan §9), drawn by JiraTriggerSettings, never twice by the schema form.
+const JIRA_KEYS = ['event_type', 'event_types', 'registration', 'projects', 'issue_types', 'labels', 'statuses', 'jql',
+  'command_prefix', 'commands_only', 'resume_statuses']
 // "Another event…": a value typed by hand, also a saved value the list does not have.
 const typing = ref(false)
 watch([events, eventType], () => {

@@ -425,7 +425,7 @@ export function tokenResolves(token, { states = {}, sources = [] } = {}) {
 
 /** The direct parents of a node (the "Run upstream" targets), in document order. */
 export function parentIds(nodeId, nodes, edges) {
-  const set = new Set((edges || []).filter((e) => e.target === nodeId).map((e) => e.source))
+  const set = new Set((edges || []).filter((e) => e.target === nodeId && e.type !== 'retry').map((e) => e.source))
   return (nodes || []).filter((n) => set.has(n.id)).map((n) => n.id)
 }
 

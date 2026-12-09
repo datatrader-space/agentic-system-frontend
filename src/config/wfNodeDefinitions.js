@@ -175,6 +175,13 @@ export const WF_ICONS = Object.freeze({
   'action.sensor_save': 'lucide:thermometer',
   'data.sensor': 'lucide:gauge-circle',
   'action.report': 'lucide:file-spreadsheet',
+  // ADM-1520 (Automius gaps, components/workflows/automius.js): Claim once, Release claim, Visual diff, Roll back
+  // deployment, Smoke check.
+  'logic.claim': 'lucide:lock-keyhole',
+  'logic.release_claim': 'lucide:lock-keyhole-open',
+  'action.visual_diff': 'lucide:images',
+  'action.rollback_deployment': 'lucide:undo-2',
+  'action.smoke_check': 'lucide:heart-pulse',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the

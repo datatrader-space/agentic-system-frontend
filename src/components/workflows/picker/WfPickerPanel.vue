@@ -57,6 +57,7 @@
           :app="openApp"
           :starred="catalog.starred.value"
           :frame="frame"
+          :show-events="triggerMode"
           :initial-query="appQuery"
           :connecting="connecting"
           :connect-error="connectError"

@@ -141,6 +141,23 @@ describe('WfConsole runs', () => {
     expect(rows[1]).toContain('Succeeded, try 2')
   })
 
+  // ADM-1520: a retry connection's loop (backend plan §4): each pass of the steps it runs again says "attempt N of M".
+  it('says "attempt N of M" on each pass of a retry loop, from the reasons its superseded rows carry', async () => {
+    const run = makeRun({ status: 'success' })
+    run.running.value = false
+    run.shownRun.value = { id: RUN, status: 'success', node_runs: [], timeline: [
+      { node_id: 'dev', attempt: 1, status: 'succeeded', superseded: true, superseded_reason: 'retry from dev (1 of 2)' },
+      { node_id: 'qa', attempt: 1, status: 'failed', superseded: true, superseded_reason: 'retry from dev (1 of 2)' },
+      { node_id: 'dev', attempt: 2, status: 'succeeded', superseded: false },
+      { node_id: 'qa', attempt: 2, status: 'succeeded', superseded: false },
+    ] }
+    const w = mountConsole(run)
+    await w.setProps({ open: true })
+    await w.findAll('[role="tab"]').find((t) => t.text() === 'Timeline').trigger('click')
+    expect(w.findAll('.wfb-tl-row').map((r) => r.find('.wfb-tl-row__retry').exists() ? r.get('.wfb-tl-row__retry').text() : ''))
+      .toEqual(['attempt 1 of 3', 'attempt 1 of 3', 'attempt 2 of 3', 'attempt 2 of 3'])
+  })
+
   // ADM-1413 live check: Run on a workflow the server refused (409) showed nothing: the strip still said "No runs yet".
   it("says the server's sentence on the strip when a start was refused", async () => {
     const run = makeRun({ status: 'success' })

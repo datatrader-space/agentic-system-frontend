@@ -265,6 +265,8 @@ const router = createRouter({
         // Templates gallery (ADM-1413): before `workflow-builder/:id`, so "templates" is never read as a workflow id.
         { path: 'workflow-builder/templates', name: 'dashboard-workflow-templates', component: () => import('./views/WorkflowTemplatesPage.vue') },
         { path: 'workflow-builder/:id', name: 'dashboard-workflow-canvas', component: () => import('./views/WorkflowBuilder.vue') },
+        // One workflow's dashboard (ADM-1520): active runs, cost per run and per task, QA pass rate, failures, time per task.
+        { path: 'workflow-builder/:id/dashboard', name: 'dashboard-workflow-dashboard', component: () => import('./views/WorkflowDashboardPage.vue') },
         // Operations view (ADM-278 / P7) — cross-workflow, because "what needs me right now" cannot be
         // asked of a single workflow; the dead run is on whichever one you were not looking at.
         { path: 'workflow-runs', name: 'dashboard-workflow-runs', component: () => import('./views/WorkflowRunsPage.vue') },

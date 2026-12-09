@@ -108,4 +108,14 @@ describe('WfHeaderCards', () => {
     // ADM-1487: each export item names its platform's format.
     expect(wrapper.emitted('export')).toEqual([['make']])
   })
+
+  // ADM-1520: the workflow's dashboard page is opened from the menu.
+  it('Dashboard is in the menu, after Versions, and asks to open the dashboard', async () => {
+    await mountCards()
+    const items = await menuItems()
+    expect(items.indexOf('Dashboard')).toBe(items.indexOf('Versions') + 1)
+    ;[...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.trim() === 'Dashboard').click()
+    await flushPromises()
+    expect(wrapper.emitted('dashboard')).toEqual([[]])
+  })
 })

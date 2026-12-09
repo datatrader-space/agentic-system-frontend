@@ -5,7 +5,7 @@ import { FIXTURE_MCP_SERVER, RAW_APPS } from '@/test/wfAppsFixture'
 import {
   NAV_SECTIONS, SWITCHED_OFF_REASON, actionItem, agentToolItems, aiSteps, appEventGroups, builtinGroups, categorySteps, connectionState, isTriggerMode,
   itemsById, matchingActions, mcpServerItem, quickSteps, readApps, recentItems, searchPicker, sectionApps,
-  starredActions, stepItem, triggerSteps,
+  starredActions, stepItem, triggerSteps, eventItem,
 } from './wfApps'
 
 
@@ -116,6 +116,12 @@ describe('trigger mode', () => {
     const groups = appEventGroups(apps())
     expect(groups).toHaveLength(1)
     expect(groups[0].items[0]).toMatchObject({ kind: 'node', nodeType: 'trigger.connector', label: 'New email', data: { provider: 'google', event_type: 'gmail.new_message' } })
+  })
+  // ADM-1520: a Jira trigger takes a list of events (backend plan §9: event_types), the picked one ticked.
+  it('a Jira event adds a Connector event with event_types, another app keeps its one event_type', () => {
+    const jira = { key: 'connector.jira', name: 'Jira', provider: 'jira' }
+    expect(eventItem(jira, { event_type: 'comment_created', label: 'Comment created' }).data).toEqual({ provider: 'jira', event_types: ['comment_created'] })
+    expect(eventItem({ key: 'g', name: 'GitHub', provider: 'github' }, { event_type: 'push' }).data).toEqual({ provider: 'github', event_type: 'push' })
   })
   it('search in trigger mode lists the matching triggers and events first, then the apps and other steps', () => {
     const r = searchPicker(apps(), 'email', { ctx: { mode: 'free', firstStep: true } })

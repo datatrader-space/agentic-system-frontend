@@ -15,6 +15,10 @@ const APPS = [
   ] },
   { key: 'connector.highlevel', events: [{ event_type: 'ContactCreate', label: 'Contact created', description: '', provider: 'highlevel' }] },
   { key: 'builtin.web', events: [] },
+  { key: 'connector.jira', events: [
+    { event_type: 'jira:issue_created', label: 'Issue created', provider: 'jira' },
+    { event_type: 'comment_created', label: 'Comment created', provider: 'jira' },
+  ] },
 ]
 
 let wrapper
@@ -73,5 +77,15 @@ describe('ConnectorTriggerSettings', () => {
     mountTrigger({ provider: 'highlevel', event_type: 'ContactCreate' })
     expect(wrapper.find('.ct-steps').exists()).toBe(false)
     expect(wrapper.text()).toContain('Register this address with the provider')
+  })
+
+  // ADM-1520: a Jira trigger draws its own keys (events ticked in groups, filters, command, resume, webhook), not the
+  // single Event type select, and keeps the inbound address and secret for an admin webhook.
+  it('for Jira, the events are ticked in their groups by JiraTriggerSettings, never the single Event type', () => {
+    mountTrigger({ provider: 'jira', event_types: [] })
+    expect(wrapper.find('select[id$="-event_type"]').exists()).toBe(false)
+    expect(wrapper.findAll('.jt-sum').map((s) => s.text())).toEqual(['Issues1', 'Comments1'])
+    expect(wrapper.text()).toContain('Inbound address')
+    expect(wrapper.find('.ct-steps').exists()).toBe(false)
   })
 })

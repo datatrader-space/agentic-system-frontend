@@ -17,7 +17,7 @@
       <option v-if="current && !names.includes(current)" :value="current">{{ current }} (not a secret variable)</option>
       <option v-for="n in names" :key="n" :value="n">{{ n }}</option>
     </select>
-    <p :id="`${uid}-help`" class="csf-help">Slack: the app's signing secret. Telegram: the webhook secret token.</p>
+    <p :id="`${uid}-help`" class="csf-help">{{ help }}</p>
     <p v-if="!names.length" class="csf-help">This workflow has no secret variables yet. Add one in the workflow's variables and mark it secret.</p>
     <p v-for="w in warnings" :key="`w-${w.message}`" class="csf-msg csf-msg--warn">
       <Icon icon="lucide:triangle-alert" aria-hidden="true" /><span>{{ w.message }}</span>
@@ -34,6 +34,8 @@ import { Icon } from '@iconify/vue'
 import { useNodeEditor } from './nodeEditor'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
+// The words under the field: the channel's (Slack, Telegram) by default; a Sentry webhook trigger (ADM-1520) says its own.
+defineProps({ help: { type: String, default: "Slack: the app's signing secret. Telegram: the webhook secret token." } })
 const editor = useNodeEditor()
 const uid = `csf-${useId()}`
 const names = computed(() => editor.lists.value.secretVars)

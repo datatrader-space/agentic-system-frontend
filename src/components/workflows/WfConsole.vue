@@ -91,6 +91,7 @@ import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
 import { runStopKind } from '@/utils/workflowRunPolling'
 import { approvalDecider, serverSentence } from '@/utils/workflowAccess'
 import { nodeTitle } from './wfNodeData'
+import { retryPasses } from './automius'
 import { useEdgeResize } from '@/composables/useEdgeResize'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
@@ -284,6 +285,8 @@ const timelineRows = computed(() => {
     seen.set(k, n)
     return n
   }
+  // A pass of a retry loop (ADM-1520, a retry connection back to an earlier step): "attempt 2 of 3".
+  const passes = retryPasses(attempts)
   return attempts.map((a, i) => ({
     key: `${a.node_id}#${a.attempt || 1}#${i}`,
     nodeId: a.node_id,
@@ -298,6 +301,7 @@ const timelineRows = computed(() => {
     superseded: !!a.superseded,
     iteration: Number.isInteger(a.iteration) ? a.iteration : null,
     iterationOf: a.iteration_of || null,
+    retry: passes[i],
   }))
 })
 // Inside an Iterator every attempt names its item (`iteration`, 1-based) and the Iterator (`iteration_of`, plan
@@ -435,6 +439,7 @@ const ConsoleBody = defineComponent({
             h(Icon, { icon: row.icon, class: `is-${row.status}`, 'aria-hidden': 'true' }),
             h('span', { class: 'wfb-tl-row__title' }, row.title),
             h('span', { class: 'wfb-tl-row__status' }, row.attempt > 1 ? `${row.label}, try ${row.attempt}` : row.label),
+            row.retry ? h('span', { class: 'wfb-tl-row__retry' }, [h(Icon, { icon: 'lucide:rotate-ccw', 'aria-hidden': 'true' }), row.retry]) : null,
             row.duration ? h('span', { class: 'wfb-tl-row__dur' }, row.duration) : null,
             row.error ? h('span', { class: 'wfb-tl-row__err' }, row.error) : null,
           ]),

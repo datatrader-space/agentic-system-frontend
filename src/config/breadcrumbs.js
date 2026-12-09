@@ -31,6 +31,7 @@ export default {
 
   'dashboard-workflow-builder': { label: 'Workflows', parent: 'dashboard-home' },
   'dashboard-workflow-canvas': { label: 'Canvas', parent: 'dashboard-workflow-builder' },
+  'dashboard-workflow-dashboard': { label: 'Dashboard', parent: 'dashboard-workflow-builder' },
   'dashboard-workflow-runs': { label: 'Workflow runs', parent: 'dashboard-workflow-builder' },
   'dashboard-workflow-tables': { label: 'Tables', parent: 'dashboard-workflow-builder' },
   'dashboard-workflow-table': { label: 'Table', parent: 'dashboard-workflow-tables' },

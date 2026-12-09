@@ -352,6 +352,12 @@
 .wf-edge-btn:hover{background:var(--wf-accent-soft);color:var(--wf-accent-ink)}
 .wf-edge-btn.is-danger:hover{background:var(--wf-danger-soft);color:var(--wf-danger-ink)}
 .wf-edge-mid.is-open .wf-edge-btn,.wf-edge-btn:focus-visible{opacity:1;pointer-events:all}
+/* ADM-1520: a retry connection back to an earlier step (WfEdge `is-retry`): dashed, in the logic colour; in the error
+   colour when its target is no longer before it. Dashes, not colour alone, say what it is. */
+.wfb-root .wf-edge.is-retry:not(.is-ghost){stroke:var(--wf-cat-logic);stroke-width:1.75;stroke-dasharray:7 5}
+.wfb-root .wf-edge.is-retry.is-retry-bad:not(.is-ghost){stroke:var(--wf-danger-ink)}
+.wf-edge-warn{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--wf-danger-soft);color:var(--wf-danger-ink)}
+.wf-edge-warn svg{width:14px;height:14px}
 
 /* ── node picker ──────────────────────────────────────────────────────────────────────────────────────────────── */
 /* the apps picker's own layout is in picker/wf-picker.css (ADM-1413) */
@@ -400,6 +406,8 @@
 .wfb-run-row:hover,.wfb-tl-row:hover,.wfb-run-row.is-current{background:var(--wf-accent-soft)}
 .wfb-run-row__id,.wfb-tl-row__title{font-weight:600;color:var(--wf-ink)}
 .wfb-run-row__status,.wfb-tl-row__status{color:var(--wf-ink-soft)}
+.wfb-tl-row__retry{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:999px;background:var(--wf-warn-soft);color:var(--wf-warn-ink);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wfb-tl-row__retry svg{width:12px;height:12px}
 .wfb-run-row__dur,.wfb-tl-row__dur,.wfb-run-row__time,.wfb-tl-row__t{color:var(--wf-muted);font-variant-numeric:tabular-nums}
 .wfb-run-row__time{margin-left:auto}
 .wfb-tl-row__err{flex:1 1 100%;min-width:0;color:var(--wf-danger-ink);overflow-wrap:anywhere}

@@ -39,8 +39,10 @@
 
         <template v-else-if="type === 'trigger.webhook'">
           <p class="ns-note">Starts the workflow when a signed HTTP POST request arrives at this address.</p>
+          <!-- ADM-1520: signed by AADML or by Sentry (its integration's Client Secret) -->
+          <WebhookSigningSettings />
           <InboundUrl :path="triggerPath('webhook', 'webhook_path')" label="Endpoint address" method="POST" v-bind="addressNote" />
-          <TriggerSecretField :path="triggerPath('webhook', 'webhook_path')" />
+          <TriggerSecretField v-if="data.signing !== 'sentry'" :path="triggerPath('webhook', 'webhook_path')" />
           <FieldShell :id="`${uid}-respond`" title="Respond" :help="respondHelp" :errors="errorsAt('data.respond')">
             <select :id="`${uid}-respond`" class="ns-in" :value="data.respond || 'immediately'" :aria-describedby="`${uid}-respond-help`" @change="editor.set('respond', $event.target.value)">
               <option value="immediately">At once (202, the run goes on)</option>
@@ -99,6 +101,8 @@
         <CameraDeviceSettings v-else-if="type === 'action.camera_device'" />
         <!-- ADM-1448 Phase 3: Custom code (frame), its examples and what the code sees -->
         <FrameCodeSettings v-else-if="type === 'action.frame_code'" />
+        <!-- ADM-1520: Claim once, its key and its two outputs -->
+        <ClaimSettings v-else-if="type === CLAIM_TYPE" />
 
         <!-- ADM-1470: "Input from earlier steps" under the prompt, the same control as the Run agent step's -->
         <template v-else-if="type === 'llm.call'">
@@ -120,8 +124,10 @@
 
         <p v-if="def?.hint" class="ns-help">{{ def.hint }}</p>
 
-        <section v-if="editor.advanced.value && (hasReliability(type) || canOff)" class="ns-adv" aria-label="Advanced settings">
+        <section v-if="editor.advanced.value && (hasReliability(type) || canOff || canRetry)" class="ns-adv" aria-label="Advanced settings">
           <ReliabilitySettings v-if="hasReliability(type)" />
+          <!-- ADM-1520: a bounded loop back to an earlier step -->
+          <RetryEdgeSettings v-if="canRetry" />
           <label v-if="canOff" class="ns-switch">
             <input type="checkbox" role="switch" :checked="off" @change="editor.set('disabled', $event.target.checked ? true : undefined)">
             <span><strong>Turn this step off.</strong> {{ offText }}</span>
@@ -180,6 +186,10 @@ import StepInputField from './StepInputField.vue'
 import { withStepInputField } from './stepInput'
 import ModelCallOutput from './ModelCallOutput.vue'
 import AiAttachedSettings from './AiAttachedSettings.vue'
+import ClaimSettings from './ClaimSettings.vue'
+import WebhookSigningSettings from './WebhookSigningSettings.vue'
+import RetryEdgeSettings from './RetryEdgeSettings.vue'
+import { CLAIM_TYPE } from '../automius'
 import { isAttachedType } from '../aiAttach'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
@@ -203,6 +213,8 @@ const signs = computed(() => SIGNING_PLATFORMS.includes(String(data.value.platfo
 const errorsAt = (path) => (editor.issuesAt?.(path) || []).map((i) => i.message)
 const off = computed(() => nodeIsOff(data.value))
 const canOff = computed(() => canTurnOff(type.value))
+// A retry goes back from a step of the flow (ADM-1520): never from a trigger or an AI Agent's attached node.
+const canRetry = computed(() => !!type.value && !String(type.value).startsWith('trigger.') && !isAttachedType(type.value))
 const offText = computed(() => OFF_EXPLAINED[type.value] || OFF_EXPLAINED.default)
 const respondHelp = computed(() => (data.value.respond === 'webhook_response'
   ? 'The caller waits up to 30 seconds for a Webhook response step; then it gets 202 with the run id.'

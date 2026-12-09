@@ -111,7 +111,8 @@ export function tidyOps(allNodes, allEdges, sizeOf = () => null, { notes = [] } 
   // An AI Agent's attached nodes (ADM-1471, aiAttach.js) are not steps of the flow: the steps are laid out with room
   // reserved under each agent, then its attached nodes go in a row under it. An unattached one stays where it is.
   const nodes = allNodes.filter((n) => !isAttachedType(n.type))
-  const edges = allEdges.filter((e) => !isAttachEdge(e))
+  // A retry connection (ADM-1520) goes back to an earlier step: the steps are laid out by the forward flow only.
+  const edges = allEdges.filter((e) => !isAttachEdge(e) && e.type !== 'retry')
   if (!nodes.length) return []
   const boxes = { ...sizes }
   for (const n of nodes) {

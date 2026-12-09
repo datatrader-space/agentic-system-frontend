@@ -3,6 +3,8 @@
   Connect for a sign-in app or "Add a key" for a key app, its star), a search over its actions, and EVERY action grouped by its section, each with its own star. An
   MCP server's page also offers the server as
   a whole (an agent step that decides which of its tools to call).
+  When the + is the workflow's first step (`showEvents`), the app's EVERY event comes first, as triggers (ADM-1520): Jira's
+  grouped by what they are about (issues, comments, worklogs, ... automius.js), any other app's in one Triggers group.
 -->
 <template>
   <div class="wfp-app">
@@ -65,6 +67,16 @@
           :disabled="!!serverItem.disabled" :reason="serverItem.reason || ''" @activate="emit('choose', serverItem)"
         />
       </ul>
+      <template v-for="g in eventGroups" :key="`ev:${g.id}`">
+        <h4 class="wfp-group">{{ g.label }}</h4>
+        <ul class="wfp-list">
+          <WfPickerRow
+            v-for="it in g.items" :key="it.id"
+            :label="it.label" :description="it.description" :icon="it.icon"
+            @activate="emit('choose', it)"
+          />
+        </ul>
+      </template>
       <template v-for="g in groups" :key="g.title">
         <h4 class="wfp-group">{{ g.title || 'Actions' }}</h4>
         <ul class="wfp-list">
@@ -77,7 +89,7 @@
           />
         </ul>
       </template>
-      <p v-if="!groups.length" class="wfp-empty" role="status">
+      <p v-if="!groups.length && !eventGroups.length" class="wfp-empty" role="status">
         {{ query.trim() ? `No ${app.name} action matches “${query.trim()}”.` : `${app.name} has no actions you can add.` }}
       </p>
     </div>
@@ -88,7 +100,8 @@
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfPickerRow from './WfPickerRow.vue'
-import { actionItem, matchingActions, mcpServerItem } from './wfApps'
+import { actionItem, eventItem, matchingActions, mcpServerItem } from './wfApps'
+import { groupJiraEvents, isJira } from '../automius'
 import { CONNECTORS_PATH, connectMode } from './wfAppConnect'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
@@ -96,6 +109,8 @@ const props = defineProps({
   app: { type: Object, required: true },
   starred: { type: Object, default: () => ({ apps: [], actions: [] }) },
   frame: { type: Boolean, default: false },
+  // The + is the first step: the app's events are offered as triggers (ADM-1520).
+  showEvents: { type: Boolean, default: false },
   initialQuery: { type: String, default: '' },
   connecting: { type: Boolean, default: false },
   connectError: { type: String, default: '' },
@@ -118,12 +133,23 @@ const groups = computed(() => {
     .map((s) => ({ title: s.title, items: s.actions.filter((a) => keep.has(a)).map((a) => actionItem(props.app, a, { frame: props.frame })) }))
     .filter((g) => g.items.length)
 })
+// The app's events as trigger items, matching the search: Jira's in its groups, another app's as "Triggers".
+const eventGroups = computed(() => {
+  if (!props.showEvents || !props.app.events?.length) return []
+  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const hit = (e) => !words.length || words.every((w) => `${e.label || ''} ${e.event_type} ${e.description || ''}`.toLowerCase().includes(w))
+  const events = props.app.events.filter(hit)
+  const groups = isJira(props.app.provider) || isJira(events[0]?.provider)
+    ? groupJiraEvents(events).map((g) => ({ id: g.id, label: `Triggers: ${g.label}`, events: g.events }))
+    : [{ id: 'all', label: 'Triggers', events }]
+  return groups.map((g) => ({ ...g, items: g.events.map((e) => eventItem(props.app, e)).filter(Boolean) })).filter((g) => g.items.length)
+})
 const countText = computed(() => (props.app.actionCount === 1 ? '1 action' : `${props.app.actionCount.toLocaleString()} actions`))
 
 function onSearchKey(e) {
   if (e.key === 'Enter') {
     e.preventDefault()
-    const first = groups.value.flatMap((g) => g.items).find((i) => !i.disabled)
+    const first = [...eventGroups.value, ...groups.value].flatMap((g) => g.items).find((i) => !i.disabled)
     if (first) emit('choose', first)
   }
 }

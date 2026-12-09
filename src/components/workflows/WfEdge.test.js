@@ -94,3 +94,20 @@ describe('WfEdge: an AI Agent attachment (ADM-1471)', () => {
     expect(ctx.remove).toHaveBeenCalledWith({ edgeIds: ['e_a_b'] })
   })
 })
+
+describe('WfEdge: a retry connection (ADM-1520)', () => {
+  it('is drawn as a dashed loop with Edit (opens the step it leaves) and Delete, never an insert +', async () => {
+    const { w, ctx } = edge({ retry: { problem: '' }, from: 'QA', to: 'Develop' }, { source: 'qa', target: 'dev', sourceX: 400, targetX: 100 })
+    ctx.open = vi.fn()
+    expect(w.get('.base-edge').classes()).toContain('is-retry')
+    expect(w.find('[aria-label^="Insert a step"]').exists()).toBe(false)
+    await w.get('[aria-label="Edit the retry from QA back to Develop"]').trigger('click')
+    expect(ctx.open).toHaveBeenCalledWith('qa')
+    await w.get('[aria-label="Delete the retry from QA back to Develop"]').trigger('click')
+    expect(ctx.remove).toHaveBeenCalledWith({ edgeIds: ['e_a_b'] })
+  })
+  it('a retry with a problem shows it, in words', () => {
+    const { w } = edge({ retry: { problem: 'That step does not any more.' } })
+    expect(w.get('.wf-edge-warn').attributes('aria-label')).toBe('That step does not any more.')
+  })
+})

@@ -64,6 +64,8 @@ export function ancestorIds(nodeId, edges) {
   const parents = new Map()
   const agents = []
   for (const e of edges || []) {
+    // A retry connection (ADM-1520, components/workflows/automius.js) goes BACK to an earlier step: not data flow.
+    if (e.type === 'retry') continue
     // An AI Agent's attachment (ADM-1471, components/workflows/aiAttach.js: a Model, Memory or Tool node plugged into a
     // port) is not data flow. An attached node reads what its agent reads: the steps before the agent.
     if (e.sourceHandle === 'attach' || String(e.targetHandle || '').startsWith('ai_')) {

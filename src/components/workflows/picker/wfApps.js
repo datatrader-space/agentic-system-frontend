@@ -21,6 +21,7 @@ import { appColor, builtinIcon } from './wfAppColors'
 import { needsInput } from '../wfPickerItems'
 import { PRESET_TYPE, presetPickItems } from '../agentPresets'
 import { resourceToolItems } from '../aiAttach'
+import { isJira } from '../automius'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The left sidebar (owner, 2026-12-02: the builder's own tabs, down the left as the reference picker has them):
@@ -151,9 +152,11 @@ export function stepItem(type, { frame = false, label = '' } = {}) {
 /** The pick item for one of an app's events: a Connector event trigger with the app as provider (plan §3.5). */
 export function eventItem(app, event) {
   if (!wfDef('trigger.connector')) return null
+  const provider = str(event.provider) || app.provider
   return {
     id: `event:${app.key}:${event.event_type}`, kind: 'node', nodeType: 'trigger.connector',
-    data: { provider: str(event.provider) || app.provider, event_type: event.event_type },
+    // A Jira trigger takes a LIST of events (ADM-1520, backend plan §9: event_types), the picked one ticked first.
+    data: isJira(provider) ? { provider, event_types: [event.event_type] } : { provider, event_type: event.event_type },
     label: str(event.label) || event.event_type, description: str(event.description) || `When ${app.name} sends this event`,
     icon: wfIcon('trigger.connector'), appKey: app.key,
   }

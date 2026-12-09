@@ -49,6 +49,8 @@
             <a v-if="state.output?.attachment_id && state.output?.url" class="op-link" :href="state.output.url" target="_blank" rel="noopener noreferrer">
               <Icon icon="lucide:external-link" aria-hidden="true" />Open the media result
             </a>
+            <!-- ADM-1520: a pull request's preview link, a Visual regression step's before / after / difference -->
+            <WfAutomiusOutput :output="state.output" />
             <OutputTree :value="state.output" :insertable="false" label="This step's output" />
           </template>
         </template>
@@ -65,6 +67,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import OutputTree from './OutputTree.vue'
+import WfAutomiusOutput from './WfAutomiusOutput.vue'
 import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
 import { useNodeEditor } from './settings/nodeEditor'
 import { parentIds } from './wfNodeModalModel'

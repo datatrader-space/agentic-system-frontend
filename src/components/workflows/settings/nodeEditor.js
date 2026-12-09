@@ -323,7 +323,8 @@ export function mergeDraft(saved, draft) {
 export function branchEdgeOps(node, beforeData, afterData, edges) {
   const before = wfBranchHandles(node.type, beforeData)
   const after = wfBranchHandles(node.type, afterData)
-  const out = (edges || []).filter((e) => e.source === node.id)
+  // A retry connection (ADM-1520) leaves the step on no named output: it is never re-pointed.
+  const out = (edges || []).filter((e) => e.source === node.id && e.type !== 'retry')
   const ops = []
   if (before.length && !after.length) {
     for (const e of out) if (before.includes(e.sourceHandle)) ops.push({ op: 'update_edge', id: e.id, patch: { sourceHandle: undefined } })

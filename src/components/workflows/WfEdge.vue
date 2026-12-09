@@ -9,6 +9,10 @@
   not in the middle: connections from neighbouring routes to one step meet in the middle, so labels there overlap.
   Labels are in the canvas (they zoom with it); below 60 % zoom they are scaled back up to stay legible
   (`--wf-label-boost`, set by the canvas).
+
+  A retry connection (ADM-1520, automius.js) goes BACK to an earlier step: always drawn as a dashed loop under the
+  cards, labelled "Retry up to N times on failure", with Edit (opens the step it leaves, where its settings are) and
+  Delete. One whose target is no longer before its source is drawn in the error colour, with the reason.
 -->
 <template>
   <BaseEdge :id="id" :path="path[0]" :marker-end="markerEnd" :interaction-width="0" :class="edgeClass" />
@@ -40,6 +44,13 @@
         <span class="wf-edge-sign" :class="`is-${view.mark}`" aria-hidden="true">{{ view.mark === 'add' ? '+' : view.mark === 'remove' ? '−' : '~' }}</span>
         <button type="button" class="wf-hunk-btn is-accept" :aria-label="`Accept the proposed ${view.mark === 'remove' ? 'removal' : 'connection'} from ${from} to ${to}`" title="Accept" @click.stop="ctx.accept(view.hunk)"><Icon icon="lucide:check" aria-hidden="true" /></button>
         <button type="button" class="wf-hunk-btn is-reject" :aria-label="`Reject the proposed ${view.mark === 'remove' ? 'removal' : 'connection'} from ${from} to ${to}`" title="Reject" @click.stop="ctx.reject(view.hunk)"><Icon icon="lucide:x" aria-hidden="true" /></button>
+      </template>
+      <template v-else-if="view.retry">
+        <span v-if="view.retry.problem" class="wf-edge-warn" role="img" :aria-label="view.retry.problem" :title="view.retry.problem"><Icon icon="lucide:triangle-alert" aria-hidden="true" /></span>
+        <template v-if="!view.ghost && !view.readOnly">
+          <button type="button" class="wf-edge-btn" :aria-label="`Edit the retry from ${from} back to ${to}`" title="Edit retry" @click.stop="ctx.open(props.source)"><Icon icon="lucide:settings-2" aria-hidden="true" /></button>
+          <button type="button" class="wf-edge-btn is-danger" :aria-label="`Delete the retry from ${from} back to ${to}`" title="Delete retry" @click.stop="ctx.remove({ edgeIds: [id] })"><Icon icon="lucide:trash-2" aria-hidden="true" /></button>
+        </template>
       </template>
       <template v-else-if="!view.ghost && !view.readOnly">
         <button v-if="!view.attach" type="button" class="wf-edge-btn" :aria-label="`Insert a step between ${from} and ${to}`" title="Insert a step here" @click.stop="ctx.pick({ mode: 'insert', edgeId: id })"><Icon icon="lucide:plus" aria-hidden="true" /></button>
@@ -82,7 +93,7 @@ const to = computed(() => view.value.to || props.target)
 const path = computed(() => {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty } = props
   // An AI Agent's attachment (ADM-1471) runs up from the attached card to the agent's port: never a loop.
-  if (!view.value.attach && isBackwards(sx, tx)) return loopPath(sx, sy, tx, ty)
+  if (view.value.retry || (!view.value.attach && isBackwards(sx, tx))) return loopPath(sx, sy, tx, ty)
   return getBezierPath({ sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition: props.sourcePosition, targetPosition: props.targetPosition })
 })
 
@@ -91,6 +102,8 @@ const edgeClass = computed(() => ({
   'is-ran': view.value.ran,
   'is-ghost': view.value.ghost,
   'is-attach': !!view.value.attach,
+  'is-retry': !!view.value.retry,
+  'is-retry-bad': !!view.value.retry?.problem,
   [`mark-${view.value.mark}`]: !!view.value.mark,
 }))
 

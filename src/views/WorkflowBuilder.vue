@@ -94,6 +94,7 @@
         @help="openAssistant()"
         @share="shareOpen = true"
         @versions="openVersions"
+        @dashboard="router.push({ name: 'dashboard-workflow-dashboard', params: { id: graphId } })"
         @duplicate="duplicateWorkflow"
         @export="exportWorkflow"
         @import="importOpen = true"

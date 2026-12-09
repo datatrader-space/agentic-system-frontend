@@ -73,6 +73,7 @@ import WfEdge from './WfEdge.vue'
 import WfAttachedNode from './WfAttachedNode.vue'
 import { AI_PORTS, ATTACH_HANDLE, attachConnectionValid, isAttachEdge, portById } from './aiAttach'
 import { aiCanvasContext } from './wfAiCanvas'
+import { isRetryEdge, retryEdgeProblem, retryLabel } from './automius'
 import { WF_CANVAS } from './wfCanvasContext'
 import { GRID, tidyOps } from './wfLayout'
 import { nodeTitle } from './wfNodeData'
@@ -185,6 +186,8 @@ const edgeViews = computed(() => {
     const ran = !ghost && src?.status === 'succeeded' && !!states.value[e.target]?.status
     out[e.id] = {
       ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target), attach: isAttachEdge(e),
+      // A retry connection (ADM-1520): back to an earlier step, with what is wrong with it ('' when nothing).
+      retry: isRetryEdge(e) ? { problem: ghost ? '' : retryEdgeProblem(e, { nodes: docNodes.value, edges: docEdges.value }) } : null,
       items: ran ? itemsOf(src.output) : null,
       mark: edgeMarks.value[e.id] || (ghost ? 'add' : null),
       hunk: hunkById.value[e.id] ?? null,
@@ -199,7 +202,10 @@ const titleOf = (id) => {
   return n ? nodeTitle(n.type, n.data) : id
 }
 // A connection out of a router's route carries the route's label (ADM-1413); every other one its own label, if any.
-const edgeLabel = (e) => e.label || edgeRouteLabel(nodeOf(e.source), e.sourceHandle)
+const edgeLabel = (e) => (isRetryEdge(e) ? retryLabel(e) : e.label || edgeRouteLabel(nodeOf(e.source), e.sourceHandle))
+const edgeAria = (e) => (isRetryEdge(e)
+  ? `${retryLabel(e)}: from ${titleOf(e.source)} back to ${titleOf(e.target)}`
+  : `Connection from ${titleOf(e.source)}${e.sourceHandle ? ` (${edgeRouteLabel(nodeOf(e.source), e.sourceHandle) || e.sourceHandle})` : ''} to ${titleOf(e.target)}`)
 const ranTimes = (id) => (iterationsById.value[id] > 1 ? `, ran ${iterationsById.value[id]} times` : '')
 
 const flowNodes = computed(() => [
@@ -225,7 +231,7 @@ const flowEdges = computed(() => [
   ...docEdges.value.map((e) => ({
     id: e.id, source: e.source, target: e.target, type: 'wf',
     sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: edgeLabel(e),
-    ariaLabel: `Connection from ${titleOf(e.source)}${e.sourceHandle ? ` (${edgeRouteLabel(nodeOf(e.source), e.sourceHandle) || e.sourceHandle})` : ''} to ${titleOf(e.target)}`,
+    ariaLabel: edgeAria(e),
   })),
   ...ghostEdges.value.map((e) => ({
     id: e.id, source: e.source, target: e.target, type: 'wf',
