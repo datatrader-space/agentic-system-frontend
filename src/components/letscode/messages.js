@@ -303,7 +303,7 @@ const en = {
   'slash.agents': 'Show the subagent types',
   'slash.agents.none': 'No subagent types are available.',
   // ── AADML Code's extensions (ADM-1483): skills, agent types and commands of the project, plugins, the agent map ──
-  'slash.skills.text': "Skills the agent loads when a task fits: this project's (.aadml/skills, .claude/skills), its plugins' and your AADML account's.",
+  'slash.skills.text': "Skills the agent loads when a task fits: this project's (.aadml/skills, .claude/skills), its plugins', your AADML account's and its built-in ones.",
   'slash.skills.starting': "The project's sandbox is starting: this is the list as last read.",
   'slash.agents.text': 'Subagent types the agent can launch: the built-in ones, and those of the project (.aadml/agents, .claude/agents) and its plugins. A project type works only with the tools it lists, never more than the agent has.',
   'slash.ext.source.project': 'project',
