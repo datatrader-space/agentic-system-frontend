@@ -1,7 +1,7 @@
 // The pre-push hook's decisions (scripts/pre-push-bundle-check.mjs): which pushes are checked, and when the repo's
 // node_modules can be reused for the pushed commit.
 import { describe, it, expect } from 'vitest'
-import { parsePushLines, pushesMain, touchesBuild, changedPaths, lockMatches, main } from './pre-push-bundle-check.mjs'
+import { parsePushLines, pushesMain, touchesBuild, changedPaths, lockMatches, chooseDeps, main } from './pre-push-bundle-check.mjs'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -47,6 +47,19 @@ describe('pre-push bundle check', () => {
     expect(lockMatches({ packages: { 'node_modules/vue': { version: '3.5.0' }, 'node_modules/new': { version: '1.0.0' } } }, installed)).toBe(false)
     expect(lockMatches(lock, { packages: { ...installed.packages, 'node_modules/extra': { version: '1' } } })).toBe(false)
     expect(lockMatches(lock, null)).toBe(false)
+  })
+
+  it('chooses the repository install, then the kept .prepush-build/deps install, else reinstalls the kept one', () => {
+    const lock = { packages: { '': {}, 'node_modules/vue': { version: '3.5.0' } } }
+    const same = { packages: { 'node_modules/vue': { version: '3.5.0' } } }
+    const old = { packages: { 'node_modules/vue': { version: '3.4.0' } } }
+    expect(chooseDeps(lock, same, same)).toBe('repo')
+    expect(chooseDeps(lock, same, old)).toBe('repo')
+    expect(chooseDeps(lock, old, same)).toBe('cache')
+    expect(chooseDeps(lock, null, same)).toBe('cache')
+    expect(chooseDeps(lock, old, old)).toBe('install')
+    expect(chooseDeps(lock, null, null)).toBe('install')
+    expect(chooseDeps(null, same, same)).toBe('install')
   })
 
   it('main(): skips pushes that do not touch the build, refuses on a failed check, passes other branches', () => {

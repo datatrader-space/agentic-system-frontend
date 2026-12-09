@@ -9,14 +9,19 @@
 // commit is checked out into <repo>/.prepush-build/<sha>-<pid> (a detached `git worktree`, gitignored) and built there.
 //
 // Dependencies: the temporary checkout lives INSIDE the repository folder, so Node's module resolution walks up from
-// it and finds the repository's own node_modules. No junction or symlink is made (a junction inside a worktree is
-// what `git worktree remove` follows on Windows, deleting the shared node_modules). When the pushed commit's
-// package-lock.json differs from what that node_modules was installed from (node_modules/.package-lock.json), the
-// pushed commit gets its own `npm ci --prefer-offline` in the temporary checkout instead.
+// it and finds an installed node_modules. No junction or symlink is made (a junction inside a worktree is what
+// `git worktree remove` follows on Windows, deleting the shared node_modules). Which install, decided from the pushed
+// package-lock.json against each install's npm hidden lockfile (node_modules/.package-lock.json):
+//   1. the repository's own node_modules, when it matches: checkout at .prepush-build/<sha>-<pid>;
+//   2. else the check's own persistent install, .prepush-build/deps/node_modules, when it matches: checkout at
+//      .prepush-build/deps/<sha>-<pid>, so resolution finds deps/node_modules first;
+//   3. else that persistent install is (re)made with `npm ci --prefer-offline` from the pushed package.json,
+//      package-lock.json and .npmrc, then used as in 2. It is kept for the next push, so a full install happens only
+//      when the pushed lockfile changes, not on every push.
 //
 // Fails closed for a push to main: if the checkout, install or build cannot run, the push is refused with the reason.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -70,6 +75,14 @@ export function lockMatches(pushedLock, installedLock) {
   return true
 }
 
+// Which install the pushed commit builds with: 'repo' (the repository's node_modules), 'cache' (the check's persistent
+// .prepush-build/deps install) or 'install' (remake that persistent install first). See the header.
+export function chooseDeps(pushedLock, repoLock, cacheLock) {
+  if (lockMatches(pushedLock, repoLock)) return 'repo'
+  if (lockMatches(pushedLock, cacheLock)) return 'cache'
+  return 'install'
+}
+
 function runGit(args, opts = {}) {
   const r = spawnSync('git', args, { encoding: 'utf8', ...opts })
   return { status: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' }
@@ -105,25 +118,56 @@ function npmEnv() {
   return env
 }
 
+// (Re)make the check's kept install in depsDir from the pushed commit's package.json, package-lock.json and .npmrc.
+// A lock folder keeps two checks from installing into it at once. Returns { ok, reason }.
+function installDeps(sha, depsDir, show, log) {
+  mkdirSync(depsDir, { recursive: true })
+  const lock = path.join(path.dirname(depsDir), 'deps.lock')
+  try { mkdirSync(lock) } catch {
+    return { ok: false, reason: `another pre-push check is installing into ${depsDir}; push again when it is done (if no check is running, delete ${lock})` }
+  }
+  try {
+    for (const file of ['package.json', 'package-lock.json', '.npmrc']) {
+      const r = show(file)
+      const target = path.join(depsDir, file)
+      if (r.status === 0) writeFileSync(target, r.stdout)
+      else if (file === '.npmrc') rmSync(target, { force: true })
+      else return { ok: false, reason: `could not read ${file} of ${sha}` }
+    }
+    log(`pre-push: installing dependencies into ${depsDir} (the pushed lockfile differs from every install; kept for later pushes)`)
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    const ci = run(npm, ['ci', '--prefer-offline', '--no-audit', '--no-fund'], { cwd: depsDir, env: npmEnv(), shell: process.platform === 'win32' })
+    if (ci.status !== 0) return { ok: false, reason: `npm ci failed in ${depsDir} (exit ${ci.status})` }
+    return { ok: true }
+  } finally {
+    try { rmSync(lock, { recursive: true, force: true }) } catch { /* next install reports it */ }
+  }
+}
+
 // Build `sha` in a temporary checkout and run the budget check there. Returns { ok, reason }.
 export function checkCommit(sha, { repoRoot, log = console.error } = {}) {
   const started = Date.now()
   const base = path.join(repoRoot, '.prepush-build')
-  const dir = path.join(base, `${sha.slice(0, 12)}-${process.pid}`)
+  const depsDir = path.join(base, 'deps')
   mkdirSync(base, { recursive: true })
+  const show = (file) => runGit(['show', `${sha}:${file}`], { cwd: repoRoot, maxBuffer: 1 << 30 })
+  const lockText = show('package-lock.json')
+  let pushedLock = null
+  try { pushedLock = lockText.status === 0 ? JSON.parse(lockText.stdout) : null } catch { pushedLock = null }
+  if (!pushedLock) return { ok: false, reason: `could not read package-lock.json of ${sha}` }
+  const choice = chooseDeps(pushedLock, readJson(path.join(repoRoot, 'node_modules', '.package-lock.json')),
+    readJson(path.join(depsDir, 'node_modules', '.package-lock.json')))
+  if (choice === 'install') {
+    const res = installDeps(sha, depsDir, show, log)
+    if (!res.ok) return res
+  }
+  const deps = choice === 'repo' ? 'the repository\'s node_modules (lockfile matches)'
+    : choice === 'cache' ? 'the check\'s kept install in .prepush-build/deps (lockfile matches)'
+      : 'the check\'s kept install in .prepush-build/deps (just reinstalled for this lockfile)'
+  const dir = path.join(choice === 'repo' ? base : depsDir, `${sha.slice(0, 12)}-${process.pid}`)
   const add = runGit(['worktree', 'add', '--detach', '--quiet', dir, sha], { cwd: repoRoot })
   if (add.status !== 0) return { ok: false, reason: `could not check out ${sha}: ${add.stderr.trim()}` }
   try {
-    const pushedLock = readJson(path.join(dir, 'package-lock.json'))
-    const installedLock = readJson(path.join(repoRoot, 'node_modules', '.package-lock.json'))
-    let deps = 'the repository\'s node_modules (lockfile matches)'
-    if (!lockMatches(pushedLock, installedLock)) {
-      deps = 'its own npm ci --prefer-offline (the pushed lockfile differs from the installed node_modules)'
-      log(`pre-push: installing the pushed commit's dependencies (${deps})`)
-      const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-      const ci = run(npm, ['ci', '--prefer-offline', '--no-audit', '--no-fund'], { cwd: dir, env: npmEnv(), shell: process.platform === 'win32' })
-      if (ci.status !== 0) return { ok: false, reason: `npm ci failed in the temporary checkout (exit ${ci.status})` }
-    }
     const vite = findUp(dir, path.join('node_modules', 'vite', 'bin', 'vite.js'))
     if (!vite) return { ok: false, reason: 'vite is not installed (run npm ci in the repository first)' }
     log(`pre-push: building ${sha.slice(0, 12)} in ${path.relative(repoRoot, dir)} with ${deps}`)
