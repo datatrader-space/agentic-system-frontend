@@ -143,3 +143,8 @@ playwright-report/
 # Lighthouse CI output (lighthouserc.json); the previous release's assets kept by deploy.sh
 .lighthouseci/
 prev-release/
+
+# Bundle budget: the first-load module list every build writes (scripts/vite-bundle-modules.js), and the pre-push
+# hook's temporary checkout of the pushed commit (.githooks/pre-push).
+dist-report/
+.prepush-build/

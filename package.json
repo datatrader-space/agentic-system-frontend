@@ -10,7 +10,9 @@
     "test:watch": "vitest",
     "test:workflow:e2e": "node scripts/test-workflow-e2e.mjs",
     "test:editor-golden": "playwright test -c tests/editor-golden/playwright.config.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "bundle:check": "node scripts/check-bundle-size.mjs",
+    "bundle:baseline": "vite build && node scripts/check-bundle-size.mjs --write-baseline scripts/bundle-baseline.json"
   },
   "dependencies": {
     "@aadml/chat-core": "npm:@sajid-the-backend-engineer/aadml-chat-core@1.2.1",

@@ -7,3 +7,5 @@ public/vendor/** -text
 # The install scripts on aadml.com (ADM-1407): install.sh must keep LF (sh breaks on CR), install.ps1 CRLF.
 public/install.sh text eol=lf
 public/install.ps1 text eol=crlf
+# The pre-push hook is run by sh: LF only.
+.githooks/* text eol=lf

@@ -1,0 +1,29 @@
+#!/bin/sh
+# First-load JS budget before a push to main (scripts/pre-push-bundle-check.mjs explains the design).
+# Enable once per clone:  git config core.hooksPath .githooks
+#
+# Builds THE PUSHED COMMIT (not the working tree) in a temporary checkout and refuses the push when its first-load JS
+# is over the 200 kB gzip budget CI enforces. Pushes to other branches, and pushes to main that change nothing the
+# build reads, pass straight through. Fails closed for main: if the check cannot run, the push is refused.
+input=$(cat)
+
+if ! command -v node >/dev/null 2>&1; then
+  if printf '%s\n' "$input" | awk '$3 == "refs/heads/main" && $2 !~ /^0+$/ { found = 1 } END { exit !found }'; then
+    echo "pre-push: REFUSED: node is not on PATH, so the first-load JS budget of the commit pushed to main could not be checked." >&2
+    echo "pre-push: install Node 24 (the version CI uses) or run the push from a shell where node is available." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+top=$(git rev-parse --show-toplevel) || exit 1
+script="$top/scripts/pre-push-bundle-check.mjs"
+if [ ! -f "$script" ]; then
+  if printf '%s\n' "$input" | awk '$3 == "refs/heads/main" && $2 !~ /^0+$/ { found = 1 } END { exit !found }'; then
+    echo "pre-push: REFUSED: $script is missing in this checkout, so the commit pushed to main could not be checked." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+printf '%s\n' "$input" | node "$script"

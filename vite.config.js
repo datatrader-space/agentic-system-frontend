@@ -2,7 +2,12 @@ import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { configDefaults } from 'vitest/config'
 import { fileURLToPath, URL } from 'node:url'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import iconSubset from './scripts/vite-icon-subset.js'
+import bundleModules from './scripts/vite-bundle-modules.js'
+
+const requireFromConfig = createRequire(import.meta.url)
 
 export default defineConfig(({ mode, isSsrBuild }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -18,11 +23,14 @@ export default defineConfig(({ mode, isSsrBuild }) => {
 
   return {
     base: env.VITE_APP_BASE_URL || '/',
-    plugins: [vue(), iconSubset({ srcDir: fileURLToPath(new URL('./src', import.meta.url)) }), ...analyzePlugins],
+    // bundleModules writes dist-report/bundle-modules.json (the first-load chunks' modules and sizes) at every build:
+    // scripts/check-bundle-size.mjs names from it what grew when the first-load budget fails.
+    plugins: [vue(), iconSubset({ srcDir: fileURLToPath(new URL('./src', import.meta.url)) }),
+      bundleModules({ root: fileURLToPath(new URL('.', import.meta.url)) }), ...analyzePlugins],
     // training-data/ is its own page with its own tests, run by Node's test runner ("test" in package.json).
     // The Workflow Builder's step registry comes from the server (ADM-1351); the tests take it in from the committed
     // fixture of the server's answer.
-    test: { exclude: [...configDefaults.exclude, 'training-data/**', 'tests/e2e/**'], setupFiles: ['src/test/wfStepRegistrySetup.js'] },
+    test: { exclude: [...configDefaults.exclude, 'training-data/**', 'tests/e2e/**', '.prepush-build/**'], setupFiles: ['src/test/wfStepRegistrySetup.js'] },
     // Production builds drop console.log / console.debug / console.info: they printed whole server error
     // bodies and every WebSocket frame into the browser console of every user (audit finding A14).
     // console.warn and console.error stay, so real failures are still visible.
@@ -132,7 +140,9 @@ export default defineConfig(({ mode, isSsrBuild }) => {
         // own Monaco (the package's "browser" entry is a UMD build carrying its own copy of Monaco code, made for
         // monaco-editor 0.33). It imports "monaco-editor/esm/vs/…", a path monaco-editor 0.57's exports map no longer
         // has ("./*" is "./esm/vs/*.js"): the same files are reached through that map, so it shares the app's Monaco.
-        { find: /^monaco-vim$/, replacement: fileURLToPath(new URL('./node_modules/monaco-vim/dist/index.mjs', import.meta.url)) },
+        // Found by Node's own lookup, not a fixed ./node_modules path: the pre-push hook builds a pushed commit in a
+        // temporary checkout inside the repository, whose packages are the parent folder's node_modules.
+        { find: /^monaco-vim$/, replacement: path.join(path.dirname(requireFromConfig.resolve('monaco-vim/package.json')), 'dist', 'index.mjs') },
         { find: /^monaco-editor\/esm\/vs\/(.+)$/, replacement: 'monaco-editor/$1' },
       ],
     },

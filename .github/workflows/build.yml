@@ -218,13 +218,17 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npx vite build && node scripts/prerender.mjs
 
-      # Fails over 200 kB gzip of first-load JS: the script index.html loads plus its modulepreloads.
+      # Fails over 200 kB gzip of first-load JS: the script index.html loads plus its modulepreloads. It also names what
+      # to fix, from the same build (no second one): the first-load modules largest first, written by the build itself
+      # (scripts/vite-bundle-modules.js -> dist-report/bundle-modules.json; ANALYZE's treemap is not needed for it),
+      # and the modules that grew against the committed baseline (scripts/bundle-baseline.json), with hints. The step
+      # summary gets that report as a table; the full text output goes below it. The exit code is the budget's alone.
       - name: First-load JS budget
         run: |
           status=0
-          node scripts/check-bundle-size.mjs --json dist/bundle-size.json > bundle-size.txt 2>&1 || status=$?
+          node scripts/check-bundle-size.mjs --json dist/bundle-size.json --summary "$GITHUB_STEP_SUMMARY" > bundle-size.txt 2>&1 || status=$?
           cat bundle-size.txt
-          { echo "### First-load JS"; echo '```'; cat bundle-size.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "<details><summary>Full budget output</summary>"; echo; echo '```'; cat bundle-size.txt; echo '```'; echo "</details>"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
       # Uploaded even when the budget failed: that is when the treemap is needed.
@@ -236,6 +240,7 @@ jobs:
           path: |
             dist/stats.html
             dist/bundle-size.json
+            dist-report/bundle-modules.json
           retention-days: 14
           if-no-files-found: warn
 

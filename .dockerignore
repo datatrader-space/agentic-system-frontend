@@ -28,6 +28,8 @@ scripts
 # Needed at build time: vite.config.js loads the icon-subset plugin from here, and `npm run build` writes the
 # public pages' HTML with the prerender script.
 !scripts/vite-icon-subset.js
+# vite.config.js also loads the plugin that lists the first-load modules for the bundle budget report.
+!scripts/vite-bundle-modules.js
 !scripts/prerender.mjs
 # Training Data's vite.config.mjs builds the embedded chat's Tailwind from the files this helper lists (ADM-1419).
 !scripts/module-files.js

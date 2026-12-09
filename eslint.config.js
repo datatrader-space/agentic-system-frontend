@@ -8,7 +8,7 @@ export default [
   {
     ignores: [
       'dist/**', 'node_modules/**', 'old_design/**', 'AADML_Agentic_UIUX/**', 'public/**',
-      'training-data/dist*/**', 'coverage/**', '**/*.min.js',
+      'training-data/dist*/**', 'coverage/**', '**/*.min.js', 'dist-report/**', '.prepush-build/**',
     ],
   },
   js.configs.recommended,

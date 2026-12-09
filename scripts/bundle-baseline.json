@@ -1,0 +1,545 @@
+{
+  "note": "First-load JS baseline for scripts/check-bundle-size.mjs. Refresh deliberately: npm run bundle:baseline",
+  "budget_kb_gzip": 200,
+  "entry_js_gzip_kb": 192.75,
+  "entry_js_raw_kb": 596.09,
+  "module_sizes": "module code alone before minification, bytes; gzip level 9",
+  "modules": {
+    "node_modules/@iconify/vue/dist/iconify.mjs": {
+      "raw": 48898,
+      "gzip": 13264
+    },
+    "node_modules/@kurkle/color/dist/color.esm.js": {
+      "raw": 12349,
+      "gzip": 4608
+    },
+    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js": {
+      "raw": 47377,
+      "gzip": 10246
+    },
+    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js": {
+      "raw": 200844,
+      "gzip": 44775
+    },
+    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js": {
+      "raw": 41871,
+      "gzip": 10897
+    },
+    "node_modules/@vue/shared/dist/shared.esm-bundler.js": {
+      "raw": 9639,
+      "gzip": 3072
+    },
+    "node_modules/abslink/adapters/w3c.js": {
+      "raw": 1448,
+      "gzip": 360
+    },
+    "node_modules/abslink/src/abslink.js": {
+      "raw": 12132,
+      "gzip": 3037
+    },
+    "node_modules/abslink/src/types.js": {
+      "raw": 233,
+      "gzip": 160
+    },
+    "node_modules/axios/index.js": {
+      "raw": 421,
+      "gzip": 266
+    },
+    "node_modules/axios/lib/adapters/adapters.js": {
+      "raw": 3325,
+      "gzip": 1362
+    },
+    "node_modules/axios/lib/adapters/fetch.js": {
+      "raw": 21159,
+      "gzip": 6008
+    },
+    "node_modules/axios/lib/adapters/xhr.js": {
+      "raw": 9092,
+      "gzip": 2766
+    },
+    "node_modules/axios/lib/axios.js": {
+      "raw": 1708,
+      "gzip": 647
+    },
+    "node_modules/axios/lib/cancel/CanceledError.js": {
+      "raw": 549,
+      "gzip": 290
+    },
+    "node_modules/axios/lib/cancel/CancelToken.js": {
+      "raw": 2725,
+      "gzip": 903
+    },
+    "node_modules/axios/lib/cancel/isCancel.js": {
+      "raw": 70,
+      "gzip": 82
+    },
+    "node_modules/axios/lib/core/Axios.js": {
+      "raw": 8539,
+      "gzip": 2452
+    },
+    "node_modules/axios/lib/core/AxiosError.js": {
+      "raw": 6952,
+      "gzip": 2521
+    },
+    "node_modules/axios/lib/core/AxiosHeaders.js": {
+      "raw": 10222,
+      "gzip": 2902
+    },
+    "node_modules/axios/lib/core/buildFullPath.js": {
+      "raw": 2618,
+      "gzip": 1157
+    },
+    "node_modules/axios/lib/core/dispatchRequest.js": {
+      "raw": 2645,
+      "gzip": 966
+    },
+    "node_modules/axios/lib/core/InterceptorManager.js": {
+      "raw": 4092,
+      "gzip": 1237
+    },
+    "node_modules/axios/lib/core/mergeConfig.js": {
+      "raw": 5715,
+      "gzip": 1604
+    },
+    "node_modules/axios/lib/core/methodList.js": {
+      "raw": 156,
+      "gzip": 126
+    },
+    "node_modules/axios/lib/core/setFormDataHeaders.js": {
+      "raw": 876,
+      "gzip": 462
+    },
+    "node_modules/axios/lib/core/settle.js": {
+      "raw": 778,
+      "gzip": 344
+    },
+    "node_modules/axios/lib/core/transformData.js": {
+      "raw": 618,
+      "gzip": 327
+    },
+    "node_modules/axios/lib/defaults/index.js": {
+      "raw": 4577,
+      "gzip": 1540
+    },
+    "node_modules/axios/lib/defaults/transitional.js": {
+      "raw": 237,
+      "gzip": 180
+    },
+    "node_modules/axios/lib/env/data.js": {
+      "raw": 27,
+      "gzip": 47
+    },
+    "node_modules/axios/lib/helpers/AxiosURLSearchParams.js": {
+      "raw": 1327,
+      "gzip": 620
+    },
+    "node_modules/axios/lib/helpers/bind.js": {
+      "raw": 413,
+      "gzip": 236
+    },
+    "node_modules/axios/lib/helpers/buildURL.js": {
+      "raw": 1693,
+      "gzip": 750
+    },
+    "node_modules/axios/lib/helpers/combineURLs.js": {
+      "raw": 461,
+      "gzip": 268
+    },
+    "node_modules/axios/lib/helpers/composeSignals.js": {
+      "raw": 1370,
+      "gzip": 543
+    },
+    "node_modules/axios/lib/helpers/cookies.js": {
+      "raw": 2081,
+      "gzip": 856
+    },
+    "node_modules/axios/lib/helpers/estimateDataURLDecodedBytes.js": {
+      "raw": 4611,
+      "gzip": 1660
+    },
+    "node_modules/axios/lib/helpers/formDataToJSON.js": {
+      "raw": 3319,
+      "gzip": 1415
+    },
+    "node_modules/axios/lib/helpers/HttpStatusCode.js": {
+      "raw": 2003,
+      "gzip": 982
+    },
+    "node_modules/axios/lib/helpers/isAbsoluteURL.js": {
+      "raw": 586,
+      "gzip": 383
+    },
+    "node_modules/axios/lib/helpers/isAxiosError.js": {
+      "raw": 308,
+      "gzip": 203
+    },
+    "node_modules/axios/lib/helpers/isURLSameOrigin.js": {
+      "raw": 426,
+      "gzip": 245
+    },
+    "node_modules/axios/lib/helpers/normalizeURLForProtocolCheck.js": {
+      "raw": 442,
+      "gzip": 298
+    },
+    "node_modules/axios/lib/helpers/null.js": {
+      "raw": 60,
+      "gzip": 80
+    },
+    "node_modules/axios/lib/helpers/parseHeaders.js": {
+      "raw": 1463,
+      "gzip": 719
+    },
+    "node_modules/axios/lib/helpers/parseProtocol.js": {
+      "raw": 122,
+      "gzip": 131
+    },
+    "node_modules/axios/lib/helpers/progressEventReducer.js": {
+      "raw": 1315,
+      "gzip": 539
+    },
+    "node_modules/axios/lib/helpers/resolveConfig.js": {
+      "raw": 3101,
+      "gzip": 1334
+    },
+    "node_modules/axios/lib/helpers/sanitizeHeaderValue.js": {
+      "raw": 1522,
+      "gzip": 631
+    },
+    "node_modules/axios/lib/helpers/speedometer.js": {
+      "raw": 1049,
+      "gzip": 463
+    },
+    "node_modules/axios/lib/helpers/spread.js": {
+      "raw": 537,
+      "gzip": 303
+    },
+    "node_modules/axios/lib/helpers/throttle.js": {
+      "raw": 892,
+      "gzip": 381
+    },
+    "node_modules/axios/lib/helpers/toFormData.js": {
+      "raw": 7310,
+      "gzip": 2354
+    },
+    "node_modules/axios/lib/helpers/toURLEncodedForm.js": {
+      "raw": 394,
+      "gzip": 266
+    },
+    "node_modules/axios/lib/helpers/trackStream.js": {
+      "raw": 1728,
+      "gzip": 638
+    },
+    "node_modules/axios/lib/helpers/validator.js": {
+      "raw": 3019,
+      "gzip": 1123
+    },
+    "node_modules/axios/lib/platform/browser/classes/Blob.js": {
+      "raw": 57,
+      "gzip": 69
+    },
+    "node_modules/axios/lib/platform/browser/classes/FormData.js": {
+      "raw": 69,
+      "gzip": 73
+    },
+    "node_modules/axios/lib/platform/browser/classes/URLSearchParams.js": {
+      "raw": 106,
+      "gzip": 84
+    },
+    "node_modules/axios/lib/platform/browser/index.js": {
+      "raw": 207,
+      "gzip": 160
+    },
+    "node_modules/axios/lib/platform/common/utils.js": {
+      "raw": 1476,
+      "gzip": 648
+    },
+    "node_modules/axios/lib/platform/index.js": {
+      "raw": 50,
+      "gzip": 59
+    },
+    "node_modules/axios/lib/utils.js": {
+      "raw": 31123,
+      "gzip": 8830
+    },
+    "node_modules/dompurify/dist/purify.es.mjs": {
+      "raw": 87707,
+      "gzip": 22929
+    },
+    "node_modules/lib0/array.js": {
+      "raw": 1745,
+      "gzip": 629
+    },
+    "node_modules/lib0/binary.js": {
+      "raw": 357,
+      "gzip": 198
+    },
+    "node_modules/lib0/broadcastchannel.js": {
+      "raw": 2302,
+      "gzip": 862
+    },
+    "node_modules/lib0/buffer.js": {
+      "raw": 1893,
+      "gzip": 676
+    },
+    "node_modules/lib0/conditions.js": {
+      "raw": 211,
+      "gzip": 161
+    },
+    "node_modules/lib0/decoding.js": {
+      "raw": 12835,
+      "gzip": 3516
+    },
+    "node_modules/lib0/dom.js": {
+      "raw": 934,
+      "gzip": 393
+    },
+    "node_modules/lib0/encoding.js": {
+      "raw": 18660,
+      "gzip": 5241
+    },
+    "node_modules/lib0/environment.js": {
+      "raw": 2158,
+      "gzip": 830
+    },
+    "node_modules/lib0/error.js": {
+      "raw": 441,
+      "gzip": 217
+    },
+    "node_modules/lib0/function.js": {
+      "raw": 2404,
+      "gzip": 794
+    },
+    "node_modules/lib0/iterator.js": {
+      "raw": 869,
+      "gzip": 373
+    },
+    "node_modules/lib0/logging.common.js": {
+      "raw": 1274,
+      "gzip": 556
+    },
+    "node_modules/lib0/logging.js": {
+      "raw": 2736,
+      "gzip": 1016
+    },
+    "node_modules/lib0/map.js": {
+      "raw": 1911,
+      "gzip": 772
+    },
+    "node_modules/lib0/math.js": {
+      "raw": 779,
+      "gzip": 381
+    },
+    "node_modules/lib0/number.js": {
+      "raw": 308,
+      "gzip": 205
+    },
+    "node_modules/lib0/object.js": {
+      "raw": 2313,
+      "gzip": 840
+    },
+    "node_modules/lib0/observable.js": {
+      "raw": 3549,
+      "gzip": 888
+    },
+    "node_modules/lib0/pair.js": {
+      "raw": 376,
+      "gzip": 212
+    },
+    "node_modules/lib0/prng.js": {
+      "raw": 2584,
+      "gzip": 845
+    },
+    "node_modules/lib0/promise.js": {
+      "raw": 586,
+      "gzip": 339
+    },
+    "node_modules/lib0/random.js": {
+      "raw": 472,
+      "gzip": 326
+    },
+    "node_modules/lib0/schema.js": {
+      "raw": 28702,
+      "gzip": 7053
+    },
+    "node_modules/lib0/set.js": {
+      "raw": 97,
+      "gzip": 106
+    },
+    "node_modules/lib0/storage.js": {
+      "raw": 2038,
+      "gzip": 776
+    },
+    "node_modules/lib0/string.js": {
+      "raw": 2155,
+      "gzip": 816
+    },
+    "node_modules/lib0/symbol.js": {
+      "raw": 135,
+      "gzip": 122
+    },
+    "node_modules/lib0/time.js": {
+      "raw": 155,
+      "gzip": 133
+    },
+    "node_modules/lib0/trait/equality.js": {
+      "raw": 858,
+      "gzip": 411
+    },
+    "node_modules/lib0/url.js": {
+      "raw": 265,
+      "gzip": 197
+    },
+    "node_modules/lib0/webcrypto.js": {
+      "raw": 86,
+      "gzip": 89
+    },
+    "node_modules/pinia/dist/pinia.mjs": {
+      "raw": 10770,
+      "gzip": 3129
+    },
+    "node_modules/vue-router/dist/devtools-EWN81iOl.mjs": {
+      "raw": 15718,
+      "gzip": 4656
+    },
+    "node_modules/vue-router/dist/vue-router.mjs": {
+      "raw": 44484,
+      "gzip": 11005
+    },
+    "node_modules/vue-toastification/dist/index.mjs": {
+      "raw": 33050,
+      "gzip": 8048
+    },
+    "node_modules/y-protocols/auth.js": {
+      "raw": 447,
+      "gzip": 226
+    },
+    "node_modules/y-protocols/awareness.js": {
+      "raw": 8290,
+      "gzip": 2323
+    },
+    "node_modules/y-protocols/sync.js": {
+      "raw": 4745,
+      "gzip": 1478
+    },
+    "node_modules/y-websocket/src/y-websocket.js": {
+      "raw": 18138,
+      "gzip": 5008
+    },
+    "node_modules/yjs/dist/yjs.mjs": {
+      "raw": 244039,
+      "gzip": 50261
+    },
+    "plugin-vue:export-helper": {
+      "raw": 159,
+      "gzip": 136
+    },
+    "src/app.vue": {
+      "raw": 18944,
+      "gzip": 4606
+    },
+    "src/components/app-shell/NavProgress.vue": {
+      "raw": 2647,
+      "gzip": 1176
+    },
+    "src/components/common/LoadError.vue": {
+      "raw": 1751,
+      "gzip": 799
+    },
+    "src/composables/useTheme.js": {
+      "raw": 2117,
+      "gzip": 632
+    },
+    "src/composables/useWorkspace.js": {
+      "raw": 14821,
+      "gzip": 4568
+    },
+    "src/config/toastOptions.js": {
+      "raw": 309,
+      "gzip": 242
+    },
+    "src/directives/reveal.js": {
+      "raw": 1947,
+      "gzip": 954
+    },
+    "src/main.js": {
+      "raw": 54139,
+      "gzip": 13548
+    },
+    "src/prerenderedPages.js": {
+      "raw": 3423,
+      "gzip": 1383
+    },
+    "src/services/activeWorkspace.js": {
+      "raw": 4320,
+      "gzip": 1428
+    },
+    "src/services/api.js": {
+      "raw": 138541,
+      "gzip": 39173
+    },
+    "src/services/chunkReload.js": {
+      "raw": 2651,
+      "gzip": 1230
+    },
+    "src/services/iconifyProvider.js": {
+      "raw": 711,
+      "gzip": 460
+    },
+    "src/services/projectCache.js": {
+      "raw": 3078,
+      "gzip": 1149
+    },
+    "src/services/projectJobs.js": {
+      "raw": 3763,
+      "gzip": 1678
+    },
+    "src/services/studioFeatures.js": {
+      "raw": 8541,
+      "gzip": 3427
+    },
+    "src/services/studioPaths.js": {
+      "raw": 1486,
+      "gzip": 679
+    },
+    "src/services/studioRoutes.js": {
+      "raw": 4162,
+      "gzip": 1164
+    },
+    "src/services/tenancyApi.js": {
+      "raw": 8403,
+      "gzip": 1824
+    },
+    "src/utils/droppedFiles.js": {
+      "raw": 2800,
+      "gzip": 1295
+    },
+    "src/utils/lazyComponent.js": {
+      "raw": 2154,
+      "gzip": 1047
+    },
+    "src/utils/prefetchRoute.js": {
+      "raw": 2739,
+      "gzip": 1268
+    },
+    "src/utils/projectOpenTiming.js": {
+      "raw": 7480,
+      "gzip": 2955
+    },
+    "src/utils/publicId.js": {
+      "raw": 729,
+      "gzip": 430
+    },
+    "virtual:icon-subset": {
+      "raw": 90286,
+      "gzip": 15821
+    },
+    "vite/modulepreload-polyfill.js": {
+      "raw": 1280,
+      "gzip": 537
+    },
+    "vite/preload-helper.js": {
+      "raw": 2206,
+      "gzip": 918
+    }
+  }
+}
