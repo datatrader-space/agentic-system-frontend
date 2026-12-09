@@ -45,7 +45,7 @@ describe('a frame workflow', () => {
     expect(isFrameWorkflow([manual])).toBe(false)
     expect(isFrameWorkflow([])).toBe(false)
     expect(isFrameWorkflow(null)).toBe(false)
-    expect(FRAME_RUN_NOTE).toBe('Runs on each frame of a stream: start a stream with it in Training Data.')
+    expect(FRAME_RUN_NOTE).toBe('Runs on each frame of a camera stream in Training Data. Test it here: Run opens the Run panel.')
   })
 
   it('asks for one photo under `image` before a test; any other workflow asks for its manual inputs', () => {

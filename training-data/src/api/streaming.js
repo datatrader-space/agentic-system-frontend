@@ -7,7 +7,7 @@ import { isUuid } from '../ids.js';
 import { cleanInputs } from '../../../src/utils/frameInputs.js';
 import { timeAgo, usdText } from './workspace.js';
 import { usd } from './costBenchmark.js';
-import { whepAddress } from './whep.js';
+import { liveAnswer } from '../../../src/live/whep.js';
 
 const APP = '/training-data/app';
 const enc = encodeURIComponent;
@@ -887,27 +887,8 @@ export const LIVE_STOPPED = 'The camera answered, but its live video stopped. Tr
 // The page's own words when a refusal carried none of the server's (client.js apiFetch).
 const GENERIC = ['AADML did not answer just now. Try again in a moment.', 'The request was refused.'];
 
-// The live answer, checked: the playlist must be a path of this site, so the token is never sent to another server.
-// A new token is asked for at `renew_after` seconds (else at four fifths of `expires_in`), never later than the
-// token lasts and never sooner than 5 seconds. null when the answer cannot be used.
-export function liveAnswer(body) {
-  const playlist = typeof body?.playlist === 'string' ? body.playlist.trim() : '';
-  const token = typeof body?.token === 'string' ? body.token.trim() : '';
-  if (!/^\/(?![/\\])/.test(playlist) || /[\s\\]/.test(playlist) || !token) return null;
-  const lasts = Number(body.expires_in) > 0 ? Number(body.expires_in) : 300;
-  const renew = Number(body.renew_after) > 0 ? Number(body.renew_after) : lasts * 0.8;
-  const seconds = Math.max(5, Math.min(renew, Math.max(5, lasts - 5)));
-  // A connector camera (§12): ``ready`` false until its machine's video reaches the relay, ``job`` the live job to
-  // follow, ``said`` what is happening meanwhile. A camera address is always ready.
-  const job = isUuid(body.job) ? body.job : null;
-  const said = typeof body.said === 'string' ? body.said.trim().slice(0, 300) : '';
-  // What the server knows of the camera's video (CLOUD_STREAMING_PLAN.md §14); '' from a server before 2026-11-18.
-  const video = ['reencoded', 'as_is', 'unknown', 'not_reencoded'].includes(body.video) ? body.video : '';
-  const videoNote = typeof body.video_note === 'string' ? body.video_note.trim().slice(0, 300) : '';
-  // Where it plays over WebRTC first (ADM-843): only the relay's own /live-watch/ address; '' when not offered.
-  const whep = whepAddress(body.whep);
-  return { playlist, whep, token, renewInMs: Math.round(seconds * 1000), ready: body.ready !== false, job, said, video, videoNote };
-}
+// The live answer, checked (liveAnswer): shared with the Workflow Builder's Run panel, in src/live/whep.js (ADM-1517).
+export { liveAnswer };
 
 // Why the player stopped after the relay served the playlist: LIVE_NOT_PLAYABLE only when AADML could not re-encode
 // the camera (with the server's reason) or the server does not say.

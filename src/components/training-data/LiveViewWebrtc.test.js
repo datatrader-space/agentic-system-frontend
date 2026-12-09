@@ -19,12 +19,13 @@ vi.mock('hls.js', () => {
   return { default: Hls };
 });
 const whep = { open: vi.fn() };
-vi.mock('../../../training-data/src/api/whep.js', async (real) => ({
+vi.mock('../../live/whep.js', async (real) => ({
   ...(await real()), whepOpen: (...args) => whep.open(...args), webrtcSupported: () => true,
 }));
 const live = vi.fn();
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => ({ ...(await real()), videoSources: { live: (...args) => live(...args) } }));
 import LiveView from '../../../training-data/src/components/LiveView.vue';
+import AnnotatedPlayer from '../../live/AnnotatedPlayer.vue';
 
 const ANSWER = { playlist: '/live/src9f9f9f9f000040008000000000000009/index.m3u8', whep: '/live-watch/src9f9f9f9f000040008000000000000009/whep', token: 'view-token', expires_in: 300, ready: true };
 
@@ -47,7 +48,7 @@ describe('live view, WebRTC first', () => {
     await flushPromises();
     expect(whep.open).toHaveBeenCalledWith(expect.objectContaining({ url: '/live-watch/src9f9f9f9f000040008000000000000009/whep', token: 'view-token' }));
     expect(players).toHaveLength(0);                                          // no HLS player made
-    expect(w.find('.lv-mode').text()).toBe('Live');
+    expect(w.find('[data-test="ap-mode"]').text()).toBe('Live');
     w.unmount();
     expect(close).toHaveBeenCalled();                                         // the session ends with the page
   });
@@ -59,7 +60,7 @@ describe('live view, WebRTC first', () => {
     await flushPromises();
     expect(players).toHaveLength(1);
     await w.find('video').trigger('playing');
-    expect(w.find('.lv-mode').text()).toBe('Live, a few seconds behind');
+    expect(w.find('[data-test="ap-mode"]').text()).toBe('Live, a few seconds behind');
     w.unmount();
   });
 
@@ -73,7 +74,7 @@ describe('live view, WebRTC first', () => {
       const w = mountView();
       await vi.advanceTimersByTimeAsync(600);                                 // two frame checks, far below the limit
       expect(players).toHaveLength(0);                                        // never fell back to HLS
-      expect(w.find('.lv-mode').text()).toBe('Live');
+      expect(w.find('[data-test="ap-mode"]').text()).toBe('Live');
       w.unmount();
     } finally { vi.useRealTimers(); }
   });
@@ -102,6 +103,33 @@ describe('live view, WebRTC first', () => {
     await flushPromises();
     expect(whep.open).not.toHaveBeenCalled();
     expect(players).toHaveLength(1);
+    w.unmount();
+  });
+});
+
+// ADM-1517: one player for the camera page, the stream page and the Workflow Builder; the stream page shows the JSON of
+// the frame whose boxes are on the video.
+describe('live view, the shared player and the frame JSON', () => {
+  it('plays through the shared AnnotatedPlayer', async () => {
+    live.mockResolvedValue({ ...ANSWER, whep: null });
+    const w = mountView();
+    await flushPromises();
+    expect(w.findComponent(AnnotatedPlayer).props('source')).toMatchObject({ kind: 'live', playlist: ANSWER.playlist });
+    expect(w.findComponent(AnnotatedPlayer).props('token')).toBe('view-token');
+    w.unmount();
+  });
+
+  it('shows the JSON of the frame on the video when asked (the stream page)', async () => {
+    live.mockResolvedValue({ ...ANSWER, whep: null });
+    const w = mount(LiveView, { props: { source: { id: 9, name: 'Dock', kind: 'url', address: 'rtsp://cam.example.com/x' }, inline: true,
+      streamId: '7a7a7a7a-0000-4000-8000-000000000007', showJson: true } });
+    await flushPromises();
+    expect(w.get('[data-test="lv-json"]').text()).toContain('No frame answered yet');
+    w.findComponent(AnnotatedPlayer).vm.$emit('frame', { type: 'frame', frame: 4, wall: 1, objects: [{ class: 'cup' }] });
+    await flushPromises();
+    expect(w.get('[data-test="lv-json"] h4').text()).toContain('Frame 5');
+    const body = JSON.parse(w.get('.lv-json-body').text());
+    expect(body).toEqual({ frame: 4, wall: 1, objects: [{ class: 'cup' }] });
     w.unmount();
   });
 });

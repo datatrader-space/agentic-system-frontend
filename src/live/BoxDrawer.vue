@@ -1,8 +1,9 @@
 <script setup>
-// Draw boxes on a still picture and name each (ADM-843: a paused frame of a live camera). Boxes are fractions of the
+// Draw boxes on a still picture and name each (ADM-843: a paused frame of a live camera; shared since ADM-1517 with the
+// Workflow Builder's Run panel, "Find objects like this" on a paused test frame). Boxes are fractions of the
 // picture, [x1, y1, x2, y2], as the server takes them; drag on the picture to draw one, then name it below. A box can
 // be removed; at most `max`. Keyboard: each box's name field and Remove button are in order after the picture.
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { X } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -15,6 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const stage = ref(null);
+const listId = `bd-names-${useId()}`;               // one list of names per drawer on the page
 const drawing = ref(null);                              // { x1, y1, x2, y2 } while the pointer is down
 const MIN = 0.01;
 const boxes = computed(() => props.modelValue);
@@ -67,12 +69,12 @@ const live = computed(() => (drawing.value ? [Math.min(drawing.value.x1, drawing
     <ol v-if="boxes.length" class="bd-list">
       <li v-for="(b, i) in boxes" :key="i">
         <label>Box {{ i + 1 }}
-          <input class="text-input" :value="b.name" maxlength="40" required list="bd-names" placeholder="forklift" @input="rename(i, $event.target.value)">
+          <input class="text-input" :value="b.name" maxlength="40" required :list="listId" name="box-name" autocomplete="off" placeholder="forklift…" @input="rename(i, $event.target.value)">
         </label>
         <button type="button" class="bd-remove" :aria-label="`Remove box ${i + 1}`" @click="remove(i)"><X :size="14" aria-hidden="true"/></button>
       </li>
     </ol>
-    <datalist id="bd-names"><option v-for="n in names" :key="n" :value="n"></option></datalist>
+    <datalist :id="listId"><option v-for="n in names" :key="n" :value="n"></option></datalist>
   </div>
 </template>
 
@@ -88,6 +90,8 @@ const live = computed(() => (drawing.value ? [Math.min(drawing.value.x1, drawing
 .bd-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .bd-list li{display:flex;align-items:end;gap:8px}
 .bd-list label{display:grid;gap:2px;font-size:13px;flex:1}
+.bd-list input{min-height:36px;padding:4px 8px;border:1px solid var(--border,#d6dbe4);border-radius:6px;font:inherit;background:var(--surface,#fff);color:inherit}
+.bd-list input:focus-visible{outline:2px solid #17243b;outline-offset:1px}
 .bd-remove{min-width:36px;min-height:36px;border:1px solid var(--border,#d6dbe4);border-radius:6px;background:transparent;cursor:pointer}
 .bd-remove:focus-visible{outline:2px solid #17243b;outline-offset:2px}
 </style>

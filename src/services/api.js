@@ -1590,9 +1590,11 @@ export default {
     return api.post(`/workflow-graphs/${id}/images/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
   getWorkflowImage: (imageId) => api.get(`/workflow-graphs/images/${encodeURIComponent(imageId)}/`),
-  // The run panel of a frame workflow (ADM-1448 Phase 4; backend workflow_preview_views.py): File / Webcam / Stream tests
-  // of the DRAFT on screen (`graph`, the whole draft) with its Parameters (`inputs`). A test raises no event and writes
-  // nothing; its model calls are charged to the person testing. Never cached.
+  // The Run panel of a frame workflow (ADM-1448 Phase 4, ADM-1517; backend workflow_preview_views.py, contract
+  // agentic-docs/WORKFLOW_BUILDER_LIVE_RUN_CONTRACT.md): Photo / Video / Webcam / Camera tests of the DRAFT on screen
+  // (`graph`, the whole draft) with its Parameters (`inputs`). A test raises no event and writes nothing but what the
+  // person saves (pause and draw); its model calls are charged to the person testing. Never cached. Every endpoint the
+  // panel calls is here (src/components/workflows/WfRunPanel.vue and runTest.js); its socket is built with socketUrl.
   previewWorkflowPhoto: (id, { file, graph, inputs }) => {
     const form = new FormData()
     form.append('file', file)
@@ -1600,12 +1602,16 @@ export default {
     if (inputs) form.append('inputs', JSON.stringify(inputs))
     return api.post(`/workflow-graphs/${id}/preview/photo/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
-  openWorkflowPreviewSession: (id, { graph, inputs }) => api.post(`/workflow-graphs/${id}/preview/sessions/`, { graph, inputs }),
-  sendWorkflowPreviewFrame: (id, session, blob) => {
+  openWorkflowPreviewSession: (id, { graph, inputs, fps }) => api.post(`/workflow-graphs/${id}/preview/sessions/`, { graph, inputs, ...(fps ? { fps } : {}) }),
+  // One webcam frame: `sendId` and `sentAt` (this browser's clock, epoch ms) come back in its answer, to place its boxes.
+  sendWorkflowPreviewFrame: (id, session, blob, { sendId, sentAt } = {}) => {
     const form = new FormData()
     form.append('file', blob, 'frame.jpg')
+    if (sendId) form.append('send_id', String(sendId))
+    if (Number.isFinite(sentAt)) form.append('sent_at', String(Math.round(sentAt)))
     return api.post(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/frames/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
+  setWorkflowPreviewSessionRate: (id, session, fps) => api.post(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/rate/`, { fps }),
   closeWorkflowPreviewSession: (id, session) => api.delete(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/`),
   getWorkflowPreviewCameras: (id) => api.get(`/workflow-graphs/${id}/preview/cameras/`, { noCache: true }),
   previewWorkflowVideo: (id, { file, graph, inputs, fps, listenConsent }) => {
@@ -1622,7 +1628,36 @@ export default {
   }),
   getWorkflowPreviewTest: (id, test, after) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/`, { params: after != null ? { after } : {}, noCache: true }),
   stopWorkflowPreviewTest: (id, test) => api.post(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/stop/`),
+  setWorkflowPreviewRate: (id, test, fps) => api.post(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/rate/`, { fps }),
   getWorkflowPreviewVideo: (id, test) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/video/`, { noCache: true }),
+  // The exact frame of a camera test at the moment shown (`at`, its wall): a JPEG, held 15 minutes; X-Frame-Wall names it.
+  getWorkflowPreviewFrame: (id, test, at) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/frame/`, { params: { at }, responseType: 'blob', noCache: true }),
+  // Pause and draw: Find objects like this (`find`) or Save as a labelled photo (`savePhoto`), one at a time. A camera
+  // test names its held frame (`at`); a video test or a webcam session sends the paused picture (`file`).
+  drawOnWorkflowPreview: (id, { test, session, at, file, boxes, find = false, step, savePhoto = false, project }) => {
+    const where = session ? `sessions/${encodeURIComponent(session)}` : `tests/${encodeURIComponent(test)}`
+    const url = `/workflow-graphs/${id}/preview/${where}/drawing/`
+    if (!file) return api.post(url, { at, boxes, find, save_photo: savePhoto, ...(step ? { step } : {}), ...(project ? { project } : {}) })
+    const form = new FormData()
+    form.append('file', file, 'frame.jpg')
+    form.append('boxes', JSON.stringify(boxes))
+    form.append('find', find ? 'true' : 'false')
+    form.append('save_photo', savePhoto ? 'true' : 'false')
+    if (step) form.append('step', step)
+    if (project) form.append('project', project)
+    return api.post(url, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  // The project "Save as a labelled photo" uses, remembered for the workflow (owner decision O2).
+  getWorkflowPhotoProject: (id) => api.get(`/workflow-graphs/${id}/preview/photo-project/`, { noCache: true }),
+  setWorkflowPhotoProject: (id, project) => api.put(`/workflow-graphs/${id}/preview/photo-project/`, { project }),
+  // What a frame of the workflow costs, with the hourly price at 2, 5 and 10 a second (ADM-843 live_rates).
+  getWorkflowFrameCost: (id, fps) => api.get(`/training-data/app/workspace/stream-workflows/${encodeURIComponent(id)}/cost/`, { params: { fps }, noCache: true }),
+  // A workspace camera's live view: the relay's WebRTC and HLS addresses and a short-lived view token (ADM-843).
+  getCameraLive: (cameraId, { job, again = false } = {}) => api.get(`/training-data/app/workspace/video-sources/${encodeURIComponent(cameraId)}/live/`, {
+    params: job ? { job } : again ? { again: 1 } : {}, noCache: true,
+  }),
+  // The workspace's Training Data projects (pick where a labelled photo is saved).
+  getTrainingProjects: () => api.get('/training-data/app/projects/', { noCache: true }),
   // Start from an example (ADM-1448 Phase 4; backend workflow_example_views.py): the camera examples, one with its
   // graphs, and its copy as drafts in the ACTIVE workspace (X-Workspace-ID): 201 { workflows: [rows], requires }.
   getWorkflowExamples: () => api.get('/workflow-graphs/examples/'),

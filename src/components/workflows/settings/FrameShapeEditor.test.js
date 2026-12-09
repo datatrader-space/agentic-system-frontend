@@ -46,12 +46,12 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); wrapper = null; localStorage.clear(); document.body.innerHTML = '' })
 
 // The editor as a step window holds it: the parent keeps the shape and passes each change back in.
-function mountEditor({ kind = 'zone', value = null, workspace = null, disabled = false } = {}) {
+function mountEditor({ kind = 'zone', value = null, workspace = null, disabled = false, still = '' } = {}) {
   const shape = ref(value)
   const Host = {
     setup() {
       return () => h(FrameShapeEditor, {
-        kind, idBase: 'shape', workspace, disabled, modelValue: shape.value,
+        kind, idBase: 'shape', workspace, disabled, still, modelValue: shape.value,
         'onUpdate:modelValue': (v) => { shape.value = v },
       })
     },
@@ -219,5 +219,15 @@ describe('FrameShapeEditor', () => {
     await handles()[0].trigger('keydown', { key: 'ArrowRight' })
     expect(shape.value.points).toEqual([[0.5, 0.5], [0.2, 0.2], [0.8, 0.2]])
     expect(handles()[0].attributes('disabled')).toBeDefined()
+  })
+
+  // ADM-1517: the Run panel gives its paused test frame to draw on; a camera still can still be chosen instead.
+  it('draws on the frame the host gives, named as the paused test frame', async () => {
+    const shape = mountEditor({ still: 'blob:paused' })
+    await flushPromises()
+    expect(wrapper.get('.fse-board img').attributes('src')).toBe('blob:paused')
+    expect(wrapper.get('#shape-camera option').text()).toBe('The paused test frame')
+    await click(100, 50)
+    expect(shape.value.points).toEqual([[0.5, 0.5]])
   })
 })

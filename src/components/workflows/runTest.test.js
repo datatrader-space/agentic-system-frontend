@@ -1,9 +1,11 @@
-// ADM-1448 Phase 4: the rules of the frame workflow's run panel (WfFrameTest.vue).
+// ADM-1448 Phase 4, ADM-1517: the rules of the frame workflow's Run panel (WfRunPanel.vue, runTest.js).
 import { describe, expect, it } from 'vitest'
 import {
   clockText, costText, draftListens, fileKind, frameSummary, lastFrame, mergeFrames, previewError, shownValue, stepRows,
   testActive, testStateText,
-} from './frameTest'
+  LIVE_DEFAULT_RATE, LIVE_RATES, SOURCES, defaultShownStep, detectionObjects, endedText, findLikeSteps, frameFileName, frameJson,
+  hourlyText, hourlyUsd, isLiveSource, lineSteps, pictureSteps, stepObjects, stepPicture, testSocketPath, timeLeftText, timelineFrame, zoneSteps,
+} from './runTest'
 
 describe('fileKind', () => {
   it('tells a photo from a video and says why it refuses', () => {
@@ -90,5 +92,82 @@ describe('what a frame shows', () => {
     expect(clockText(65)).toBe('1:05')
     expect(costText(0.0123)).toBe('$0.0123')
     expect(costText('x')).toBe('$0.00')
+  })
+})
+
+// ── ADM-1517: the Run panel's rules ──
+
+describe('the Run panel (ADM-1517)', () => {
+  it('reads four sources; a camera and the webcam run live at 2, 5 or 10 a second, 5 first', () => {
+    expect(SOURCES.map((s) => s.id)).toEqual(['photo', 'video', 'webcam', 'camera'])
+    expect(LIVE_RATES).toEqual([2, 5, 10])
+    expect(LIVE_DEFAULT_RATE).toBe(5)
+    expect(isLiveSource('camera') && isLiveSource('webcam') && !isLiveSource('video')).toBe(true)
+  })
+
+  it('places each frame on the clock its picture plays', () => {
+    expect(timelineFrame({ frame: 4, t: 2.5, wall: null }, 'video')).toMatchObject({ type: 'frame', wall: 2.5, frame: 4 })
+    expect(timelineFrame({ frame: 4, t: 9, wall: 1765280000.1, sent: 1765280000.3 }, 'camera')).toMatchObject({ wall: 1765280000.1, sent: 1765280000.3 })
+    const cam = timelineFrame({ frame: 4, sent_at: 1765280000123, sent: 1765280001 }, 'webcam')
+    expect(cam.wall).toBeCloseTo(1765280000.123, 3)
+    expect('sent' in cam).toBe(false)                                    // the browser's own clock: no server clock
+    expect(timelineFrame({ frame: 0 }, 'photo').wall).toBe(0)
+    expect(timelineFrame({ frame: 1, wall: null }, 'camera')).toBeNull()
+  })
+
+  it('shows the last step that finds or tracks by default, and lists the steps pause and draw fills', () => {
+    const nodes = [
+      { id: 'a', type: 'vision.model', data: {} }, { id: 'b', type: 'vision.track', data: {} }, { id: 'c', type: 'vision.track', data: { disabled: true } },
+      { id: 'z', type: 'vision.zone', data: {} }, { id: 't', type: 'vision.time_in_zone', data: {} }, { id: 'l', type: 'vision.line_counter', data: {} },
+      { id: 'f', type: 'vision.find_like', data: {} }, { id: 'p', type: 'vision.blur', data: {} },
+    ]
+    expect(defaultShownStep(nodes)).toBe('f')
+    expect(defaultShownStep([{ id: 'x', type: 'logic.condition' }])).toBe('')
+    expect(zoneSteps(nodes).map((n) => n.id)).toEqual(['z', 't'])
+    expect(lineSteps(nodes).map((n) => n.id)).toEqual(['l'])
+    expect(findLikeSteps(nodes).map((n) => n.id)).toEqual(['f'])
+    expect(pictureSteps(nodes).map((n) => n.id)).toEqual(['p'])
+  })
+
+  it('draws a step\'s detections in fractions of the frame, and the Outputs objects by default', () => {
+    const det = { kind: 'detections', size: [200, 100], items: [{ class: 'p', box: [20, 10, 100, 50], track: 2, keypoints: [[100, 50, 0.9]] }] }
+    expect(detectionObjects(det)).toEqual([{ class: 'p', box: [0.1, 0.1, 0.5, 0.5], track: 2, keypoints: [[0.5, 0.5, 0.9]] }])
+    const frame = { objects: [{ class: 'out' }], steps: { a: { detections: det }, b: det, c: { count: 3 } } }
+    expect(stepObjects(frame, '')).toEqual([{ class: 'out' }])
+    expect(stepObjects(frame, 'a')[0].box).toEqual([0.1, 0.1, 0.5, 0.5])
+    expect(stepObjects(frame, 'b')).toHaveLength(1)
+    expect(stepObjects(frame, 'c')).toEqual([])
+    expect(stepObjects(null, 'a')).toEqual([])
+  })
+
+  it('finds the picture a step made on a frame', () => {
+    const frame = { steps: { blur: { image: { kind: 'image', width: 4, height: 3, picture: '/api/x.jpg' } }, gone: { image: { kind: 'image', picture: null } } } }
+    expect(stepPicture(frame, 'blur')).toEqual({ picture: '/api/x.jpg', width: 4, height: 3 })
+    expect(stepPicture(frame, 'gone')).toBeNull()
+    expect(stepPicture(frame, '')).toBeNull()
+  })
+
+  it('prices an hour from the server\'s live rates, else the frame price', () => {
+    const cost = { floor_usd: 0.0001, live_rates: [{ fps: 5, hour_usd: 1.8 }] }
+    expect(hourlyUsd(cost, 5)).toBe(1.8)
+    expect(hourlyUsd(cost, 2)).toBeCloseTo(0.72, 6)
+    expect(hourlyText(cost, 5)).toBe('at least $1.80 an hour')
+    expect(hourlyText(null, 5)).toBe('')
+  })
+
+  it('says why a test ended and how long a live one has left', () => {
+    expect(endedText({ state: 'done', ended_because: 'cap' })).toMatch(/time limit/)
+    expect(endedText({ state: 'cancelled', ended_because: 'balance' })).toMatch(/balance/)
+    expect(endedText({ state: 'failed', error: 'boom' })).toBe('The test failed: boom')
+    expect(timeLeftText('2026-12-09T10:10:00Z', Date.parse('2026-12-09T10:00:30Z'))).toBe('9:30 left')
+    expect(timeLeftText('', 0)).toBe('')
+  })
+
+  it('writes the frame JSON and its file name, and builds only a test\'s socket path', () => {
+    expect(frameJson({ type: 'frame', frame: 1, p: 'data:image/jpeg;base64,QUJD' })).not.toContain('"type"')
+    expect(frameFileName({ frame: 9 }, 'My Soccer!')).toBe('my-soccer-frame-10.json')
+    const g = '11111111-2222-4333-8444-555555555555'
+    expect(testSocketPath(g, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')).toBe(`/ws/workflow-graphs/${g}/tests/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/`)
+    expect(testSocketPath(g, 'x/../y')).toBe('')
   })
 })

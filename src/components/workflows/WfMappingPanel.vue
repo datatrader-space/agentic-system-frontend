@@ -158,7 +158,7 @@ const runLine = computed(() => {
 })
 
 // A test from here uses each manual input's declared default value; with an image input, or a required input with no
-// default (ADM-1466), it asks for the values first; a frame workflow is tested in the console's Test tab (WfFrameTest.vue).
+// default (ADM-1466), it asks for the values first; a frame workflow is tested in the Run panel (WfRunPanel.vue).
 const testInputsNote = computed(() => {
   if (!editor.manualInputs.value.length) return ''
   if (editor.frameWorkflow.value) return "The test opens the console's Test tab: a photo, a video, your webcam or a camera stands in for the camera frame, {{trigger.image}}."

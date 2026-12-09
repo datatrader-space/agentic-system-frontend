@@ -13,6 +13,9 @@
 // The workflow's frame Inputs (its row's `inputs`) are fields of the dialog (FrameInputFields.vue), sent as `inputs`.
 // A workflow with a Sounds heard step (its row's `listens`) asks the listening consent first (`listen_consent`).
 // What one frame costs is read from the server (workflowCostReader), and charged from the starter's balance.
+// The open stream of a saved camera shows the camera live with each frame's boxes and that frame's JSON (ADM-1517 Phase 4):
+// the same shared player as the camera's own page and the Workflow Builder's Run panel (LiveView.vue, which plays it
+// with src/live/AnnotatedPlayer.vue), so the results are seen on the video, not only as numbers.
 // "Run on the machine" (ADM-1448 Phase 5): a workflow on a saved camera of the person's connected machine may run on that
 // machine (on_machine); the server's refusals (an agent too old, a step that runs on AADML only) are said in its words.
 import { computed, onUnmounted, provide, ref, watch } from 'vue';
@@ -28,6 +31,7 @@ import CameraRecordings from './CameraRecordings.vue';
 import StreamingTermsDialog from './StreamingTermsDialog.vue';
 import FrameInputFields from './FrameInputFields.vue';
 import AnnotatedVideo from './AnnotatedVideo.vue';
+import LiveView from './LiveView.vue';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -37,7 +41,7 @@ import {
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, windowText, chargeText, termsRequired, answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH,
   WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo, workflowCostReader, FPS_WORDS,
-  machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START,
+  machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START, canWatch,
 } from '../api/streaming.js';
 import { inputFormValues, inputsPayload } from '../../../src/utils/frameInputs.js';
 
@@ -121,6 +125,13 @@ function closeStream() { clearTimeout(viewTimer); viewing.value = null; schedule
 // ── the saved cameras (VideoSources.vue reads them; the dialog below offers them) ──────────────────
 const sourcesRef = ref(null); const sourcesPage = ref(null);
 const savedSources = computed(() => sourcesPage.value?.sources || []);
+// The open stream's camera, when it runs on a saved one the relay can play (ADM-1517 Phase 4).
+const liveCameraOfView = computed(() => {
+  const ref = viewing.value?.video_source;
+  if (!ref?.id || !live.value) return null;
+  const saved = savedSources.value.find(x => String(x.id) === String(ref.id));
+  return saved && canWatch(saved) ? saved : null;
+});
 const streamLimit = computed(() => Number(sourcesPage.value?.limits?.streams) || 0);
 function changed() { load(); }
 // A stream opened from a source's details: the list's row when it has it, else the stream's own read.
@@ -416,6 +427,7 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
         <span v-for="b in bars" :key="b.frame" :class="{ failed: b.failed }" :style="{ height: `${b.h}px` }"></span>
       </div>
       <p v-if="!live && endedText(viewing)" class="st-ended" :class="{ failed: viewing.state === 'failed' }">{{ endedText(viewing) }}</p>
+      <LiveView v-if="liveCameraOfView" class="st-live" :source="liveCameraOfView" :stream-id="viewing.id" inline show-json/>
       <AnnotatedVideo :stream="viewing"/>
       <p v-if="viewError" class="field-error" role="alert">{{ viewError }}</p>
       <p class="sr-only" aria-live="polite" aria-atomic="true">{{ spoken }}</p>
@@ -650,6 +662,7 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
 .failed-why{color:#a12c3c!important}
 
 /* the open stream */
+.st-live{display:block;margin:14px 0}
 .st-view{margin:0 0 20px;padding:18px 20px;border:1px solid var(--aadml-soft);border-radius:12px;background:var(--aadml-tint);outline:none}
 .st-view:focus-visible{outline:2px solid var(--aadml-focus);outline-offset:2px}
 .st-view-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}

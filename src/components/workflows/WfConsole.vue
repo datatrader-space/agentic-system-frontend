@@ -4,8 +4,7 @@
   replaces the old run banner over the graph; L toggles it. It is resized from its top edge with the pointer or the
   arrow keys. Below 1024 px wide it opens as a bottom sheet instead.
 
-  A frame workflow (ADM-1448 Phase 4) has a Test tab first: WfFrameTest.vue tests the draft on a photo, a video, the
-  webcam or a camera, frame by frame (a frame workflow has no durable run of its own).
+  A frame workflow is tested in the Run panel beside the canvas (WfRunPanel.vue, ADM-1517), not here.
 
   Run state comes only from useWorkflowRun. A waiting approval is decided here, on the live run, so it stays reachable
   after a reload (F10), and offered only to a person the server says may decide; anyone else is told who decides.
@@ -86,7 +85,6 @@ import { computed, defineComponent, h, nextTick, onBeforeUnmount, ref, watch } f
 import { Icon } from '@iconify/vue'
 import AppSheet from '@/components/common/AppSheet.vue'
 import StudioJobList from '@/components/studio/StudioJobList.vue'
-import WfFrameTest from './WfFrameTest.vue'
 import defaultApi from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
@@ -106,8 +104,6 @@ const props = defineProps({
   api: { type: Object, default: () => defaultApi },
   // False for a viewer (ADM-1339): no re-run is offered (the server refuses it anyway).
   canRun: { type: Boolean, default: true },
-  // A frame workflow (trigger.frame): the Test tab (WfFrameTest) comes first.
-  frame: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:open', 'update:height', 'focus-node', 'rerun'])
 
@@ -118,8 +114,7 @@ function onWindowResize() { maxHeight.value = Math.round(window.innerHeight * 0.
 window.addEventListener('resize', onWindowResize)
 onBeforeUnmount(() => window.removeEventListener('resize', onWindowResize))
 
-const tab = ref(props.frame ? 'test' : 'log')
-watch(() => props.frame, (on) => { if (on && tab.value === 'log') tab.value = 'test'; if (!on && tab.value === 'test') tab.value = 'log' })
+const tab = ref('log')
 const sheetOpen = ref(false)
 function toggle() {
   if (props.sheet) sheetOpen.value = !sheetOpen.value
@@ -347,7 +342,7 @@ const { start: startResize, onKey: onResizeKey } = useEdgeResize({
 
 // The body is one render function used in both places (inline and in the sheet), so the two never drift apart.
 const RUN_TABS = [['log', 'Log'], ['runs', 'Runs'], ['timeline', 'Timeline']]
-const tabs = computed(() => (props.frame ? [['test', 'Test'], ...RUN_TABS] : RUN_TABS))
+const tabs = computed(() => RUN_TABS)
 const ConsoleBody = defineComponent({
   name: 'WfConsoleBody',
   setup() {
@@ -368,9 +363,7 @@ const ConsoleBody = defineComponent({
         },
       }, label))),
       h('div', { id: `wfb-panel-${tab.value}`, role: 'tabpanel', 'aria-labelledby': `wfb-tab-${tab.value}`, class: 'wfb-console__panel' }, [
-        tab.value === 'test' && props.frame
-          ? h(WfFrameTest, { graphId: props.graphId, doc: props.doc, api: props.api, canRun: props.canRun, onFocusNode: (id) => emit('focus-node', id) })
-          : tab.value === 'log' ? logPanel() : tab.value === 'runs' ? runsPanel() : timelinePanel(),
+        tab.value === 'log' ? logPanel() : tab.value === 'runs' ? runsPanel() : timelinePanel(),
       ]),
     ])
 

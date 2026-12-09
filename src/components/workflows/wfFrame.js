@@ -9,8 +9,11 @@ import { WF_PALETTE_ORDER, wfDef } from '@/config/wfNodeDefinitions'
 
 export const FRAME_TRIGGER = 'trigger.frame'
 
-/** Why the builder offers no Run for a frame workflow (the server refuses it anyway). */
-export const FRAME_RUN_NOTE = 'Runs on each frame of a stream: start a stream with it in Training Data.'
+/**
+ * The camera trigger's note on the canvas: where the workflow runs, and that it is tested here. Run, Ctrl/⌘+Enter and
+ * "Test up to here" open the builder's Run panel (WfRunPanel.vue, ADM-1517): a frame workflow has no run of its own.
+ */
+export const FRAME_RUN_NOTE = 'Runs on each frame of a camera stream in Training Data. Test it here: Run opens the Run panel.'
 
 /** True when the workflow starts with "Each camera frame". */
 export function isFrameWorkflow(nodes) {

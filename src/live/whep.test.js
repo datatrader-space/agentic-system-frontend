@@ -3,7 +3,7 @@
 // /live-watch/ address with the view token as a Bearer header; a refusal, a missing track or a wrong address leaves
 // nothing open, and the session is ended when the page closes it.
 import { describe, expect, it, vi } from 'vitest';
-import { whepAddress, whepOpen } from '../../../training-data/src/api/whep.js';
+import { whepAddress, whepOpen } from './whep.js';
 
 const SESSION = '/live-watch/src9f9f9f9f000040008000000000000009/whep/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b';
 

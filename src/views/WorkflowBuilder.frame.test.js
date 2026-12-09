@@ -36,10 +36,11 @@ const canvasApi = vi.hoisted(() => ({ addNote: vi.fn(() => true), focusNode: vi.
 vi.mock('@/components/workflows/WfCanvas.vue', () => ({ default: defineComponent({ name: 'WfCanvas', setup(_p, { expose }) { expose(canvasApi); return () => h('div', { class: 'stub-canvas' }) } }) }))
 const stub = (name) => ({ default: defineComponent({ name, props: ['open', 'nodeId', 'explain'], emits: ['update:open'], setup: (p) => () => h('div', { class: `stub-${name}`, 'data-open': String(!!p.open), 'data-node': p.nodeId || '', 'data-explain': p.explain ? p.explain.status : '' }) }) })
 const consoleApi = vi.hoisted(() => ({ showTab: vi.fn(), refresh: vi.fn() }))
-vi.mock('@/components/workflows/WfConsole.vue', () => ({ default: defineComponent({ name: 'WfConsole', props: ['open', 'frame'], emits: ['update:open'], setup(p, { expose }) { expose(consoleApi); return () => h('div', { class: 'stub-WfConsole', 'data-open': String(!!p.open), 'data-frame': String(!!p.frame) }) } }) }))
+vi.mock('@/components/workflows/WfConsole.vue', () => ({ default: defineComponent({ name: 'WfConsole', props: ['open'], emits: ['update:open'], setup(p, { expose }) { expose(consoleApi); return () => h('div', { class: 'stub-WfConsole', 'data-open': String(!!p.open) }) } }) }))
 vi.mock('@/components/workflows/WfNodePicker.vue', () => stub('WfNodePicker'))
 vi.mock('@/components/workflows/WfNodeModal.vue', () => stub('WfNodeModal'))
 vi.mock('@/components/workflows/WfAgentBar.vue', () => stub('WfAgentBar'))
+vi.mock('@/components/workflows/WfRunPanel.vue', () => ({ default: defineComponent({ name: 'WfRunPanel', props: ['open', 'focusStep', 'canEdit', 'canRun'], emits: ['update:open', 'edit-step'], setup: (p) => () => h('div', { class: 'stub-WfRunPanel', 'data-open': String(!!p.open), 'data-focus': p.focusStep || '' }) }) }))
 
 const { default: WorkflowBuilder } = await import('./WorkflowBuilder.vue')
 const routerPush = vi.hoisted(() => vi.fn())
@@ -195,21 +196,46 @@ describe('the builder frame on the page', () => {
     expect(q('.stub-WfAgentBar').dataset.explain).toBe('done')
   })
 
-  // ADM-1448 Phase 4: a frame workflow is tested in the console's Test tab (the run panel), never as a run.
-  it('a frame workflow: Test opens the console on its Test tab, and no run starts', async () => {
+  // ADM-1517: a frame workflow is tested in the Run panel beside the canvas, never as a run; the console has no Test tab.
+  it('a frame workflow: Run, Ctrl+Enter and Test up to here open the Run panel, and no run starts', async () => {
     const frame = JSON.parse(JSON.stringify(GRAPH))
-    frame.graph.nodes = [{ id: 'cam', type: 'trigger.frame', position: { x: 0, y: 0 }, data: { inputs: [] } }]
+    frame.graph.nodes = [
+      { id: 'cam', type: 'trigger.frame', position: { x: 0, y: 0 }, data: { inputs: [] } },
+      { id: 'zone', type: 'vision.zone', position: { x: 300, y: 0 }, data: { zone: { name: 'Bay', points: [], anchor: 'bottom' } } },
+    ]
     frame.graph.edges = []
     apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: frame, all_graphs: [], scripts: [], agents: [] } }))
-    apiMock.startWorkflowGraphRun = vi.fn()
+    apiMock.runWorkflowGraph = vi.fn()
     await mountPage()
-    expect(q('.stub-WfConsole').dataset.frame).toBe('true')
-    expect(document.body.textContent).toContain('Test runs it here on a photo, a video, your webcam or a camera.')
-    wrapper.findComponent({ name: 'WfCanvas' }).vm.$emit('test-until', 'cam')
+    expect(document.body.textContent).toContain('Test it here: Run opens the Run panel.')
+    expect(q('.stub-WfRunPanel').dataset.open).toBe('false')
+    button('Run').click()
     await flushPromises(); await nextTick()
-    expect(q('.stub-WfConsole').dataset.open).toBe('true')
-    expect(consoleApi.showTab).toHaveBeenCalledWith('test')
-    expect(apiMock.startWorkflowGraphRun).not.toHaveBeenCalled()
+    expect(q('.stub-WfRunPanel').dataset.open).toBe('true')
+    wrapper.findComponent({ name: 'WfRunPanel' }).vm.$emit('update:open', false)
+    await nextTick()
+    wrapper.findComponent({ name: 'WfCanvas' }).vm.$emit('test-until', 'zone')
+    await flushPromises(); await nextTick()
+    expect(q('.stub-WfRunPanel').dataset.open).toBe('true')
+    expect(q('.stub-WfRunPanel').dataset.focus).toBe('zone')
+    expect(apiMock.runWorkflowGraph).not.toHaveBeenCalled()
+    expect(consoleApi.showTab).not.toHaveBeenCalledWith('test')
+  })
+
+  it('a zone drawn on a paused test frame is an undoable draft change', async () => {
+    const frame = JSON.parse(JSON.stringify(GRAPH))
+    frame.graph.nodes = [
+      { id: 'cam', type: 'trigger.frame', position: { x: 0, y: 0 }, data: { inputs: [] } },
+      { id: 'zone', type: 'vision.zone', position: { x: 300, y: 0 }, data: { zone: { name: 'Bay', points: [], anchor: 'bottom' } } },
+    ]
+    frame.graph.edges = []
+    apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: frame, all_graphs: [], scripts: [], agents: [] } }))
+    await mountPage()
+    const zone = { name: 'Bay', points: [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]], anchor: 'bottom' }
+    wrapper.findComponent({ name: 'WfRunPanel' }).vm.$emit('edit-step', 'zone', { zone }, 'Draw the zone of Bay on the test frame')
+    await nextTick()
+    expect(q('.wfh-card--left').textContent).toContain('Unsaved changes')
+    expect(button('Undo Draw the zone of Bay on the test frame')).toBeTruthy()
   })
 
   it('Get ideas opens the examples of the Workflows list', async () => {

@@ -1,6 +1,6 @@
 // A computer's own camera, opened in this browser (ADM-1448). ONE copy shared by Training Data's Webcam video source
 // (training-data/src/components/WebcamSend.vue, through training-data/src/api/phoneCamera.js) and the workflow builder's
-// run panel (src/components/workflows/WfFrameTest.vue, Webcam tab). It imports nothing, so both builds and Node's test
+// Run panel (src/components/workflows/WfRunPanel.vue, Webcam). It imports nothing, so both builds and Node's test
 // runner read it as it is.
 
 // The quality a camera is asked for (backend camera_quality.ask: 1280x720 at 25 frames a second unless chosen).

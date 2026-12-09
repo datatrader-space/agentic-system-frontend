@@ -5,7 +5,7 @@
   picture only helps to place them: the step never depends on it.
 
   The picture is a still of one of the workspace's cameras (its newest frame), or a test photo chosen here (shown from
-  this computer only, never uploaded). "Use a saved zone" copies the points of a zone or line saved on the chosen
+  this computer only, never uploaded), or the frame a host gives (`still`: the Run panel's paused test frame, ADM-1517). "Use a saved zone" copies the points of a zone or line saved on the chosen
   camera's Zones tab in Training Data.
 
   Mouse or touch: click the picture to add a point, drag a point to move it. Keyboard: every point is a button; the
@@ -38,7 +38,7 @@
       <div class="fse-field fse-grow">
         <label class="fse-label" :for="`${idBase}-camera`">Draw on</label>
         <select :id="`${idBase}-camera`" class="fse-in" :value="cameraId" :disabled="disabled" @change="pickCamera($event.target.value)">
-          <option value="">{{ photoUrl ? 'Your test photo' : 'No picture' }}</option>
+          <option value="">{{ photoUrl ? 'Your test photo' : still ? stillLabel : 'No picture' }}</option>
           <option v-for="c in cameras" :key="c.id" :value="String(c.id)">A still of {{ c.name }}</option>
         </select>
       </div>
@@ -149,6 +149,9 @@ const props = defineProps({
   // The workflow's own workspace (meta.workspace): another workspace's cameras are never offered.
   workspace: { type: [Number, String, Object], default: null },
   disabled: { type: Boolean, default: false },
+  // A picture the host gives to draw on (an object URL), and its name in the "Draw on" list.
+  still: { type: String, default: '' },
+  stillLabel: { type: String, default: 'The paused test frame' },
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -198,7 +201,7 @@ const photoUrl = ref('')
 const photoError = ref('')
 const broken = ref(false)
 const ratio = ref(16 / 9)
-const picture = computed(() => (cameraId.value ? cameras.value.find((c) => String(c.id) === cameraId.value)?.still || '' : photoUrl.value))
+const picture = computed(() => (cameraId.value ? cameras.value.find((c) => String(c.id) === cameraId.value)?.still || '' : photoUrl.value || props.still))
 const boardStyle = computed(() => ({ aspectRatio: String(ratio.value) }))
 
 function pickCamera(id) {
@@ -227,6 +230,7 @@ function measure(event) {
   const img = event.target
   if (img?.naturalWidth > 0 && img?.naturalHeight > 0) ratio.value = img.naturalWidth / img.naturalHeight
 }
+watch(() => props.still, () => { broken.value = false })
 onMounted(() => { if (!foreign.value) loadCameras() })
 onBeforeUnmount(dropPhoto)
 

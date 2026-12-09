@@ -8,6 +8,7 @@
     WfSettingsPanel  the workflow's settings; WfOrganizeDialog its folder and labels
     WfCanvas      the graph (§3.2); Vue Flow only draws the document (and the canvas notes)
     WfConsole     Log, Runs and Timeline at the bottom
+    WfRunPanel    a frame workflow's Run panel on the right: the draft tested on a photo, a video, the webcam or a camera
     WfNodePicker  add a step; WfNodeModal edits one
     WfOutline     the same workflow as a keyboard list (§3.6); WfShortcuts lists the keys (§3.5)
 
@@ -29,10 +30,11 @@
   the server returned. A run, or a test from the node window, of a workflow with an image input always asks.
 
   A FRAME WORKFLOW (ADM-1351 phase 2) starts with "Each camera frame": a stream in Training Data runs it on each frame,
-  so the server refuses a Run of it (409 frame_trigger) and the toolbar offers none, saying where it runs. Test (the
-  toolbar's, a step's Test up to here, or Ctrl/⌘+Enter's) opens the console's Test tab (WfFrameTest.vue, ADM-1448 Phase
-  4): the draft on screen runs on a photo, a video, the webcam or a camera, frame by frame, with the trigger's Inputs as
-  its Parameters. The picker marks the steps a stream cannot run on a frame (components/workflows/wfFrame.js).
+  so the server refuses a Run of it (409 frame_trigger). Run, Test, Ctrl/⌘+Enter and a step's Test up to here open the
+  Run panel on the right (WfRunPanel.vue, ADM-1517, like Roboflow's): the draft on screen runs on a photo, a video,
+  the webcam or a camera, played with each frame's results drawn on it and its JSON, with the trigger's Inputs as its
+  Parameters; pause and draw fills a Find objects like this, zone or line step. Test up to here shows that step's
+  results. The picker marks the steps a stream cannot run on a frame (components/workflows/wfFrame.js).
 
   MISSING INPUTS (ADM-1470). Run, Test, Test up to here and Publish check first that every Tool step has its required
   inputs (components/workflows/wfMissingInputs.js, from the tools' inputs and the last Validate's findings that still
@@ -42,6 +44,7 @@
 <template>
   <div class="wfb-root" :class="{ 'is-compact': compact }">
     <h1 class="wf-sr">{{ doc.name.value || 'Workflow' }}: workflow builder</h1>
+    <div class="wfb-main">
     <div class="wfb-stage">
       <WfCanvas
         v-if="steps.ready"
@@ -120,8 +123,6 @@
           :undo-label="history.undoLabel.value"
           :redo-label="history.redoLabel.value"
           :mod="mod"
-          :run-blocked="frameWorkflow ? FRAME_RUN_NOTE : ''"
-          :run-blocked-by="frameWorkflow ? 'wfb-frame-note' : ''"
           @run="startRun({ dryRun: false })"
           @test="startRun({ dryRun: true })"
           @stop="run.stop()"
@@ -140,7 +141,7 @@
       </div>
 
       <p v-if="frameWorkflow && !locked && can.run" id="wfb-frame-note" class="wfb-stage__note" role="note">
-        <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }} Test runs it here on a photo, a video, your webcam or a camera.</span>
+        <Icon icon="lucide:aperture" aria-hidden="true" /><span>{{ FRAME_RUN_NOTE }}</span>
       </p>
       <!-- ADM-1413 plan §5.4: an old draft's Condition / For-each opened converted; saving stores the new form. -->
       <p v-else-if="convertedNoteText && can.edit && !locked" class="wfb-stage__note" role="note">
@@ -189,6 +190,12 @@
         @open-run="openRunInConsole"
       />
     </div>
+    <WfRunPanel
+      v-if="steps.ready && frameWorkflow" v-model:open="runPanelOpen" :graph-id="graphId" :doc="doc" :can-run="can.run"
+      :can-edit="!editLocked" :sheet="consoleAsSheet" :focus-step="runFocus" @focus-node="focusNode" @edit-step="editStepFromRun"
+      @announce="announce"
+    />
+    </div>
 
     <WfConsole
       v-if="steps.ready"
@@ -201,7 +208,6 @@
       :graph-id="graphId"
       :sheet="consoleAsSheet"
       :can-run="can.run"
-      :frame="frameWorkflow"
       @focus-node="focusNode"
       @rerun="rerunFailed"
     />
@@ -354,6 +360,7 @@ import WfBottomBar from '@/components/workflows/WfBottomBar.vue'
 import WfSettingsPanel from '@/components/workflows/WfSettingsPanel.vue'
 import WfOrganizeDialog from '@/components/workflows/WfOrganizeDialog.vue'
 import WfConsole from '@/components/workflows/WfConsole.vue'
+import WfRunPanel from '@/components/workflows/WfRunPanel.vue'
 import WfNodePicker from '@/components/workflows/WfNodePicker.vue'
 import WfOutline from '@/components/workflows/WfOutline.vue'
 import WfShortcuts from '@/components/workflows/WfShortcuts.vue'
@@ -748,10 +755,8 @@ const inputsTitle = 'Run with inputs'
 const inputsDescription = 'Values for this run only. The defaults come from the manual trigger.'
 function startRun(opts) {
   if (actionsDisabled.value || run.running.value || !can.value.run) return
-  // The keyboard's Run (Ctrl/⌘+Enter) says why, as the disabled button does.
-  if (!opts?.dryRun && frameWorkflow.value) { announce(FRAME_RUN_NOTE); notify.info(FRAME_RUN_NOTE); return }
-  // A frame workflow is tested frame by frame in the console's Test tab (ADM-1448 Phase 4), not as a run.
-  if (frameWorkflow.value) { openFrameTest(); return }
+  // A frame workflow has no run of its own: Run, Test, Ctrl/⌘+Enter and Test up to here open the Run panel (ADM-1517).
+  if (frameWorkflow.value) { openRunPanel(opts?.untilNode || ''); return }
   const inputs = runInputs(doc.nodes.value)
   if (inputs.length) {
     clear(inputValues)
@@ -765,12 +770,21 @@ function startRun(opts) {
   }
   launch({ ...opts, payload: {} })
 }
-async function openFrameTest() {
+// ── the Run panel of a frame workflow (ADM-1517) ──
+const runPanelOpen = ref(false)
+const runFocus = ref('')
+function openRunPanel(untilNode = '') {
   modalOpen.value = false
-  setConsoleOpen(true)
-  await nextTick()
-  consoleEl.value?.showTab('test')
-  announce('The Test tab is open: choose a photo, a video, your webcam or a camera.')
+  runFocus.value = untilNode || ''
+  runPanelOpen.value = true
+  const step = untilNode ? doc.nodes.value.find((n) => n.id === untilNode) : null
+  announce(step ? `The Run panel is open, showing the results of ${nodeTitle(step.type, step.data)}.` : 'The Run panel is open: choose a photo, a video, your webcam or a camera.')
+}
+watch(frameWorkflow, (on) => { if (!on) runPanelOpen.value = false })
+// A zone, a line or examples drawn on a paused test frame: a change of the draft, undoable and saved with it.
+function editStepFromRun(id, data, label) {
+  if (editLocked.value || !doc.nodes.value.some((n) => n.id === id)) return
+  history.run(label || 'Edit a step from the test', [{ op: 'update_node', id, data }])
 }
 function pickFile(key, e) {
   const file = e?.target?.files?.[0] || null

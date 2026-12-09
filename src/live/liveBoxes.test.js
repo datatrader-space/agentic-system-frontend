@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The running stream's boxes on the live video (training-data/src/api/liveBoxes.js, ADM-843 items 8-10): each frame's
+// Boxes on a video (src/live/liveBoxes.js, ADM-843 items 8-10, shared since ADM-1517): each frame's
 // boxes are drawn at the moment the video shows it (the server clock against the video's own delay), moved along their
 // tracks between answers; how far behind the answers are is said; the socket sends its token first and reconnects.
 import { describe, expect, it, vi } from 'vitest';
-import { BoxTimeline, colourOf, openLiveResults, pictureRect } from '../../../training-data/src/api/liveBoxes.js';
+import { BoxTimeline, STREAM_SOCKET, boxLabel, colourOf, drawBoxes, openLiveSocket, pictureRect, pointsOf, skeletonOf } from './liveBoxes.js';
 
 const frame = (wall, objects, sent = wall + 0.2) => ({ type: 'frame', wall, sent, objects });
 
@@ -60,7 +60,7 @@ describe('drawing helpers', () => {
   });
 });
 
-describe('openLiveResults', () => {
+describe('openLiveSocket', () => {
   it('sends the token first, passes frames on and closes', async () => {
     const sockets = [];
     class Socket {
@@ -69,8 +69,8 @@ describe('openLiveResults', () => {
       close() { this.closed = true; }
     }
     const frames = []; const states = [];
-    const close = openLiveResults(7, {
-      onFrame: f => frames.push(f), onState: s => states.push(s), Socket,
+    const close = openLiveSocket({
+      socketPattern: STREAM_SOCKET, onFrame: f => frames.push(f), onState: s => states.push(s), Socket,
       fetchToken: async () => ({ token: 'tok', socket: '/ws/training/stream/7a7a7a7a-0000-4000-8000-000000000007/', renew_after: 240 }),
     });
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
@@ -88,9 +88,55 @@ describe('openLiveResults', () => {
   it('never opens a socket address that is not the stream\'s own', async () => {
     const Socket = vi.fn();
     const states = [];
-    openLiveResults(7, { onState: s => states.push(s), Socket,
+    openLiveSocket({ socketPattern: STREAM_SOCKET, onState: s => states.push(s), Socket,
       fetchToken: async () => ({ token: 'tok', socket: 'wss://evil.example/x' }) });
     await vi.waitFor(() => expect(states).toContain('refused'));
     expect(Socket).not.toHaveBeenCalled();
+  });
+});
+
+describe('a video file and the Run panel (ADM-1517)', () => {
+  it('keeps every answer of a file, finds the frame shown and draws the chosen step', () => {
+    const t = new BoxTimeline({ keepSeconds: Infinity });
+    for (let i = 0; i < 40; i += 1) t.add({ type: 'frame', wall: i * 0.5, frame: i, objects: [{ class: 'a', box: [0, 0, 0.1, 0.1] }], steps: { s2: { objects: [{ class: 'b', box: [0.2, 0.2, 0.3, 0.3] }] } } });
+    expect(t.frames).toHaveLength(40);                                // nothing dropped after 15 s
+    expect(t.frameAt(3.2).frame).toBe(6);
+    expect(t.frameAt(3.0).frame).toBe(6);
+    t.setObjectsOf(f => f.steps.s2.objects);
+    expect(t.boxesAt(3)[0].class).toBe('b');
+  });
+
+  it('replaces an answer of the same moment instead of keeping two', () => {
+    const t = new BoxTimeline();
+    t.add({ type: 'frame', wall: 1, objects: [] });
+    t.add({ type: 'frame', wall: 1, objects: [{ class: 'x', box: [0, 0, 1, 1] }] });
+    expect(t.frames).toHaveLength(1);
+    expect(t.boxesAt(1)).toHaveLength(1);
+  });
+
+  it('labels a box with its class, track id and score', () => {
+    expect(boxLabel({ class: 'player', track: 3, score: 0.914 })).toBe('player #3 91%');
+    expect(boxLabel({ label: 'ball' })).toBe('ball');
+  });
+
+  it('reads body points as lists or objects, and draws the COCO skeleton only with sure ends', () => {
+    expect(pointsOf({ keypoints: [[0.1, 0.2], { x: 0.3, y: 0.4, score: 0.2 }, 'x'] })).toEqual([[0.1, 0.2, 1], [0.3, 0.4, 0.2], null]);
+    const pts = Array.from({ length: 17 }, (_v, i) => [i / 20, i / 20, 0.9]);
+    expect(skeletonOf({ keypoints: pts })).toHaveLength(19);
+    pts[0][2] = 0.1;                                                  // the nose is a guess: its two lines go
+    expect(skeletonOf({ keypoints: pts })).toHaveLength(17);
+    expect(skeletonOf({ keypoints: pts.slice(0, 5) })).toEqual([]);
+  });
+
+  it('draws boxes, labels and points on the canvas', () => {
+    const calls = [];
+    const context = new Proxy({ canvas: { width: 100, height: 100 }, measureText: () => ({ width: 30 }) }, {
+      get(target, key) { if (key in target) return target[key]; return (...args) => calls.push([key, ...args]); },
+      set(target, key, value) { target[key] = value; return true; },
+    });
+    drawBoxes(context, [{ class: 'p', track: 1, box: [0.1, 0.1, 0.5, 0.5], keypoints: Array.from({ length: 17 }, () => [0.2, 0.2, 1]) }], { x: 0, y: 0, w: 100, h: 100 });
+    expect(calls.some(c => c[0] === 'strokeRect' && c[1] === 10 && c[3] === 40)).toBe(true);
+    expect(calls.filter(c => c[0] === 'arc')).toHaveLength(17);
+    expect(calls.some(c => c[0] === 'fillText' && c[1] === 'p #1')).toBe(true);
   });
 });

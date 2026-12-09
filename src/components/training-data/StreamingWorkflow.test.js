@@ -246,4 +246,30 @@ describe('a stream answered by a workflow', () => {
     expect(started).toHaveLength(0);
     w.unmount();
   });
+
+  // ADM-1517 Phase 4: the open stream of a saved camera plays the camera live through the shared player (LiveView,
+  // with src/live/AnnotatedPlayer.vue), with its boxes and the frame's JSON; a stream of a file shows no live view.
+  it('the open stream of a saved camera plays it live with the frame JSON, and a stream of a file does not', async () => {
+    const CAM = '00000000-0000-4000-8000-000000000041';
+    const stubs = { ...STUBS, LiveView: { name: 'LiveView', props: { source: Object, streamId: String, inline: Boolean, showJson: Boolean }, template: '<div class="lv-stub"/>' } };
+    ROW.video_source = { id: CAM, name: 'Desk camera' };
+    const w = mount(StreamingTab, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    w.findComponent('.vs-stub').vm.$emit('loaded', { sources: [{ id: CAM, name: 'Desk camera', kind: 'rtmp' }] });
+    await w.findAll('button').find(b => b.text() === 'Open').trigger('click');
+    await flushPromises();
+    const view = w.findComponent({ name: 'LiveView' });
+    expect(view.exists()).toBe(true);
+    expect(view.props()).toMatchObject({ streamId: STREAM, inline: true, showJson: true });
+    expect(view.props('source').id).toBe(CAM);
+    w.unmount();
+    ROW.video_source = null;
+    const other = mount(StreamingTab, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await other.findAll('button').find(b => b.text() === 'Open').trigger('click');
+    await flushPromises();
+    expect(other.findComponent({ name: 'LiveView' }).exists()).toBe(false);
+    delete ROW.video_source;
+    other.unmount();
+  });
 });

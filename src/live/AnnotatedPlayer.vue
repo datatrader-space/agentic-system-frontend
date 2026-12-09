@@ -1,0 +1,387 @@
+<script setup>
+// The shared annotated player (ADM-1517, agentic-docs/WORKFLOW_BUILDER_LIVE_RUN_PANEL_PLAN.md D2-D5, D9): ONE player for
+// Training Data's live view (training-data/src/components/LiveView.vue), the Cloud Streaming stream page and the Workflow
+// Builder's Run panel (src/components/workflows/WfRunPanel.vue).
+//
+// It plays one source and draws, on a canvas over the picture, the boxes, labels, scores, track ids and body skeletons of
+// each frame's answer (src/live/liveBoxes.js), with no Draw step needed:
+//   live    a camera through AADML's media relay: WebRTC (WHEP, src/live/whep.js) first, well under a second behind;
+//           when that does not play within WHEP_FIRST_MS, the low-latency HLS playlist with the view token in an
+//           Authorization header (never in a link). The answers are drawn at "now minus the video's delay"; over WebRTC
+//           the video is held back by the time the answers take (jitterBufferTarget, at most 2 s).
+//   file    a video chosen on this computer (an object URL): the answers carry their time in the video (``wall`` = t),
+//           drawn as the player's currentTime passes them; scrubber, play/pause, +-1 and +-10 analysed frames.
+//   webcam  this browser's camera (a MediaStream): the answers carry the moment the frame was sent (this clock).
+//   photo   one picture (an object URL or data: URL), with the newest answer's boxes.
+// The parent owns the answers (a BoxTimeline, ``timeline``) and bumps ``revision`` when it adds one; the player emits
+// the answered frame shown now (``frame``), so the JSON under it follows the picture.
+//
+// Keyboard: the picture is focusable; Space or K plays and pauses, the arrows step one analysed frame (Shift: ten),
+// Home and End go to the first and last. The video never plays by itself for a file; under prefers-reduced-motion the
+// boxes are not moved between answers (each answer's boxes are drawn where they were found).
+// The parent restarts a lost live connection (``lost``) by giving a new ``source`` object.
+import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
+import { whepOpen, webrtcSupported } from './whep.js';
+import { drawBoxes, pictureRect } from './liveBoxes.js';
+
+const props = defineProps({
+  source: { type: Object, default: null },        // { kind: 'live'|'file'|'webcam'|'photo', ... } as above
+  token: { type: String, default: '' },           // a live camera's current view token (renewed by the parent)
+  timeline: { type: Object, default: null },      // BoxTimeline of the answers
+  revision: { type: Number, default: 0 },         // bumped by the parent when an answer is added
+  label: { type: String, default: 'Video' },      // what the picture shows, for screen readers
+  fps: { type: Number, default: 0 },              // the answered rate of a file (a step without answers moves 1/fps s)
+  boxes: { type: Boolean, default: true },        // the overlay is drawn
+  controls: { type: Boolean, default: true },     // the bar under the picture
+  aspect: { type: String, default: '16 / 9' },
+});
+const emit = defineEmits(['state', 'mode', 'frame', 'lost', 'time']);
+
+const WHEP_FIRST_MS = 10000;    // WebRTC gets this long to show its first picture before HLS is played instead
+const WHEP_FRAME_POLL_MS = 250; // how often the WebRTC receiver is asked whether a frame was decoded yet
+const MAX_HOLD_MS = 2000;       // the most a live video is held back so the boxes sit on the objects
+const NO_FRAME_STEP = 1 / 30;   // a file's step when it has no answers and no rate
+
+const video = ref(null); const canvas = ref(null); const picture = ref(null);
+// idle | connecting | playing | paused | failed
+const state = ref('idle'); const mode = ref(''); const time = ref(0); const duration = ref(0);
+const shown = ref(null);        // the answered frame shown now
+const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+watch(state, v => emit('state', v));
+watch(mode, v => emit('mode', v));
+
+const kind = computed(() => props.source?.kind || '');
+const isVideo = computed(() => ['live', 'file', 'webcam'].includes(kind.value));
+const seekable = computed(() => kind.value === 'file');
+
+let run = 0; let rtc = null; let hls = null; let rtcTimer = null; let framePoll = null;
+let videoDelay = 0; let delayTimer = null; let drawHandle = null;
+
+function stopMedia() {
+  run += 1;
+  clearTimeout(rtcTimer); rtcTimer = null; clearInterval(framePoll); framePoll = null;
+  clearInterval(delayTimer); delayTimer = null;
+  if (rtc) { rtc.close(); rtc = null; }
+  if (hls) { hls.destroy(); hls = null; }
+  mode.value = ''; videoDelay = 0;
+  const el = video.value;
+  if (el) {
+    el.pause?.();
+    if ('srcObject' in el) el.srcObject = null;
+    if (el.getAttribute?.('src')) { el.removeAttribute('src'); el.load?.(); }
+  }
+}
+
+async function load() {
+  stopMedia();
+  const mine = run;
+  const src = props.source;
+  time.value = 0; duration.value = 0;
+  if (!src) { state.value = 'idle'; return; }
+  if (src.kind === 'photo') { state.value = 'paused'; scheduleDraw(); return; }
+  const el = video.value;
+  if (!el) return;
+  if (src.kind === 'file') {
+    state.value = 'paused';
+    el.src = src.url;
+    el.load?.();
+    scheduleDraw();
+    return;
+  }
+  if (src.kind === 'webcam') {
+    el.srcObject = toRaw(src.stream) || null;          // the MediaStream itself, never a reactive proxy of it
+    state.value = 'connecting';
+    el.play?.()?.catch?.(() => { /* the controls can start it */ });
+    scheduleDraw();
+    return;
+  }
+  if (src.kind === 'live') {
+    state.value = 'connecting';
+    if (src.whep && webrtcSupported(window) && await playWebrtc(src, mine)) return;
+    if (mine !== run) return;
+    await playHls(src, mine);
+  }
+}
+
+// Plays over WebRTC; true when the video plays within WHEP_FIRST_MS, false (and nothing left open) otherwise.
+async function playWebrtc(src, mine) {
+  let opened;
+  try { opened = await whepOpen({ url: src.whep, token: props.token || src.token, timeoutMs: WHEP_FIRST_MS }); } catch { return false; }
+  if (mine !== run || !video.value) { opened.close(); return mine === run ? false : true; }
+  rtc = opened;
+  // It plays once the video element says so OR the receiver has decoded a frame: a browser may hold the 'playing'
+  // event back (a tab in the background), and a decoded frame is the real proof the camera reached this page.
+  const playsInTime = new Promise((resolve) => {
+    rtcTimer = setTimeout(() => resolve(false), WHEP_FIRST_MS);
+    video.value.addEventListener('playing', () => resolve(true), { once: true });
+    framePoll = setInterval(async () => {
+      try {
+        for (const receiver of opened.receivers?.() || []) {
+          if (receiver.track?.kind !== 'video' || typeof receiver.getStats !== 'function') continue;
+          (await receiver.getStats()).forEach((stat) => { if (stat.type === 'inbound-rtp' && Number(stat.framesDecoded) > 0) resolve(true); });
+        }
+      } catch { /* asked again on the next tick */ }
+    }, WHEP_FRAME_POLL_MS);
+  });
+  video.value.srcObject = opened.stream;
+  video.value.play().catch(() => { /* the controls can start it */ });
+  const plays = await playsInTime;
+  clearTimeout(rtcTimer); rtcTimer = null; clearInterval(framePoll); framePoll = null;
+  if (mine !== run) return true;
+  if (!plays) { opened.close(); rtc = null; if (video.value) video.value.srcObject = null; return false; }
+  mode.value = 'webrtc'; state.value = 'playing';
+  delayTimer = setInterval(measureDelay, 2000);
+  scheduleDraw();
+  opened.onLost(() => { if (mine === run && rtc === opened) emit('lost', { reason: 'connection' }); });
+  return true;
+}
+
+async function playHls(src, mine) {
+  let Hls;
+  try { ({ default: Hls } = await import('hls.js')); } catch { if (mine === run) { state.value = 'failed'; emit('lost', { reason: 'player', fatal: true }); } return; }
+  if (mine !== run || !video.value) return;
+  // Native HLS (Safari without Media Source) cannot send the token header, so only hls.js plays it.
+  if (!Hls.isSupported()) { state.value = 'failed'; emit('lost', { reason: 'unsupported', fatal: true }); return; }
+  const player = new Hls({ lowLatencyMode: true, xhrSetup: (xhr) => { xhr.setRequestHeader('Authorization', `Bearer ${props.token || src.token}`); } });
+  hls = player;
+  let parsed = false;                                       // the relay reached the camera and served its playlist
+  player.on(Hls.Events.MANIFEST_PARSED, () => { parsed = true; if (hls === player) video.value?.play().catch(() => { /* the controls can start it */ }); });
+  player.on(Hls.Events.ERROR, (_event, data) => {
+    if (!data?.fatal || hls !== player) return;
+    state.value = 'failed';
+    emit('lost', { reason: 'hls', parsed });
+  });
+  // A new init segment address is a new stream on the relay (its publisher came back): hls.js stalls on the old one,
+  // so the parent plays it again with a new player, in its new size.
+  let firstInit = '';
+  player.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+    const init = data?.details?.fragments?.[0]?.initSegment;
+    const name = init?.relurl || init?.url || '';
+    if (!name || hls !== player) return;
+    if (!firstInit) { firstInit = name; return; }
+    if (name !== firstInit) emit('lost', { reason: 'restarted', parsed });
+  });
+  player.loadSource(src.playlist);
+  player.attachMedia(video.value);
+  delayTimer = setInterval(measureDelay, 2000);
+}
+
+function onPlaying() {
+  if (kind.value === 'live' && hls) mode.value = 'hls';
+  state.value = 'playing';
+  scheduleDraw();
+}
+function onPause() { if (state.value === 'playing') state.value = 'paused'; scheduleDraw(); }
+function onTime() { time.value = video.value?.currentTime || 0; emit('time', time.value); if (state.value !== 'playing') scheduleDraw(); }
+function onMeta() { duration.value = Number.isFinite(video.value?.duration) ? video.value.duration : 0; scheduleDraw(); }
+
+async function measureDelay() {
+  if (mode.value === 'hls' && hls && Number.isFinite(hls.latency)) { videoDelay = hls.latency; return; }
+  if (mode.value !== 'webrtc' || !rtc?.receivers) return;
+  const receiver = rtc.receivers().find(r => r.track?.kind === 'video');
+  if (!receiver) return;
+  try {
+    (await receiver.getStats()).forEach((report) => {
+      if (report.type === 'inbound-rtp' && report.kind === 'video' && report.jitterBufferEmittedCount > 0) {
+        videoDelay = report.jitterBufferDelay / report.jitterBufferEmittedCount + 0.1;
+      }
+    });
+  } catch { /* the delay stays as it was */ }
+  // The answers take time: the video is held back by as much (at most MAX_HOLD_MS) so the boxes sit on the objects.
+  const last = props.timeline?.newest?.();
+  if (last && typeof last.sent === 'number' && 'jitterBufferTarget' in receiver) {
+    const hold = Math.min(MAX_HOLD_MS, Math.max(0, Math.round((last.sent - last.wall) * 1000) + 100));
+    if (Math.abs((receiver.jitterBufferTarget || 0) - hold) > 100) receiver.jitterBufferTarget = hold;
+  }
+}
+
+// The moment the picture shows, on the answers' clock.
+function momentShown() {
+  const t = props.timeline;
+  if (!t) return 0;
+  if (kind.value === 'file') return video.value?.currentTime || 0;
+  if (kind.value === 'live') return t.shownAt(videoDelay);
+  if (kind.value === 'webcam') return t.shownAt(0);
+  return t.newest()?.wall ?? 0;
+}
+
+// How far behind the picture the newest answer is, in ms (live and webcam only).
+const behindMs = ref(0);
+
+function objectsNow() {
+  const t = props.timeline;
+  if (!t || !props.boxes) return [];
+  if (kind.value === 'photo') { const f = t.newest(); return f ? t.objectsOf(f) : []; }
+  const at = momentShown();
+  if (reduced || kind.value === 'file') {
+    // A file shows the answer of the frame on screen exactly; reduced motion draws each answer where it was found.
+    const f = t.frameAt(at);
+    if (!f || (kind.value !== 'file' && Math.abs(at - f.wall) > 8)) return [];
+    if (kind.value === 'file' && Math.abs(at - f.wall) > 1.5) return [];
+    return t.objectsOf(f);
+  }
+  return t.boxesAt(at);
+}
+
+function drawNow() {
+  drawHandle = null;
+  const board = canvas.value;
+  const host = kind.value === 'photo' ? picture.value : video.value;
+  if (!board || !host) return;
+  const ratio = window.devicePixelRatio || 1;
+  const width = host.clientWidth; const height = host.clientHeight;
+  if (board.width !== Math.round(width * ratio) || board.height !== Math.round(height * ratio)) {
+    board.width = Math.round(width * ratio); board.height = Math.round(height * ratio);
+  }
+  const natW = kind.value === 'photo' ? host.naturalWidth : host.videoWidth;
+  const natH = kind.value === 'photo' ? host.naturalHeight : host.videoHeight;
+  const context = board.getContext?.('2d');
+  if (context) drawBoxes(context, objectsNow(), pictureRect(width, height, natW, natH), ratio);
+  const t = props.timeline;
+  const frame = t ? (kind.value === 'photo' ? t.newest() : t.frameAt(momentShown())) : null;
+  if (frame !== shown.value) { shown.value = frame; emit('frame', frame); }
+  behindMs.value = t && (kind.value === 'live' || kind.value === 'webcam') ? Math.round(t.behind(kind.value === 'live' ? videoDelay : 0) * 1000) : 0;
+  if (state.value === 'playing' && isVideo.value) scheduleDraw();
+}
+
+function scheduleDraw() {
+  if (drawHandle !== null) return;
+  const el = video.value;
+  if (el?.requestVideoFrameCallback && state.value === 'playing' && isVideo.value) drawHandle = { frame: el.requestVideoFrameCallback(() => drawNow()) };
+  else drawHandle = { animation: window.requestAnimationFrame(() => drawNow()) };
+}
+function cancelDraw() {
+  if (drawHandle?.frame !== undefined) video.value?.cancelVideoFrameCallback?.(drawHandle.frame);
+  if (drawHandle?.animation !== undefined) window.cancelAnimationFrame(drawHandle.animation);
+  drawHandle = null;
+}
+
+// ── controls ──
+function play() { if (isVideo.value) video.value?.play()?.catch?.(() => { /* the person can press Play again */ }); }
+function pause() { if (isVideo.value) video.value?.pause(); }
+function toggle() { if (state.value === 'playing') pause(); else play(); }
+function seek(t) {
+  if (!seekable.value || !video.value) return;
+  const end = duration.value || Number.POSITIVE_INFINITY;
+  video.value.currentTime = Math.max(0, Math.min(end, Number(t) || 0));
+  time.value = video.value.currentTime;
+  scheduleDraw();
+}
+// Moves n analysed frames (an answered frame each), or n / fps seconds when there are no answers.
+function step(n) {
+  if (!seekable.value) return;
+  pause();
+  const frames = props.timeline?.frames || [];
+  if (!frames.length) { seek((video.value?.currentTime || 0) + n * (props.fps > 0 ? 1 / props.fps : NO_FRAME_STEP)); return; }
+  const now = props.timeline.frameAt(video.value?.currentTime || 0);
+  let index = frames.indexOf(now);
+  if (index < 0) index = 0;
+  const next = frames[Math.max(0, Math.min(frames.length - 1, index + n))];
+  seek(next.wall);
+}
+function onKey(event) {
+  if (!isVideo.value) return;
+  const k = event.key;
+  if (k === ' ' || k === 'k' || k === 'K') { event.preventDefault(); toggle(); return; }
+  if (!seekable.value) return;
+  if (k === 'ArrowRight' || k === 'ArrowLeft') { event.preventDefault(); step((k === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 10 : 1)); return; }
+  if (k === 'Home') { event.preventDefault(); const f = props.timeline?.frames?.[0]; seek(f ? f.wall : 0); return; }
+  if (k === 'End') { event.preventDefault(); const f = props.timeline?.newest?.(); seek(f ? f.wall : duration.value); }
+}
+
+// The picture shown now, as a JPEG (pause and draw on a file or the webcam; a live camera's exact frame comes from the
+// server). Null when it cannot be read.
+async function snapshot({ type = 'image/jpeg', quality = 0.92 } = {}) {
+  const host = kind.value === 'photo' ? picture.value : video.value;
+  const w = kind.value === 'photo' ? host?.naturalWidth : host?.videoWidth;
+  const h = kind.value === 'photo' ? host?.naturalHeight : host?.videoHeight;
+  if (!host || !w || !h) return null;
+  const board = document.createElement('canvas');
+  board.width = w; board.height = h;
+  const context = board.getContext('2d');
+  if (!context) return null;
+  try { context.drawImage(host, 0, 0, w, h); } catch { return null; }
+  return new Promise((resolve) => { try { board.toBlob(b => resolve(b || null), type, quality); } catch { resolve(null); } });
+}
+
+const frameNumber = computed(() => {
+  const f = shown.value;
+  if (f && Number.isFinite(Number(f.frame))) return Number(f.frame) + 1;
+  if (kind.value === 'file' && props.fps > 0) return Math.floor(time.value * props.fps) + 1;
+  return null;
+});
+const clock = (t) => { const s = Math.max(0, Number(t) || 0); const m = Math.floor(s / 60); const r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
+const behindText = computed(() => (behindMs.value > 300 ? `Boxes ${(behindMs.value / 1000).toFixed(1)} s behind the video` : ''));
+const modeText = computed(() => (kind.value === 'live' && state.value === 'playing' ? (mode.value === 'webrtc' ? 'Live' : 'Live, a few seconds behind') : ''));
+
+watch(() => props.source, () => { load(); }, { immediate: false });
+watch(() => [props.revision, props.boxes], () => { scheduleDraw(); });
+onMounted(() => { load(); window.addEventListener('resize', scheduleDraw); });
+onBeforeUnmount(() => { window.removeEventListener('resize', scheduleDraw); cancelDraw(); stopMedia(); });
+
+defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, frameNumber, momentShown, reload: load });
+</script>
+
+<template>
+  <div class="ap" :class="{ 'is-empty': !source }">
+    <div
+      class="ap-stage" :style="{ aspectRatio: aspect }" tabindex="0" role="group"
+      :aria-label="`${label}. ${seekable ? 'Space plays or pauses, the arrow keys step one analysed frame, Shift ten.' : isVideo ? 'Space plays or pauses.' : ''}`"
+      @keydown="onKey"
+    >
+      <img v-if="kind === 'photo'" ref="picture" class="ap-media" :src="source.url" :alt="label" @load="scheduleDraw">
+      <video
+        v-show="isVideo" ref="video" class="ap-media" muted playsinline preload="metadata" :aria-label="label"
+        @playing="onPlaying" @pause="onPause" @timeupdate="onTime" @seeked="onTime" @loadedmetadata="onMeta" @loadeddata="scheduleDraw"
+      ></video>
+      <canvas ref="canvas" class="ap-boxes" aria-hidden="true"></canvas>
+      <span v-if="modeText" class="ap-mode" :class="{ 'is-rtc': mode === 'webrtc' }" data-test="ap-mode">{{ modeText }}</span>
+      <span v-if="behindText" class="ap-behind" role="status">{{ behindText }}</span>
+      <slot name="overlay"></slot>
+    </div>
+
+    <div v-if="controls && source && isVideo" class="ap-bar" role="group" aria-label="Player controls">
+      <button type="button" class="ap-btn" :aria-label="state === 'playing' ? 'Pause' : 'Play'" data-test="ap-play" @click="toggle">
+        <svg v-if="state === 'playing'" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
+      </button>
+      <template v-if="seekable">
+        <button type="button" class="ap-btn ap-txt" aria-label="Back ten analysed frames" data-test="ap-back10" @click="step(-10)">−10</button>
+        <button type="button" class="ap-btn ap-txt" aria-label="Back one analysed frame" data-test="ap-back1" @click="step(-1)">−1</button>
+        <input
+          class="ap-range" type="range" min="0" :max="duration || 0" step="0.01" :value="time" aria-label="Position in the video"
+          :aria-valuetext="`${clock(time)} of ${clock(duration)}`" data-test="ap-scrub" @input="seek($event.target.value)"
+        >
+        <button type="button" class="ap-btn ap-txt" aria-label="Forward one analysed frame" data-test="ap-fwd1" @click="step(1)">+1</button>
+        <button type="button" class="ap-btn ap-txt" aria-label="Forward ten analysed frames" data-test="ap-fwd10" @click="step(10)">+10</button>
+        <span class="ap-time">{{ clock(time) }} / {{ clock(duration) }}</span>
+      </template>
+      <span v-else class="ap-grow"></span>
+      <span class="ap-frame" data-test="ap-frame" aria-live="off">{{ frameNumber ? `Frame ${frameNumber}` : 'No frame answered yet' }}</span>
+      <slot name="actions"></slot>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.ap{display:grid;gap:0;min-width:0}
+.ap-stage{position:relative;width:100%;overflow:hidden;border-radius:10px 10px 0 0;background:#0d1320;outline:none}
+.ap.is-empty .ap-stage,.ap-stage:only-child{border-radius:10px}
+.ap-stage:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
+.ap-media{display:block;width:100%;height:100%;object-fit:contain;background:#0d1320}
+.ap-boxes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ap-mode{position:absolute;top:10px;left:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;font-weight:600;line-height:1.4;pointer-events:none}
+.ap-mode.is-rtc{background:#b42318e6;color:#fff}
+.ap-behind{position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;line-height:1.4}
+.ap-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:0 0 10px 10px;background:#111a2b;color:#e6ebf3}
+.ap-btn{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0 6px;border:1px solid #e6ebf333;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:background-color .15s}
+.ap-btn svg{width:16px;height:16px;fill:currentColor}
+.ap-btn:hover{background:#ffffff1f}
+.ap-btn:focus-visible,.ap-range:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ap-range{flex:1 1 120px;min-width:80px;accent-color:#22d3ee;cursor:pointer}
+.ap-time,.ap-frame{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#c7d0de}
+.ap-frame{font-weight:600;color:#fff}
+.ap-grow{flex:1}
+@media (pointer:coarse){.ap-btn{min-width:44px;min-height:44px}}
+@media (prefers-reduced-motion:reduce){.ap-btn{transition:none}}
+</style>

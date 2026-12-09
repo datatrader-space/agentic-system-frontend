@@ -4,6 +4,7 @@
 // refused here costs no free try and no request. Before ADM-1445 the panel sent their photo to the walls address,
 // which refused it. ADM-1448: a pose model (try_input 'photo') answers each person's box and body points.
 import { skeletonLines } from '../allKinds.js';
+import { COCO_POINTS, COCO_SKELETON, POINT_MIN_SCORE } from '../../../src/live/skeleton.js';
 
 // What each kind's form asks for (camera_try.INPUTS; the catalogue row says it as ``try_input``).
 export const CAMERA_INPUTS = { detector: 'photo', faces: 'photo', vision: 'photo_prompt', sounds: 'audio', search: 'texts', pose: 'photo' };
@@ -81,13 +82,9 @@ export function cameraFields(kind, { file = null, prompt = '', texts = '', thres
 const score = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const box = value => (Array.isArray(value) && value.length === 4 && value.every(v => typeof v === 'number' && Number.isFinite(v)) ? value : null);
 
-// A pose model's 17 points are COCO's (nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles); its skeleton
-// lines, numbered from 1 as allKinds.skeletonLines takes them. Another number of points is drawn as points only.
-export const COCO_POINTS = 17;
-export const COCO_SKELETON = Object.freeze([[16, 14], [14, 12], [17, 15], [15, 13], [12, 13], [6, 12], [7, 13], [6, 7], [6, 8],
-  [7, 9], [8, 10], [9, 11], [2, 3], [1, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7]]);
-// A point the model is less sure of than this is not drawn (nor a line to it): it is most often a guess at a hidden joint.
-export const POINT_MIN_SCORE = 0.3;
+// A pose model's 17 points are COCO's, with its skeleton lines and the least sure point drawn: one copy, shared with the
+// live overlay (src/live/skeleton.js, ADM-1517).
+export { COCO_POINTS, COCO_SKELETON, POINT_MIN_SCORE };
 
 // One person of a pose answer: {box, score, points: [[x, y, score]] (the points drawn), lines: [[p, q]], count (all
 // the points the model gave)}, or null when the box is not four numbers.

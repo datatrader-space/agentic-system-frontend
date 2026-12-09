@@ -894,7 +894,7 @@ test('a photo input: Run asks for a photo, uploads it and runs with its referenc
   expect(errors).toEqual([])
 })
 
-test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the frame, the picker marks what a frame cannot run (ADM-1351 phase 2)', async ({ page }) => {
+test('a frame workflow: Run opens the Run panel (ADM-1517), the picker marks what a frame cannot run (ADM-1351 phase 2)', async ({ page }) => {
   const graph = clone(baseGraph)
   graph.graph.nodes = [
     { id: 'frame', type: 'trigger.frame', position: { x: 80, y: 160 }, data: {} },
@@ -904,12 +904,9 @@ test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the 
   const { state, errors } = await prepare(page, { graph })
   await expect(node(page, 'frame')).toContainText('Each camera frame')
 
-  // Run stays in its place, aria-disabled and described by the note; pressing it (or Ctrl+Enter) starts nothing.
+  // The trigger's note says where it runs and that it is tested here.
   const note = page.locator('#wfb-frame-note')
-  await expect(note).toContainText('Runs on each frame of a stream: start a stream with it in Training Data.')
-  const run = page.getByRole('button', { name: 'Run', exact: true })
-  await expect(run).toHaveAttribute('aria-disabled', 'true')
-  await expect(run).toHaveAttribute('aria-describedby', 'wfb-frame-note')
+  await expect(note).toContainText('Runs on each frame of a camera stream in Training Data. Test it here: Run opens the Run panel.')
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'frame-workflow.png') })
   // At phone width the note stays on screen, under the toolbar, with no page scroll.
   const wide = page.viewportSize()
@@ -918,17 +915,21 @@ test('a frame workflow: no Run (a stream runs it), Test asks for a photo as the 
   expect(await pageScrolls(page)).toEqual({ x: false, y: false, main: false })
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'frame-workflow-375.png') })
   await page.setViewportSize(wide)
-  await run.click({ force: true })   // aria-disabled, so Playwright would not press it on its own
-  await page.keyboard.press('Control+Enter')
-  expect(mutations(state, '/run/')).toHaveLength(0)
 
-  // Test opens the console's Test tab (ADM-1448 Phase 4, WfFrameTest): the draft is tested on a File, the Webcam or a
-  // Stream, frame by frame; nothing is sent as a run.
-  await barMenu(page, 'More ways to run', 'Test the draft')
-  const tabs = page.getByRole('tablist', { name: 'Test with' })
-  await expect(tabs).toBeVisible()
-  await expect(tabs.getByRole('tab')).toHaveText(['File', 'Webcam', 'Stream'])
+  // Run opens the Run panel beside the canvas (no run is sent): Photo, Video, Webcam or Camera. The console has no
+  // Test tab any more.
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const panel = page.getByRole('complementary', { name: 'Run' })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('radiogroup', { name: 'Test with' }).getByRole('radio')).toHaveText(['Photo', 'Video', 'Webcam', 'Camera'])
+  await expect(page.getByRole('tab', { name: 'Test', exact: true })).toHaveCount(0)
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, 'frame-workflow-run-panel.png') })
   expect(mutations(state, '/run/')).toHaveLength(0)
+  await panel.getByRole('button', { name: 'Close the Run panel' }).click()
+  await page.keyboard.press('Control+Enter')
+  await expect(panel).toBeVisible()
+  expect(mutations(state, '/run/')).toHaveLength(0)
+  await panel.getByRole('button', { name: 'Close the Run panel' }).click()
 
   // The picker lists what a stream cannot run on a frame as disabled, with the reason, and names what can follow.
   await page.getByRole('button', { name: 'Add a step', exact: true }).click()

@@ -7,7 +7,7 @@ const api = { verkadaCameras: vi.fn(), add: vi.fn() };
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => ({
   ...(await real()), videoSources: { verkadaCameras: (...a) => api.verkadaCameras(...a), add: (...a) => api.add(...a) },
 }));
-import BoxDrawer from '../../../training-data/src/components/BoxDrawer.vue';
+import BoxDrawer from '../../live/BoxDrawer.vue';
 import VerkadaAdd from '../../../training-data/src/components/VerkadaAdd.vue';
 
 function stage(w) {

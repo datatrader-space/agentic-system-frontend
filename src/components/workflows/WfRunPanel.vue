@@ -1,0 +1,981 @@
+<!--
+  The Run panel of a frame workflow (ADM-1517, agentic-docs/WORKFLOW_BUILDER_LIVE_RUN_PANEL_PLAN.md Phase 3, D1-D8;
+  contract WORKFLOW_BUILDER_LIVE_RUN_CONTRACT.md). A right-hand, resizable panel beside the canvas, like Roboflow's Run
+  Workflow panel, and the builder's ONLY test surface (it replaced the console's Test tab, ADM-1448 Phase 4). It opens
+  on Run, Ctrl/⌘+Enter and a step's "Test up to here" (which shows that step's results).
+
+  It tests the DRAFT on screen on one of four sources:
+    Photo   answered at once
+    Video   a file from this computer, played as a real video; each answer carries its time in the video
+    Webcam  this browser's camera; a JPEG is sent at the chosen rate, one at a time, and answered on the test's socket
+    Camera  one of the workspace's cameras, played live (WebRTC, else HLS) with the test's answers on its socket
+  The shared player (src/live/AnnotatedPlayer.vue) draws each frame's boxes, labels, scores, track ids and skeletons of
+  the step chosen in "Show results of" (default: the last step that finds or tracks objects), with no Draw step; a step
+  that makes a picture (a blur, a crop) can be shown instead. Under it, the JSON of the frame on the picture.
+
+  A camera or the webcam runs at 2, 5 or 10 frames a second (5 pre-selected; the hourly cost is shown for each), at most
+  10 minutes (owner decision O1), with the cost so far and Stop. Closing the panel, leaving the page or Stop ends the
+  test (the server ends it too when its socket closes).
+
+  Pause and draw: on the paused frame (a camera's exact frame comes from the server, held 15 minutes) the person draws
+    Find objects like this  boxes become examples of the chosen Find objects like this step, found at once on the next
+                            frames; "Save as a labelled photo" saves the frame and its boxes to a project, which the
+                            workflow remembers (owner decision O2); nothing is saved without that button
+    Zone / Line             points fill an In zone, Time in zone or Line counter step's settings: an unsaved draft change
+  A test raises no event and writes nothing else; its model calls are charged to the person testing. Every request goes
+  through src/services/api.js (X-Workspace-ID); the socket is built with socketUrl (runTestSocket.js).
+-->
+<template>
+  <aside
+    v-if="open" ref="root" class="wrp" :class="{ 'is-sheet': sheet }" :style="sheet ? null : { width: `${width}px` }"
+    aria-labelledby="wrp-title" @keydown.esc="onEsc"
+  >
+    <div
+      v-if="!sheet" class="wrp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the Run panel"
+      :aria-valuenow="width" :aria-valuemin="MIN_WIDTH" :aria-valuemax="maxWidth" tabindex="0"
+      @pointerdown="startResize" @keydown="resizeKey"
+    />
+    <header class="wrp-head">
+      <h2 id="wrp-title" class="wrp-title"><Icon icon="lucide:play" aria-hidden="true" />Run</h2>
+      <span class="wrp-note" role="note"><Icon icon="lucide:bell-off" aria-hidden="true" />{{ NOT_RAISED }}</span>
+      <span v-if="cost.known" class="wrp-cost" data-test="wrp-cost">Cost so far <strong>{{ costText(cost.usd) }}</strong></span>
+      <button type="button" class="wfb-icon-btn" aria-label="Close the Run panel" title="Close" @click="close"><Icon icon="lucide:x" aria-hidden="true" /></button>
+    </header>
+
+    <div class="wrp-body">
+      <p v-if="!canRun" class="wfb-console__empty">Only people who may run this workflow can test it.</p>
+
+      <!-- the source -->
+      <div class="wrp-sources" role="radiogroup" aria-label="Test with">
+        <button
+          v-for="s in SOURCES" :id="`wrp-src-${s.id}`" :key="s.id" type="button" role="radio" class="wrp-source"
+          :aria-checked="source === s.id ? 'true' : 'false'" :tabindex="source === s.id ? 0 : -1" :disabled="busy && source !== s.id"
+          :data-test="`wrp-src-${s.id}`" @click="setSource(s.id)" @keydown="sourceKey"
+        ><Icon :icon="s.icon" aria-hidden="true" />{{ s.label }}</button>
+      </div>
+
+      <form class="wrp-form" novalidate @submit.prevent="start">
+        <div v-if="source === 'photo' || source === 'video'" class="wfb-field">
+          <label class="wfb-field__label" for="wrp-file">{{ source === 'photo' ? 'Photo' : 'Video' }}</label>
+          <input
+            id="wrp-file" :key="source" class="wfb-input wfb-file" type="file" name="file" :disabled="busy || !canRun"
+            :accept="source === 'photo' ? PHOTO_TYPES.join(',') : [...VIDEO_TYPES, '.mp4,.webm,.mov'].join(',')"
+            aria-describedby="wrp-file-help" data-test="wrp-file" @change="pickFile"
+          >
+          <p id="wrp-file-help" class="wfb-field__help">{{ source === 'photo' ? 'A JPEG, PNG or WebP photo up to 2 MB, answered at once.' : 'An MP4, WebM or MOV video up to 100 MB; its first 60 seconds are tested.' }}</p>
+        </div>
+
+        <template v-else-if="source === 'webcam'">
+          <p v-if="!webcamSupported" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>This browser cannot open a camera here. Use a recent Chrome, Edge, Firefox or Safari over HTTPS.</span></p>
+          <div class="wfb-field">
+            <label class="wfb-field__label" for="wrp-device">Webcam</label>
+            <select id="wrp-device" v-model="deviceId" class="wfb-input" name="device" :disabled="busy || !devices.length">
+              <option value="">{{ devices.length ? 'The browser\'s choice' : 'No camera found yet' }}</option>
+              <option v-for="d in devices" :key="d.id || d.label" :value="d.id">{{ d.label }}</option>
+            </select>
+          </div>
+        </template>
+
+        <template v-else>
+          <p v-if="cameras.error" class="wfb-console__error" role="alert">{{ cameras.error }} <button type="button" class="wfb-btn is-small" @click="loadCameras">Try again</button></p>
+          <p v-else-if="cameras.loading" class="wfb-console__empty" role="status">Loading the cameras…</p>
+          <p v-else-if="cameras.loaded && !cameras.rows.length" class="wfb-console__empty">This workspace has no camera yet. Add one in Training Data, Cameras.</p>
+          <div v-else-if="cameras.rows.length" class="wfb-field">
+            <label class="wfb-field__label" for="wrp-camera">Camera</label>
+            <select id="wrp-camera" v-model="cameraId" class="wfb-input" name="camera" :disabled="busy" data-test="wrp-camera">
+              <option value="" disabled>Choose a camera…</option>
+              <option v-for="c in cameras.rows" :key="c.id" :value="String(c.id)">{{ c.name }}{{ c.state && c.state !== 'ok' ? ` (${c.state})` : '' }}</option>
+            </select>
+          </div>
+        </template>
+
+        <fieldset v-if="source !== 'photo'" class="wrp-rates" :disabled="!canRun">
+          <legend class="wfb-field__label">Frames a second</legend>
+          <label v-for="f in rates" :key="f" class="wrp-rate" :class="{ 'is-on': rate === f }">
+            <input v-model.number="rate" type="radio" name="rate" :value="f" :disabled="busy && !live" @change="rateChanged">
+            <span class="wrp-rate__n">{{ f }}</span>
+            <small v-if="live && hourly(f)">{{ hourly(f) }}</small>
+          </label>
+          <p v-if="live" class="wfb-field__help">At most {{ Math.round(LIVE_MAX_SECONDS / 60) }} minutes. You can change the rate while it runs.</p>
+        </fieldset>
+
+        <details v-if="inputs.length" class="wrp-params" :open="Object.keys(inputErrors).length > 0">
+          <summary>Parameters ({{ inputs.length }})</summary>
+          <fieldset class="wrp-params__set" :disabled="busy">
+            <legend class="wf-sr">Parameters</legend>
+            <div v-for="i in inputs" :key="i.name" class="wfb-field">
+              <label v-if="i.type === 'boolean'" class="wrp-check">
+                <input :id="`wrp-in-${i.name}`" v-model="values[i.name]" type="checkbox" :name="i.name">
+                <span translate="no">{{ i.name }}</span>
+              </label>
+              <template v-else>
+                <label class="wfb-field__label" :for="`wrp-in-${i.name}`"><span translate="no">{{ i.name }}</span><span v-if="i.type === 'list'" class="wrp-hint"> (comma separated)</span></label>
+                <input
+                  :id="`wrp-in-${i.name}`" v-model="values[i.name]" class="wfb-input" type="text" :name="i.name" autocomplete="off"
+                  :inputmode="i.type === 'number' ? 'decimal' : undefined" :spellcheck="i.type === 'text' ? undefined : 'false'"
+                  :aria-invalid="inputErrors[i.name] ? 'true' : undefined" :aria-describedby="inputErrors[i.name] ? `wrp-in-${i.name}-err` : undefined"
+                >
+              </template>
+              <p v-if="inputErrors[i.name]" :id="`wrp-in-${i.name}-err`" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ inputErrors[i.name] }}</span></p>
+            </div>
+          </fieldset>
+        </details>
+
+        <label v-if="listens && (source === 'camera' || source === 'video')" class="wrp-check wrp-consent">
+          <input v-model="listenConsent" type="checkbox" name="listen_consent" :disabled="busy">
+          <span>The people near this camera are told that its sound is analysed. Nothing of the sound is kept, only what was heard.</span>
+        </label>
+
+        <p v-if="problem" class="wfb-field__error" role="alert" data-test="wrp-problem">
+          <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ problem.text }}</span>
+          <button v-if="problem.step && hasNode(problem.step)" type="button" class="wfb-link-btn" @click="emit('focus-node', problem.step)">Show the step</button>
+        </p>
+
+        <div class="wrp-acts">
+          <button v-if="!busy" type="submit" class="wfb-btn is-primary" :disabled="!canStart" data-test="wrp-start">
+            <Icon icon="lucide:flask-conical" aria-hidden="true" />{{ startLabel }}
+          </button>
+          <button v-else type="button" class="wfb-btn is-stop" :disabled="stopping" data-test="wrp-stop" @click="stop()">
+            <Icon :icon="stopping ? 'lucide:loader-circle' : 'lucide:square'" :class="{ 'wf-spin': stopping }" aria-hidden="true" />{{ stopping ? 'Stopping…' : 'Stop' }}
+          </button>
+          <span v-if="busy && timeLeft" class="wrp-left" data-test="wrp-left">{{ timeLeft }}</span>
+          <span class="wrp-state" aria-hidden="true">{{ stateText }}</span>
+        </div>
+      </form>
+
+      <p class="wf-sr" role="status" aria-live="polite" aria-atomic="true">{{ said }}</p>
+
+      <!-- the player -->
+      <section class="wrp-view" aria-label="Test results">
+        <div class="wrp-show">
+          <label class="wfb-field__label" for="wrp-show">Show results of</label>
+          <select id="wrp-show" v-model="shownStep" class="wfb-input" name="show" data-test="wrp-show">
+            <option value="">The workflow's output</option>
+            <optgroup v-if="finders.length" label="Steps that find or track">
+              <option v-for="n in finders" :key="n.id" :value="n.id">{{ titleOf(n.id) }}</option>
+            </optgroup>
+            <optgroup v-if="painters.length" label="Pictures a step makes">
+              <option v-for="n in painters" :key="n.id" :value="n.id">{{ titleOf(n.id) }}</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <AnnotatedPlayer
+          ref="player" :source="media" :token="liveToken" :timeline="timeline" :revision="revision" :fps="source === 'video' ? rate : 0"
+          :boxes="!shownPicture" :label="playerLabel" @frame="(f) => { shown = f }" @lost="liveLost"
+        >
+          <template #overlay>
+            <img v-if="shownPicture" class="wrp-pic" :src="linkOf(shownPicture.picture)" :alt="`${titleOf(shownStep)} on this frame`" :width="shownPicture.width || undefined" :height="shownPicture.height || undefined">
+            <div v-if="!media" class="wrp-empty" aria-hidden="true"><Icon icon="lucide:aperture" /><span>{{ emptyText }}</span></div>
+            <div v-else-if="liveState === 'starting'" class="wrp-empty" role="status"><Icon icon="lucide:loader-circle" class="wf-spin" aria-hidden="true" /><span>{{ liveSaid || 'Connecting to the camera…' }}</span></div>
+          </template>
+          <template #actions>
+            <button v-if="media" type="button" class="wrp-draw-btn" :disabled="pauseBusy || !!paused" data-test="wrp-pause" @click="pauseAndDraw">
+              <Icon icon="lucide:pencil" aria-hidden="true" />Pause and draw
+            </button>
+          </template>
+        </AnnotatedPlayer>
+        <p class="wrp-summary" :class="{ 'is-failed': shown?.error }">{{ shown ? frameSummary(shown, titleOf) : '' }}</p>
+        <p v-if="pauseError" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ pauseError }}</span></p>
+
+        <!-- pause and draw -->
+        <section v-if="paused" class="wrp-draw" aria-labelledby="wrp-draw-h" data-test="wrp-draw">
+          <div class="wrp-draw__head">
+            <h3 id="wrp-draw-h" class="wrp-draw__title">Draw on the paused frame</h3>
+            <div class="wrp-modes" role="radiogroup" aria-label="Draw">
+              <button
+                v-for="m in DRAW_MODES" :key="m.id" type="button" role="radio" class="wrp-mode" :aria-checked="drawMode === m.id ? 'true' : 'false'"
+                :data-test="`wrp-mode-${m.id}`" @click="drawMode = m.id"
+              ><Icon :icon="m.icon" aria-hidden="true" />{{ m.label }}</button>
+            </div>
+          </div>
+
+          <template v-if="drawMode === 'find'">
+            <p v-if="source === 'photo'" class="wfb-field__help">Finding objects like a drawn one works on a video, the webcam or a camera. Draw a zone or a line on this photo instead.</p>
+            <template v-else>
+              <BoxDrawer v-model="drawn" :src="paused.url" alt="The paused test frame" />
+              <div v-if="findSteps.length > 1" class="wfb-field">
+                <label class="wfb-field__label" for="wrp-find-step">Add them to</label>
+                <select id="wrp-find-step" v-model="findStep" class="wfb-input" name="find-step">
+                  <option v-for="n in findSteps" :key="n.id" :value="n.id">{{ titleOf(n.id) }}</option>
+                </select>
+              </div>
+              <p v-else-if="!findSteps.length" class="wfb-field__help">This draft has no "Find objects like this" step: add one to find objects like these on the next frames. You can still save the frame as a labelled photo.</p>
+
+              <div class="wrp-project">
+                <span v-if="photoProject.value" class="wrp-project__now">Labelled photos go to <strong>{{ photoProject.value.name }}</strong></span>
+                <button v-if="photoProject.value && !photoProject.choosing" type="button" class="wfb-link-btn" @click="chooseProject">Change</button>
+                <div v-if="photoProject.choosing || !photoProject.value" class="wfb-field wrp-project__pick">
+                  <label class="wfb-field__label" for="wrp-project">Save labelled photos to</label>
+                  <select id="wrp-project" v-model="projectPick" class="wfb-input" name="project" :disabled="projects.loading" data-test="wrp-project" @focus="loadProjects">
+                    <option value="">{{ projects.loading ? 'Loading the projects…' : 'Choose a project…' }}</option>
+                    <option v-for="p in projects.rows" :key="p.id" :value="p.id">{{ p.name }}</option>
+                  </select>
+                  <p v-if="projects.error" class="wfb-field__error" role="alert">{{ projects.error }}</p>
+                  <p class="wfb-field__help">The workflow remembers it for the next time.</p>
+                </div>
+              </div>
+
+              <div class="wrp-acts">
+                <button type="button" class="wfb-btn is-primary" :disabled="!boxesReady || !findSteps.length || pauseBusy" data-test="wrp-find" @click="sendDrawing({ find: true })">
+                  <Icon icon="lucide:scan-search" aria-hidden="true" />Find objects like this
+                </button>
+                <button type="button" class="wfb-btn" :disabled="!boxesReady || pauseBusy || (!photoProject.value && !projectPick)" data-test="wrp-save-photo" @click="sendDrawing({ savePhoto: true })">
+                  <Icon icon="lucide:image-plus" aria-hidden="true" />Save as a labelled photo
+                </button>
+              </div>
+            </template>
+          </template>
+
+          <template v-else>
+            <p v-if="!shapeSteps.length" class="wfb-field__help">This draft has no {{ drawMode === 'line' ? 'Line counter' : 'In zone or Time in zone' }} step. Add one, then draw its {{ drawMode }} here.</p>
+            <template v-else>
+              <div v-if="shapeSteps.length > 1" class="wfb-field">
+                <label class="wfb-field__label" for="wrp-shape-step">Step</label>
+                <select id="wrp-shape-step" v-model="shapeStep" class="wfb-input" name="shape-step">
+                  <option v-for="n in shapeSteps" :key="n.id" :value="n.id">{{ titleOf(n.id) }}</option>
+                </select>
+              </div>
+              <p v-if="!canEdit" class="wfb-field__help">Only people who may edit this workflow can change its steps.</p>
+              <FrameShapeEditor
+                :key="`${drawMode}-${shapeStep}`" :kind="drawMode" :model-value="shapeValue" id-base="wrp-shape" :still="paused.url"
+                :workspace="doc.meta?.workspace ?? null" :disabled="!canEdit" @update:model-value="setShape"
+              />
+              <p class="wfb-field__help">The {{ drawMode }} is a change of the draft, not saved until you save. Start the test again to run with it.</p>
+            </template>
+          </template>
+
+          <div class="wrp-acts">
+            <button type="button" class="wfb-btn" :disabled="pauseBusy" data-test="wrp-resume" @click="resume"><Icon icon="lucide:play" aria-hidden="true" />Back to the video</button>
+          </div>
+        </section>
+
+        <WfJsonView :frame="shown" :title-of="titleOf" :name="doc.name?.value || 'workflow'" />
+
+        <div v-if="test && test.annotated_video" class="wrp-video">
+          <button v-if="!videoUrl" type="button" class="wfb-btn is-small" :disabled="videoLoading" @click="loadVideo"><Icon icon="lucide:film" aria-hidden="true" />{{ videoLoading ? 'Opening…' : 'Watch the drawn video' }}</button>
+          <video v-else :src="videoUrl" controls playsinline class="wrp-video__player" aria-label="The drawn video of the test" />
+        </div>
+      </section>
+    </div>
+  </aside>
+</template>
+
+<script setup>
+import { computed, markRaw, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { Icon } from '@iconify/vue'
+import defaultApi from '@/services/api'
+import { cleanInputs, frameInputRows, inputFormValues, inputsPayload } from '@/utils/frameInputs'
+import { cameraProblem, captureJpeg, videoInputs, webcamConstraints } from '@/utils/webcamDevices'
+import AnnotatedPlayer from '@/live/AnnotatedPlayer.vue'
+import BoxDrawer from '@/live/BoxDrawer.vue'
+import { BoxTimeline } from '@/live/liveBoxes.js'
+import { liveAnswer } from '@/live/whep.js'
+import FrameShapeEditor from './settings/FrameShapeEditor.vue'
+import WfJsonView from './WfJsonView.vue'
+import { nodeTitle } from './wfNodeData'
+import { openTestSocket } from './runTestSocket'
+import { withLinkWorkspace } from '@/services/activeWorkspace'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
+import {
+  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
+  defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameSummary, hourlyText, isLiveSource,
+  lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
+} from './runTest'
+
+const props = defineProps({
+  open: { type: Boolean, default: false },
+  graphId: { type: [String, Number], required: true },
+  doc: { type: Object, required: true },
+  api: { type: Object, default: () => defaultApi },
+  canRun: { type: Boolean, default: true },
+  canEdit: { type: Boolean, default: false },
+  sheet: { type: Boolean, default: false },          // below 1024 px: the panel covers the canvas
+  focusStep: { type: String, default: '' },          // "Test up to here": the step whose results are shown
+})
+const emit = defineEmits(['update:open', 'focus-node', 'edit-step', 'announce'])
+
+const DRAW_MODES = [
+  { id: 'find', label: 'Find objects like this', icon: 'lucide:scan-search' },
+  { id: 'zone', label: 'Zone', icon: 'lucide:pentagon' },
+  { id: 'line', label: 'Line', icon: 'lucide:minus' },
+]
+// A connector camera is started on its machine: its live video is asked for again every START_POLL_MS, at most
+// START_MOST_MS (as Training Data's live view waits).
+const START_POLL_MS = 3000
+const START_MOST_MS = 6 * 60 * 1000
+const AGAIN_MS = 2000
+const AGAIN_MOST = 20
+
+// ── size: resizable, remembered ──
+const PREFS_KEY = 'wfb_run_panel_v1'
+const MIN_WIDTH = 340
+const maxWidth = computed(() => Math.max(MIN_WIDTH, Math.round((typeof window !== 'undefined' ? window.innerWidth : 1600) * 0.6)))
+function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {} } catch { return {} } }
+function writePrefs(patch) { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...readPrefs(), ...patch })) } catch { /* private mode */ } }
+const prefs = readPrefs()
+const width = ref(Number.isFinite(prefs.width) ? prefs.width : 460)
+const clampWidth = (w) => Math.max(MIN_WIDTH, Math.min(maxWidth.value, Math.round(w)))
+watch(width, (w) => writePrefs({ width: w }))
+function startResize(event) {
+  if (event.button !== 0) return
+  const startX = event.clientX
+  const startW = width.value
+  const move = (e) => { width.value = clampWidth(startW + (startX - e.clientX)) }
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+}
+function resizeKey(event) {
+  const step = event.shiftKey ? 64 : 16
+  if (event.key === 'ArrowLeft') { event.preventDefault(); width.value = clampWidth(width.value + step) }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); width.value = clampWidth(width.value - step) }
+}
+
+// ── the draft ──
+const nodes = computed(() => props.doc.nodes.value || [])
+const titleOf = (id) => {
+  const n = nodes.value.find((x) => x.id === id)
+  return n ? nodeTitle(n.type, n.data) : id
+}
+const hasNode = (id) => nodes.value.some((n) => n.id === id)
+const inputs = computed(() => cleanInputs(frameInputRows(nodes.value)))
+const values = reactive({})
+const inputErrors = reactive({})
+watch(inputs, (list) => {
+  const first = inputFormValues(list)
+  for (const k of Object.keys(values)) if (!(k in first)) delete values[k]
+  for (const [k, v] of Object.entries(first)) if (!(k in values)) values[k] = v
+}, { immediate: true, deep: true })
+function readInputs() {
+  for (const k of Object.keys(inputErrors)) delete inputErrors[k]
+  const res = inputsPayload(inputs.value, values)
+  if (!res.ok) { Object.assign(inputErrors, res.errors); return null }
+  return res.inputs
+}
+const listens = computed(() => draftListens(nodes.value))
+const listenConsent = ref(false)
+/** The draft as it is on screen, or null with the step to fix named. */
+function draft() {
+  try { return props.doc.currentGraph() } catch (e) {
+    problem.value = { text: e?.nodeId ? `${titleOf(e.nodeId)}: ${e.message}` : (e?.message || 'The draft cannot be read.'), step: e?.nodeId || '' }
+    return null
+  }
+}
+
+// ── the source ──
+const source = ref(SOURCES.some((s) => s.id === prefs.source) ? prefs.source : 'video')
+const live = computed(() => isLiveSource(source.value))
+const rates = computed(() => (live.value ? LIVE_RATES : VIDEO_RATES))
+const rate = ref(live.value ? LIVE_DEFAULT_RATE : 1)
+function setSource(id) {
+  if (busy.value || source.value === id) return
+  source.value = id
+  writePrefs({ source: id })
+  problem.value = null
+  rate.value = isLiveSource(id) ? LIVE_DEFAULT_RATE : 1
+  file.value = null
+  if (!busy.value) clearResults()
+}
+function sourceKey(e) {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+  e.preventDefault()
+  const i = SOURCES.findIndex((s) => s.id === source.value)
+  setSource(SOURCES[(i + (e.key === 'ArrowRight' ? 1 : SOURCES.length - 1)) % SOURCES.length].id)
+  document.getElementById(`wrp-src-${source.value}`)?.focus()
+}
+const file = shallowRef(null)
+function pickFile(e) {
+  const f = e?.target?.files?.[0] || null
+  const k = fileKind(f)
+  problem.value = null
+  if (f && k.problem) { file.value = null; problem.value = { text: k.problem, step: '' }; return }
+  if (f && k.kind !== source.value) { file.value = null; problem.value = { text: source.value === 'photo' ? 'Choose a photo here, or pick Video for a video.' : 'Choose a video here, or pick Photo for a photo.', step: '' }; return }
+  file.value = f
+}
+
+// ── the cameras of the workspace ──
+const cameras = reactive({ rows: [], loading: false, loaded: false, error: '' })
+const cameraId = ref('')
+async function loadCameras() {
+  if (cameras.loading) return
+  cameras.loading = true; cameras.error = ''
+  try {
+    const { data } = await props.api.getWorkflowPreviewCameras(props.graphId)
+    if (!Array.isArray(data?.cameras)) throw new Error('AADML sent the camera list in a shape this page does not read.')
+    cameras.rows = data.cameras
+    cameras.loaded = true
+    if (!cameras.rows.some((c) => String(c.id) === cameraId.value)) cameraId.value = cameras.rows.length === 1 ? String(cameras.rows[0].id) : ''
+  } catch (e) { cameras.error = previewError(e).text } finally { cameras.loading = false }
+}
+
+// ── the webcam ──
+const webcamSupported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+const devices = ref([])
+const deviceId = ref('')
+async function listDevices() {
+  devices.value = await videoInputs()
+  if (deviceId.value && !devices.value.some((d) => d.id === deviceId.value)) deviceId.value = ''
+}
+let camStream = null
+function releaseCamera() {
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null }
+}
+
+// ── the hourly cost of each rate (the workflow's frame price) ──
+const frameCost = shallowRef(null)
+async function loadCost() {
+  try { frameCost.value = (await props.api.getWorkflowFrameCost(props.graphId, LIVE_DEFAULT_RATE)).data || null } catch { frameCost.value = null }
+}
+const hourly = (f) => hourlyText(frameCost.value, f)
+
+// ── what the test shows ──
+const timeline = shallowRef(markRaw(new BoxTimeline({ keepSeconds: Infinity })))
+const revision = ref(0)
+const shown = shallowRef(null)
+const media = shallowRef(null)
+const liveToken = ref('')
+const liveState = ref('')
+const liveSaid = ref('')
+const player = ref(null)
+const finders = computed(() => findingSteps(nodes.value))
+const painters = computed(() => pictureSteps(nodes.value))
+const shownStep = ref('')
+const shownIsPicture = computed(() => painters.value.some((n) => n.id === shownStep.value))
+// A step's picture on the socket is an AADML path the browser fetches itself: it names the active workspace (ADM-1418).
+const linkOf = (url) => (typeof url === 'string' && url.startsWith('/') ? withLinkWorkspace(url) : url)
+const shownPicture = computed(() => (shownIsPicture.value ? stepPicture(shown.value, shownStep.value) : null))
+watch(() => [finders.value.map((n) => n.id).join(), painters.value.map((n) => n.id).join()], () => {
+  if (shownStep.value && !hasNode(shownStep.value)) shownStep.value = ''
+  if (!shownStep.value) shownStep.value = defaultShownStep(nodes.value)
+}, { immediate: true })
+watch(() => props.focusStep, (id) => {
+  if (id && (finders.value.some((n) => n.id === id) || painters.value.some((n) => n.id === id))) shownStep.value = id
+}, { immediate: true })
+watch(shownStep, (id) => {
+  timeline.value.setObjectsOf(shownIsPicture.value ? () => [] : (f) => stepObjects(f, id))
+  revision.value += 1
+}, { immediate: true })
+
+function newTimeline() {
+  const t = markRaw(new BoxTimeline({ keepSeconds: source.value === 'video' || source.value === 'photo' ? Infinity : 30 }))
+  t.setObjectsOf(shownIsPicture.value ? () => [] : (f) => stepObjects(f, shownStep.value))
+  timeline.value = t
+  revision.value += 1
+}
+function addFrame(frame) {
+  const entry = timelineFrame(frame, source.value)
+  if (!entry) return
+  timeline.value.add(entry)
+  revision.value += 1
+  if (Number.isFinite(Number(frame.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(frame.cost_usd)) }
+  said.value = `Frame ${Number(frame.frame) + 1}: ${frameSummary(frame, titleOf)}`
+}
+
+const emptyText = computed(() => {
+  if (source.value === 'photo') return 'Choose a photo, then press Test the photo.'
+  if (source.value === 'video') return 'Choose a video, then press Start test. It plays here with each frame\'s results.'
+  if (source.value === 'webcam') return 'Press Start webcam test: your webcam plays here with its results.'
+  return 'Choose a camera, then press Start test: it plays here live with its results.'
+})
+const playerLabel = computed(() => ({ photo: 'The test photo', video: 'The test video', webcam: 'Your webcam', camera: 'The camera, live' }[source.value]))
+
+// ── the test ──
+const busy = ref(false)
+const stopping = ref(false)
+const problem = ref(null)
+const said = ref('')
+const test = ref(null)
+const session = reactive({ id: '', fps: LIVE_DEFAULT_RATE, maxBytes: 2 * 1024 * 1024 })
+const cost = reactive({ known: false, usd: 0 })
+const endsAt = ref('')
+const now = ref(Date.now())
+let ticker = null
+let closeSocket = null
+let run = 0
+const timeLeft = computed(() => (live.value && endsAt.value ? timeLeftText(endsAt.value, now.value) : ''))
+const stateText = computed(() => {
+  if (test.value) return testStateText(test.value)
+  if (busy.value && source.value === 'webcam') return session.id ? 'Testing your webcam…' : 'Opening the camera…'
+  if (busy.value) return 'Testing the photo…'
+  return ''
+})
+const startLabel = computed(() => (source.value === 'photo' ? 'Test the photo' : source.value === 'webcam' ? 'Start webcam test' : 'Start test'))
+const canStart = computed(() => {
+  if (!props.canRun || busy.value) return false
+  if (source.value === 'photo' || source.value === 'video') return !!file.value
+  if (source.value === 'webcam') return webcamSupported
+  return !!cameraId.value
+})
+
+let objectUrl = ''
+function dropObjectUrl() { if (objectUrl) { try { URL.revokeObjectURL(objectUrl) } catch { /* gone */ } objectUrl = '' } }
+function clearResults() {
+  closePaused()
+  newTimeline()
+  shown.value = null; test.value = null; videoUrl.value = ''
+  cost.known = false; cost.usd = 0; endsAt.value = ''
+  media.value = null; dropObjectUrl()
+}
+function fail(e) { problem.value = previewError(e, titleOf); said.value = problem.value.text }
+
+async function start() {
+  if (!canStart.value) return
+  problem.value = null
+  const given = readInputs()
+  if (!given) { problem.value = { text: 'Fix the Parameters marked above.', step: '' }; return }
+  const graph = draft()
+  if (!graph) return
+  const needsConsent = listens.value && (source.value === 'camera' || source.value === 'video')
+  if (needsConsent && !listenConsent.value) { problem.value = { text: 'This draft listens (Sounds heard): tick that the people near the camera are told, or turn the step off.', step: '' }; return }
+  clearResults()
+  const mine = ++run
+  if (source.value === 'photo') return testPhoto(mine, graph, given)
+  if (source.value === 'webcam') return startWebcam(mine, graph, given)
+  return startTest(mine, graph, given)
+}
+
+async function testPhoto(mine, graph, given) {
+  busy.value = true
+  objectUrl = URL.createObjectURL(file.value)
+  media.value = { kind: 'photo', url: objectUrl }
+  try {
+    const { data } = await props.api.previewWorkflowPhoto(props.graphId, { file: file.value, graph, inputs: given })
+    if (mine !== run) return
+    if (data?.frame) addFrame(data.frame)
+    cost.known = true; cost.usd = Number(data?.cost_usd) || 0
+  } catch (e) { if (mine === run) fail(e) } finally { if (mine === run) busy.value = false }
+}
+
+// ── Video and Camera: a test, its answers over its socket ──
+async function startTest(mine, graph, given) {
+  busy.value = true
+  if (source.value === 'video') {
+    objectUrl = URL.createObjectURL(file.value)
+    media.value = { kind: 'file', url: objectUrl }
+  }
+  try {
+    const opts = { graph, inputs: given, fps: rate.value, listenConsent: listens.value && listenConsent.value }
+    const { data } = source.value === 'video'
+      ? await props.api.previewWorkflowVideo(props.graphId, { ...opts, file: file.value })
+      : await props.api.previewWorkflowStream(props.graphId, { ...opts, source: cameraId.value })
+    if (mine !== run) { if (data?.test?.id) props.api.stopWorkflowPreviewTest(props.graphId, data.test.id).catch(() => {}); return }
+    take(data)
+    endsAt.value = data?.test?.ends_at || ''
+    listen(mine, data?.test?.id)
+    if (source.value === 'camera') playCamera(mine, data?.test?.camera?.id || cameraId.value)
+  } catch (e) { if (mine === run) { fail(e); finish() } }
+}
+function take(data) {
+  if (data?.test) test.value = data.test
+  for (const line of Array.isArray(data?.frames) ? data.frames : []) addFrame(line)
+  if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(data.cost_usd)) }
+}
+function listen(mine, id) {
+  closeSocket?.()
+  closeSocket = openTestSocket(props.graphId, id, {
+    onMessage: (body) => { if (mine === run) onSocket(mine, body) },
+    onClose: ({ reason }) => {
+      if (mine !== run || !busy.value) return
+      problem.value = reason === 'refused'
+        ? { text: 'You may no longer test this workflow in this workspace. The test ended.', step: '' }
+        : reason === 'ended' ? null : { text: 'The connection to the test was lost, so the test ended. Start it again.', step: '' }
+      finish()
+    },
+  })
+  if (!closeSocket) { problem.value = { text: 'AADML named a test this page cannot open.', step: '' }; finish() }
+}
+async function onSocket(mine, body) {
+  if (body.type === 'ready') {
+    if (body.ends_at) endsAt.value = body.ends_at
+    // Once, after the socket joined: the frames answered before it.
+    if (test.value?.id) {
+      try { const { data } = await props.api.getWorkflowPreviewTest(props.graphId, test.value.id); if (mine === run) take(data) } catch { /* the socket carries the next ones */ }
+    }
+    return
+  }
+  if (body.type === 'frame') { addFrame(body); return }
+  if (body.type === 'rate') { if (LIVE_RATES.includes(Number(body.fps))) rate.value = Number(body.fps); return }
+  if (body.type === 'ended') {
+    if (test.value) test.value = { ...test.value, state: body.state, ended_because: body.ended_because, error: body.error }
+    if (Number.isFinite(Number(body.cost_usd))) { cost.known = true; cost.usd = Number(body.cost_usd) }
+    said.value = endedText(body)
+    if (body.state === 'failed' || body.ended_because === 'balance') problem.value = { text: endedText(body), step: '' }
+    finish({ keepMedia: source.value === 'video' })
+  }
+}
+
+// The camera's live video (its existing live view, ADM-843): asked again until its machine sends it, the token renewed.
+let renewTimer = null
+let followJob = null
+let liveAgains = 0
+async function playCamera(mine, id) {
+  liveState.value = 'starting'; liveSaid.value = ''
+  const began = Date.now()
+  let answer = null
+  for (;;) {
+    try { answer = liveAnswer((await props.api.getCameraLive(id, { job: followJob, again: !!answer })).data) } catch (e) {
+      if (mine === run) { liveState.value = 'failed'; problem.value = { text: previewError(e).text, step: '' } }
+      return
+    }
+    if (mine !== run) return
+    if (!answer) { liveState.value = 'failed'; problem.value = { text: 'The camera\'s live video did not answer. The test still runs: its results show in the JSON.', step: '' }; return }
+    followJob = answer.job || followJob
+    if (answer.ready) break
+    liveSaid.value = answer.said || 'Starting the camera on its machine…'
+    if (Date.now() - began > START_MOST_MS) { liveState.value = 'failed'; problem.value = { text: 'The camera did not start sending its video within 6 minutes.', step: '' }; return }
+    await new Promise((r) => { setTimeout(r, START_POLL_MS) })
+    if (mine !== run) return
+  }
+  liveToken.value = answer.token
+  liveState.value = ''
+  media.value = { kind: 'live', whep: answer.whep, playlist: answer.playlist, token: answer.token, camera: id }
+  renew(mine, id, answer.renewInMs)
+}
+function renew(mine, id, ms) {
+  clearTimeout(renewTimer)
+  renewTimer = setTimeout(async () => {
+    try {
+      const next = liveAnswer((await props.api.getCameraLive(id, { job: followJob, again: true })).data)
+      if (mine !== run || !next) return
+      liveToken.value = next.token
+      renew(mine, id, next.renewInMs)
+    } catch { if (mine === run) renew(mine, id, 15000) }
+  }, ms)
+}
+function liveLost() {
+  if (!busy.value || source.value !== 'camera' || !media.value) return
+  if (liveAgains >= AGAIN_MOST) { problem.value = { text: 'The camera\'s live video stopped. The test still runs: its results show in the JSON.', step: '' }; return }
+  liveAgains += 1
+  const mine = run
+  const id = media.value.camera
+  media.value = null
+  liveState.value = 'starting'; liveSaid.value = 'The connection to the camera was lost: connecting again…'
+  setTimeout(() => { if (mine === run && busy.value) playCamera(mine, id) }, AGAIN_MS)
+}
+
+// ── Webcam: a session; JPEGs sent at the chosen rate, one at a time ──
+async function startWebcam(mine, graph, given) {
+  busy.value = true
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia(webcamConstraints(deviceId.value, { width: 1280, height: 720, fps: 15 }))
+  } catch (e) {
+    if (mine === run) { busy.value = false; problem.value = { text: cameraProblem(e, 'Start webcam test'), step: '' } }
+    return
+  }
+  if (mine !== run) { releaseCamera(); return }
+  media.value = { kind: 'webcam', stream: camStream }
+  listDevices()
+  try {
+    const { data } = await props.api.openWorkflowPreviewSession(props.graphId, { graph, inputs: given, fps: rate.value })
+    if (mine !== run) { if (data?.session) props.api.closeWorkflowPreviewSession(props.graphId, data.session).catch(() => {}); return }
+    Object.assign(session, { id: data.session, fps: Number(data.fps) || rate.value, maxBytes: Number(data.max_bytes) || 2 * 1024 * 1024 })
+    endsAt.value = new Date(Date.now() + (Number(data.max_seconds) || LIVE_MAX_SECONDS) * 1000).toISOString()
+  } catch (e) {
+    if (mine === run) { fail(e); finish() }
+    return
+  }
+  listen(mine, session.id)
+  sendLoop(mine)
+}
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms) })
+let sendCount = 0
+async function sendLoop(mine) {
+  while (mine === run && session.id) {
+    const began = Date.now()
+    const el = player.value?.video
+    const sentAt = Date.now()
+    const blob = el ? await captureJpeg(el, { maxBytes: session.maxBytes }) : null
+    if (mine !== run) return
+    if (blob) {
+      sendCount += 1
+      try {
+        const { data } = await props.api.sendWorkflowPreviewFrame(props.graphId, session.id, blob, { sendId: `f${sendCount}`, sentAt })
+        if (mine !== run) return
+        if (data?.frame) addFrame(data.frame)
+        if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(data.cost_usd)) }
+      } catch (e) {
+        if (mine !== run) return
+        const status = e?.response?.status
+        if (status === 410) { said.value = 'The webcam test reached its time limit and ended.'; finish(); return }
+        if (status !== 429) { fail(e); await stop({ quiet: true }); return }
+      }
+    }
+    const gap = 1000 / Math.max(1, Math.min(10, rate.value))
+    await wait(Math.max(0, gap - (Date.now() - began)) + 25)
+  }
+}
+
+// ── the rate while it runs ──
+async function rateChanged() {
+  if (!busy.value || !live.value) return
+  try {
+    if (source.value === 'webcam' && session.id) { await props.api.setWorkflowPreviewSessionRate(props.graphId, session.id, rate.value); session.fps = rate.value }
+    else if (test.value?.id && testActive(test.value)) await props.api.setWorkflowPreviewRate(props.graphId, test.value.id, rate.value)
+    said.value = `Now ${rate.value} frames a second.`
+  } catch (e) { fail(e) }
+}
+
+// ── Stop: the test or the session ends, the camera is let go ──
+function finish({ keepMedia = false } = {}) {
+  run += 1
+  closeSocket?.(); closeSocket = null
+  clearTimeout(renewTimer); renewTimer = null
+  session.id = ''
+  releaseCamera()
+  liveState.value = ''; liveAgains = 0; followJob = null
+  if (!keepMedia && source.value !== 'video' && source.value !== 'photo') media.value = null
+  busy.value = false
+}
+async function stop({ quiet = false } = {}) {
+  const was = { session: session.id, test: testActive(test.value) ? test.value.id : null }
+  stopping.value = !quiet
+  finish({ keepMedia: true })
+  try {
+    if (was.session) await props.api.closeWorkflowPreviewSession(props.graphId, was.session).catch(() => {})
+    if (was.test) {
+      const { data } = await props.api.stopWorkflowPreviewTest(props.graphId, was.test)
+      if (data?.test) test.value = data.test
+      for (const line of Array.isArray(data?.frames) ? data.frames : []) addFrame(line)
+      if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Number(data.cost_usd) }
+    }
+  } catch (e) { if (!quiet) fail(e) } finally {
+    stopping.value = false
+    if (source.value !== 'video' && source.value !== 'photo') media.value = null
+    if (!quiet) said.value = 'Stopped.'
+  }
+}
+
+const videoUrl = ref('')
+const videoLoading = ref(false)
+async function loadVideo() {
+  if (!test.value) return
+  videoLoading.value = true
+  try { videoUrl.value = (await props.api.getWorkflowPreviewVideo(props.graphId, test.value.id)).data?.url || '' } catch (e) { fail(e) } finally { videoLoading.value = false }
+}
+
+// ── pause and draw ──
+const paused = shallowRef(null)      // { url, blob, wall } of the frame drawn on
+const pauseBusy = ref(false)
+const pauseError = ref('')
+const drawMode = ref('find')
+const drawn = ref([])
+const boxesReady = computed(() => drawn.value.length > 0 && drawn.value.every((b) => String(b.name || '').trim()))
+const findSteps = computed(() => findLikeSteps(nodes.value))
+const findStep = ref('')
+watch(findSteps, (list) => { if (!list.some((n) => n.id === findStep.value)) findStep.value = list[0]?.id || '' }, { immediate: true })
+const shapeSteps = computed(() => (drawMode.value === 'line' ? lineSteps(nodes.value) : drawMode.value === 'zone' ? zoneSteps(nodes.value) : []))
+const shapeStep = ref('')
+watch(shapeSteps, (list) => { if (!list.some((n) => n.id === shapeStep.value)) shapeStep.value = list[0]?.id || '' }, { immediate: true })
+const shapeValue = computed(() => {
+  const n = nodes.value.find((x) => x.id === shapeStep.value)
+  return (drawMode.value === 'line' ? n?.data?.line : n?.data?.zone) || null
+})
+function setShape(value) {
+  if (!props.canEdit || !shapeStep.value) return
+  const key = drawMode.value === 'line' ? 'line' : 'zone'
+  emit('edit-step', shapeStep.value, { [key]: value }, `Draw the ${key} of ${titleOf(shapeStep.value)} on the test frame`)
+}
+
+function closePaused() {
+  if (paused.value?.own) { try { URL.revokeObjectURL(paused.value.url) } catch { /* gone */ } }
+  paused.value = null
+  drawn.value = []
+}
+async function pauseAndDraw() {
+  if (!media.value || pauseBusy.value) return
+  pauseError.value = ''
+  pauseBusy.value = true
+  player.value?.pause()
+  try {
+    if (source.value === 'photo') {
+      paused.value = { url: media.value.url, blob: file.value, own: false }
+    } else if (source.value === 'camera') {
+      if (!test.value?.id) throw new Error('Start the test first: the paused frame comes from it.')
+      const at = player.value?.momentShown?.() ?? Date.now() / 1000
+      const res = await props.api.getWorkflowPreviewFrame(props.graphId, test.value.id, at)
+      const wall = Number(res?.headers?.['x-frame-wall'])
+      paused.value = { url: URL.createObjectURL(res.data), blob: null, wall: Number.isFinite(wall) ? wall : at, own: true }
+    } else {
+      const blob = await player.value?.snapshot?.()
+      if (!blob) throw new Error('This frame could not be read. Pause on another one.')
+      paused.value = { url: URL.createObjectURL(blob), blob, own: true }
+    }
+    drawn.value = []
+    if (drawMode.value === 'find' && source.value === 'photo') drawMode.value = zoneSteps(nodes.value).length ? 'zone' : 'line'
+    said.value = 'Paused. Draw on the frame.'
+  } catch (e) {
+    pauseError.value = e?.response ? previewError(e, titleOf).text : (e?.message || 'That frame could not be read. Pause again.')
+    player.value?.play()
+  } finally { pauseBusy.value = false }
+}
+function resume() {
+  closePaused()
+  if (source.value !== 'photo') player.value?.play()
+}
+// Esc leaves the drawing (and only then is kept from the builder's own Esc).
+function onEsc(event) { if (paused.value) { event.stopPropagation(); resume() } }
+
+// "Save as a labelled photo": the workflow's remembered project, else the one picked here (owner decision O2).
+const photoProject = reactive({ value: null, loaded: false, choosing: false })
+const projects = reactive({ rows: [], loading: false, loaded: false, error: '' })
+const projectPick = ref('')
+async function loadPhotoProject() {
+  try { photoProject.value = (await props.api.getWorkflowPhotoProject(props.graphId)).data?.project || null } catch { photoProject.value = null }
+  photoProject.loaded = true
+}
+async function loadProjects() {
+  if (projects.loading || projects.loaded) return
+  projects.loading = true; projects.error = ''
+  try {
+    const rows = (await props.api.getTrainingProjects()).data?.projects
+    projects.rows = (Array.isArray(rows) ? rows : []).filter((p) => p && p.family !== 'llm' && (!Array.isArray(p.rights) || p.rights.includes('upload')))
+    projects.loaded = true
+  } catch (e) { projects.error = previewError(e).text } finally { projects.loading = false }
+}
+function chooseProject() { photoProject.choosing = true; loadProjects() }
+
+async function sendDrawing({ find = false, savePhoto = false }) {
+  if (!paused.value || !boxesReady.value || pauseBusy.value) return
+  pauseBusy.value = true; pauseError.value = ''
+  const boxes = drawn.value.map((b) => ({ box: b.box, name: String(b.name).trim() }))
+  const project = savePhoto ? (projectPick.value || photoProject.value?.id || '') : ''
+  try {
+    const where = source.value === 'webcam' ? { session: session.id } : { test: test.value?.id }
+    if (!where.session && !where.test) throw new Error('The test has ended. Start it again to find objects or save a photo.')
+    const body = source.value === 'camera' ? { ...where, at: paused.value.wall } : { ...where, file: paused.value.blob }
+    const { data } = await props.api.drawOnWorkflowPreview(props.graphId, { ...body, boxes, find, savePhoto, step: find ? findStep.value : undefined, project: project || undefined })
+    said.value = data?.said || (find ? 'Objects like these are found from the next frame.' : 'Saved as a labelled photo.')
+    if (find && data?.find?.step) addExamples(data.find.step, data.find.examples)
+    if (data?.photo?.project) { photoProject.value = data.photo.project; photoProject.choosing = false; projectPick.value = '' }
+    emit('announce', said.value)
+    resume()
+  } catch (e) {
+    if (e?.response?.data?.code === 'project_required') { photoProject.value = null; chooseProject(); pauseError.value = 'Choose the project the labelled photo is saved to.' }
+    else pauseError.value = e?.response ? previewError(e, titleOf).text : (e?.message || 'The drawing was not sent.')
+  } finally { pauseBusy.value = false }
+}
+// The step's examples in the draft gain the drawn ones (newest 10), an unsaved change, so a save keeps them.
+function addExamples(stepId, examples) {
+  if (!props.canEdit || !Array.isArray(examples) || !hasNode(stepId)) return
+  const node = nodes.value.find((n) => n.id === stepId)
+  const known = Array.isArray(node?.data?.examples) ? node.data.examples : []
+  const idOf = (x) => x?.image?.id || JSON.stringify(x)
+  const merged = [...known.filter((x) => !examples.some((y) => idOf(y) === idOf(x))), ...examples].slice(-10)
+  emit('edit-step', stepId, { examples: merged }, `Add examples to ${titleOf(stepId)} from the test`)
+}
+
+// ── open, close and leave ──
+function close() { emit('update:open', false) }
+watch(() => props.open, (isOpen) => {
+  if (isOpen) { onOpen(); return }
+  if (busy.value) stop({ quiet: true })
+  closePaused()
+})
+watch(source, (s) => { if (props.open) onSource(s) })
+function onSource(s) {
+  if (s === 'camera' && !cameras.loaded) loadCameras()
+  if (s === 'webcam') listDevices()
+}
+function onOpen() {
+  onSource(source.value)
+  if (!frameCost.value) loadCost()
+  if (!photoProject.loaded) loadPhotoProject()
+}
+function onLeave() { if (busy.value) stop({ quiet: true }) }
+onMounted(() => {
+  window.addEventListener('pagehide', onLeave)
+  ticker = setInterval(() => { now.value = Date.now() }, 1000)
+  if (props.open) onOpen()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', onLeave)
+  clearInterval(ticker)
+  onLeave()
+  finish()
+  closePaused()
+  dropObjectUrl()
+})
+
+defineExpose({ start, stop, setSource })
+</script>
+
+<style scoped>
+.wrp {
+  position: relative; display: flex; flex-direction: column; flex-shrink: 0; min-width: 0; height: 100%;
+  border-left: 1px solid var(--wf-line); background: var(--wf-surface); color: var(--wf-ink);
+}
+.wrp.is-sheet { position: absolute; inset: 0; z-index: 40; width: 100%; border-left: 0; }
+.wrp-grip { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.wrp-grip:hover, .wrp-grip:focus-visible { background: color-mix(in srgb, var(--wf-accent) 35%, transparent); outline: none; }
+.wrp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border-bottom: 1px solid var(--wf-line); }
+.wrp-title { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 650; }
+.wrp-note { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--wf-warn-soft); color: var(--wf-warn-ink); font-size: 11.5px; }
+.wrp-cost { margin-left: auto; font-size: 12px; color: var(--wf-ink-soft); }
+.wrp-cost strong { color: var(--wf-ink); font-variant-numeric: tabular-nums; }
+.wrp-head .wfb-icon-btn { margin-left: auto; }
+.wrp-cost + .wfb-icon-btn { margin-left: 0; }
+.wrp-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 12px; padding: 12px; }
+.wrp-sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 8px; background: var(--wf-surface-soft); }
+.wrp-source {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 4px 6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--wf-ink-soft); font-size: 12.5px; font-weight: 550; transition: background-color .15s, color .15s;
+}
+.wrp-source:hover { background: var(--wf-hover); color: var(--wf-ink); }
+.wrp-source[aria-checked='true'] { background: var(--wf-surface); color: var(--wf-accent-ink); box-shadow: 0 1px 2px var(--wf-shadow-tint); }
+.wrp-form { display: grid; gap: 10px; }
+.wrp-rates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
+.wrp-rates legend { margin-bottom: 4px; }
+.wrp-rate {
+  position: relative; display: grid; gap: 1px; min-width: 64px; padding: 6px 10px; border: 1px solid var(--wf-line-2); border-radius: 8px; cursor: pointer;
+  font-size: 12px; color: var(--wf-ink-soft); transition: border-color .15s, background-color .15s;
+}
+.wrp-rate input { position: absolute; opacity: 0; pointer-events: none; }
+.wrp-rate:focus-within { outline: 2px solid var(--wf-focus); outline-offset: 2px; }
+.wrp-rate.is-on { border-color: var(--wf-accent); background: var(--wf-accent-soft); color: var(--wf-accent-ink); }
+.wrp-rate__n { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.wrp-rate small { font-size: 11px; color: var(--wf-ink-soft); }
+.wrp-rates .wfb-field__help { flex-basis: 100%; margin: 0; }
+.wrp-params summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--wf-ink-soft); }
+.wrp-params__set { display: grid; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--wf-line); border-radius: 8px; }
+.wrp-hint { font-weight: 400; color: var(--wf-muted); }
+.wrp-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.45; color: var(--wf-ink-soft); cursor: pointer; }
+.wrp-check input { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; accent-color: var(--wf-accent); }
+.wrp-consent { padding: 8px 10px; border: 1px solid var(--wf-line-2); border-radius: 8px; background: var(--wf-surface-soft); }
+.wrp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wrp-left { font-size: 12px; font-weight: 600; color: var(--wf-ink); font-variant-numeric: tabular-nums; }
+.wrp-state { font-size: 12px; color: var(--wf-muted); }
+.wrp-view { display: grid; gap: 8px; min-width: 0; }
+.wrp-show { display: grid; gap: 4px; }
+.wrp-show select, .wrp-form select { background-color: var(--wf-surface); color: var(--wf-ink); }
+.wrp-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0d1320; }
+.wrp-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; color: #c7d0de; font-size: 12.5px; line-height: 1.5; }
+.wrp-empty :deep(svg) { width: 24px; height: 24px; }
+.wrp-draw-btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border: 1px solid #e6ebf366; border-radius: 6px;
+  background: transparent; color: #e6ebf3; font-size: 12px; font-weight: 600; transition: background-color .15s;
+}
+.wrp-draw-btn:hover { background: #ffffff1f; }
+.wrp-draw-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.wrp-summary { margin: 0; font-size: 12.5px; color: var(--wf-ink); min-height: 1.4em; }
+.wrp-summary.is-failed { color: var(--wf-danger-ink); }
+.wrp-draw { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--wf-accent-line); border-radius: 10px; background: var(--wf-surface); }
+.wrp-draw__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.wrp-draw__title { margin: 0; font-size: 13px; font-weight: 650; }
+.wrp-modes { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.wrp-mode {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 9px; border: 1px solid var(--wf-line-2); border-radius: 6px;
+  background: var(--wf-surface); color: var(--wf-ink-soft); font-size: 12px;
+}
+.wrp-mode:hover { background: var(--wf-hover); }
+.wrp-mode[aria-checked='true'] { border-color: var(--wf-accent); background: var(--wf-accent-soft); color: var(--wf-accent-ink); font-weight: 600; }
+.wrp-project { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
+.wrp-project__pick { flex-basis: 100%; }
+.wrp-video__player { width: 100%; border-radius: 8px; background: #0f172a; }
+@media (pointer: coarse) {
+  .wrp .wfb-btn, .wrp .wfb-input, .wrp .wfb-icon-btn, .wrp-source, .wrp-mode, .wrp-draw-btn { min-height: 44px; }
+  .wrp .wfb-icon-btn { min-width: 44px; }
+  .wrp-grip { width: 16px; left: -8px; }
+}
+@media (prefers-reduced-motion: reduce) { .wrp .wf-spin { animation: none; } .wrp-source, .wrp-rate, .wrp-draw-btn { transition: none; } }
+</style>
