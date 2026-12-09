@@ -13,6 +13,7 @@ import { scheduleSummary } from './wfSchedule'
 import { isTemplate, paramsOf } from './settings/toolParams'
 import { PRESET_ICONS, presetBadge, presetOf } from './agentPresets'
 import { attachedIcon } from './aiAttach'
+import 'virtual:icon-subset-logos' // the bundled app logos this file names (brandIcon), before their first render
 
 // The node types that take retries, a timeout and an `on_error` choice: the reliability settings in the node window,
 // and the same list decides which cards show the `error` output (plan §3.2). One list, used by both.
