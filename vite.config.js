@@ -86,6 +86,9 @@ export default defineConfig(({ mode, isSsrBuild }) => {
             // Vim keys (ADM-1322) are imported only when someone turns them on: their own chunk, never `vendor`.
             if (id.includes('/monaco-vim/')) return 'vim'
             if (id.includes('pdfjs-dist')) return 'pdf'
+            // The live video player's HLS fallback (ADM-1517): imported only when a live camera plays over HLS, so its own
+            // chunk; in the `vendor` catch-all it put 238 kB on every page's first load (CI budget, 2026-12-09).
+            if (id.includes('/hls.js/')) return 'hls'
             // The Workflow Builder's canvas (@xyflow/vue 2.x, ADM-1336) and the d3 pan/zoom/drag modules only it uses: their own
             // chunk, loaded with the builder. Before the `vue-core` rule below, which `@xyflow/vue/` (it contains `/vue/`)
             // would match, putting the canvas and what it imports into the first load of every page (465 kB gzip, CI
