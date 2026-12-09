@@ -43,12 +43,12 @@ describe('only the open conversation is drawn', () => {
     const s = onConversation('41')
     const seen = []
     s.surfaceHandler = (m) => { seen.push(m.type); return true }
-    for (const type of ['run_finished', 'run_state', 'background_task', 'memory_saved', 'video_job', 'video_plan',
+    for (const type of ['run_finished', 'run_state', 'background_task', 'memory_saved', 'media_job', 'video_plan',
       'video_stage']) {
       s._onEvent({ type, conversation_id: '42' })
     }
     s._onEvent({ type: 'tool_call', conversation_id: '42' })
-    expect(seen).toEqual(['run_finished', 'run_state', 'background_task', 'memory_saved', 'video_job', 'video_plan',
+    expect(seen).toEqual(['run_finished', 'run_state', 'background_task', 'memory_saved', 'media_job', 'video_plan',
       'video_stage'])
   })
 })

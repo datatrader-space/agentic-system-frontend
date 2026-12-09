@@ -55,9 +55,10 @@ const STREAM_ID_TYPES = new Set([
 // - run_state: a row of the sessions list changed;
 // - background_task: the background tasks pill counts every chat's tasks (useBackgroundTasks);
 // - memory_saved: passed on; its own case below still keeps only this chat's saves;
-// - video_job, video_plan, video_stage: the video store mirrors every job and plan (its tray filters by chat).
+// - media_job, video_plan, video_stage: the video store mirrors every media job (image, video, audio, training,
+//   text) and plan (its tray filters by chat).
 const CROSS_CONVERSATION_TYPES = new Set([
-  'run_finished', 'run_state', 'background_task', 'memory_saved', 'video_job', 'video_plan', 'video_stage',
+  'run_finished', 'run_state', 'background_task', 'memory_saved', 'media_job', 'video_plan', 'video_stage',
 ])
 
 // Frames only a turn that is STILL RUNNING sends. One of these arriving is proof the turn is alive,
@@ -2340,10 +2341,11 @@ export const useChatStore = defineStore('chat', {
         this.todos = normalizeTodos(msg.todos)
         return
       }
-      // Video jobs (VIDEO_WORKSPACE_PLAN.md section 7) are broadcast to the user group with their
-      // conversation inside. The video store mirrors every one (its tray filters by conversation); when the
-      // server posted a finished result into THIS conversation, reload the thread so the message shows.
-      if (t === 'video_job') {
+      // Media jobs (VIDEO_WORKSPACE_PLAN.md section 7; ADM-1518: an image, video, audio, training or text job, its
+      // kind in `modality`) are broadcast to the user group with their conversation inside. The video store mirrors
+      // every one (its tray filters by conversation); when the server posted a finished result into THIS
+      // conversation, reload the thread so the message shows.
+      if (t === 'media_job') {
         try { useVideoStore().onFrame(msg) } catch { /* the chat continues without the card */ }
         if (msg.message_posted && this.conversationId != null
             && String(msg.conversation_id || '') === String(this.conversationId) && !this.isStreaming) {

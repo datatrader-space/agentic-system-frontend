@@ -3,7 +3,7 @@
  *
  * One store for the Studio's composer, the reference slots, the settings row, the estimate/job cards, the
  * Video panel (Preview / Storyboard / Assets / Versions) and the Library. It talks to /api/video/*; the job state
- * itself is the server's — this store mirrors it from responses and from `video_job` socket frames, and
+ * itself is the server's — this store mirrors it from responses and from `media_job` socket frames, and
  * never invents progress.
  */
 import { defineStore } from 'pinia'
@@ -581,7 +581,7 @@ export const useVideoStore = defineStore('video', {
      * "Get estimate": send the person's words to the AGENT as their chat message, with the panel's choices
      * beside it. The agent writes a production-quality video prompt and calls GENERATE_VIDEO / EDIT_VIDEO;
      * the backend applies these choices (the model, settings, references) over the agent's arguments. The
-     * estimate card arrives as a `video_job` frame and nothing is spent until Generate. Works like
+     * estimate card arrives as a `media_job` frame and nothing is spent until Generate. Works like
      * Create-Image: the request, the agent's reply and the result all stay in the conversation.
      * task: 'quick' (new clip) | 'edit' (change footage) | 'extend' (continue a clip).
      */

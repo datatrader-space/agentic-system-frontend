@@ -243,7 +243,7 @@ const planReview = usePlanReviewStore()
 // Only for a chat that can HAVE video work (page-speed plan Phase 5 item 3): an agent with a video model of its own
 // or its Video Studio switch on (ADM-1358; the Super Agent and the store agents render on the platform's default
 // model, so `video_model` alone hid their cards after a reload, ADM-1412). The video panel being opened also loads
-// them. Live jobs still arrive as `video_job` frames for every chat.
+// them. Live jobs still arrive as `media_job` frames for every chat.
 const chatCanHaveVideo = computed(() => !!(chat.currentAgent?.video_model || chat.currentAgent?.video_studio_enabled)
   || video.panelOpen)
 let videoLoadedFor = null
