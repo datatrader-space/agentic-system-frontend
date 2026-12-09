@@ -95,6 +95,6 @@ describe('a frame workflow', () => {
     const json = JSON.parse(JSON.stringify(fixture))
     json.steps.find((s) => s.type === 'logic.delay').frame_mode = true
     setStepRegistry(json)
-    expect(frameStepLabels()).toHaveLength(73)
+    expect(frameStepLabels()).toHaveLength(74)   // the 73 above, plus Delay marked as a frame step
   })
 })
