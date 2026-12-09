@@ -48,7 +48,7 @@ const PORT_BY_ID = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.id, p
 export const ATTACHED_WIDTH = 68
 export const ATTACHED_HEIGHT = 68
 const ATTACHED_LABEL_ROOM = 40
-export const ATTACHED_GAP = 52
+export const ATTACHED_GAP = 72   // a 120 px title per circle, 20 px apart (live 2026-12-09: 52 let the titles touch)
 const ROW_GAP = ATTACHED_GAP
 // How far below the agent card's bottom the attached row starts: room for the port labels and their + buttons.
 const ROW_DROP = 96
