@@ -110,3 +110,17 @@ describe('tidyOps: an AI Agent\'s attached nodes (ADM-1471)', () => {
     expect(tidyOps(state.nodes, edges)).toEqual([])
   })
 })
+
+describe('tidyOps: an error handler\'s follow-up steps (live 2026-12-09, Automius)', () => {
+  it('go on the error row right after their handler, centred on it, never at the far left', () => {
+    const at = (id, x = 0, y = 0) => ({ id, type: 'action.http', position: { x, y }, data: {} })
+    const nodes = [at('a'), at('b', 300), at('blocked', 600, 200), at('release', 10, 10)]
+    const edges = [{ id: '1', source: 'a', target: 'b' }, { id: '2', source: 'b', target: 'blocked', sourceHandle: 'error' },
+      { id: '3', source: 'blocked', target: 'release' }]
+    const { state } = applyWorkflowOps({ name: 'W', nodes, edges, vars: {} }, tidyOps(nodes, edges))
+    const pos = Object.fromEntries(state.nodes.map((x) => [x.id, x.position]))
+    expect(pos.release.y).toBe(pos.blocked.y)
+    expect(pos.release.x).toBeGreaterThan(pos.blocked.x)
+    expect(pos.blocked.y).toBeGreaterThan(pos.a.y)
+  })
+})

@@ -74,6 +74,17 @@ function layOut(ids, edges, sizes) {
     const into = own.filter((e) => e.target === id)
     return into.length > 0 && into.every((e) => e.sourceHandle === 'error')
   }))
+  // The steps after an error handler (its follow-up chain, fed only from the error row) go on the error row too,
+  // each right after the step before it: left out, dagre put them at the far left (live 2026-12-09, Automius).
+  const follows = {}
+  for (let grew = true; grew;) {
+    grew = false
+    for (const id of ids) {
+      if (errorOnly.has(id)) continue
+      const into = own.filter((e) => e.target === id)
+      if (into.length && into.every((e) => errorOnly.has(e.source))) { errorOnly.add(id); follows[id] = into[0].source; grew = true }
+    }
+  }
   const main = ids.filter((id) => !errorOnly.has(id))
   const g = new dagre.graphlib.Graph()
   // n8n-style spacing (owner 2026-12-09): about 280 px between columns and 200+ px between parallel rows.
@@ -95,7 +106,7 @@ function layOut(ids, edges, sizes) {
   let nextFree = 0
   // Under the LAST step it catches, so every error line runs forward and down (under the first one, a later step's
   // error line ran backwards and was drawn as a loop: live 2026-12-04).
-  const handlers = [...errorOnly].map((id) => {
+  const handlers = [...errorOnly].filter((id) => !follows[id]).map((id) => {
     const xs = own.filter((e) => e.target === id && laid[e.source]).map((e) => laid[e.source].x)
     return { id, x: xs.length ? Math.max(...xs) + 40 : 0 }
   }).sort((a, b) => a.x - b.x)
@@ -103,6 +114,14 @@ function layOut(ids, edges, sizes) {
     const x = Math.max(h.x, nextFree)
     laid[h.id] = { x, y: mainBottom + 96 }
     nextFree = x + sizes[h.id].width + 40
+    // Its follow-up steps, in order, to its right on the same row.
+    let prev = h.id
+    for (let next = Object.keys(follows).find((k) => follows[k] === prev); next; next = Object.keys(follows).find((k) => follows[k] === prev)) {
+      const nx = Math.max(laid[prev].x + sizes[prev].width + 120, nextFree)
+      laid[next] = { x: nx, y: laid[prev].y + sizes[prev].height / 2 - sizes[next].height / 2 }   // centred on its row
+      nextFree = nx + sizes[next].width + 40
+      prev = next
+    }
   }
   return {
     laid,
