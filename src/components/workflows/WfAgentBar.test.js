@@ -14,9 +14,9 @@ import { reactive, ref, nextTick } from 'vue'
 // store's stand-in below reads them.
 const ids = vi.hoisted(() => {
   const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-  return { uuid, REPO: uuid(5), SUPER_AGENT: uuid(7), GRAPH: uuid(42), OTHER_GRAPH: uuid(41) }
+  return { uuid, REPO: uuid(5), SUPER_AGENT: uuid(7), WORKFLOW_AGENT: uuid(8), GRAPH: uuid(42), OTHER_GRAPH: uuid(41) }
 })
-const { uuid, REPO, SUPER_AGENT, GRAPH, OTHER_GRAPH } = ids
+const { uuid, REPO, WORKFLOW_AGENT, GRAPH, OTHER_GRAPH } = ids
 const CHAT = uuid(99)
 const OTHER_CHAT = uuid(100)
 const RUN = uuid(901)
@@ -93,6 +93,8 @@ vi.mock('@/components/HITLModal.vue', async () => {
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(async () => ({ data: { first_name: 'Ada' } })),
   getConversationToolResults: vi.fn(async () => ({ data: { results: [] } })),
+  // ADM-1523: the built-in Workflow Agent the panel chats with.
+  getWorkflowBuilderAgent: vi.fn(async () => ({ data: { agent_id: ids.WORKFLOW_AGENT } })),
 }))
 vi.mock('@/services/api', () => ({ default: apiMock }))
 
@@ -122,7 +124,7 @@ beforeEach(() => {
 })
 
 describe('WfAgentBar is the main chat', () => {
-  it('takes the shared store for this workflow: the agent socket, the Super Agent, workflow_context and its frame hook', async () => {
+  it('takes the shared store for this workflow: the agent socket, the Workflow Agent, workflow_context and its frame hook', async () => {
     mountBar()
     await flushPromises()
     const chat = store.current
@@ -133,7 +135,8 @@ describe('WfAgentBar is the main chat', () => {
     expect(chat.workflowContext()).toEqual({ graph_id: GRAPH })
     expect(typeof chat.workflowContext().graph_id).toBe('string')
     expect(typeof chat.surfaceHandler).toBe('function')
-    expect(chat.setAgent).toHaveBeenCalledWith(SUPER_AGENT)
+    expect(chat.setAgent).toHaveBeenCalledWith(WORKFLOW_AGENT)
+    expect(chat.ensureSuperAgent).not.toHaveBeenCalled()
   })
 
   it('draws the main chat\'s list, inline questions and approvals, task list and composer', async () => {
@@ -198,11 +201,15 @@ describe('WfAgentBar is the main chat', () => {
     expect(chat.selectedAgentId).toBe('main-agent')
   })
 
-  it('says why nothing can be sent when the Super Agent cannot be loaded', async () => {
-    store.current = makeStore({ ensureSuperAgent: vi.fn(async () => null) })
+  it('says why nothing can be sent when the Workflow Agent cannot be loaded, and tries again', async () => {
+    apiMock.getWorkflowBuilderAgent.mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = mountBar()
     await flushPromises()
-    expect(wrapper.get('[data-test="ec-agent-error"]').text()).toContain('Your Super Agent could not be loaded, so this chat cannot send')
+    expect(wrapper.get('[data-test="wfab-agent-state"]').text()).toContain('The Workflow Agent could not be loaded, so this chat cannot send')
+    expect(wrapper.findComponent({ name: 'EmbeddedChat' }).exists()).toBe(false)
+    await wrapper.get('[data-test="wfab-agent-state"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'EmbeddedChat' }).exists()).toBe(true)
   })
 })
 
@@ -317,6 +324,7 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     ]
     const history = { canUndo: ref(true), undoLabel: ref('Agent change'), undo: vi.fn(() => true) }
     const { wrapper } = mountBar({ proposal, history, doc: { dirty: ref(true) } })
+    await flushPromises()                                    // the Workflow Agent's id is loaded first (ADM-1523)
     expect(wrapper.get('[data-test="wfac-result"]').text()).toBe('Accepted 2 changes. Save to keep them.')
     expect(wrapper.find('[data-test="wfab-accept-all"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="wfab-pending-count"]').exists()).toBe(false)
@@ -326,6 +334,7 @@ describe('WfAgentBar, the builder\'s own parts', () => {
 
   it('shows the answer of Explain, its progress and its failure with Try again', async () => {
     const { wrapper } = mountBar({ explain: { status: 'loading', text: '', error: '' } })
+    await flushPromises()                                    // the Workflow Agent's id is loaded first (ADM-1523)
     expect(wrapper.get('[data-test="wfab-explain"]').text()).toContain('Explaining the workflow')
     await wrapper.setProps({ explain: { status: 'done', text: 'It **sends** a Slack message every morning.', error: '' } })
     expect(wrapper.get('[data-test="wfab-explain"] strong').text()).toBe('sends')
@@ -433,10 +442,10 @@ describe('WfAgentBar, a panel made to chat and work in (ADM-1471)', () => {
     await flushPromises()
     const composer = wrapper.findComponent({ name: 'ChatComposer' })
     expect(composer.props('minimal')).toBe(true)
-    expect(wrapper.findComponent({ name: 'EmbeddedChat' }).props()).toMatchObject({ superAgent: true, minimalComposer: true, foldDetails: true, tasksInline: true })
+    expect(wrapper.findComponent({ name: 'EmbeddedChat' }).props()).toMatchObject({ agentId: WORKFLOW_AGENT, superAgent: false, minimalComposer: true, foldDetails: true, tasksInline: true })
     const settings = wrapper.findComponent({ name: 'AgentModelPicker' })
     expect(settings.exists()).toBe(true)
-    expect(settings.props()).toMatchObject({ agentId: SUPER_AGENT, icon: true, placement: 'down' })
+    expect(settings.props()).toMatchObject({ agentId: WORKFLOW_AGENT, icon: true, placement: 'down' })
     expect(wrapper.find('.wfab-head [data-test="model-settings"]').exists()).toBe(true)
   })
 

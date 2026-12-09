@@ -15,7 +15,8 @@
     • the test runs it started (WORKFLOW_TEST_RUN, ADM-1467): a compact card under the reply that ran them, opening
       the run in the builder's console;
     • an answer's memories used and tokens and cost: folded under "Details".
-  The composer is the box, the mic and Send. The builder turn always runs the person's Super Agent with this workflow's
+  The composer is the box, the mic and Send. The builder turn always runs the built-in Workflow Agent (ADM-1523: one shared
+  platform agent made for building workflows, acting as the person) with this workflow's
   context, so the panel has no Chat/Work switch and no agent picker; the model is in the header's settings button.
   The panel is resized by dragging its right edge (or with the arrow keys on it); its width is kept in this browser.
 
@@ -74,10 +75,15 @@
         </button>
       </header>
 
+      <p v-if="!builderAgentId" class="wfab-note" :role="builderAgentError ? 'alert' : 'status'" data-test="wfab-agent-state">
+        {{ builderAgentError || 'Opening the Workflow Agent…' }}
+        <button v-if="builderAgentError" type="button" class="wfab-link-btn" @click="loadBuilderAgent">Try again</button>
+      </p>
       <EmbeddedChat
+        v-else
         ref="chatRef"
         class="wfab-chat"
-        super-agent
+        :agent-id="builderAgentId"
         minimal-composer
         fold-details
         tasks-inline
@@ -210,6 +216,21 @@ const uid = useId()
 const panelId = `wfab-panel-${uid}`
 const rootEl = ref(null)
 const chatRef = ref(null)
+// The built-in Workflow Agent the panel chats with (ADM-1523, GET /workflow-graphs/builder-agent/): one shared agent
+// made for building workflows, acting as the person (their model, connectors, budget and approvals).
+const builderAgentId = ref(null)
+const builderAgentError = ref('')
+async function loadBuilderAgent() {
+  builderAgentError.value = ''
+  try {
+    const { data } = await api.getWorkflowBuilderAgent()
+    builderAgentId.value = data?.agent_id || null
+    if (!builderAgentId.value) builderAgentError.value = 'The Workflow Agent is not available, so this chat cannot send.'
+  } catch {
+    builderAgentError.value = 'The Workflow Agent could not be loaded, so this chat cannot send. Check your connection and try again.'
+  }
+}
+onMounted(loadBuilderAgent)
 const announcement = ref('')
 // What is open in the builder, read when a message is SENT (ADM-1522): the workflow, the canvas when it has unsaved
 // changes (else the server reads the saved draft), the selected step and the run open in the console. The server

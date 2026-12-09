@@ -1507,6 +1507,8 @@ export default {
   // A Run agent step's "Used by N workflows" (ADM-1465): the active workspace's workflows (X-Workspace-ID) whose Run
   // agent step uses the agent -> { agent, workflows, this_workflow } (whether `workflowId` is one of them). 404 for an
   // agent the person may not use.
+  // ADM-1523: the built-in Workflow Agent the Workflow Builder's AI panel chats with.
+  getWorkflowBuilderAgent: () => api.get('/workflow-graphs/builder-agent/'),
   getWorkflowAgentUsage: (agentId, workflowId = null) =>
     api.get('/workflow-graphs/agent-usage/', { params: { agent: agentId, ...(workflowId ? { workflow: workflowId } : {}) } }),
   // A Webhook / Connector trigger's signing secret, owner only (ADM-1399): reveal it, or rotate it (the old one stops
