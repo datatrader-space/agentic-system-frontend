@@ -54,6 +54,7 @@ export class ChatConnection {
     this._lastActivity = 0
     this._reconnectAttempts = 0
     this._reconnectTimer = null
+    this._lost = false                 // "lost" was said and "open" not yet (onConnectionState)
     // Chat messages sent on a socket and not yet acknowledged (`message_received`), by client_message_id, in send
     // order. Sent again on the next socket: the server saves a resent message once (it acknowledges the copy).
     this._unacked = new Map()
@@ -119,7 +120,11 @@ export class ChatConnection {
 
     this.ws.onopen = () => {
       this.isOpen = true
-      const wasLost = this._reconnectAttempts >= RECONNECT_LOST_AFTER
+      // "Lost" was said (`_lost`), so "open" is said back. Not read from the attempt count: "Reconnect now" and a send
+      // on a dead socket reset it to 0 before connecting, so the page kept showing "Reconnecting" over an open socket
+      // (ADM-1484, live 2026-12-09).
+      const wasLost = this._lost || this._reconnectAttempts >= RECONNECT_LOST_AFTER
+      this._lost = false
       this._attemptsAtOpen = this._reconnectAttempts
       this._reconnectAttempts = 0
       if (wasLost) this.handlers.onConnectionState?.('open')
@@ -198,6 +203,7 @@ export class ChatConnection {
     const delay = reconnectDelay(this._reconnectAttempts)
     this._reconnectAttempts += 1
     if (this._reconnectAttempts === RECONNECT_LOST_AFTER) {
+      this._lost = true
       this.handlers.onConnectionState?.('lost')
       this._checkSignedIn()
     }

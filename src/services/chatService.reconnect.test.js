@@ -127,6 +127,42 @@ describe('ChatConnection reconnect', () => {
     expect(conn._reconnectTimer).toBe(null)
   })
 
+  // ADM-1484, live 2026-12-09: after "lost", the "Reconnect now" button reset the attempt count before connecting, so
+  // the open socket never said "open" and the page kept "Reconnecting" with the button over a working connection.
+  it('"Reconnect now" after "lost" says "open" once the socket is back, and only once', () => {
+    const onConnectionState = vi.fn()
+    const conn = new ChatConnection(null, { onConnectionState })
+    conn.connect(0)
+    for (let i = 0; i < RECONNECT_LOST_AFTER; i++) {
+      sockets[sockets.length - 1].fail()
+      vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    }
+    expect(onConnectionState).toHaveBeenLastCalledWith('lost')
+    sockets[sockets.length - 1].fail()             // the socket the backoff opened fails too
+    conn.reconnectNow()
+    expect(conn._reconnectAttempts).toBe(0)
+    sockets[sockets.length - 1].open()
+    expect(onConnectionState).toHaveBeenLastCalledWith('open')
+    sockets[sockets.length - 1].fail()             // a later single drop is not "lost" yet, and says nothing
+    vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    sockets[sockets.length - 1].open()
+    expect(onConnectionState.mock.calls.filter(([s]) => s === 'open')).toHaveLength(1)
+  })
+
+  it('a send on a dead socket after "lost" also says "open" when it is back', () => {
+    const onConnectionState = vi.fn()
+    const conn = new ChatConnection('5', { onConnectionState })
+    conn.connect(0)
+    for (let i = 0; i < RECONNECT_LOST_AFTER; i++) {
+      sockets[sockets.length - 1].fail()
+      vi.advanceTimersByTime(RECONNECT_CAP_MS)
+    }
+    sockets[sockets.length - 1].fail()
+    conn.sendMessage('hello', 7)
+    sockets[sockets.length - 1].open()
+    expect(onConnectionState).toHaveBeenLastCalledWith('open')
+  })
+
   it('reconnectNow skips the pending backoff', () => {
     const conn = new ChatConnection(null, {})
     conn.connect(0)
