@@ -1,3 +1,4 @@
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 // What runs a workflow now, as the builder shows it before publishing (ADM-1351 phase 4; VISION_WORKFLOWS_PLAN.md 4.6).
 // GET /api/workflow-graphs/<id>/impact/ answers
 //   { workflow, items: [{ kind, id, name, state, version, ... }], counts: { stream, batch, app, trigger, parent },

@@ -27,6 +27,7 @@
 import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import AppDialog from '../common/AppDialog.vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

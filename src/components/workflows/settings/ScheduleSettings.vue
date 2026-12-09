@@ -225,6 +225,7 @@ import api from '@/services/api'
 import NumberField from './NumberField.vue'
 import { useNodeEditor } from './nodeEditor'
 import { browserTimeZone } from '@/utils/timeZone'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   AT_MODES, MONTHS, SCHEDULE_MODES, WEEKDAYS, dateTimeProblem, everyChoices, formatRunTime, modePatch, newWindow,
   scheduleChip, timeZones, windowProblem,

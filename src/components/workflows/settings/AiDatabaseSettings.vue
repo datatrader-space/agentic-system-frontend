@@ -82,6 +82,7 @@ import AiCheckList from './AiCheckList.vue'
 import AiToolConnectionField from './AiToolConnectionField.vue'
 import { useNodeEditor } from './nodeEditor'
 import { STEP_ENGINES, connectionOptions, connectionsState, findConnection, loadConnections, loadSchema, schemaState } from './dataLists'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const ENGINES = STEP_ENGINES['ai.tool']
 const REDIS_REASON = 'A Redis connection cannot be given to an agent: it has no tables to choose.'

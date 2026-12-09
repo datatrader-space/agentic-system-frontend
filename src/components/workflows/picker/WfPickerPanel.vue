@@ -246,6 +246,7 @@ import {
 import { connectApp } from './wfAppConnect'
 import { NOT_A_TOOL, isToolItem } from '../aiAttach'
 import { frameStepLabels } from '../wfFrame'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   ctx: { type: Object, default: null },

@@ -70,6 +70,7 @@ import WfColumnPick from './WfColumnPick.vue'
 import { useNodeEditor } from './nodeEditor'
 import { findTable, tableColumns, tablesState } from './dataLists'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const data = computed(() => editor.data.value)

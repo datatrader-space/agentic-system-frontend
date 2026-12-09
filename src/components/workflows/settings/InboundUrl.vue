@@ -31,6 +31,7 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   // The stored path (`/api/workflow-graph-hooks/…/`) or a full URL; empty before the first save.

@@ -6,6 +6,7 @@
 //
 // Pure, so it is tested without a DOM.
 import { wfDef } from '@/config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 export const PRESET_TYPE = 'agent.run'
 // Each preset's Lucide icon (bundled with the page: an icon must be named in the page's code, ADM-1342).

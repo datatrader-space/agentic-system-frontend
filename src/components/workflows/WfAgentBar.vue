@@ -190,6 +190,7 @@ import WfAiChanges from './WfAiChanges.vue'
 import { useEdgeResize } from '@/composables/useEdgeResize'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 import { storedPublicId } from '@/utils/publicId'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

@@ -52,6 +52,7 @@
 //                 `frame_mode`; ADM-1351 phase 2): a stream refuses a frame workflow with any other step
 
 import { browserTimeZone } from '@/utils/timeZone'
+import 'virtual:icon-subset-workflows' // the icons only the Workflow Builder names, loaded with it (not in the entry)
 
 // Each step type's icon (Lucide). A type the server adds without an entry here is drawn with its category's icon.
 export const WF_ICONS = Object.freeze({

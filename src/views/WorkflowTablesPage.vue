@@ -142,6 +142,7 @@ import { setBreadcrumbLabel } from '@/composables/useBreadcrumbs'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
 import '@/components/workflow-tables/workflow-tables.css'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const route = useRoute()
 const router = useRouter()

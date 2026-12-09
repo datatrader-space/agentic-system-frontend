@@ -49,6 +49,7 @@ import { confirm } from '@/composables/useConfirm'
 import SchemaForm from '../SchemaForm.vue'
 import { useNodeEditor } from './nodeEditor'
 import { exampleOverwrites, exampleValues, frameCodeExamples, outputRows } from './frameCode'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `fc-${useId()}`

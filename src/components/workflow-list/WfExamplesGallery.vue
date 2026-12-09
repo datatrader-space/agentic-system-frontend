@@ -122,6 +122,7 @@ import { Icon } from '@iconify/vue'
 import api from '../../services/api'
 import { loadStepRegistry } from '../../config/wfStepRegistry'
 import { wfDef, wfIcon } from '../../config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   copyErrorText, filterExamples, frameFirst, groupExamples, loadErrorText, previewSteps, requiresList, roleLabel, toSetRows,
 } from './workflowExamples'

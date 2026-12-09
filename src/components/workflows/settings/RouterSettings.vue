@@ -67,6 +67,7 @@ import FieldShell from './FieldShell.vue'
 import FilterRows from './FilterRows.vue'
 import { useNodeEditor } from './nodeEditor'
 import { addRoute, conditionText, conditionToFilters, moveRoute, removeRoute, routerRoutes, updateRoute } from './flowSteps'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `rt-${useId()}`

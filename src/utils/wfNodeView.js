@@ -6,6 +6,7 @@
 import { WF_CATEGORIES, wfCategory, wfDef } from '../config/wfNodeDefinitions'
 import { scheduleConfigured, scheduleSummary } from '../components/workflows/wfSchedule'
 import { presetConfigured } from '../components/workflows/agentPresets'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // A node is "configured" when its key fields are set (drives the idle vs configured indicator).
 const CONFIGURED = {

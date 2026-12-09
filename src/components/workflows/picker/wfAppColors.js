@@ -1,3 +1,4 @@
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 // The apps picker's coloured app badges (owner, 2026-12-02: "colourful modern icons and logos"): every app is a round
 // badge in its own colour with a white mark, as a modern builder shows its apps. One place decides the colour:
 //

@@ -82,6 +82,7 @@ import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { workflowAbilities } from '@/utils/workflowAccess'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   role: { type: String, default: 'owner' },

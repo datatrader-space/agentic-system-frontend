@@ -192,6 +192,7 @@ import NumberField from './settings/NumberField.vue'
 import FieldShell, { describedBy } from './settings/FieldShell.vue'
 import { useNodeEditor } from './settings/nodeEditor'
 import { wfFieldShown } from '@/config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   fields: { type: Array, default: () => [] },

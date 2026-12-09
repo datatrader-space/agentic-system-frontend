@@ -133,6 +133,7 @@ import { useWorkflowTemplates, templateNeeds } from '@/composables/useWorkflowTe
 import { personName } from '@/utils/workflowAccess'
 import WfExamplesGallery from '@/components/workflow-list/WfExamplesGallery.vue'
 import { openCopiedExample } from '@/components/workflow-list/workflowExamples'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const router = useRouter()
 const route = useRoute()

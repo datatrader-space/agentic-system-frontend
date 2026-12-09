@@ -55,6 +55,7 @@ import { Icon } from '@iconify/vue'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath } from '@xyflow/vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { isBackwards, loopPath } from './wfLayout'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

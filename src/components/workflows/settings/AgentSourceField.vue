@@ -40,6 +40,7 @@ import { computed, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const OPTIONS = Object.freeze([
   { value: 'saved', label: 'Saved agent', icon: 'lucide:bot' },

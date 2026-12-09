@@ -36,6 +36,7 @@ import AiToolSettings from './AiToolSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { agentOf, portOfType } from '../aiAttach'
 import { nodeTitle } from '../wfNodeData'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `aa-${useId()}`

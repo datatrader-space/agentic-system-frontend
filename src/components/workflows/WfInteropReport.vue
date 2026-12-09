@@ -61,6 +61,7 @@
 <script setup>
 import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   report: { type: Object, required: true },

@@ -97,6 +97,7 @@ import NumberField from './NumberField.vue'
 import ParamRows from './ParamRows.vue'
 import FieldShell, { describedBy } from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   WRAPPERS, WRAPPER_TITLES, declaredKeys, isIntegerParam, isTemplate, paramControl, paramValue, paramsOf, paramsPatch, rowText, withParam,
 } from './toolParams'

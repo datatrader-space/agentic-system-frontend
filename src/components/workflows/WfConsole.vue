@@ -94,6 +94,7 @@ import { runStopKind } from '@/utils/workflowRunPolling'
 import { approvalDecider, serverSentence } from '@/utils/workflowAccess'
 import { nodeTitle } from './wfNodeData'
 import { useEdgeResize } from '@/composables/useEdgeResize'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   run: { type: Object, required: true },

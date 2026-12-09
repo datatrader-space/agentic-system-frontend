@@ -35,6 +35,7 @@
 
 <script setup>
 import { Icon } from '@iconify/vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineProps({
   id: { type: String, required: true },

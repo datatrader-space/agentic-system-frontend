@@ -73,6 +73,7 @@ import { computed, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   // The registry's kv field: { key, title, cols: [{ key, ph, mono, options }], addLabel }.

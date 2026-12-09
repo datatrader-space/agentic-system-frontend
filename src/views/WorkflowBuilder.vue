@@ -398,6 +398,7 @@ import { activeState, explainErrorText, keepSecrets, newNoteId, readWorkflowJson
 import { useTheme } from '@/composables/useTheme'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 import { resolveShortcut, isTypingTarget, isComboboxTarget, neighbourId, NUDGE } from '@/components/workflows/wfKeyboard'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 
 const route = useRoute()

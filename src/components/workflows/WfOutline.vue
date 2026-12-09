@@ -33,6 +33,7 @@ import AppSheet from '@/components/common/AppSheet.vue'
 import { WF_CATEGORIES, wfCategory, wfIcon, wfDef } from '@/config/wfNodeDefinitions'
 import { NODE_STATUS_LABELS, nodeAriaLabel, nodeStatusState } from '@/utils/wfNodeView'
 import { nodeTitle, nodeIsOff } from './wfNodeData'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

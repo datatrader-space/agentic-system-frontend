@@ -74,6 +74,7 @@ import { reactive, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import AppSheet from '@/components/common/AppSheet.vue'
 import NumberField from './settings/NumberField.vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

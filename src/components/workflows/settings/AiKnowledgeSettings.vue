@@ -39,6 +39,7 @@ import AiCheckList from './AiCheckList.vue'
 import { useNodeEditor } from './nodeEditor'
 import { knowledgeState, loadKnowledge } from './dataLists'
 import { otherWorkspace } from './cameraLists'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const KNOWLEDGE_PATH = '/dashboard/knowledge'
 const HELP = 'The agent searches only these knowledge bases, and only when it decides a question needs them: nothing is searched up front. Its answer names the sources it used.'

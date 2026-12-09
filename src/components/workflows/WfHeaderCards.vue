@@ -155,6 +155,7 @@ import {
 import { ROLE_HELP, ROLE_LABELS, workflowAbilities } from '@/utils/workflowAccess'
 import { findSteps } from './wfFrameBar'
 import WfExportItems from './WfExportItems.vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   name: { type: String, default: '' },

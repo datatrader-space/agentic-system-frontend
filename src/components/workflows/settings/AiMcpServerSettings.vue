@@ -68,6 +68,7 @@ import AiToolConnectionField from './AiToolConnectionField.vue'
 import { useNodeEditor } from './nodeEditor'
 import { SWITCHED_OFF_REASON, appActions, readApps } from '../picker/wfApps'
 import { CONNECTORS_PATH } from '../wfConnections'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `am-${useId()}`

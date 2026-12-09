@@ -1,3 +1,4 @@
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 // The run panel of a frame workflow (ADM-1448 Phase 4, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §3.4; backend
 // agent/services/workflow_graph/preview.py and view_handlers/workflow_preview_views.py). Pure, so WfFrameTest.vue reads
 // the same rules its tests check without a DOM.

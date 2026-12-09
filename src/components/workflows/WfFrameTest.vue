@@ -195,6 +195,7 @@ import defaultApi from '@/services/api'
 import { cleanInputs, frameInputRows, inputFormValues, inputsPayload } from '@/utils/frameInputs'
 import { cameraProblem, captureJpeg, videoInputs, webcamConstraints } from '@/utils/webcamDevices'
 import { nodeTitle } from './wfNodeData'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   FPS_CHOICES, NOT_RAISED, PHOTO_TYPES, POLL_MS, TEST_TABS, VIDEO_TYPES, clockText, costText, draftListens, fileKind,
   frameSummary, lastFrame, mergeFrames, previewError, stepRows, testActive, testStateText,

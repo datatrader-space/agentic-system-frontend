@@ -100,6 +100,7 @@ import AppCommandList from '@/components/common/AppCommandList.vue'
 import { checkTemplateTokens, insertAt, insertListItem } from '@/utils/wfVarExpr'
 import { useOptionalNodeEditor } from './settings/nodeEditor'
 import { WF_VAR_MIME } from './wfNodeModalModel'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: '' },

@@ -28,6 +28,7 @@ import { Handle, Position } from '@xyflow/vue'
 import { AI_PORTS } from './aiAttach'
 import { WF_CANVAS } from './wfCanvasContext'
 import './wf-ai.css'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   nodeId: { type: String, required: true },

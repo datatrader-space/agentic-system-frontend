@@ -44,6 +44,7 @@ import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import NumberField from './NumberField.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `rs-${useId()}`

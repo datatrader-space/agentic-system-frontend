@@ -26,6 +26,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { approvalDecider } from '@/utils/workflowAccess'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const run = editor.run

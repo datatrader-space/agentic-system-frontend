@@ -61,6 +61,7 @@ import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
 import { INPUT_TYPES, INPUT_TYPE_LABELS, MAX_INPUTS, editableRow, inputRowProblems } from '@/utils/frameInputs'
 import SchemaForm from '../SchemaForm.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const PLACEHOLDERS = { text: 'a value…', number: '0.5', list: 'person, car…' }
 

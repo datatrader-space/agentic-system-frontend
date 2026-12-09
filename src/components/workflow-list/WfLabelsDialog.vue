@@ -60,6 +60,7 @@ import AppDialog from '../common/AppDialog.vue'
 import WfLabelChip from './WfLabelChip.vue'
 import { labelColor } from './labelColors'
 import { confirm } from '@/composables/useConfirm'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

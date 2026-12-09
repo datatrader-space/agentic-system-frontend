@@ -29,6 +29,7 @@ import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { hasValue, inputsAsParameters, loadToolInputs, toolInputsState } from './settings/toolInputs'
 import { paramValue, paramsOf, withParam } from './settings/toolParams'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 export const AGENT_TYPE = 'agent.run'
 export const ATTACH_HANDLE = 'attach'

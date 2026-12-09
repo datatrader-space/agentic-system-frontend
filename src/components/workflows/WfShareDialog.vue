@@ -84,6 +84,7 @@ import AppDialog from '@/components/common/AppDialog.vue'
 import defaultApi from '@/services/api'
 import { confirm } from '@/composables/useConfirm'
 import { ROLE_HELP, ROLE_LABELS, SHARE_ROLES, personName, serverSentence } from '@/utils/workflowAccess'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

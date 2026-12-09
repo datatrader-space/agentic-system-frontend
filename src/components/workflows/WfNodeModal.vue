@@ -180,6 +180,7 @@ import { OFF_EXPLAINED, canTurnOff, nodeIcon, nodeIsOff } from './wfNodeData'
 import { presetOf } from './agentPresets'
 import { copyText, parseClip, pasteOps } from './wfClipboard'
 import { isAttachedType } from './aiAttach'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   open: { type: Boolean, default: false },

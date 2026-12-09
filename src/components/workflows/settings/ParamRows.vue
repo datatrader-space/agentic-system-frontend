@@ -56,6 +56,7 @@ import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useOptionalNodeEditor } from './nodeEditor'
 import { parseJsonParam, rowText, rowValue, rowsOf } from './toolParams'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   id: { type: String, required: true },

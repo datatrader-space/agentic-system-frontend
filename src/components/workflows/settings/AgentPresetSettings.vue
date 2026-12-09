@@ -46,6 +46,7 @@ import PresetVideoSettings from './PresetVideoSettings.vue'
 import PresetTrainingSettings from './PresetTrainingSettings.vue'
 import { useNodeEditor } from './nodeEditor'
 import { PRESET_ICONS, presetOf } from '../agentPresets'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const TASK_PLACEHOLDER = {
   coding: 'What should change? For example: fix the login bug in {{trigger.issue}} and add a test for it.',

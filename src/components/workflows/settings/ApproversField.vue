@@ -48,6 +48,7 @@ import defaultApi from '@/services/api'
 import { ROLE_LABELS, personName, readApprovers, serverSentence } from '@/utils/workflowAccess'
 import { useNodeEditor } from './nodeEditor'
 import { isPublicId } from '@/utils/publicId'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 
 const props = defineProps({ api: { type: Object, default: () => defaultApi } })

@@ -86,6 +86,7 @@ import { Icon } from '@iconify/vue'
 import OutputTree from './OutputTree.vue'
 import { useNodeEditor } from './settings/nodeEditor'
 import { filterValue, parentIds } from './wfNodeModalModel'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineProps({ lastRunError: { type: String, default: '' } })
 defineEmits(['close', 'reload-last-run'])

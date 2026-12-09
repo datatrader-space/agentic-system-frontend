@@ -21,6 +21,7 @@ import { ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useNodeEditor } from './nodeEditor'
 import { useMatchNextStep } from './matchNextStep'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const match = useMatchNextStep(editor)

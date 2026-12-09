@@ -4,6 +4,7 @@
 //   exportWorkflowFile(api, id, format)  -> { filename, report }: asks the server for the file in `format`
 //                                          (GET /api/workflow-graphs/<id>/export/?format=) and saves it.
 import { saveBlob } from '@/utils/saveBlob'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 export const INTEROP_FORMATS = Object.freeze([
   Object.freeze({ id: 'aadml', label: 'AADML', file: 'AADML workflow file', icon: 'lucide:workflow',

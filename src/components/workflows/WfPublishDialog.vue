@@ -60,6 +60,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { hiddenLine, impactGroups, impactStateLabel } from './wfPublishImpact'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   // useWorkflowPublish(): { state: { open, phase, impact, error }, retry, confirmPublish, cancel }

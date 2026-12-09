@@ -97,6 +97,7 @@ import { useNodeEditor } from './nodeEditor'
 import { WRAPPER_TITLES, findTool } from './toolParams'
 import { loadToolInputs, toolInputsState } from './toolInputs'
 import { agentDecides, agentDecidesPatch, toolParameters, toolRef } from '../aiAttach'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `at-${useId()}`

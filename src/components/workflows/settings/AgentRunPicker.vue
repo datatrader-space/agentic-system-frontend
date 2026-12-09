@@ -79,6 +79,7 @@ import { Icon } from '@iconify/vue'
 import api from '@/services/api'
 import WfNewAgentDialog from '../WfNewAgentDialog.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `arp-${useId()}`

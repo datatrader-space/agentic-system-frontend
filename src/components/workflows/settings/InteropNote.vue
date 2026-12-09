@@ -32,6 +32,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useNodeEditor } from './nodeEditor'
 import { interopPlatform } from '../wfNodeData'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const marker = computed(() => {

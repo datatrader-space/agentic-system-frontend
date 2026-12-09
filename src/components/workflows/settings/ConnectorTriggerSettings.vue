@@ -71,6 +71,7 @@ import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
 import { useNodeEditor } from './nodeEditor'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const OTHER = '__other__'
 const editor = useNodeEditor()

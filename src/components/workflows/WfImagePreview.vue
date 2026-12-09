@@ -65,6 +65,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { boxPercent, detectionSummary, imageUrl, isImageRef, polygonPoints } from '@/utils/wfImages'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   image: { type: Object, default: null },

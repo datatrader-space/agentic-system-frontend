@@ -66,6 +66,7 @@ import WfVarField from '../WfVarField.vue'
 import FieldShell, { describedBy } from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
 import { upstreamIterators } from './flowSteps'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `ag-${useId()}`

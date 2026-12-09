@@ -86,6 +86,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The builder's operator words; the engine maps `=` to `==` (executor.py `_compare_row`).
 const OPERATORS = [

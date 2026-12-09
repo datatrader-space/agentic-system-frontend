@@ -183,6 +183,7 @@ import AiAttachedSettings from './AiAttachedSettings.vue'
 import { isAttachedType } from '../aiAttach'
 import { useNodeEditor } from './nodeEditor'
 import { OFF_EXPLAINED, canTurnOff, hasReliability, nodeIsOff } from '../wfNodeData'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineProps({ tab: { type: String, default: 'settings', validator: (v) => ['settings', 'agent', 'model'].includes(v) } })
 

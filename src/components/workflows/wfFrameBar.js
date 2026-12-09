@@ -7,6 +7,7 @@
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { nodeTitle, secretKeys } from './wfNodeData'
 import { SCHEDULE_TYPE, scheduleChip } from './wfSchedule'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The server's placeholder for a secret variable's value (schemas.py SECRET_PLACEHOLDER).
 export const SECRET_PLACEHOLDER = '__redacted__'

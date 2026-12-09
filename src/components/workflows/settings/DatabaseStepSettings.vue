@@ -103,6 +103,7 @@ import { useNodeEditor } from './nodeEditor'
 import { connectionsState, findConnection, loadSchema, schemaColumns, schemaState, STEP_ENGINES } from './dataLists'
 import { sqlParamCheck, writesData } from './dataSteps'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const BRACES = '{' + '{ }}'
 const ENGINE_NAMES = { postgres: 'PostgreSQL', mysql: 'MySQL / MariaDB', mssql: 'SQL Server', mongodb: 'MongoDB', redis: 'Redis' }

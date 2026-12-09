@@ -90,6 +90,7 @@ import { Icon } from '@iconify/vue'
 import WfPickerRow from './WfPickerRow.vue'
 import { actionItem, matchingActions, mcpServerItem } from './wfApps'
 import { CONNECTORS_PATH, connectMode } from './wfAppConnect'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   app: { type: Object, required: true },

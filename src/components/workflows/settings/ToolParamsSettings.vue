@@ -89,6 +89,7 @@ import { useNodeEditor } from './nodeEditor'
 import { findTool, paramsOf, paramsPatch, withParam } from './toolParams'
 import { fillLinks, hasValue, inputsAsParameters, loadToolInputs, previousSteps, toolInputsState } from './toolInputs'
 import { confirm } from '@/composables/useConfirm'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const editor = useNodeEditor()
 const uid = `tp-${useId()}`

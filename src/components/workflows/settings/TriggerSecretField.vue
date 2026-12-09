@@ -54,6 +54,7 @@ import { Icon } from '@iconify/vue'
 import api from '@/services/api'
 import { confirm } from '@/composables/useConfirm'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   // The trigger's stored address path (empty before the first save), the same one the address field shows.

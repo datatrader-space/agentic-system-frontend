@@ -49,6 +49,7 @@ import { attachedBadge } from './aiAttach'
 import { WF_CANVAS } from './wfCanvasContext'
 import WfConnectionMark from './WfConnectionMark.vue'
 import './wf-ai.css'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

@@ -81,6 +81,7 @@ import { ref, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem } from 'reka-ui'
 import { WORKFLOW_DRAG_TYPE as DRAG_TYPE } from './workflowDrag'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineProps({
   folders: { type: Array, default: () => [] },

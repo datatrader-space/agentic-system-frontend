@@ -31,6 +31,7 @@ import { computed, inject, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { WF_CANVAS } from './wfCanvasContext'
 import { NOTE_COLORS } from '@/composables/useWorkflowDoc'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({ id: { type: String, required: true }, data: { type: Object, default: () => ({}) } })
 const ctx = inject(WF_CANVAS)

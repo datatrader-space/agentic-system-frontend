@@ -39,6 +39,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   CONNECTORS_PATH, connectFromStatus, connectionLoading, connectionOf, loadConnections, needsConnect, refreshConnections,
 } from './wfConnections'

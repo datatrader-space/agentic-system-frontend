@@ -15,6 +15,7 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { connectionOf, needsConnect, stepConnectionRef } from './wfConnections'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   type: { type: String, required: true },

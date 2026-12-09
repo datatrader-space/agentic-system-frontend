@@ -44,6 +44,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useNodeEditor } from './nodeEditor'
 import OutputFieldEnum from './OutputFieldEnum.vue'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 defineProps({ help: { type: String, default: 'The agent must answer with these fields.' } })
 

@@ -59,6 +59,7 @@ import { useNodeEditor } from './nodeEditor'
 import { otherWorkspace } from './cameraLists'
 import { loadVideoModels, quoteVideo, videoModelsState } from './presetLists'
 import { costLine, routeChoices, routeOption } from '../agentPresets'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The settings offered while no model is chosen (the default video model decides what it can make).
 const ANY_RESOLUTION = ['480p', '720p', '1080p']

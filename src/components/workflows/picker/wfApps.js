@@ -21,6 +21,7 @@ import { appColor, builtinIcon } from './wfAppColors'
 import { needsInput } from '../wfPickerItems'
 import { PRESET_TYPE, presetPickItems } from '../agentPresets'
 import { resourceToolItems } from '../aiAttach'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The left sidebar (owner, 2026-12-02: the builder's own tabs, down the left as the reference picker has them):
 // Starred, All, then Apps (every app and tool, A to Z: Slack, Gmail, GitHub, the person's own services, the built-in

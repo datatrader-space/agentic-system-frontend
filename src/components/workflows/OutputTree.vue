@@ -54,6 +54,7 @@ import { Icon } from '@iconify/vue'
 import { WF_VAR_MIME, countRows, prettyPathToEngine, schemaOf, tokenFor } from './wfNodeModalModel'
 import WfImagePreview from './WfImagePreview.vue'
 import { findMedia } from '@/utils/wfImages'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   value: { type: null, default: undefined },

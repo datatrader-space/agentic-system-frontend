@@ -51,6 +51,7 @@ import { Icon } from '@iconify/vue'
 import WfVarField from '../WfVarField.vue'
 import FieldShell from './FieldShell.vue'
 import { ROUTER_OPERATORS, isUnaryOperator, newFilter } from './flowSteps'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
   filters: { type: Array, required: true },

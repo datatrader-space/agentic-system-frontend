@@ -54,6 +54,7 @@ import NumberField from './NumberField.vue'
 import FieldShell from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
 import { WEBHOOK_BODY_LIMIT, headerDenied } from './flowSteps'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const CONTENT_TYPES = ['application/json', 'text/plain', 'text/html', 'application/xml']
 const editor = useNodeEditor()

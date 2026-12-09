@@ -68,6 +68,7 @@ import OutputTree from './OutputTree.vue'
 import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
 import { useNodeEditor } from './settings/nodeEditor'
 import { parentIds } from './wfNodeModalModel'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const TABS = [{ id: 'input', label: 'Input' }, { id: 'output', label: 'Output' }, { id: 'error', label: 'Error' }]
 const editor = useNodeEditor()

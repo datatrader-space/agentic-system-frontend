@@ -36,6 +36,7 @@ import { Icon } from '@iconify/vue'
 import api from '@/services/api'
 import ModelPicker from '@/components/common/ModelPicker.vue'
 import { useNodeEditor } from './nodeEditor'
+import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // An AI Agent's Model node (ADM-1471) says what empty means there: the saved agent's own model, or the platform default.
 defineProps({
