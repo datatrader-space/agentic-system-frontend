@@ -84,6 +84,10 @@ describe('what a frame shows', () => {
   it('says what was found', () => {
     expect(frameSummary(frame)).toBe('2 person, 1 car')
     expect(frameSummary({ objects: [] })).toBe('Nothing found.')
+    // The summary follows the step chosen in "Show results of", not always the workflow's output (live check 2026-12-09).
+    const photo = { objects: [], steps: { find: { detections: [{ class: 'person' }, { class: 'person' }] } } }
+    expect(frameSummary(photo, undefined, (f) => f.steps.find.detections)).toBe('2 person')
+    expect(frameSummary(photo)).toBe('Nothing found.')
   })
   it('says a picture no longer kept, numbers rounded, times and money plainly', () => {
     expect(shownValue('p', { kind: 'image', picture: null }).text).toBe('The picture is no longer kept.')

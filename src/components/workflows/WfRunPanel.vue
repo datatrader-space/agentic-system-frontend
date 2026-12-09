@@ -175,7 +175,7 @@
             </button>
           </template>
         </AnnotatedPlayer>
-        <p class="wrp-summary" :class="{ 'is-failed': shown?.error }">{{ shown ? frameSummary(shown, titleOf) : '' }}</p>
+        <p class="wrp-summary" :class="{ 'is-failed': shown?.error }">{{ shown ? frameSummary(shown, titleOf, summaryObjectsOf) : '' }}</p>
         <p v-if="pauseError" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ pauseError }}</span></p>
 
         <!-- pause and draw -->
@@ -441,6 +441,8 @@ const player = ref(null)
 const finders = computed(() => findingSteps(nodes.value))
 const painters = computed(() => pictureSteps(nodes.value))
 const shownStep = ref('')
+// The summary line counts what the drawn step found (empty for a step that makes a picture), as the boxes do.
+const summaryObjectsOf = (f) => (shownIsPicture.value ? [] : (shownStep.value ? stepObjects(f, shownStep.value) : (f.objects || [])))
 const shownIsPicture = computed(() => painters.value.some((n) => n.id === shownStep.value))
 // A step's picture on the socket is an AADML path the browser fetches itself: it names the active workspace (ADM-1418).
 const linkOf = (url) => (typeof url === 'string' && url.startsWith('/') ? withLinkWorkspace(url) : url)
@@ -469,7 +471,7 @@ function addFrame(frame) {
   timeline.value.add(entry)
   revision.value += 1
   if (Number.isFinite(Number(frame.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(frame.cost_usd)) }
-  said.value = `Frame ${Number(frame.frame) + 1}: ${frameSummary(frame, titleOf)}`
+  said.value = `Frame ${Number(frame.frame) + 1}: ${frameSummary(frame, titleOf, summaryObjectsOf)}`
 }
 
 const emptyText = computed(() => {

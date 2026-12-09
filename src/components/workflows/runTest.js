@@ -134,10 +134,12 @@ export function stepRows(frame, nodes, titleOf = (id) => id) {
 }
 
 /** The frame's answer in a line: what was found, or why it failed. */
-export function frameSummary(frame, titleOf = (id) => id) {
+export function frameSummary(frame, titleOf = (id) => id, objectsOf = (f) => f.objects || []) {
   if (!frame) return ''
   if (frame.error) return `${frame.step ? `${titleOf(frame.step)} failed` : 'Failed'}: ${frame.error}`
-  const objects = frame.objects || []
+  // The objects of the step chosen in "Show results of" (the boxes drawn), not always the workflow's output: a photo's
+  // Steady detections finds nothing while its Find objects step found 4 people (live check, 2026-12-09).
+  const objects = objectsOf(frame) || []
   if (!objects.length) return 'Nothing found.'
   const counts = {}
   for (const o of objects) counts[o.class || 'object'] = (counts[o.class || 'object'] || 0) + 1
