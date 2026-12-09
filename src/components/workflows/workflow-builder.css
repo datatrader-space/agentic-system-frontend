@@ -58,6 +58,12 @@
   --wf-cat-media:#B45309;--wf-cat-media-soft:#FFFBEB;
   --wf-cat-vision:#BE185D;--wf-cat-vision-soft:#FDF2F8;
   --wf-cat-data:#0E7490;--wf-cat-data-soft:#ECFEFF;
+  /* The wires (owner 2026-12-09): each kind's idle colour, its colour while data passes, and its glow. */
+  --wf-wire-std:#6366f1;--wf-wire-std-on:#4f46e5;--wf-wire-std-glow:#818cf8;
+  --wf-wire-ok:#10b981;--wf-wire-ok-on:#059669;--wf-wire-ok-glow:#34d399;
+  --wf-wire-err:#f43f5e;--wf-wire-err-on:#e11d48;--wf-wire-err-glow:#fb7185;
+  --wf-wire-sub:#8b5cf6;--wf-wire-sub-on:#7c3aed;--wf-wire-sub-glow:#a78bfa;
+  --wf-wire-skip:#cbd5e1;
 }
 [data-theme="dark"] .wfb-root,[data-theme="dark"] .wf-tokens,[data-theme="dark"] .app-dialog:has(.wfb-layer){
   --wf-shadow-tint:rgb(0 0 0 / .45);
@@ -331,8 +337,29 @@
 
 /* ── connections ──────────────────────────────────────────────────────────────────────────────────────────────── */
 .wfb-root .wf-edge{stroke:var(--wf-edge);stroke-width:1.5;fill:none}
+/* Dotted, colour-coded wires (owner 2026-12-09): kind = colour, run = how it looks in the run shown (WfEdge `kind-*`,
+   `run-*`). Idle wires are soft; data passing along a wire brightens it, marches its dots and walks a light along it. */
+.wfb-root .wf-edge.kind-standard{--wf-wire:var(--wf-wire-std);--wf-wire-on:var(--wf-wire-std-on);--wf-wire-glow:var(--wf-wire-std-glow)}
+.wfb-root .wf-edge.kind-success{--wf-wire:var(--wf-wire-ok);--wf-wire-on:var(--wf-wire-ok-on);--wf-wire-glow:var(--wf-wire-ok-glow)}
+.wfb-root .wf-edge.kind-error{--wf-wire:var(--wf-wire-err);--wf-wire-on:var(--wf-wire-err-on);--wf-wire-glow:var(--wf-wire-err-glow)}
+.wfb-root .wf-edge.kind-sub{--wf-wire:var(--wf-wire-sub);--wf-wire-on:var(--wf-wire-sub-on);--wf-wire-glow:var(--wf-wire-sub-glow)}
+.wfb-root .wf-edge[class*="kind-"]:not(.kind-retry):not(.is-ghost):not([class*="mark-"]){stroke:var(--wf-wire);stroke-width:2;stroke-dasharray:6 6;stroke-linecap:round;opacity:.75}
+.wfb-root .wf-edge.kind-sub:not(.is-ghost):not([class*="mark-"]){stroke-width:1.5;stroke-dasharray:3 4}
+.wfb-root .wf-edge.run-running:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-on);stroke-width:2.5;opacity:1;filter:drop-shadow(0 0 3px var(--wf-wire-glow))}
+.wfb-root .wf-edge.kind-sub.run-running:not(.is-ghost){stroke-width:2}
+.wfb-root .wf-edge.run-succeeded:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-ok);opacity:1}
+.wfb-root .wf-edge.run-failed:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-err);opacity:1}
+.wfb-root .wf-edge.run-skipped:not(.kind-retry):not(.is-ghost){stroke:var(--wf-wire-skip);opacity:.6}
+.wfb-root .wf-edge-orb{pointer-events:none;fill:var(--wf-wire-std-glow);filter:drop-shadow(0 0 6px var(--wf-wire-std-glow))}
+.wfb-root .wf-edge-orb.kind-success{fill:var(--wf-wire-ok-glow);filter:drop-shadow(0 0 6px var(--wf-wire-ok-glow))}
+.wfb-root .wf-edge-orb.kind-error{fill:var(--wf-wire-err-glow);filter:drop-shadow(0 0 6px var(--wf-wire-err-glow))}
+.wfb-root .wf-edge-orb.kind-sub{fill:var(--wf-wire-sub-glow);filter:drop-shadow(0 0 6px var(--wf-wire-sub-glow))}
+@keyframes wf-wire-march{to{stroke-dashoffset:-24}}
+@media (prefers-reduced-motion:no-preference){
+  .wfb-root .wf-edge.run-running:not(.kind-retry):not(.is-ghost){animation:wf-wire-march .6s linear infinite}
+}
+@media (prefers-reduced-motion:reduce){.wfb-root .wf-edge-orb{display:none}}
 .wfb-root .vue-flow__edge.selected .wf-edge{stroke:var(--wf-accent);stroke-width:2.5}
-.wfb-root .wf-edge.is-ran{stroke:var(--wf-status-succeeded);stroke-width:2}
 .wfb-root .wf-edge.is-ghost,.wfb-root .wf-edge.mark-add{stroke:var(--wf-success-ink);stroke-dasharray:6 4}
 .wfb-root .wf-edge.mark-change{stroke:var(--wf-warn-ink)}
 .wfb-root .wf-edge.mark-remove{stroke:var(--wf-danger-ink);stroke-dasharray:4 4}

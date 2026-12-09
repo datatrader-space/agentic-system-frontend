@@ -31,7 +31,8 @@
 .wfb-root .wf-h.wf-h--attach{border-color:var(--wf-cat-agent);border-radius:2px;transform:translate(-50%,-50%) rotate(45deg)}
 
 /* ── the dashed line from an attached card up to its agent (WfEdge.vue `is-attach`) ── */
-.wfb-root .wf-edge.is-attach:not(.is-ghost){stroke:var(--wf-cat-agent);stroke-width:1.5;stroke-dasharray:5 4}
+/* The violet, finer-dotted sub-node wire (kind-sub, workflow-builder.css) draws it now; this stays for a wire without a kind. */
+.wfb-root .wf-edge.is-attach:not(.is-ghost):not(.kind-sub){stroke:var(--wf-cat-agent);stroke-width:1.5;stroke-dasharray:5 4}
 .wfb-root .vue-flow__edge.selected .wf-edge.is-attach:not(.is-ghost){stroke:var(--wf-accent);stroke-width:2.5}
 
 @media (pointer:coarse){.wfb-root .wf-plus.wf-plus--ai{width:44px;height:44px}}

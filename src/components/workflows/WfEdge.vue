@@ -13,9 +13,19 @@
   A retry connection (ADM-1520, automius.js) goes BACK to an earlier step: always drawn as a dashed loop under the
   cards, labelled "Retry up to N times on failure", with Edit (opens the step it leaves, where its settings are) and
   Delete. One whose target is no longer before its source is drawn in the error colour, with the reason.
+
+  Every wire is dotted and coloured by its kind (`kind-*`: standard indigo, success emerald, error/fallback rose, an AI
+  Agent's Model/Memory/Tool violet with finer dots). In a run (`run-*`): idle wires are soft; a wire data is passing
+  along brightens, its dots march toward the target and a glowing light walks along it; after the step ends it stays
+  green (succeeded) or red (failed), a skipped one muted, until the next run.
 -->
 <template>
   <BaseEdge :id="id" :path="path[0]" :marker-end="markerEnd" :interaction-width="0" :class="edgeClass" />
+  <!-- While data passes along the wire, a glowing light walks from its source to its target (n8n-style). Hidden for
+       people who ask for reduced motion (workflow-builder.css); the steps' own status badges say the same in words. -->
+  <circle v-if="flowing" class="wf-edge-orb" :class="`kind-${view.kind || 'standard'}`" r="4" aria-hidden="true">
+    <animateMotion :path="path[0]" dur="1.1s" repeatCount="indefinite" rotate="auto" />
+  </circle>
   <path
     class="wf-edge-hit"
     :d="path[0]"
@@ -105,7 +115,11 @@ const edgeClass = computed(() => ({
   'is-retry': !!view.value.retry,
   'is-retry-bad': !!view.value.retry?.problem,
   [`mark-${view.value.mark}`]: !!view.value.mark,
+  // The wire's colour by its kind, and its part in the run shown (WfCanvas edgeViews).
+  [`kind-${view.value.kind || 'standard'}`]: true,
+  [`run-${view.value.run || 'idle'}`]: true,
 }))
+const flowing = computed(() => view.value.run === 'running' && !view.value.ghost)
 
 const hovered = ref(false)
 let timer = null

@@ -70,6 +70,7 @@ import '@xyflow/vue/style.css'
 import WfNode from './WfNode.vue'
 import WfNote from './WfNote.vue'
 import WfEdge from './WfEdge.vue'
+import { edgeKind, edgeRun } from './wfEdgeState'
 import WfAttachedNode from './WfAttachedNode.vue'
 import { AI_PORTS, ATTACH_HANDLE, attachConnectionValid, isAttachEdge, portById } from './aiAttach'
 import { aiCanvasContext } from './wfAiCanvas'
@@ -186,6 +187,7 @@ const edgeViews = computed(() => {
     const ran = !ghost && src?.status === 'succeeded' && !!states.value[e.target]?.status
     out[e.id] = {
       ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target), attach: isAttachEdge(e),
+      kind: edgeKind(e), run: ghost ? 'idle' : edgeRun(states.value, e, isAttachEdge(e)),
       // A retry connection (ADM-1520): back to an earlier step, with what is wrong with it ('' when nothing).
       retry: isRetryEdge(e) ? { problem: ghost ? '' : retryEdgeProblem(e, { nodes: docNodes.value, edges: docEdges.value }) } : null,
       items: ran ? itemsOf(src.output) : null,
@@ -259,7 +261,7 @@ watch([flowNodes, flowEdges], ([nextNodes, nextEdges]) => {
 const ai = aiCanvasContext({ nodes: () => docNodes.value, edges: () => docEdges.value, readOnly: () => props.readOnly, history: props.history, emit })
 provide(WF_CANVAS, {
   nodeView: (id) => nodeViews.value[id] || EMPTY_VIEW,
-  edgeView: (id) => edgeViews.value[id] || { ghost: false, readOnly: true, ran: false, items: null, mark: null, hunk: null },
+  edgeView: (id) => edgeViews.value[id] || { ghost: false, readOnly: true, ran: false, items: null, mark: null, hunk: null, kind: 'standard', run: 'idle' },
   singleSelected: (id) => {
     const sel = nodes.value.filter((n) => n.selected)
     return sel.length === 1 && sel[0].id === id

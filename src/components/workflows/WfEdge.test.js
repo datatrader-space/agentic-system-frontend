@@ -70,6 +70,19 @@ describe('WfEdge', () => {
     expect(w.find('.wf-edge-items').text()).toBe('3 items')
   })
 
+  it('is a dotted wire coloured by its kind, and a light walks along it only while data passes', () => {
+    const idle = edge({ kind: 'success', run: 'idle' }).w
+    expect(idle.find('.base-edge').classes()).toEqual(expect.arrayContaining(['kind-success', 'run-idle']))
+    expect(idle.find('.wf-edge-orb').exists()).toBe(false)
+    const running = edge({ kind: 'error', run: 'running' }).w
+    expect(running.find('.base-edge').classes()).toContain('run-running')
+    const orb = running.find('.wf-edge-orb')
+    expect(orb.exists()).toBe(true)
+    expect(orb.classes()).toContain('kind-error')
+    expect(orb.find('animateMotion').attributes('path')).toBe(running.find('.base-edge').attributes('d'))
+    expect(edge({ kind: 'standard', run: 'running', ghost: true, mark: 'add' }).w.find('.wf-edge-orb').exists()).toBe(false)
+  })
+
   it('a backwards connection loops under its source', () => {
     const { w } = edge({}, { sourceX: 500, targetX: 100, sourceY: 10, targetY: 10 })
     expect(w.find('.base-edge').attributes('d')).toMatch(/^M 500 10 C 564 10/)
