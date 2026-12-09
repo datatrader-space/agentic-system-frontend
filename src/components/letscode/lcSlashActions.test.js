@@ -243,6 +243,14 @@ describe('report a problem and fork', () => {
     expect(s.panel.value.text).toMatch(/Too many requests/)
   })
 
+  it('"Fork from here" is the same fork cut at the message, by its saved id', async () => {
+    api.post.mockResolvedValueOnce({ data: { id: 91, title: 'Login work (fork)', working_copy: 'shared', branch: null } })
+    await s.ctx.fork('', { messageId: 'c9d1c2b4-0000-4000-8000-000000000001' })
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61/fork/',
+                                          { message_id: 'c9d1c2b4-0000-4000-8000-000000000001' })
+    expect(deps.openForked).toHaveBeenCalledWith(expect.objectContaining({ id: 91 }), '')
+  })
+
   it('/fork waits for the answer being written (it would not be in the copy)', () => {
     chat.isBusy = true
     s.ctx.fork('')

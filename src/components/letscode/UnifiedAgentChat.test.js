@@ -941,16 +941,30 @@ describe('UnifiedAgentChat on the shared AADML Code chat components (plan 9.9, W
     w.unmount()
   })
 
-  it('"Fork from here" is not offered (/fork copies the whole chat); Rewind is the restore of that message', async () => {
+  // ADM-1482: "Fork from here" on the person's message, as AADML Code: the copy ends with that message (its saved id),
+  // and it opens in a new tab as /fork's does. A message saved with no restore point can be forked from too.
+  it('"Fork from here" forks the chat up to that message and opens the copy', async () => {
+    const api = (await import('@/services/api')).default
+    const MSG = 'c9d1c2b4-0000-4000-8000-000000000041'
+    api.post = vi.fn(() => Promise.resolve({ data: { id: '9a0f0000-0000-4000-8000-000000000091', title: 'go (fork)', messages: 1,
+                                                     working_copy: 'shared', branch: null, start: null } }))
+    chat.conversationId = '61000000-0000-4000-8000-000000000061'
+    chat.openConversation = vi.fn((id) => { chat.conversationId = String(id); return Promise.resolve() })
     const w = await mountChat()
-    chat.messages = [{ id: 'u1', role: 'user', content: 'go', status: 'done', serverId: 41, restoreCheckpointId: 'cp' },
+    chat.messages = [{ id: 'u1', role: 'user', content: 'go', status: 'done', serverId: MSG },
       { id: 'a1', role: 'assistant', content: 'done', status: 'done' }]
     await flushPromises()
     await w.get('button[aria-label="Message actions"]').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    const items = w.findAll('[role="menuitem"]').map((x) => x.text())
-    expect(items.some((x) => x.includes('Fork'))).toBe(false)
-    expect(items.some((x) => x.includes('Rewind code to here'))).toBe(true)
+    const fork = w.findAll('[role="menuitem"]').find((x) => x.text().includes('Fork from here'))
+    expect(fork).toBeTruthy()
+    expect(fork.attributes('aria-disabled')).not.toBe('true')
+    await fork.trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/lets-code/conversations/61000000-0000-4000-8000-000000000061/fork/',
+                                          { message_id: MSG })
+    expect(chat.openConversation).toHaveBeenCalledWith('9a0f0000-0000-4000-8000-000000000091')
+    chat.conversationId = null
     w.unmount()
   })
 

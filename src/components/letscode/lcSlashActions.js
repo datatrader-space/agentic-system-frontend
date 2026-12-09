@@ -366,11 +366,13 @@ export function createSlashActions(deps) {
   // /fork [prompt]: the server copies this chat into a new one on the same project; it opens in a new tab (the page
   // says so in a notification, since this panel goes with the chat), and the prompt, when given, is its first message
   // there. Not while an answer is being written (it would not be in the copy).
-  function fork(prompt = '') {
+  // "Fork from here" on a message (ADM-1482) is the same fork, cut at that message: `messageId` is its saved id.
+  function fork(prompt = '', { messageId = null } = {}) {
     if (needChat('fork')) return
     if (deps.chat.isBusy) { say('fork', t('slash.busy'), 'warning'); return }
     return busy('fork', async () => {
-      const { data } = await deps.api.post(`/lets-code/conversations/${cid()}/fork/`, {})
+      const body = messageId ? { message_id: String(messageId) } : {}
+      const { data } = await deps.api.post(`/lets-code/conversations/${cid()}/fork/`, body)
       await deps.openForked(data, String(prompt || '').trim())
       return null
     })

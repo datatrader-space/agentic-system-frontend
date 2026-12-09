@@ -101,9 +101,9 @@ function userEvents(m) {
   const text = voice ? '' : String(m.content || '')
   const events = [{
     type: 'message.user', message_id: id,
-    // The rewind target ("Rewind code to here" restores the files to before this message): its saved id, only when
-    // the server kept a restore point for it.
-    record_id: m.restoreCheckpointId && m.serverId != null ? String(m.serverId) : '',
+    // The message's saved id: where "Fork from here" cuts the copy (ADM-1482) and the menu's rewind target. The page's
+    // own "Restore to before this message" button is the restore (a message the server kept a restore point for).
+    record_id: m.serverId != null ? String(m.serverId) : '',
     text, chips, ts: m.createdAt || m.created_at || '',
   }]
   if (m.queued) events.push({ type: 'message.queued', message_id: id, text })

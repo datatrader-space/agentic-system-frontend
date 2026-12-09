@@ -49,7 +49,7 @@
         <p>{{ t('chat.empty') }}</p>
       </div>
       <Transcript v-else ref="transcriptEl" class="uac-tx" :state="tx.state" :loading-older="!!chat.loadingOlder"
-                  :starting="chat.isBusy && !chat.isStreaming" :can-fork="false"
+                  :starting="chat.isBusy && !chat.isStreaming" :can-fork="true" @fork="onFork"
                   @open-link="openLink" @copy="copyText" @open-diff="emit('view-changes')" @open-file="(p) => emit('open-file', p)"
                   @load-result="loadResult" @action="onErrorAction" @rewind="onRewind" @load-older="chat.loadOlderMessages()">
         <template #after-entry="{ entry }">
@@ -584,8 +584,11 @@ function cardReports(m) { return m.errorCode !== 'wallet_empty' && m.retryable =
 function reportError(m) {
   openReport('bug', '', { code: m.errorCode || 'turn_failed', message: String(m.error || m.content || ''), requestId: m.requestId || '' })
 }
+// "Fork from here" on the person's message (ADM-1482): /fork cut at that message, opened in a new tab.
+function onFork(recordId) { return slash.ctx.fork('', { messageId: recordId }) }
+// Every saved message now carries its id (the fork target): only one the server kept a restore point for rewinds.
 function onRewind(recordId) {
-  const m = chat.messages.find((x) => x.role === 'user' && String(x.serverId ?? '') === String(recordId))
+  const m = chat.messages.find((x) => x.role === 'user' && x.restoreCheckpointId && String(x.serverId ?? '') === String(recordId))
   if (m) restoreTo(m)
 }
 function userFiles(m) {

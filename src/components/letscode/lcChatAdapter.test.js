@@ -110,9 +110,11 @@ describe('messageEvents', () => {
       .toBe('Line one\nLine two')
   })
 
-  it('the person\'s message: its text, its files as chips, its restore point as the rewind target', () => {
+  it('the person\'s message: its text, its files as chips, its saved id as the fork and rewind target', () => {
     const [e] = messageEvents(user('u1', 'look', { serverId: 41, restoreCheckpointId: 'cp', attachments: [{ name: 'a.png', isImage: true }] }))
     expect(e).toMatchObject({ type: 'message.user', message_id: 'u1', record_id: '41', text: 'look', chips: [{ kind: 'image', label: 'a.png' }] })
+    // Saved with no restore point: "Fork from here" still has its target (ADM-1482).
+    expect(messageEvents(user('u3', 'y', { serverId: 57 }))[0].record_id).toBe('57')
     expect(messageEvents(user('u2', 'x'))[0].record_id).toBe('')
   })
 
