@@ -18,12 +18,26 @@ fi
 
 top=$(git rev-parse --show-toplevel) || exit 1
 script="$top/scripts/pre-push-bundle-check.mjs"
-if [ ! -f "$script" ]; then
-  if printf '%s\n' "$input" | awk '$3 == "refs/heads/main" && $2 !~ /^0+$/ { found = 1 } END { exit !found }'; then
-    echo "pre-push: REFUSED: $script is missing in this checkout, so the commit pushed to main could not be checked." >&2
-    exit 1
-  fi
-  exit 0
+if [ -f "$script" ]; then
+  printf '%s\n' "$input" | node "$script"
+  exit $?
 fi
 
-printf '%s\n' "$input" | node "$script"
+# The working folder is on an older commit without the check script (a shared checkout, a worktree): take the script
+# from the commit being pushed to main, so the check runs whatever is checked out here. Still fails closed for main.
+sha=$(printf '%s\n' "$input" | awk '$3 == "refs/heads/main" && $2 !~ /^0+$/ { print $2; exit }')
+[ -z "$sha" ] && exit 0
+dir=$(mktemp -d "${TMPDIR:-/tmp}/pre-push-bundle-check.XXXXXX") || {
+  echo "pre-push: REFUSED: could not create a temporary folder for the check script." >&2
+  exit 1
+}
+tmp="$dir/pre-push-bundle-check.mjs"
+if ! git show "$sha:scripts/pre-push-bundle-check.mjs" > "$tmp" 2>/dev/null; then
+  rm -rf "$dir"
+  echo "pre-push: REFUSED: scripts/pre-push-bundle-check.mjs is in neither this checkout nor commit $sha, so the commit pushed to main could not be checked." >&2
+  exit 1
+fi
+printf '%s\n' "$input" | node "$tmp"
+status=$?
+rm -rf "$dir"
+exit $status
