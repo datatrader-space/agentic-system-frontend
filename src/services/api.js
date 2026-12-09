@@ -1547,7 +1547,12 @@ export default {
   // ADM-1487: a FormData (a `file`) or an object ({ text | data | graph, format, zap, name }). Without `confirm` the
   // answer is the preview { format, name, graph, report, valid, errors, connections }; with `confirm: true` the workflow
   // is made in the active workspace (the X-Workspace-ID header) and answered 201.
-  importWorkflowGraph: (payload) => api.post('/workflow-graphs/import/', payload),
+  // A file (the import dialog's FormData) goes as multipart: under the instance's default application/json, axios turns
+  // a FormData into JSON and the file into {}, so the server read no file ("Choose a file or paste the workflow JSON",
+  // live 2026-12-09). An object (Copy, older callers) stays JSON.
+  importWorkflowGraph: (payload) => (payload instanceof FormData
+    ? api.post('/workflow-graphs/import/', payload, { headers: { 'Content-Type': 'multipart/form-data' } })
+    : api.post('/workflow-graphs/import/', payload)),
   getWorkflowGraphVersions: (id, params) => api.get(`/workflow-graphs/${id}/versions/`, { params }),
   restoreWorkflowGraphVersion: (id, versionId) =>
     api.post(`/workflow-graphs/${id}/versions/${versionId}/restore/`),
