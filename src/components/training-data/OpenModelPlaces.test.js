@@ -20,3 +20,12 @@ test('a plain model on your own machines keeps only its small files, as before',
   expect(machines.help).toBe(PLACE_HELP.machines);
   expect(machines.help).toContain('small files');
 });
+
+test('a LoRA adapter is said to go to your machines with its base, never "converted"', async () => {
+  const { MACHINES_ADAPTER_HELP } = await import('../../../training-data/src/api/openModels.js');
+  const [machines] = placeChoices({ places: [{ value: 'machines', label: 'Your own machines', keeps: 'all',
+                                               whole_because: 'adapter', price }] });
+  expect(machines.help).toBe(MACHINES_ADAPTER_HELP);
+  expect(machines.help).not.toContain('converted');
+  expect(machines.help).toContain('with its base model');
+});
