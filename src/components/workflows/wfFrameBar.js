@@ -52,7 +52,9 @@ export function triggerChip(nodes) {
 export function activeState(status, publishedVersionId) {
   if (status === 'published') return 'on'
   if (status === 'paused') return 'off'
-  return publishedVersionId ? 'off' : 'draft'
+  // A published workflow edited since is a draft whose published version still serves its triggers: it is ACTIVE
+  // (live 2026-12-09: it showed Inactive while its Jira trigger ran). Only a never-published draft has nothing running.
+  return publishedVersionId ? 'on' : 'draft'
 }
 
 /** The steps whose name, id or type name holds `query` (case-insensitive), in canvas order. Every match is listed. */

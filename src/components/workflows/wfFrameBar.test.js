@@ -29,7 +29,8 @@ describe('activeState', () => {
     expect(activeState('published', 3)).toBe('on')
     expect(activeState('paused', 3)).toBe('off')
     expect(activeState('draft', null)).toBe('draft')
-    expect(activeState('draft', 3)).toBe('off')
+    // edited after publishing: the published version still serves, so it is active
+    expect(activeState('draft', 3)).toBe('on')
   })
 })
 

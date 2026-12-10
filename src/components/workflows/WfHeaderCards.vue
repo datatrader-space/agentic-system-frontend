@@ -197,6 +197,8 @@ const statusText = computed(() => {
   if (props.loading || props.saveState === 'error') return ''
   if (props.status === 'published') return `Published v${props.version}`
   if (props.status === 'paused') return 'Paused'
+  // Edited since it was published: the published version still runs; these edits are not live until published.
+  if (props.active === 'on') return 'Unpublished changes'
   return 'Draft'
 })
 const activeTitle = computed(() => ({

@@ -30,6 +30,15 @@ async function menuItems() {
 }
 
 describe('WfHeaderCards', () => {
+  it('a published workflow edited since stays Active and says its changes are not published (live 2026-12-09)', async () => {
+    await mountCards({ status: 'draft', active: 'on' })
+    expect(wrapper.get('.wfb-pill').text()).toBe('Unpublished changes')
+    expect(wrapper.get('.wfh-active-t').text()).toBe('Active')
+    wrapper.unmount()
+    await mountCards({ status: 'draft', active: 'draft' })
+    expect(wrapper.get('.wfb-pill').text()).toBe('Draft')
+  })
+
   it('the left card: back, the AI builder, the name, the status chip, the save state and Workflow settings', async () => {
     await mountCards({ saveState: 'dirty' })
     const left = wrapper.get('.wfh-card--left')
