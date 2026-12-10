@@ -11,7 +11,7 @@ const started = [];
 const STREAM = '00000000-0000-4000-8000-000000000031';
 const DESK_WATCH = '00000000-0000-4000-8000-000000000012';
 const DOOR_COUNT = '00000000-0000-4000-8000-000000000014';
-const state = { workflows: [], refuse: null };
+const state = { workflows: [], refuse: null, options: {} };
 // A row as the server sends it now: no model, detector, find, read_codes or codes.
 const ROW = { id: STREAM, state: 'running', inputs: {}, on_machine: false, listen: false, sound_model: '',
   workflow: { id: DESK_WATCH, name: 'Desk watch', version: 3 }, project: { ref: 'p1', name: 'Office' }, source: 'Desk camera',
@@ -23,7 +23,7 @@ function listPage() {
     streams: [ROW], may: { start: true }, terms: { accepted: true },
     options: { projects: [{ ref: 'p1', name: 'Office' }], listen: { consent: 'The people near this camera are told that its sound is analysed.' },
       fps: [1, 2], default_fps: 1, cap: { seconds: 600 }, upload: { bytes: 100 * 1024 * 1024, extensions: ['mp4'] },
-      workflows: state.workflows },
+      workflows: state.workflows, ...state.options },
   };
 }
 vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
@@ -42,6 +42,8 @@ vi.mock('../../../training-data/src/api/streaming.js', async (real) => {
     },
   };
 });
+const fileSide = { short: null };   // an uploaded video's own short side, as the browser reads it (ADM-1531)
+vi.mock('../../live/streamChoices.js', async (real) => ({ ...(await real()), videoShortSide: vi.fn(async () => fileSide.short) }));
 import StreamingTab from '../../../training-data/src/components/StreamingTab.vue';
 
 const STUBS = {
@@ -271,5 +273,112 @@ describe('a stream answered by a workflow', () => {
     expect(other.findComponent({ name: 'LiveView' }).exists()).toBe(false);
     delete ROW.video_source;
     other.unmount();
+  });
+});
+
+// ADM-1531: the rate and the picture size the workflow's models look at. Every option is offered; one above what the
+// chosen camera sends (options.sources' `sends`) or above an uploaded video's own size is greyed out with the reason.
+describe('the rate and the picture size of a stream', () => {
+  const CAM = '00000000-0000-4000-8000-000000000051';
+  const SIZES = [
+    { value: '360p', label: '360p (640x360)', width: 640, height: 360 }, { value: '480p', label: '480p (854x480)', width: 854, height: 480 },
+    { value: '720p', label: '720p (1280x720)', width: 1280, height: 720 }, { value: '1080p', label: '1080p (1920x1080)', width: 1920, height: 1080 },
+  ];
+  beforeEach(() => {
+    started.length = 0; state.refuse = null; fileSide.short = null; document.body.innerHTML = '';
+    state.workflows = [{ id: DESK_WATCH, name: 'Desk watch', version: 3 }];
+    state.options = { fps: [1, 2, 5, 10, 15, 30], default_fps: 1, live_fps: [2, 5, 10, 15, 30], live_default_fps: 5,
+      frame_sizes: SIZES, default_frame_size: '720p', sources: [{ id: CAM, name: 'Gate', sends: { short: 720, fps: 12 } }] };
+  });
+  async function withCamera() {
+    const w = await openDialog();
+    w.findComponent('.vs-stub').vm.$emit('loaded', { sources: [{ id: CAM, name: 'Gate', kind: 'rtsp' }] });
+    await flushPromises();
+    await w.findAll('button[role="radio"]').find(b => b.text().includes('Saved camera')).trigger('click');
+    await w.find('#st-saved').setValue(CAM);
+    await flushPromises();
+    return w;
+  }
+
+  it('offers the sizes with 720p chosen and sends frame_size with the start', async () => {
+    const w = await openDialog();
+    expect(w.findAll('input[name="st-size"]').map(r => r.element.value)).toEqual(['360p', '480p', '720p', '1080p']);
+    expect(w.find('input[name="st-size"]:checked').element.value).toBe('720p');
+    expect(w.findAll('input[name="st-fps"]').map(r => r.element.value)).toEqual(['1', '2', '5', '10', '15', '30']);
+    expect(w.text()).not.toMatch(/\bPro\b/);
+    await w.find('[data-test="st-size-1080p"] input').setValue(true);
+    await byAddress(w);
+    await submit(w);
+    expect(started[0]).toMatchObject({ fps: 1, frameSize: '1080p' });
+    w.unmount();
+  });
+
+  it('greys a rate and a size above what the chosen camera sends, with the reason, and moves a greyed choice', async () => {
+    const w = await withCamera();
+    await w.find('#st-saved').element.closest('.st-source').querySelector('input[aria-describedby="st-continuous-help"]').click();
+    await flushPromises();
+    for (const f of [15, 30]) {
+      const card = w.find(`[data-test="st-fps-${f}"]`);
+      expect(card.find('input').element.disabled).toBe(true);
+      expect(card.attributes('title')).toBe('This camera sends 12 frames a second');
+      expect(card.classes()).toContain('off');
+      expect(w.find(`#${card.find('input').attributes('aria-describedby')}`).text()).toBe('This camera sends 12 frames a second.');
+    }
+    expect(w.find('[data-test="st-fps-10"] input').element.disabled).toBe(false);
+    const big = w.find('[data-test="st-size-1080p"]');
+    expect(big.find('input').element.disabled).toBe(true);
+    expect(big.attributes('title')).toBe('This camera sends 720p');
+    expect(w.find('[data-test="st-size-720p"] input').element.disabled).toBe(false);
+    expect(w.find('input[name="st-fps"]:checked').element.value).toBe('5');
+    await submit(w);
+    expect(started[0]).toMatchObject({ source: CAM, continuous: true, fps: 5, frameSize: '720p' });
+    w.unmount();
+  });
+
+  it('a camera that sends less moves the choice to the largest it sends; nothing is greyed while not measured', async () => {
+    state.options.sources = [{ id: CAM, name: 'Gate', sends: { short: 480, fps: null } }];
+    const w = await withCamera();
+    expect(w.find('input[name="st-size"]:checked').element.value).toBe('480p');
+    expect(w.findAll('input[name="st-fps"]').every(r => !r.element.disabled)).toBe(true);
+    w.unmount();
+  });
+
+  it('greys the sizes above an uploaded video\'s own and shows the server\'s frame_size refusal', async () => {
+    fileSide.short = 480;
+    const w = await openDialog();
+    const input = w.find('#st-file');
+    Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+    expect(w.find('[data-test="st-size-720p"]').attributes('title')).toBe('This video is 480p');
+    expect(w.find('[data-test="st-size-720p"] input').element.disabled).toBe(true);
+    expect(w.find('input[name="st-size"]:checked').element.value).toBe('480p');
+    expect(w.findAll('input[name="st-fps"]').every(r => !r.element.disabled)).toBe(true);
+    state.refuse = Object.assign(new Error('This camera sends 480p: choose that size or smaller.'), { status: 400, field: 'frame_size', code: 'invalid' });
+    await submit(w);
+    expect(started[0]).toMatchObject({ frameSize: '480p' });
+    expect(w.text()).toContain('This camera sends 480p: choose that size or smaller.');
+    w.unmount();
+  });
+
+  it('a stream says its rate with its picture size', async () => {
+    ROW.frame_size = '720p';
+    const w = mount(StreamingTab, { attachTo: document.body, global: { stubs: STUBS } });
+    await flushPromises();
+    expect(w.find('td[data-label="Video"]').text()).toContain('1 frame a second, 720p');
+    delete ROW.frame_size;
+    w.unmount();
+  });
+
+  it('the start sends frame_size in the JSON and in the upload', async () => {
+    const { streamingApi: real } = await vi.importActual('../../../training-data/src/api/streaming.js');
+    const sent = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => { sent.push(init.body); return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { 'content-type': 'application/json' } }); }));
+    try {
+      await real.start({ project: 'p1', fps: 5, frameSize: '480p', address: 'rtsp://cam.example.com/live', workflow: DESK_WATCH });
+      await real.start({ project: 'p1', fps: 5, frameSize: '360p', file: new File(['x'], 'clip.mp4', { type: 'video/mp4' }), workflow: DESK_WATCH });
+    } finally { vi.unstubAllGlobals(); }
+    expect(JSON.parse(sent[0])).toMatchObject({ fps: 5, frame_size: '480p' });
+    expect(sent[1].get('frame_size')).toBe('360p');
   });
 });

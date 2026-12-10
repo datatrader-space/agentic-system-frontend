@@ -13,8 +13,11 @@
   the step chosen in "Show results of" (default: the last step that finds or tracks objects), with no Draw step; a step
   that makes a picture (a blur, a crop) can be shown instead. Under it, the JSON of the frame on the picture.
 
-  A camera or the webcam runs at 2, 5 or 10 frames a second (5 pre-selected; the hourly cost is shown for each), at most
-  10 minutes (owner decision O1), with the cost so far and Stop. Closing the panel, leaving the page or Stop ends the
+  A camera or the webcam runs at the server's live rates (2 to 30 frames a second, 5 pre-selected; the hourly cost is
+  shown for each), at most 10 minutes (owner decision O1), with the cost so far and Stop. The picture size the models
+  look at is chosen too (ADM-1531, 720p pre-selected); a rate or a size above what the chosen camera sends, or a size
+  above the chosen video's own, is shown greyed out with the reason (src/live/streamChoices.js). The video watched is
+  not changed: it plays as the camera sends it. Closing the panel, leaving the page or Stop ends the
   test (the server ends it too when its socket closes).
 
   Pause and draw: on the paused frame (a camera's exact frame comes from the server, held 15 minutes) the person draws
@@ -91,12 +94,30 @@
 
         <fieldset v-if="source !== 'photo'" class="wrp-rates" :disabled="!canRun">
           <legend class="wfb-field__label">Frames a second</legend>
-          <label v-for="f in rates" :key="f" class="wrp-rate" :class="{ 'is-on': rate === f }">
-            <input v-model.number="rate" type="radio" name="rate" :value="f" :disabled="busy && !live" @change="rateChanged">
+          <label v-for="f in rates" :key="f" class="wrp-rate" :class="{ 'is-on': rate === f, 'is-off': !!rateWhy(f) }" :title="rateWhy(f) || undefined" :data-test="`wrp-rate-${f}`">
+            <input
+              v-model.number="rate" type="radio" name="rate" :value="f" :disabled="(busy && !live) || !!rateWhy(f)"
+              :aria-describedby="rateWhy(f) ? `wrp-rate-${f}-why` : undefined" @change="rateChanged"
+            >
             <span class="wrp-rate__n">{{ f }}</span>
-            <small v-if="live && hourly(f)">{{ hourly(f) }}</small>
+            <small v-if="rateWhy(f)" :id="`wrp-rate-${f}-why`" class="wf-sr">{{ rateWhy(f) }}</small>
+            <small v-else-if="live && hourly(f)">{{ hourly(f) }}</small>
           </label>
           <p v-if="live" class="wfb-field__help">At most {{ Math.round(LIVE_MAX_SECONDS / 60) }} minutes. You can change the rate while it runs.</p>
+        </fieldset>
+
+        <fieldset v-if="source !== 'photo'" class="wrp-rates" :disabled="!canRun || busy">
+          <legend class="wfb-field__label">Picture size the workflow looks at</legend>
+          <label v-for="z in frameSizes" :key="z.value" class="wrp-rate" :class="{ 'is-on': frameSize === z.value, 'is-off': !!sizeWhy(z) }" :title="sizeWhy(z) || undefined" :data-test="`wrp-size-${z.value}`">
+            <input
+              v-model="frameSize" type="radio" name="frame_size" :value="z.value" :disabled="!!sizeWhy(z)"
+              :aria-describedby="sizeWhy(z) ? `wrp-size-${z.value}-why` : undefined"
+            >
+            <span class="wrp-rate__n">{{ z.value }}</span>
+            <small v-if="sizeWhy(z)" :id="`wrp-size-${z.value}-why`" class="wf-sr">{{ sizeWhy(z) }}</small>
+            <small v-else>{{ z.width }}x{{ z.height }}</small>
+          </label>
+          <p class="wfb-field__help">The video you watch is not changed: it plays as the camera sends it.</p>
         </fieldset>
 
         <details v-if="inputs.length" class="wrp-params" :open="Object.keys(inputErrors).length > 0">
@@ -282,6 +303,9 @@ import {
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
+import {
+  DEFAULT_FRAME_SIZE, VIDEO_DEFAULT_RATE, rateWhyNot, ratesOf, settleRate, settleSize, sizeOf, sizeWhyNot, sizesOf, videoShortSide,
+} from '@/live/streamChoices.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -366,15 +390,22 @@ function draft() {
 // ── the source ──
 const source = ref(SOURCES.some((s) => s.id === prefs.source) ? prefs.source : 'video')
 const live = computed(() => isLiveSource(source.value))
-const rates = computed(() => (live.value ? LIVE_RATES : VIDEO_RATES))
-const rate = ref(live.value ? LIVE_DEFAULT_RATE : 1)
+// The rates and the sizes are the server's (GET preview/cameras/, ADM-1531); these lists only until it answers.
+const choices = shallowRef(null)
+const rates = computed(() => (live.value ? ratesOf(choices.value?.fps, LIVE_RATES) : ratesOf(choices.value?.video_fps, VIDEO_RATES)))
+const defaultRate = computed(() => (live.value ? Number(choices.value?.default_fps) || LIVE_DEFAULT_RATE : Number(choices.value?.video_default_fps) || VIDEO_DEFAULT_RATE))
+const rate = ref(live.value ? LIVE_DEFAULT_RATE : VIDEO_DEFAULT_RATE)
+const frameSizes = computed(() => sizesOf(choices.value?.frame_sizes))
+const defaultSize = computed(() => choices.value?.default_frame_size || DEFAULT_FRAME_SIZE)
+const frameSize = ref(DEFAULT_FRAME_SIZE)
 function setSource(id) {
   if (busy.value || source.value === id) return
   source.value = id
   writePrefs({ source: id })
   problem.value = null
-  rate.value = isLiveSource(id) ? LIVE_DEFAULT_RATE : 1
+  rate.value = defaultRate.value
   file.value = null
+  videoShort.value = null
   if (!busy.value) clearResults()
 }
 function sourceKey(e) {
@@ -385,13 +416,26 @@ function sourceKey(e) {
   document.getElementById(`wrp-src-${source.value}`)?.focus()
 }
 const file = shallowRef(null)
+// The chosen video's own short side, read in this browser: the sizes above it are greyed out (its rates are checked by
+// the server, which says why).
+const videoShort = ref(null)
+let shortRead = 0
+async function readVideoShort(f) {
+  const mine = ++shortRead
+  videoShort.value = null
+  if (!f) return
+  const short = await videoShortSide(f)
+  if (mine === shortRead) videoShort.value = short
+}
 function pickFile(e) {
   const f = e?.target?.files?.[0] || null
   const k = fileKind(f)
   problem.value = null
+  readVideoShort(null)
   if (f && k.problem) { file.value = null; problem.value = { text: k.problem, step: '' }; return }
   if (f && k.kind !== source.value) { file.value = null; problem.value = { text: source.value === 'photo' ? 'Choose a photo here, or pick Video for a video.' : 'Choose a video here, or pick Photo for a photo.', step: '' }; return }
   file.value = f
+  if (k.kind === 'video') readVideoShort(f)
 }
 
 // ── the cameras of the workspace ──
@@ -405,9 +449,26 @@ async function loadCameras() {
     if (!Array.isArray(data?.cameras)) throw new Error('AADML sent the camera list in a shape this page does not read.')
     cameras.rows = data.cameras
     cameras.loaded = true
+    choices.value = data
+    if (!busy.value) {
+      if (!rates.value.includes(Number(rate.value))) rate.value = defaultRate.value
+      if (!sizeOf(frameSize.value, frameSizes.value)) frameSize.value = defaultSize.value
+    }
     if (!cameras.rows.some((c) => String(c.id) === cameraId.value)) cameraId.value = cameras.rows.length === 1 ? String(cameras.rows[0].id) : ''
   } catch (e) { cameras.error = previewError(e).text } finally { cameras.loading = false }
 }
+
+// What the chosen camera sends (measured; null while not), and the chosen video's own size: a rate or a size above it
+// is greyed out with the reason, and a choice that became greyed moves to the largest allowed one not above the default.
+const cameraSends = computed(() => (source.value === 'camera' ? cameras.rows.find((c) => String(c.id) === cameraId.value)?.sends || null : null))
+const sizeSends = computed(() => (source.value === 'video' ? (videoShort.value ? { short: videoShort.value } : null) : cameraSends.value))
+const rateWhy = (f) => rateWhyNot(f, cameraSends.value)
+const sizeWhy = (z) => sizeWhyNot(z, sizeSends.value, source.value === 'video' ? 'This video' : 'This camera', frameSizes.value)
+watch([cameraSends, sizeSends, rates, frameSizes], () => {
+  if (busy.value) return
+  rate.value = settleRate(rate.value, rates.value, cameraSends.value, defaultRate.value)
+  frameSize.value = settleSize(frameSize.value, frameSizes.value, sizeSends.value, defaultSize.value)
+})
 
 // ── the webcam ──
 const webcamSupported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -496,7 +557,7 @@ const stopping = ref(false)
 const problem = ref(null)
 const said = ref('')
 const test = ref(null)
-const session = reactive({ id: '', fps: LIVE_DEFAULT_RATE, maxBytes: 2 * 1024 * 1024 })
+const session = reactive({ id: '', fps: LIVE_DEFAULT_RATE, maxBytes: 2 * 1024 * 1024, maxSide: 0, shortSide: 0 })
 const cost = reactive({ known: false, usd: 0 })
 const answeredAt = ref([])          // when each live answer came (epoch ms), for the real rate
 const endsAt = ref('')
@@ -576,7 +637,7 @@ async function startTest(mine, graph, given) {
     media.value = { kind: 'file', url: objectUrl }
   }
   try {
-    const opts = { graph, inputs: given, fps: rate.value, listenConsent: listens.value && listenConsent.value }
+    const opts = { graph, inputs: given, fps: rate.value, frameSize: frameSize.value, listenConsent: listens.value && listenConsent.value }
     const { data } = source.value === 'video'
       ? await props.api.previewWorkflowVideo(props.graphId, { ...opts, file: file.value })
       : await props.api.previewWorkflowStream(props.graphId, { ...opts, source: cameraId.value })
@@ -643,7 +704,7 @@ async function onSocket(mine, body) {
     if (source.value === 'camera') { const at = Date.now(); answeredAt.value = [...answeredAt.value.filter((t) => at - t <= RATE_WINDOW_MS), at] }
     return
   }
-  if (body.type === 'rate') { if (LIVE_RATES.includes(Number(body.fps))) rate.value = Number(body.fps); return }
+  if (body.type === 'rate') { if (rates.value.includes(Number(body.fps))) rate.value = Number(body.fps); return }
   if (body.type === 'ended') {
     if (test.value) {
       // The server's count at the end: "Done: 0 frames" after a video whose frames were answered (live 2026-12-10).
@@ -710,7 +771,9 @@ function liveLost() {
 async function startWebcam(mine, graph, given) {
   busy.value = true
   try {
-    camStream = await navigator.mediaDevices.getUserMedia(webcamConstraints(deviceId.value, { width: 1280, height: 720, fps: 15 }))
+    // The webcam is asked for the chosen picture size (it may send less); each frame is scaled to it before it is sent.
+    const size = sizeOf(frameSize.value, frameSizes.value) || sizeOf(DEFAULT_FRAME_SIZE)
+    camStream = await navigator.mediaDevices.getUserMedia(webcamConstraints(deviceId.value, { width: size.width, height: size.height, fps: rate.value > 15 ? 30 : 15 }))
   } catch (e) {
     if (mine === run) { busy.value = false; problem.value = { text: cameraProblem(e, 'Start webcam test'), step: '' } }
     return
@@ -719,9 +782,11 @@ async function startWebcam(mine, graph, given) {
   media.value = { kind: 'webcam', stream: camStream }
   listDevices()
   try {
-    const { data } = await props.api.openWorkflowPreviewSession(props.graphId, { graph, inputs: given, fps: rate.value })
+    const { data } = await props.api.openWorkflowPreviewSession(props.graphId, { graph, inputs: given, fps: rate.value, frameSize: frameSize.value })
     if (mine !== run) { if (data?.session) props.api.closeWorkflowPreviewSession(props.graphId, data.session).catch(() => {}); return }
-    Object.assign(session, { id: data.session, fps: Number(data.fps) || rate.value, maxBytes: Number(data.max_bytes) || 2 * 1024 * 1024 })
+    // The session's picture size (ADM-1531): each frame is sent with its short side at most `short_side`.
+    Object.assign(session, { id: data.session, fps: Number(data.fps) || rate.value, maxBytes: Number(data.max_bytes) || 2 * 1024 * 1024,
+                             maxSide: Number(data.max_side) || 0, shortSide: Number(data.short_side) || 0 })
     endsAt.value = new Date(Date.now() + (Number(data.max_seconds) || LIVE_MAX_SECONDS) * 1000).toISOString()
   } catch (e) {
     if (mine === run) { fail(e); finish() }
@@ -745,7 +810,7 @@ async function sendLoop(mine) {
     if (onTheWay < IN_FLIGHT) {
       const el = player.value?.video
       const sentAt = Date.now()
-      const blob = el ? await captureJpeg(el, { maxBytes: session.maxBytes }) : null
+      const blob = el ? await captureJpeg(el, { maxBytes: session.maxBytes, side: session.maxSide || 1280, short: session.shortSide }) : null
       if (mine !== run) return
       if (blob) {
         sendCount += 1
@@ -753,7 +818,7 @@ async function sendLoop(mine) {
         sendFrame(mine, blob, `f${sendCount}`, sentAt).finally(() => { onTheWay -= 1 })
       }
     }
-    const gap = 1000 / Math.max(1, Math.min(10, rate.value))
+    const gap = 1000 / Math.max(1, Math.min(30, rate.value))
     await wait(Math.max(0, gap - (Date.now() - began)) + 25)
   }
 }
@@ -946,7 +1011,8 @@ watch(() => props.open, (isOpen) => {
 })
 watch(source, (s) => { if (props.open) onSource(s) })
 function onSource(s) {
-  if (s === 'camera' && !cameras.loaded) loadCameras()
+  // The cameras answer carries every source's rates and sizes too (a video's, the webcam's): read once.
+  if (s !== 'photo' && !cameras.loaded) loadCameras()
   if (s === 'webcam') listDevices()
 }
 function onOpen() {
@@ -1005,6 +1071,7 @@ defineExpose({ start, stop, setSource })
 .wrp-rate input { position: absolute; opacity: 0; pointer-events: none; }
 .wrp-rate:focus-within { outline: 2px solid var(--wf-focus); outline-offset: 2px; }
 .wrp-rate.is-on { border-color: var(--wf-accent); background: var(--wf-accent-soft); color: var(--wf-accent-ink); }
+.wrp-rate.is-off { cursor: not-allowed; border-style: dashed; background: var(--wf-surface-soft); color: var(--wf-muted); }
 .wrp-rate__n { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .wrp-rate small { font-size: 11px; color: var(--wf-ink-soft); }
 .wrp-rates .wfb-field__help { flex-basis: 100%; margin: 0; }

@@ -41,8 +41,12 @@ import {
   anyActive, clockText, progressOf, capText, countsSaid, endedText, recentBars, classNames, countOf, classesText,
   sourceShown, streamWhat, windowText, chargeText, termsRequired, answersFrames, workflowChoices, WORKFLOW_BUILDER_PATH,
   WORKFLOW_EXAMPLES_PATH, NO_FRAME_WORKFLOW, WORKFLOW_LISTENS, LISTEN_CONSENT, annotatedVideo, workflowCostReader, FPS_WORDS,
-  machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START, canWatch,
+  machineCamera, runsOnMachine, ON_MACHINE_HELP, NO_WORKFLOW_TO_START, canWatch, rateText,
 } from '../api/streaming.js';
+import {
+  VIDEO_RATES, VIDEO_DEFAULT_RATE, LIVE_RATES, LIVE_DEFAULT_RATE, DEFAULT_FRAME_SIZE, ratesOf, sizesOf, rateWhyNot,
+  sizeWhyNot, settleRate, settleSize, videoShortSide,
+} from '../../../src/live/streamChoices.js';
 import { inputFormValues, inputsPayload } from '../../../src/utils/frameInputs.js';
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────
@@ -52,7 +56,8 @@ const streams = computed(() => page.value?.streams || []);
 const listQuery = ref(''); const listStatus = ref('');
 const listStates = computed(() => [...new Map(streams.value.map(s => [s.state, { value: s.state, label: streamState(s)[1] }])).values()]);
 const visibleStreams = computed(() => streams.value.filter(s => (!listStatus.value || s.state === listStatus.value) && [s.source, s.project.name, streamWhat(s)].join(' ').toLowerCase().includes(listQuery.value.trim().toLowerCase())));
-const options = computed(() => page.value?.options || { projects: [], fps: [1, 2, 5, 10], default_fps: 1, live_fps: [2, 5, 10], live_default_fps: 5, cap: null, upload: {} });
+const options = computed(() => page.value?.options || { projects: [], fps: VIDEO_RATES, default_fps: VIDEO_DEFAULT_RATE, live_fps: LIVE_RATES,
+  live_default_fps: LIVE_DEFAULT_RATE, cap: null, upload: {} });
 const may = computed(() => page.value?.may || {});
 let gone = false; let listTimer = null; let viewTimer = null;
 
@@ -172,6 +177,9 @@ function termsAccepted(state) {
   if (next) next();
 }
 provide('streamingTerms', { ensure: ensureTerms, needed: termsNeeded })
+// The streams' options (rates, sizes, the saved cameras with what each sends): a camera's own page reads them to offer
+// a running live camera's rates (VideoSourcePage.vue, ADM-1531).
+provide('streamingOptions', options);
 // "Offline notifications": what is sent and to whom (backend camera_management.py OFFLINE NOTICES; live, 2026-11-19:
 // this dialog still said "coming soon" after the notices shipped), and how often cameras are checked (camera_watch.py).
 // The e-mail's switch is in AADML's Settings.
@@ -179,8 +187,8 @@ const notifying = ref(false);
 
 // ── "New stream" ─────────────────────────────────────────────────────────────────────────────────
 const creating = ref(false); const starting = ref(false);
-const form = ref({ project: '', source: 'file', address: '', fps: 1, saved: '', continuous: false, recording: null,
-  workflow: '', skipStill: false, workflowConsent: false, onMachine: false });
+const form = ref({ project: '', source: 'file', address: '', fps: 1, frameSize: DEFAULT_FRAME_SIZE, saved: '', continuous: false,
+  recording: null, workflow: '', skipStill: false, workflowConsent: false, onMachine: false });
 const listenOption = computed(() => options.value.listen || null);
 // Whether the chosen camera gives sound (backend VideoSource.has_sound: its audio track, its phone's microphone, or what
 // a stream heard); null while not known. Said for a workflow that listens: the server decides.
@@ -218,15 +226,35 @@ watch(machineOffered, on => { if (!on) form.value.onMachine = false; });
 const onMachine = computed(() => machineOffered.value && form.value.onMachine);
 // A continuous stream answers a frame or two every second until it is stopped: say what an hour of it is.
 const continuousCharge = computed(() => chargeText({ fps: form.value.fps }));
-// A live camera (continuous) is answered at the person's choice of 2, 5 or 10 frames a second, each with its cost an
-// hour; 5 is only pre-selected (ADM-843). A video or an address at any of the offered rates.
+// A live camera (continuous) is answered at the person's choice of options.live_fps, each with its cost an hour; the
+// default is only pre-selected (ADM-843). A video or an address at any of the offered rates (options.fps).
 const liveCamera = computed(() => form.value.source === 'saved' && !!form.value.continuous && !onMachine.value);
-const fpsChoices = computed(() => (liveCamera.value ? (options.value.live_fps || [2, 5, 10]) : (options.value.fps || [1, 2])));
-watch(liveCamera, (on) => {
+const fpsChoices = computed(() => (liveCamera.value ? ratesOf(options.value.live_fps, LIVE_RATES) : ratesOf(options.value.fps, VIDEO_RATES)));
+const defaultFps = computed(() => (liveCamera.value ? (options.value.live_default_fps || LIVE_DEFAULT_RATE) : (options.value.default_fps || VIDEO_DEFAULT_RATE)));
+watch(liveCamera, () => {
   if (!form.value) return;
-  if (!fpsChoices.value.includes(Number(form.value.fps))) {
-    form.value.fps = on ? (options.value.live_default_fps || 5) : (options.value.default_fps || 1);
-  }
+  if (!fpsChoices.value.includes(Number(form.value.fps))) form.value.fps = defaultFps.value;
+});
+// The picture size the workflow's models look at (ADM-1531): the server's sizes, its default pre-selected. Every rate
+// and size is open to everyone, charged per frame; one above what the chosen camera sends (options.sources' `sends`,
+// measured) or above an uploaded video's own size is shown greyed out with the reason (src/live/streamChoices.js).
+// The rate of an upload or an address is checked by the server, which says why.
+const frameSizes = computed(() => sizesOf(options.value.frame_sizes));
+const defaultSize = computed(() => options.value.default_frame_size || DEFAULT_FRAME_SIZE);
+const cameraSends = computed(() => {
+  if (form.value.source !== 'saved' || !chosenSource.value) return null;
+  const listed = (options.value.sources || []).find(x => String(x.id) === String(chosenSource.value.id));
+  return listed?.sends || chosenSource.value.sends || null;
+});
+const fileShort = ref(null); let fileRead = 0;
+const sizeSends = computed(() => (form.value.source === 'file' ? (fileShort.value ? { short: fileShort.value } : null) : cameraSends.value));
+const sizeWho = computed(() => (form.value.source === 'file' ? 'This video' : 'This camera'));
+const rateWhy = f => rateWhyNot(f, cameraSends.value);
+const sizeWhy = size => sizeWhyNot(size, sizeSends.value, sizeWho.value, frameSizes.value);
+watch([cameraSends, sizeSends, fpsChoices, frameSizes], () => {
+  if (!creating.value) return;
+  form.value.fps = settleRate(form.value.fps, fpsChoices.value, cameraSends.value, defaultFps.value);
+  form.value.frameSize = settleSize(form.value.frameSize, frameSizes.value, sizeSends.value, defaultSize.value);
 });
 const capMinutes = computed(() => Math.round((Number(options.value.cap?.seconds) || 600) / 60));
 const file = ref(null); const fileInput = ref(null);
@@ -264,20 +292,31 @@ function openCreate(saved = null, recording = null) {
   const first = own || options.value.projects[0];
   form.value = {
     project: first?.ref || '', source: recording?.id ? 'recording' : saved ? 'saved' : 'file', address: '',
-    fps: options.value.default_fps || 1, saved: saved ? String(saved.id) : '', continuous: false,
+    fps: options.value.default_fps || VIDEO_DEFAULT_RATE, frameSize: options.value.default_frame_size || DEFAULT_FRAME_SIZE,
+    saved: saved ? String(saved.id) : '', continuous: false,
     recording: recording?.id ? recording : null, workflow: workflows.value[0]?.id || '', skipStill: false,
     workflowConsent: false, onMachine: false,
   };
   inputValues.value = inputFormValues(workflows.value[0]?.inputs || []); inputsError.value = '';
   askedConsentFor.value = '';
-  file.value = null; fieldErrors.value = {}; formError.value = ''; addressTouched.value = false; said.value = '';
+  file.value = null; fileShort.value = null; fileRead += 1;
+  fieldErrors.value = {}; formError.value = ''; addressTouched.value = false; said.value = '';
   creating.value = true;
+}
+// An uploaded video's own short side, read in this browser: the sizes above it are greyed out.
+async function readFileShort(chosen) {
+  const mine = ++fileRead;
+  fileShort.value = null;
+  if (!chosen) return;
+  const short = await videoShortSide(chosen);
+  if (mine === fileRead) fileShort.value = short;
 }
 function pickFile(event) {
   file.value = event.target.files?.[0] || null;
   fieldErrors.value = { ...fieldErrors.value, file: file.value ? fileProblem(file.value, { bytes: uploadLimit.value }) : '' };
+  readFileShort(file.value);
 }
-function clearFile() { file.value = null; if (fileInput.value) fileInput.value.value = ''; fieldErrors.value = { ...fieldErrors.value, file: '' }; }
+function clearFile() { file.value = null; readFileShort(null); if (fileInput.value) fileInput.value.value = ''; fieldErrors.value = { ...fieldErrors.value, file: '' }; }
 function checkAddress() {
   addressTouched.value = true;
   fieldErrors.value = { ...fieldErrors.value, address: addressProblem(form.value.address) };
@@ -292,7 +331,7 @@ async function startStream() {
   starting.value = true;
   try {
     const body = await streamingApi.start({
-      project: form.value.project, workflow: form.value.workflow, fps: Number(form.value.fps),
+      project: form.value.project, workflow: form.value.workflow, fps: Number(form.value.fps), frameSize: form.value.frameSize,
       inputs: inputsSent.value.inputs, skipStill: form.value.skipStill,
       listenConsent: workflowListens.value && form.value.workflowConsent, onMachine: onMachine.value,
       ...(form.value.source === 'file' ? { file: file.value }
@@ -313,7 +352,7 @@ async function startStream() {
     if (e.field === 'listen' && chosenWorkflow.value && !workflowListens.value) askedConsentFor.value = chosenWorkflow.value.id;
     const field = e.field === 'source' ? ({ file: 'file', saved: 'saved' }[form.value.source] || 'address') : e.field;
     if (field === 'inputs') inputsError.value = e.message;
-    else if (field && ['project', 'fps', 'address', 'file', 'saved', 'workflow', 'listen'].includes(field)) fieldErrors.value = { ...fieldErrors.value, [field]: e.message };
+    else if (field && ['project', 'fps', 'frame_size', 'address', 'file', 'saved', 'workflow', 'listen'].includes(field)) fieldErrors.value = { ...fieldErrors.value, [field]: e.message };
     else formError.value = e.message;
     if (e.code === 'timeout' || e.code === 'network') load();
   } finally { starting.value = false; }
@@ -394,7 +433,7 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
       <header class="st-view-head">
         <div>
           <h3 id="st-view-title">{{ streamWhat(viewing) }} <span class="st-on">on</span> {{ viewing.source }}</h3>
-          <p>{{ viewing.project.name }}, {{ viewing.fps }} frame{{ viewing.fps === 1 ? '' : 's' }} a second{{ runsOnMachine(viewing) ? ", on the camera's machine" : '' }}</p>
+          <p>{{ viewing.project.name }}, {{ rateText(viewing) }}{{ runsOnMachine(viewing) ? ", on the camera's machine" : '' }}</p>
         </div>
         <div class="st-view-acts">
           <UiBadge :tone="streamState(viewing)[0]"><LoaderCircle v-if="live" class="spin" :size="12" aria-hidden="true"/>{{ streamState(viewing)[1] }}</UiBadge>
@@ -457,7 +496,7 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
         <tbody>
           <tr v-for="s in visibleStreams" :key="s.id" :class="{ open: viewing && viewing.id === s.id }">
             <td data-label="Video"><span class="st-src"><FileVideo v-if="s.source_kind === 'file'" :size="15" aria-hidden="true"/><Radio v-else :size="15" aria-hidden="true"/><strong>{{ s.source }}</strong></span>
-              <small>{{ s.source_kind_label }}, {{ s.fps }} frame{{ s.fps === 1 ? '' : 's' }} a second</small>
+              <small>{{ s.source_kind_label }}, {{ rateText(s) }}</small>
               <small v-if="runsOnMachine(s)" data-test="st-row-machine">Runs on the camera's machine</small></td>
             <td data-label="Project and workflow">{{ s.project.name }}<small>{{ streamWhat(s) }}</small></td>
             <td data-label="State">
@@ -585,12 +624,28 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
         <fieldset class="st-field">
           <legend>Frames a second</legend>
           <div class="st-cards">
-            <label v-for="f in fpsChoices" :key="f" class="st-card" :class="{chosen: Number(form.fps)===f}" :data-test="`st-fps-${f}`">
-              <input v-model.number="form.fps" type="radio" name="st-fps" :value="f">
-              <span><strong>{{ f }} frame{{ f === 1 ? '' : 's' }} a second</strong><small>{{ FPS_WORDS[f] || '' }}<template v-if="liveCamera && workflowCost.view && workflowCost.view.hourly && workflowCost.view.hourly[f]"> {{ workflowCost.view.hourly[f] }}.</template></small></span>
+            <label v-for="f in fpsChoices" :key="f" class="st-card" :class="{chosen: Number(form.fps)===f, off: !!rateWhy(f)}" :data-test="`st-fps-${f}`"
+                   :title="rateWhy(f) || undefined">
+              <input v-model.number="form.fps" type="radio" name="st-fps" :value="f" :disabled="!!rateWhy(f)"
+                     :aria-describedby="rateWhy(f) ? `st-fps-${f}-why` : undefined">
+              <span><strong>{{ f }} frame{{ f === 1 ? '' : 's' }} a second</strong><small v-if="rateWhy(f)" :id="`st-fps-${f}-why`">{{ rateWhy(f) }}.</small><small v-else>{{ FPS_WORDS[f] || '' }}<template v-if="liveCamera && workflowCost.view && workflowCost.view.hourly && workflowCost.view.hourly[f]"> {{ workflowCost.view.hourly[f] }}.</template></small></span>
             </label>
           </div>
           <p v-if="fieldErrors.fps" class="field-error" role="alert">{{ fieldErrors.fps }}</p>
+        </fieldset>
+
+        <fieldset class="st-field">
+          <legend>Picture size the workflow looks at</legend>
+          <div class="st-cards">
+            <label v-for="z in frameSizes" :key="z.value" class="st-card" :class="{chosen: form.frameSize===z.value, off: !!sizeWhy(z)}" :data-test="`st-size-${z.value}`"
+                   :title="sizeWhy(z) || undefined">
+              <input v-model="form.frameSize" type="radio" name="st-size" :value="z.value" :disabled="!!sizeWhy(z)"
+                     :aria-describedby="sizeWhy(z) ? `st-size-${z.value}-why` : undefined">
+              <span><strong>{{ z.label }}</strong><small v-if="sizeWhy(z)" :id="`st-size-${z.value}-why`">{{ sizeWhy(z) }}.</small></span>
+            </label>
+          </div>
+          <p class="st-help">The video you watch is not changed: it plays as the camera sends it.</p>
+          <p v-if="fieldErrors.frame_size" class="field-error" role="alert">{{ fieldErrors.frame_size }}</p>
         </fieldset>
 
         <section v-if="chosenWorkflow" class="st-cost" aria-labelledby="st-cost-h" aria-live="polite" :aria-busy="workflowCost.loading" data-test="st-workflow-cost">
@@ -741,6 +796,9 @@ streamingApi.liveUsage(30).then((answer) => { liveUsage.value = answer; }).catch
 .st-card{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:12px 14px;border:1px solid #dce0e8;border-radius:9px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
 .st-card:hover{border-color:var(--aadml-focus)}
 .st-card.chosen{border-color:var(--aadml-focus);background:var(--aadml-tint)}
+.st-card.off{cursor:not-allowed;background:#f4f6fa;border-color:#e3e8f1}
+.st-card.off:hover{border-color:#e3e8f1}
+.st-card.off strong,.st-card.off small{color:#5f6d82}
 .st-card input{margin-top:3px;width:16px;height:16px}
 .st-card span{display:flex;flex-direction:column;gap:3px;min-width:0}
 .st-card strong{font-size:14px;color:#162139}

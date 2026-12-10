@@ -31,11 +31,12 @@ export const streamingApi = {
   // says `listens`), which listens with its own sound model. `onMachine` (ADM-1448 Phase 5, backend
   // machine_frames.start): the workflow runs ON the machine of a connector camera (a saved camera of the person's
   // connected machine); sent only with a saved source. The model, detector, find, barcode and sound choices are retired
-  // (the server refuses them by name): they are steps of the workflow.
-  start: ({ project, workflow, fps, address, file, source, continuous, recording, skipStill, listenConsent, onMachine, inputs }) => {
+  // (the server refuses them by name): they are steps of the workflow. `frameSize` (ADM-1531): the picture size the
+  // workflow's models look at, a value of options.frame_sizes ('720p'); the server's default when none is given.
+  start: ({ project, workflow, fps, frameSize, address, file, source, continuous, recording, skipStill, listenConsent, onMachine, inputs }) => {
     const given = value => value !== undefined && value !== null && value !== '';
     const values = inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? inputs : null;
-    const head = { project, workflow: given(workflow) ? String(workflow) : null, fps };
+    const head = { project, workflow: given(workflow) ? String(workflow) : null, fps, ...(given(frameSize) ? { frame_size: String(frameSize) } : {}) };
     const extra = { ...(skipStill ? { skip_still: true } : {}), ...(listenConsent ? { listen_consent: true } : {}),
       ...(values ? { inputs: values } : {}) };
     // A kept recording ("Use in project", CLOUD_STREAMING_PLAN.md §3.5): read in place, never continuous.
@@ -51,6 +52,7 @@ export const streamingApi = {
     if (file) {
       const body = new FormData();
       body.append('project', project); body.append('workflow', String(workflow)); body.append('fps', String(fps));
+      if (given(frameSize)) body.append('frame_size', String(frameSize));
       if (skipStill) body.append('skip_still', 'true');
       if (listenConsent) body.append('listen_consent', 'true');
       if (values) body.append('inputs', JSON.stringify(values));
@@ -60,11 +62,11 @@ export const streamingApi = {
     return apiFetch(`${APP}/workspace/streams/`, { method: 'POST', body: { ...head, address, ...extra }, timeoutMs: SLOW });
   },
   stop: id => apiFetch(`${APP}/workspace/streams/${enc(id)}/stop/`, { method: 'POST', body: {}, timeoutMs: SLOW }),
-  // A running live camera's rate, the person's choice of 2, 5 or 10 a second (ADM-843).
   // The workspace's live viewing of the last `days` days: viewer hours, re-encoding hours, GB sent (ADM-843).
   liveUsage: (days = 30) => apiFetch(`${APP}/workspace/live-view-usage/?days=${enc(days)}`),
   // Boxes drawn on a paused live frame (ADM-843): found from now on and/or kept as a labelled photo.
   saveExamples: (id, body) => apiFetch(`${APP}/workspace/streams/${enc(id)}/examples/`, { method: 'POST', body, timeoutMs: SLOW }),
+  // A running live camera's rate, the person's choice of options.live_fps, up to what the camera sends (ADM-843, ADM-1531).
   setRate: (id, fps) => apiFetch(`${APP}/workspace/streams/${enc(id)}/rate/`, { method: 'POST', body: { fps } }),
   // The annotated video of a stream whose workflow draws its objects (VISION_WORKFLOWS_PLAN.md 5.3): {url, expires_in},
   // a link made only when asked, after the right to the stream is checked (404 while there is none).
@@ -552,7 +554,7 @@ export function frameCostView(cost) {
   const left = cost.complete === false
     ? `${parts.length ? parts.join(', and ') : 'Some steps are paid as they run'}, so ${parts.length && byToken.length + bySecond.length === 1 ? 'it is' : 'they are'} not in this figure.`
     : '';
-  // What an hour of a live camera costs at each rate the person may choose (ADM-843: 2, 5 or 10 a second).
+  // What an hour of a live camera costs at each rate the person may choose (ADM-843, ADM-1531: options.live_fps, 2 to 30 a second).
   const hourly = {};
   for (const rate of Array.isArray(cost.live_rates) ? cost.live_rates : []) {
     const per = decimal(rate?.hour_usd);
@@ -567,7 +569,15 @@ export const FPS_WORDS = {
   2: 'Two answers a second, for people moving slowly.',
   5: 'Smooth boxes on people walking.',
   10: 'For fast movement, such as vehicles.',
+  15: 'For fast movement, with more frames to follow it.',
+  30: 'Every frame of most cameras.',
 };
+// A stream's rate and the picture size its models look at, in words: "5 frames a second, 720p" (ADM-1531; a stream
+// of an older server names no size).
+export function rateText(stream) {
+  const fps = Number(stream?.fps) || 0;
+  return `${fps} frame${fps === 1 ? '' : 's'} a second${stream?.frame_size ? `, ${stream.frame_size}` : ''}`;
+}
 function quoteList(names) {
   const quoted = names.map(n => `"${n}"`);
   return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}` : quoted[0];

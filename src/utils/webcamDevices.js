@@ -32,11 +32,14 @@ export function cameraProblem(e, action = 'Start webcam') {
   return `The camera could not be opened. Press ${action} to try again.`;
 }
 
-// The size a still is drawn at: the video's own, made smaller (never larger) so its longer side is at most `side`.
-export function stillSize(width, height, side = 1280) {
+// The size a still is drawn at: the video's own, made smaller (never larger) so its longer side is at most `side` and,
+// when `short` is given (the picture size chosen for the models, ADM-1531), its shorter side at most `short`; the
+// aspect ratio is kept.
+export function stillSize(width, height, side = 1280, short = 0) {
   const w = Number(width) || 0; const h = Number(height) || 0;
   if (!w || !h) return null;
-  const scale = Math.min(1, side / Math.max(w, h));
+  const most = Number(short) > 0 ? Number(short) / Math.min(w, h) : 1;
+  const scale = Math.min(1, side / Math.max(w, h), most);
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
@@ -45,8 +48,8 @@ export function stillSize(width, height, side = 1280) {
  * quality and, when that is not enough, at a smaller size. Resolves null when the video has no picture yet or the
  * browser cannot encode one small enough.
  */
-export async function captureJpeg(video, { maxBytes = 2 * 1024 * 1024, side = 1280, doc = globalThis.document } = {}) {
-  const size = stillSize(video?.videoWidth, video?.videoHeight, side);
+export async function captureJpeg(video, { maxBytes = 2 * 1024 * 1024, side = 1280, short = 0, doc = globalThis.document } = {}) {
+  const size = stillSize(video?.videoWidth, video?.videoHeight, side, short);
   if (!size || !doc) return null;
   const canvas = doc.createElement('canvas');
   const encode = (quality) => new Promise(resolve => canvas.toBlob(b => resolve(b), 'image/jpeg', quality));

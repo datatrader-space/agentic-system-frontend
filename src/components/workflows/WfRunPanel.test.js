@@ -22,6 +22,11 @@ vi.mock('@/utils/webcamDevices', async (original) => ({
   captureJpeg: vi.fn(async () => new Blob(['jpg'], { type: 'image/jpeg' })),
   videoInputs: vi.fn(async () => []),
 }))
+const fileSide = { short: null }     // a chosen video's own short side, as the browser reads it (ADM-1531)
+vi.mock('@/live/streamChoices.js', async (original) => ({
+  ...(await original()),
+  videoShortSide: vi.fn(async () => fileSide.short),
+}))
 vi.mock('@/live/AnnotatedPlayer.vue', () => ({
   default: defineComponent({
     name: 'AnnotatedPlayer',
@@ -35,6 +40,7 @@ vi.mock('@/live/AnnotatedPlayer.vue', () => ({
 }))
 import WfRunPanel from './WfRunPanel.vue'
 import BoxDrawer from '@/live/BoxDrawer.vue'
+import { captureJpeg } from '@/utils/webcamDevices'
 
 const GRAPH = '11111111-2222-4333-8444-555555555555'
 const TEST = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -84,6 +90,7 @@ async function pickFile(w, file) {
 
 beforeEach(() => {
   sockets.length = 0
+  fileSide.short = null
   localStorage.clear()
   globalThis.URL.createObjectURL = vi.fn(() => 'blob:local')
   globalThis.URL.revokeObjectURL = vi.fn()
@@ -194,7 +201,7 @@ describe('WfRunPanel', () => {
     await w.get('[data-test="wrp-src-camera"]').trigger('click')
     await flushPromises()
     const rates = w.findAll('.wrp-rate')
-    expect(rates.map((r) => r.find('.wrp-rate__n').text())).toEqual(['2', '5', '10'])
+    expect(rates.map((r) => r.find('.wrp-rate__n').text()).slice(0, 5)).toEqual(['2', '5', '10', '15', '30'])
     expect(rates[2].text()).toContain('at least $3.60 an hour')
     expect(w.get('input[name="rate"]:checked').element.value).toBe('5')
     await w.get('form').trigger('submit')
@@ -270,6 +277,104 @@ describe('WfRunPanel', () => {
     await flushPromises()
     expect(sockets[0].closed).toBe(true)
     expect(w.get('.wrp-state').text()).toBe('Stopped after 2 frames.')
+    w.unmount()
+  })
+
+  // ── ADM-1531: the rate and the picture size the models look at, greyed above what the source sends ──
+  const SIZES = [
+    { value: '360p', label: '360p (640x360)', width: 640, height: 360 }, { value: '480p', label: '480p (854x480)', width: 854, height: 480 },
+    { value: '720p', label: '720p (1280x720)', width: 1280, height: 720 }, { value: '1080p', label: '1080p (1920x1080)', width: 1920, height: 1080 },
+  ]
+  const choicesOf = (sends) => ({ data: { cameras: [{ id: CAMERA, name: 'Pitch', state: 'ok', sends }], seconds: 600, fps: [2, 5, 10, 15, 30], default_fps: 5,
+    video_fps: [1, 2, 5, 10, 15, 30], video_default_fps: 1, frame_sizes: SIZES, default_frame_size: '720p' } })
+
+  it('a camera test offers the sizes, 720p first, greys a rate and a size above what the camera sends and sends the size', async () => {
+    const api = makeApi({ getWorkflowPreviewCameras: vi.fn(async () => choicesOf({ short: 720, fps: 12 })) })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-camera"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('input[name="frame_size"]').map((r) => r.element.value)).toEqual(['360p', '480p', '720p', '1080p'])
+    expect(w.get('input[name="frame_size"]:checked').element.value).toBe('720p')
+    for (const f of ['15', '30']) {
+      expect(w.get(`[data-test="wrp-rate-${f}"] input`).element.disabled).toBe(true)
+      expect(w.get(`[data-test="wrp-rate-${f}"]`).attributes('title')).toBe('This camera sends 12 frames a second')
+      expect(w.get(`[data-test="wrp-rate-${f}"] input`).attributes('aria-describedby')).toBe(`wrp-rate-${f}-why`)
+    }
+    expect(w.get('[data-test="wrp-rate-10"] input').element.disabled).toBe(false)
+    expect(w.get('[data-test="wrp-size-1080p"] input').element.disabled).toBe(true)
+    expect(w.get('[data-test="wrp-size-1080p"]').attributes('title')).toBe('This camera sends 720p')
+    expect(w.get('[data-test="wrp-size-1080p"]').text()).toContain('This camera sends 720p')
+    expect(w.get('[data-test="wrp-size-720p"] input').element.disabled).toBe(false)
+    await w.get('[data-test="wrp-size-480p"] input').setValue(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.previewWorkflowStream).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ source: CAMERA, fps: 5, frameSize: '480p' }))
+    w.unmount()
+  })
+
+  it('a camera that sends less moves the choice to the largest it sends, never above the default', async () => {
+    const api = makeApi({ getWorkflowPreviewCameras: vi.fn(async () => choicesOf({ short: 480, fps: 4 })) })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-camera"]').trigger('click')
+    await flushPromises()
+    expect(w.get('input[name="rate"]:checked').element.value).toBe('2')
+    expect(w.get('input[name="frame_size"]:checked').element.value).toBe('480p')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.previewWorkflowStream).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ fps: 2, frameSize: '480p' }))
+    w.unmount()
+  })
+
+  it('a video test offers the server\'s rates and greys the sizes above the video\'s own', async () => {
+    fileSide.short = 480
+    const api = makeApi({ getWorkflowPreviewCameras: vi.fn(async () => choicesOf({ short: null, fps: null })) })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('input[name="rate"]').map((r) => r.element.value)).toEqual(['1', '2', '5', '10', '15', '30'])
+    expect(w.findAll('input[name="rate"]').every((r) => !r.element.disabled)).toBe(true)
+    await pickFile(w, new File(['x'], 'match.mp4', { type: 'video/mp4' }))
+    await flushPromises()
+    expect(w.get('[data-test="wrp-size-720p"] input').element.disabled).toBe(true)
+    expect(w.get('[data-test="wrp-size-720p"]').attributes('title')).toBe('This video is 480p')
+    expect(w.get('input[name="frame_size"]:checked').element.value).toBe('480p')
+    await w.findAll('input[name="rate"]').find((r) => r.element.value === '15').setValue(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.previewWorkflowVideo).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ fps: 15, frameSize: '480p' }))
+    w.unmount()
+  })
+
+  it('the webcam sends the chosen size and scales each frame to the session\'s short side', async () => {
+    playerVideo.el = {}
+    const track = { stop: vi.fn() }
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }))
+    Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: vi.fn(async () => []) } })
+    captureJpeg.mockClear()
+    const api = makeApi({
+      getWorkflowPreviewCameras: vi.fn(async () => choicesOf(null)),
+      openWorkflowPreviewSession: vi.fn(async () => ({ data: { session: 's1', fps: 5, max_bytes: 2097152, max_seconds: 600, frame_size: '360p', max_side: 640, short_side: 360 } })),
+      sendWorkflowPreviewFrame: vi.fn(async () => ({ data: { test: 'webcam', frame: null, skipped: 'older' } })),
+      closeWorkflowPreviewSession: vi.fn(async () => ({})),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-webcam"]').trigger('click')
+    await flushPromises()
+    expect(w.get('input[name="frame_size"]:checked').element.value).toBe('720p')
+    await w.get('[data-test="wrp-size-360p"] input').setValue(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    await new Promise((r) => { setTimeout(r, 300) })
+    expect(api.openWorkflowPreviewSession).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ fps: 5, frameSize: '360p' }))
+    expect(getUserMedia.mock.calls[0][0].video).toMatchObject({ width: { ideal: 640 }, height: { ideal: 360 } })
+    expect(captureJpeg).toHaveBeenCalledWith(playerVideo.el, expect.objectContaining({ short: 360, side: 640 }))
+    await w.get('[data-test="wrp-stop"]').trigger('click')
+    await flushPromises()
+    playerVideo.el = null
     w.unmount()
   })
 

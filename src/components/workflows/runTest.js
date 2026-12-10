@@ -22,10 +22,10 @@ export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov']
 // The server's limits (contract §1): it checks again and says why.
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024
 export const VIDEO_MAX_BYTES = 100 * 1024 * 1024
-export const VIDEO_RATES = [1, 2, 5, 10]
-// A live camera or the webcam: 2, 5 or 10 a second, 5 pre-selected, never forced (ADM-843 O4); at most 10 minutes (O1).
-export const LIVE_RATES = [2, 5, 10]
-export const LIVE_DEFAULT_RATE = 5
+// A video's rates, and a live camera's or the webcam's (5 pre-selected, never forced, ADM-843 O4; at most 10 minutes,
+// O1): the server's lists (GET preview/cameras/: video_fps, fps), these only when it sent none (src/live/streamChoices.js,
+// ADM-1531). The picture size the models look at is chosen the same way (frame_sizes).
+export { VIDEO_RATES, LIVE_RATES, LIVE_DEFAULT_RATE } from '@/live/streamChoices.js'
 export const LIVE_MAX_SECONDS = 600
 export const NOT_RAISED = 'test: events are not raised'
 const ACTIVE = ['queued', 'running']

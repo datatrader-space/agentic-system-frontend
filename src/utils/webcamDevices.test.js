@@ -33,6 +33,10 @@ describe('captureJpeg', () => {
     expect(stillSize(1920, 1080, 1280)).toEqual({ width: 1280, height: 720 })
     expect(stillSize(640, 480, 1280)).toEqual({ width: 640, height: 480 })
     expect(stillSize(0, 0)).toBeNull()
+    // The chosen picture size (ADM-1531): the short side at most `short`, the aspect kept, never enlarged.
+    expect(stillSize(1920, 1080, 1920, 480)).toEqual({ width: 853, height: 480 })
+    expect(stillSize(1080, 1920, 1920, 360)).toEqual({ width: 360, height: 640 })
+    expect(stillSize(640, 360, 1920, 720)).toEqual({ width: 640, height: 360 })
   })
   it('encodes at a falling quality until it fits, and gives up with null', async () => {
     const sizes = []

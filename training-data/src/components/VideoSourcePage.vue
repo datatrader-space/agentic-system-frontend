@@ -14,7 +14,7 @@
 // phone sending with it is disconnected) shows the new link once, as a QR code. AADML's own words throughout.
 // Backend: streaming_api.py workspace/video-sources/<id>/ (the source and its streams), workspace/streams/<id>/;
 // stream_events_api.py workspace/video-sources/<id>/events/.
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, inject, onUnmounted, ref, watch } from 'vue';
 import {
   ArrowDown, ArrowLeft, Bell, ChartLine, Circle, CircleQuestionMark, Disc, Download, FolderInput, History, ImageOff,
   KeyRound, LoaderCircle, Maximize, Pencil, Play, RadioTower, RefreshCw, RotateCcw, Smartphone, Square, Trash2, Tv, Wallet, Workflow,
@@ -36,8 +36,9 @@ import {
   streamWhat, pushDetails, phoneLinkDetails, phoneLinkUntil,
   streamEvents, matchedText, eventTime, eventName, eventWorkflow, workflowLinkOf,
   workflowFromCamera, linksFresh, refreshAfter, deletionText, deletionWhy, myCameraAlerts,
-  answersFrames,
+  answersFrames, rateText,
 } from '../api/streaming.js';
+import { LIVE_RATES as LIVE_RATE_LIST, ratesOf, rateWhyNot } from '../../../src/live/streamChoices.js';
 
 const props = defineProps({
   source: { type: Object, required: true },
@@ -115,8 +116,17 @@ const bars = computed(() => recentBars(stream.value?.recent, 56));
 const endless = s => !!s?.continuous || !Number(s?.max_frames);
 const started = s => timeAgo(s.started_at || s.created_at);
 const others = computed(() => props.streams.filter(s => s.id !== stream.value?.id).slice(0, 5));
-// A running live camera's rate, changed while watching (ADM-843: 2, 5 or 10 a second, the person's choice).
-const LIVE_RATES = [2, 5, 10];
+// A running live camera's rate, changed while watching (ADM-843: the person's choice of the streams' options.live_fps,
+// provided by StreamingTab.vue). A rate above what this camera sends (options.sources' `sends`, ADM-1531) is greyed out
+// with the reason; a camera not in the options greys nothing (the server checks again).
+const streamOptions = inject('streamingOptions', null);
+const LIVE_RATES = computed(() => ratesOf(streamOptions?.value?.live_fps, LIVE_RATE_LIST));
+const cameraSends = computed(() => {
+  const id = stream.value?.video_source?.id ?? props.source?.id;
+  const listed = (streamOptions?.value?.sources || []).find(x => String(x.id) === String(id));
+  return listed?.sends || null;
+});
+const rateWhy = f => rateWhyNot(f, cameraSends.value);
 const rateBusy = ref(false); const rateSaid = ref(''); const rateError = ref('');
 const rateChangeable = computed(() => running.value && endless(stream.value) && !stream.value?.on_machine
   && !!stream.value?.may?.stop);
@@ -516,7 +526,7 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
             <p v-else-if="!streamsLoaded" class="sp-muted">Loading what runs on this camera…</p>
             <template v-else-if="stream">
               <p class="sp-model-name"><strong>{{ streamWhat(stream) }}</strong></p>
-              <p class="sp-muted">{{ [stream.project?.name, `${stream.fps} frame${stream.fps === 1 ? '' : 's'} a second`, `started ${started(stream)}`].filter(Boolean).join(' · ') }}</p>
+              <p class="sp-muted">{{ [stream.project?.name, rateText(stream), `started ${started(stream)}`].filter(Boolean).join(' · ') }}</p>
               <p class="sp-muted">{{ endless(stream) ? 'Runs until you stop it.' : `Reads at most ${stream.max_frames} frames.` }}</p>
               <ul v-if="others.length" class="sp-others" aria-label="Earlier streams on this camera">
                 <li v-for="s in others" :key="s.id"><span>{{ streamWhat(s) }}, {{ started(s) }}</span><UiBadge :tone="streamState(s)[0]">{{ streamState(s)[1] }}</UiBadge></li>
@@ -531,7 +541,7 @@ watch(tab, now => { if (now === 'events') loadEvents(1); });
           <div class="sp-model-foot">
             <label v-if="rateChangeable" class="sp-rate" data-test="sp-rate">Answers a second
               <select class="text-input" :value="stream.fps" :disabled="rateBusy" @change="changeRate($event.target.value)">
-                <option v-for="f in LIVE_RATES" :key="f" :value="f">{{ f }}</option>
+                <option v-for="f in LIVE_RATES" :key="f" :value="f" :disabled="!!rateWhy(f)" :title="rateWhy(f) || undefined">{{ f }}{{ rateWhy(f) ? ` (${rateWhy(f)})` : '' }}</option>
               </select>
             </label>
             <UiButton v-if="running && stream.may && stream.may.stop" @click="emit('stop-stream', stream)"><Square :size="13" aria-hidden="true"/> Stop</UiButton>

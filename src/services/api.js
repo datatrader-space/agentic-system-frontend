@@ -1609,7 +1609,11 @@ export default {
     if (inputs) form.append('inputs', JSON.stringify(inputs))
     return api.post(`/workflow-graphs/${id}/preview/photo/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
-  openWorkflowPreviewSession: (id, { graph, inputs, fps }) => api.post(`/workflow-graphs/${id}/preview/sessions/`, { graph, inputs, ...(fps ? { fps } : {}) }),
+  // `frameSize` (ADM-1531): the picture size the models look at, a value of the cameras answer's frame_sizes ('720p').
+  // The session answers its `short_side`: the page sends each webcam frame no larger.
+  openWorkflowPreviewSession: (id, { graph, inputs, fps, frameSize }) => api.post(`/workflow-graphs/${id}/preview/sessions/`, {
+    graph, inputs, ...(fps ? { fps } : {}), ...(frameSize ? { frame_size: frameSize } : {}),
+  }),
   // One webcam frame: `sendId` and `sentAt` (this browser's clock, epoch ms) come back in its answer, to place its boxes.
   sendWorkflowPreviewFrame: (id, session, blob, { sendId, sentAt } = {}) => {
     const form = new FormData()
@@ -1621,17 +1625,18 @@ export default {
   setWorkflowPreviewSessionRate: (id, session, fps) => api.post(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/rate/`, { fps }),
   closeWorkflowPreviewSession: (id, session) => api.delete(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/`),
   getWorkflowPreviewCameras: (id) => api.get(`/workflow-graphs/${id}/preview/cameras/`, { noCache: true }),
-  previewWorkflowVideo: (id, { file, graph, inputs, fps, listenConsent }) => {
+  previewWorkflowVideo: (id, { file, graph, inputs, fps, frameSize, listenConsent }) => {
     const form = new FormData()
     form.append('file', file)
     if (graph) form.append('graph', JSON.stringify(graph))
     if (inputs) form.append('inputs', JSON.stringify(inputs))
     if (fps) form.append('fps', String(fps))
+    if (frameSize) form.append('frame_size', String(frameSize))
     if (listenConsent) form.append('listen_consent', 'true')
     return api.post(`/workflow-graphs/${id}/preview/video/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
-  previewWorkflowStream: (id, { source, graph, inputs, fps, listenConsent }) => api.post(`/workflow-graphs/${id}/preview/stream/`, {
-    source, graph, inputs, ...(fps ? { fps } : {}), ...(listenConsent ? { listen_consent: true } : {}),
+  previewWorkflowStream: (id, { source, graph, inputs, fps, frameSize, listenConsent }) => api.post(`/workflow-graphs/${id}/preview/stream/`, {
+    source, graph, inputs, ...(fps ? { fps } : {}), ...(frameSize ? { frame_size: frameSize } : {}), ...(listenConsent ? { listen_consent: true } : {}),
   }),
   getWorkflowPreviewTest: (id, test, after) => api.get(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/`, { params: after != null ? { after } : {}, noCache: true }),
   stopWorkflowPreviewTest: (id, test) => api.post(`/workflow-graphs/${id}/preview/tests/${encodeURIComponent(test)}/stop/`),

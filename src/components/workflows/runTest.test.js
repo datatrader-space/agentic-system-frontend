@@ -102,9 +102,9 @@ describe('what a frame shows', () => {
 // ── ADM-1517: the Run panel's rules ──
 
 describe('the Run panel (ADM-1517)', () => {
-  it('reads four sources; a camera and the webcam run live at 2, 5 or 10 a second, 5 first', () => {
+  it('reads four sources; a camera and the webcam run live at 2, 5, 10, 15 or 30 a second, 5 first', () => {
     expect(SOURCES.map((s) => s.id)).toEqual(['photo', 'video', 'webcam', 'camera'])
-    expect(LIVE_RATES).toEqual([2, 5, 10])
+    expect(LIVE_RATES).toEqual([2, 5, 10, 15, 30])
     expect(LIVE_DEFAULT_RATE).toBe(5)
     expect(isLiveSource('camera') && isLiveSource('webcam') && !isLiveSource('video')).toBe(true)
   })

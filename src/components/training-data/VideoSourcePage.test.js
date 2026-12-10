@@ -322,4 +322,22 @@ describe('a video source page', () => {
     expect(w.find('.sp-push').findAll('button').some(b => b.text().includes('Rotate key'))).toBe(false);
     w.unmount();
   });
+
+  // ADM-1531: a running live camera's rate is the streams' live_fps, greyed above what the camera sends.
+  it('offers the live rates of the options, greyed above what the camera sends', async () => {
+    read.stream = { ...RUNNING, fps: 5, frame_size: '720p' };
+    const options = { value: { live_fps: [2, 5, 10, 15, 30], sources: [{ id: CAMERA, sends: { short: 720, fps: 10 } }] } };
+    const w = mount(VideoSourcePage, { props: { source: HLS, streamsLoaded: true, streams: [{ ...RUNNING, fps: 5 }] },
+      global: { stubs: { LiveView: true }, provide: { streamingOptions: options } } });
+    await flushPromises();
+    const choices = w.findAll('[data-test="sp-rate"] option');
+    expect(choices.map(o => o.element.value)).toEqual(['2', '5', '10', '15', '30']);
+    expect(choices.map(o => o.element.disabled)).toEqual([false, false, false, true, true]);
+    expect(choices[3].attributes('title')).toBe('This camera sends 10 frames a second');
+    expect(choices[3].text()).toContain('This camera sends 10 frames a second');
+    expect(w.text()).toContain('5 frames a second, 720p');
+    read.stream = null;
+    w.unmount();
+  });
 });
+
