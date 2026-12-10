@@ -84,7 +84,7 @@
                   class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 mt-1.5">
                   {{ oauth.showManual ? 'Hide' : 'Server needs a client ID?' }}
                 </button>
-                <input v-if="oauth.showManual" v-model="oauth.clientId" type="text"
+                <input v-if="oauth.showManual" v-model="oauth.clientId" autocomplete="off" type="text"
                   placeholder="Client ID (optional — only if auto-registration fails)"
                   class="w-full mt-1.5 px-3 py-2 text-[13px] border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-mono">
               </template>
@@ -94,7 +94,7 @@
                 v-model="form.auth.header_name" @input="headersTouched = true" type="text"
                 :placeholder="form.auth.type === 'api_key' ? 'Header name (e.g. X-API-Key)' : 'Header name (e.g. Authorization)'"
                 class="w-full px-3 py-2 text-[14px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none font-mono">
-              <input v-model="form.auth.token" @input="headersTouched = true" type="password"
+              <input v-model="form.auth.token" @input="headersTouched = true" type="password" autocomplete="new-password"
                 placeholder="Paste the token / key"
                 class="w-full px-3 py-2 text-[14px] border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none font-mono">
             </div>
@@ -142,7 +142,7 @@
             <div v-for="(row, i) in form.envVars" :key="i" class="flex gap-2 mb-2">
               <input v-model="row.key" type="text" placeholder="GITHUB_TOKEN"
                 class="flex-1 px-3 py-2 text-[13px] border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-mono">
-              <input v-model="row.value" type="password" placeholder="value"
+              <input v-model="row.value" type="password" autocomplete="new-password" placeholder="value"
                 class="flex-1 px-3 py-2 text-[13px] border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-mono">
               <button type="button" @click="form.envVars.splice(i, 1)" class="px-2 text-slate-400 hover:text-red-500">✕</button>
             </div>

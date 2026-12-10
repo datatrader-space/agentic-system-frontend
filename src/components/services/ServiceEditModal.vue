@@ -99,7 +99,7 @@
             <div v-if="formData.auth_type === 'bearer'" class="auth-fields">
               <input
                 v-model="formData.auth_config.token"
-                type="password"
+                type="password" autocomplete="new-password"
                 :placeholder="storedSecrets.token ? 'Bearer Token — saved, leave blank to keep' : 'Bearer Token'"
                 class="form-input"
               />
@@ -109,7 +109,7 @@
             <div v-else-if="formData.auth_type === 'api_key'" class="auth-fields">
               <input
                 v-model="formData.auth_config.key"
-                type="password"
+                type="password" autocomplete="new-password"
                 :placeholder="storedSecrets.key ? 'API Key — saved, leave blank to keep' : 'API Key'"
                 class="form-input mb-2"
               />
@@ -124,14 +124,14 @@
             <!-- Basic Auth -->
             <div v-else-if="formData.auth_type === 'basic'" class="auth-fields">
               <input
-                v-model="formData.auth_config.username"
+                v-model="formData.auth_config.username" autocomplete="off"
                 type="text"
                 class="form-input mb-2"
                 placeholder="Username"
               />
               <input
                 v-model="formData.auth_config.password"
-                type="password"
+                type="password" autocomplete="new-password"
                 :placeholder="storedSecrets.password ? 'Password — saved, leave blank to keep' : 'Password'"
                 class="form-input"
               />
@@ -152,14 +152,14 @@
                 placeholder="Token URL *"
               />
               <input
-                v-model="formData.auth_config.client_id"
+                v-model="formData.auth_config.client_id" autocomplete="off"
                 type="text"
                 class="form-input mb-2"
                 placeholder="Client ID *"
               />
               <input
                 v-model="formData.auth_config.client_secret"
-                type="password"
+                type="password" autocomplete="new-password"
                 class="form-input mb-2"
                 :placeholder="storedSecrets.client_secret ? 'Client Secret — saved, leave blank to keep' : 'Client Secret'"
               />

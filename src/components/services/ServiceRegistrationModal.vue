@@ -299,7 +299,7 @@
             </div>
             <div>
               <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Key Value <span class="text-red-500">*</span></label>
-              <input v-model="formData.auth_config.key_value" type="password" placeholder="Your API key"
+              <input v-model="formData.auth_config.key_value" type="password" autocomplete="new-password" placeholder="Your API key"
                 class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] font-mono text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
             </div>
             <div>
@@ -312,7 +312,7 @@
           <!-- Bearer -->
           <div v-else-if="formData.auth_type === 'bearer'" class="space-y-3 border-t border-slate-100 pt-4">
             <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Token <span class="text-red-500">*</span></label>
-            <input v-model="formData.auth_config.token" type="password" placeholder="Sent as: Authorization: Bearer &lt;token&gt;"
+            <input v-model="formData.auth_config.token" type="password" autocomplete="new-password" placeholder="Sent as: Authorization: Bearer &lt;token&gt;"
               class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] font-mono text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
           </div>
 
@@ -320,12 +320,12 @@
           <div v-else-if="formData.auth_type === 'basic'" class="grid gap-3 sm:grid-cols-2 border-t border-slate-100 pt-4">
             <div>
               <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Username <span class="text-red-500">*</span></label>
-              <input v-model="formData.auth_config.username" type="text"
+              <input v-model="formData.auth_config.username" autocomplete="off" type="text"
                 class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
             </div>
             <div>
               <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Password <span class="text-red-500">*</span></label>
-              <input v-model="formData.auth_config.password" type="password"
+              <input v-model="formData.auth_config.password" type="password" autocomplete="new-password"
                 class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
             </div>
           </div>
@@ -345,12 +345,12 @@
             <div class="grid gap-3 sm:grid-cols-2">
               <div>
                 <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Client ID <span class="text-red-500">*</span></label>
-                <input v-model="formData.auth_config.client_id" type="text"
+                <input v-model="formData.auth_config.client_id" autocomplete="off" type="text"
                   class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] font-mono text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
               </div>
               <div>
                 <label class="block text-[12px] font-bold text-slate-700 mb-1.5">Client Secret <span class="font-medium text-slate-400">(optional for PKCE)</span></label>
-                <input v-model="formData.auth_config.client_secret" type="password"
+                <input v-model="formData.auth_config.client_secret" type="password" autocomplete="new-password"
                   class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] font-mono text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
               </div>
             </div>

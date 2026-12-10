@@ -184,7 +184,7 @@
             <div>
               <label class="block text-xs font-medium text-gray-500 mb-1">HMAC Webhook Secret</label>
               <input 
-                type="password" v-model="agent.signal_webhook_secret"
+                type="password" autocomplete="new-password" v-model="agent.signal_webhook_secret"
                 placeholder="For Slack, GitHub, Stripe HMAC verification"
                 class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none font-mono"
               />
@@ -226,7 +226,7 @@
           <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">Redis URL</label>
             <input 
-              type="password" v-model="agent.signal_redis_url"
+              type="password" autocomplete="new-password" v-model="agent.signal_redis_url"
               placeholder="redis://your-redis:6379/0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none font-mono"
             />
