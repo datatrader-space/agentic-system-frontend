@@ -3,6 +3,10 @@
 // each, and, for an Admin, removing the unused ones after confirming the list. The list is a read-only diagnostic
 // (`images`); the removal is a CHANGE (backend: machine_diagnostics.CHANGES, machines_api `maintain/`; agent:
 // ml/machine_agent/maintain.py) that removes only what is still unused when it runs, never another image or container.
+// ADM-1526 (agent 1.12.0, ml/machine_agent/disk.py): the whole disk is listed (`disk`): the model files kept there, named
+// by the model they are of and marked Ready when a ready-to-use model hosted there uses them, SAM 3's weights, the images,
+// leftover containers and job folders. Each unused one has its own Remove (`remove_files` for files and folders,
+// `remove_unused` for an image), confirmed in the dialog first. Nothing of these is removed without the Admin's choice.
 import { computed, onUnmounted, ref } from 'vue';
 import { ChevronDown, HardDrive, RefreshCw, Trash2 } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
@@ -10,10 +14,13 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import {
   machinesApi, runDiagnostic, diagnosticWords, cleanupWhy, cleanupPlan, bytesWords, imageName, removalLine,
-  containerWhat, MAINTAIN_POLL_MS, MAINTAIN_TRIES, machineLabel,
+  containerWhat, MAINTAIN_POLL_MS, MAINTAIN_TRIES, machineLabel, diskToolsWhy, modelTitle, lastUsedWords, diskUseLine,
 } from '../api/machines.js';
 
 const props = defineProps({ machine: { type: Object, required: true } });
+const emit = defineEmits(['changed']);
+// Agent 1.12.0 lists the whole disk; an older one its images only.
+const whole = computed(() => !diskToolsWhy(props.machine));
 const open = ref(false);
 const why = computed(() => cleanupWhy(props.machine));
 const regionId = computed(() => `cleanup-${props.machine.id}`);
@@ -24,16 +31,23 @@ onUnmounted(() => { gone = true; });
 const list = ref({ busy: false, error: '', words: '', answer: null });
 const plan = computed(() => cleanupPlan(list.value.answer));
 const images = computed(() => list.value.answer?.images || []);
+const models = computed(() => list.value.answer?.models || []);
+const folders = computed(() => list.value.answer?.folders || []);
+const diskNow = computed(() => diskUseLine(list.value.answer?.disk));
 const total = computed(() => images.value.reduce((sum, image) => sum + (Number(image.size) || 0), 0));
 
 async function look() {
   if (list.value.busy || why.value) return;
   list.value = { ...list.value, busy: true, error: '', words: '' };
   try {
-    const request = await runDiagnostic(machinesApi, props.machine.id, 'images', {}, { isGone: () => gone });
+    const request = await runDiagnostic(machinesApi, props.machine.id, whole.value ? 'disk' : 'images', {}, { isGone: () => gone });
     if (gone) return;
     list.value = { busy: false, error: '', words: diagnosticWords(request), answer: request?.state === 'answered' ? request.answer : list.value.answer };
-    if (request?.state === 'answered') said.value = `${images.value.length} AADML image${images.value.length === 1 ? '' : 's'} on ${machineLabel(props.machine)}, ${plan.value.images.length} unused.`;
+    if (request?.state === 'answered') {
+      said.value = whole.value
+        ? `${models.value.length} model file${models.value.length === 1 ? '' : 's'} and ${images.value.length} AADML image${images.value.length === 1 ? '' : 's'} on ${machineLabel(props.machine)}.`
+        : `${images.value.length} AADML image${images.value.length === 1 ? '' : 's'} on ${machineLabel(props.machine)}, ${plan.value.images.length} unused.`;
+    }
   } catch (e) {
     if (!gone) list.value = { ...list.value, busy: false, error: e.message };
   }
@@ -44,11 +58,32 @@ function toggle() {
 }
 
 // ── the removal: confirmed in the dialog, then asked of the machine ─────────────────────────────────────────────
-const confirming = ref(null);                    // the plan the dialog shows (fixed while it is open)
+// What the dialog shows (fixed while it is open): the change and its arguments, a line for each thing that goes, the
+// space at most freed, and whether a Ready model is among them (it is downloaded again when it next runs).
+const confirming = ref(null);
 const removal = ref({ busy: false, error: '', words: '', answer: null });
 function ask() {
   if (plan.value.empty || removal.value.busy) return;
-  confirming.value = { ...plan.value };
+  const chosen = plan.value;
+  confirming.value = {
+    title: `Remove unused images from ${machineLabel(props.machine)}?`, action: 'remove_unused',
+    args: { images: chosen.images.map(image => image.id), containers: chosen.containers.map(container => container.id) },
+    lines: [...chosen.images.map(image => `${imageName(image)}, ${bytesWords(image.size)}`),
+      ...chosen.containers.map(c => `Leftover container ${c.name || c.id.slice(0, 12)}`)],
+    bytes: chosen.bytes, ready: false,
+  };
+  removal.value = { busy: false, error: '', words: '', answer: null };
+}
+// One item's own Remove: an image (remove_unused), a kept model file, SAM 3's weights or a job folder (remove_files).
+function askOne(kind, row) {
+  if (removal.value.busy || row.in_use) return;
+  const name = kind === 'image' ? imageName(row) : kind === 'folder' ? `Job folder ${row.id}` : modelTitle(row);
+  const args = kind === 'image' ? { images: [row.id], containers: [] }
+    : { models: kind === 'model' ? [row.id] : [], sam3: kind === 'sam3' ? [row.id] : [], folders: kind === 'folder' ? [row.id] : [] };
+  confirming.value = {
+    title: `Remove ${name} from ${machineLabel(props.machine)}?`, action: kind === 'image' ? 'remove_unused' : 'remove_files', args,
+    lines: [`${name}${row.file ? ` (${row.file})` : ''}, ${bytesWords(row.size)}`], bytes: Number(row.size) || 0, ready: !!row.ready,
+  };
   removal.value = { busy: false, error: '', words: '', answer: null };
 }
 async function confirm() {
@@ -56,13 +91,13 @@ async function confirm() {
   if (!chosen || removal.value.busy) return;
   removal.value = { busy: true, error: '', words: '', answer: null };
   try {
-    const request = await runDiagnostic(machinesApi, props.machine.id, 'remove_unused',
-      { images: chosen.images.map(image => image.id), containers: chosen.containers.map(container => container.id) },
+    const request = await runDiagnostic(machinesApi, props.machine.id, chosen.action, chosen.args,
       { change: true, isGone: () => gone, tries: MAINTAIN_TRIES, pollMs: MAINTAIN_POLL_MS });
     if (gone) return;
     confirming.value = null;
     removal.value = { busy: false, error: '', words: diagnosticWords(request), answer: request?.state === 'answered' ? request.answer : null };
     if (removal.value.answer) said.value = removalLine(removal.value.answer);
+    emit('changed');
     look();
   } catch (e) {
     if (!gone) removal.value = { busy: false, error: e.message, words: '', answer: null };
@@ -82,7 +117,7 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
       <p v-if="why" class="clean-note">{{ why }}</p>
       <template v-else>
         <div class="clean-bar">
-          <p class="clean-intro">AADML's own images on this machine. Removing the unused ones frees disk; nothing else on the machine is touched.</p>
+          <p class="clean-intro">{{ whole ? 'Everything AADML keeps on this machine. Unused old image versions, leftover containers and finished job folders are cleared by themselves; a model is removed only when you choose it here. Nothing else on the machine is touched.' : "AADML's own images on this machine. Removing the unused ones frees disk; nothing else on the machine is touched." }}</p>
           <UiButton :aria-label="`List the AADML images of ${machineLabel(machine)} again`" :disabled="list.busy" @click="look">
             <RefreshCw :size="14" aria-hidden="true" :class="{ spin: list.busy }"/> {{ list.busy ? 'Asking the machine…' : 'Refresh' }}
           </UiButton>
@@ -92,6 +127,25 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
         <p v-if="list.busy && !list.answer" class="clean-empty">Asking the machine for its images…</p>
 
         <template v-if="list.answer">
+          <p v-if="diskNow" class="clean-summary"><HardDrive :size="15" aria-hidden="true"/><span>Disk: {{ diskNow }}</span></p>
+          <template v-if="whole">
+            <h4 class="clean-head">Models kept on the machine</h4>
+            <p v-if="!models.length" class="clean-empty">No model file is kept on the machine.</p>
+            <ul v-else class="clean-list" :aria-label="`Models kept on ${machineLabel(machine)}`">
+              <li v-for="m in models" :key="`${m.kind}-${m.id}`" class="clean-row">
+                <span class="clean-row-main">
+                  <strong>{{ modelTitle(m) }}</strong>
+                  <span>{{ m.file ? `${m.file} · ` : '' }}{{ bytesWords(m.size) }}<template v-if="lastUsedWords(m.last_used)"> · {{ lastUsedWords(m.last_used) }}</template></span>
+                </span>
+                <span class="clean-row-side">
+                  <UiBadge v-if="m.ready" tone="purple">Ready model</UiBadge>
+                  <UiBadge v-if="m.in_use" tone="green">In use</UiBadge>
+                  <UiButton v-else :aria-label="`Remove ${modelTitle(m)} from ${machineLabel(machine)}`" :disabled="removal.busy" @click="askOne(m.kind, m)"><Trash2 :size="14" aria-hidden="true"/> Remove</UiButton>
+                </span>
+              </li>
+            </ul>
+            <h4 class="clean-head">Images</h4>
+          </template>
           <p class="clean-summary">
             <HardDrive :size="15" aria-hidden="true"/>
             <span>{{ images.length }} AADML image{{ images.length === 1 ? '' : 's' }}, {{ bytesWords(total) }}. <strong>{{ plan.images.length }} unused</strong>{{ plan.images.length ? ` (up to ${bytesWords(plan.bytes)})` : '' }}{{ plan.containers.length ? `, ${plan.containers.length} leftover container${plan.containers.length === 1 ? '' : 's'}` : '' }}.</span>
@@ -104,7 +158,10 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
                 <span>{{ bytesWords(image.size) }}<template v-if="createdWords(image.created)"> · made {{ createdWords(image.created) }}</template></span>
                 <span v-if="image.in_use && image.why?.length" class="clean-why">{{ image.why.join('; ') }}</span>
               </span>
-              <UiBadge :tone="image.in_use ? 'green' : 'neutral'">{{ image.in_use ? 'In use' : 'Unused' }}</UiBadge>
+              <span class="clean-row-side">
+                <UiBadge :tone="image.in_use ? 'green' : 'neutral'">{{ image.in_use ? 'In use' : 'Unused' }}</UiBadge>
+                <UiButton v-if="!image.in_use" :aria-label="`Remove ${imageName(image)} from ${machineLabel(machine)}`" :disabled="removal.busy" @click="askOne('image', image)"><Trash2 :size="14" aria-hidden="true"/> Remove</UiButton>
+              </span>
             </li>
           </ul>
           <template v-if="plan.containers.length">
@@ -113,6 +170,15 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
               <li v-for="c in plan.containers" :key="c.id" class="clean-row">
                 <span class="clean-row-main"><strong>{{ c.name || c.id.slice(0, 12) }}</strong><span>{{ containerWhat({ labels: { 'aadml.kind': c.kind, 'aadml.job': c.job } }) }} · {{ c.status || c.state }}</span></span>
                 <UiBadge tone="neutral">Leftover</UiBadge>
+              </li>
+            </ul>
+          </template>
+          <template v-if="whole && folders.length">
+            <h4 class="clean-head">Folders of finished jobs</h4>
+            <ul class="clean-list" :aria-label="`Folders of finished jobs on ${machineLabel(machine)}`">
+              <li v-for="f in folders" :key="f.id" class="clean-row">
+                <span class="clean-row-main"><strong>{{ f.id }}</strong><span>{{ bytesWords(f.size) }}<template v-if="lastUsedWords(f.last_used)"> · {{ lastUsedWords(f.last_used) }}</template></span></span>
+                <UiButton :aria-label="`Remove the folder ${f.id} from ${machineLabel(machine)}`" :disabled="removal.busy" @click="askOne('folder', f)"><Trash2 :size="14" aria-hidden="true"/> Remove</UiButton>
               </li>
             </ul>
           </template>
@@ -132,13 +198,16 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
             <ul v-if="removal.answer.removed?.images?.length" class="clean-plain" aria-label="Removed images">
               <li v-for="image in removal.answer.removed.images" :key="image.id">Removed {{ imageName(image) }} ({{ bytesWords(image.size) }})</li>
             </ul>
+            <ul v-if="(removal.answer.removed?.models?.length || 0) + (removal.answer.removed?.sam3?.length || 0) + (removal.answer.removed?.folders?.length || 0)" class="clean-plain" aria-label="Removed files">
+              <li v-for="r in [...(removal.answer.removed.models || []), ...(removal.answer.removed.sam3 || []), ...(removal.answer.removed.folders || [])]" :key="r.id">Removed {{ String(r.id).slice(0, 24) }} ({{ bytesWords(r.size) }})</li>
+            </ul>
             <ul v-if="removal.answer.failed?.length" class="clean-plain" aria-label="Not removed">
               <li v-for="f in removal.answer.failed" :key="f.id" class="clean-failed">Not removed: {{ f.name || imageName(f) }}: {{ f.error }}</li>
             </ul>
             <details v-if="removal.answer.kept?.length" class="clean-kept">
               <summary>Kept ({{ removal.answer.kept.length }}) and why</summary>
               <ul class="clean-plain">
-                <li v-for="k in removal.answer.kept" :key="k.id">{{ k.names?.length ? imageName(k) : k.id.replace(/^sha256:/, '').slice(0, 12) }}: {{ k.why }}</li>
+                <li v-for="k in removal.answer.kept" :key="k.id">{{ k.names?.length ? imageName(k) : String(k.id).replace(/^sha256:/, '').slice(0, 12) }}: {{ k.why }}</li>
               </ul>
             </details>
           </template>
@@ -146,21 +215,21 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
       </template>
     </div>
 
-    <UiDialog :open="!!confirming" :title="confirming ? `Remove unused images from ${machineLabel(machine)}?` : ''" @close="cancel">
+    <UiDialog :open="!!confirming" :title="confirming ? confirming.title : ''" @close="cancel">
       <template v-if="confirming">
         <p class="dialog-description">
-          These go from the machine, up to {{ bytesWords(confirming.bytes) }} freed. Anything in use when the machine runs this is kept,
-          and nothing that is not AADML's is touched. An image AADML needs again later is downloaded again.
+          {{ confirming.lines.length === 1 ? 'This goes' : 'These go' }} from the machine, up to {{ bytesWords(confirming.bytes) }} freed. Anything in use when the machine runs this is kept,
+          and nothing that is not AADML's is touched. {{ confirming.action === 'remove_unused' ? 'An image AADML needs again later is downloaded again.' : 'A model AADML needs again later is downloaded again.' }}
         </p>
+        <p v-if="confirming.ready" class="clean-ready" role="note">This is a Ready model hosted on this machine. Its next start downloads it again, which can take a while.</p>
         <ul class="clean-plain clean-dialog-list" aria-label="What will be removed">
-          <li v-for="image in confirming.images" :key="image.id">{{ imageName(image) }}, {{ bytesWords(image.size) }}</li>
-          <li v-for="c in confirming.containers" :key="c.id">Leftover container {{ c.name || c.id.slice(0, 12) }}</li>
+          <li v-for="(line, i) in confirming.lines" :key="i">{{ line }}</li>
         </ul>
         <p v-if="removal.busy" class="clean-note" role="status">Removing… this can take a few minutes for large images.</p>
         <p v-if="removal.error" class="field-error" role="alert">{{ removal.error }}</p>
         <div class="dialog-actions">
           <UiButton :disabled="removal.busy" @click="cancel">Cancel</UiButton>
-          <UiButton variant="primary" :disabled="removal.busy" @click="confirm">{{ removal.busy ? 'Removing…' : `Remove ${confirming.images.length + confirming.containers.length}` }}</UiButton>
+          <UiButton variant="primary" :disabled="removal.busy" @click="confirm">{{ removal.busy ? 'Removing…' : `Remove ${confirming.lines.length}` }}</UiButton>
         </div>
       </template>
     </UiDialog>
@@ -187,6 +256,8 @@ const createdWords = value => (value ? new Date(value).toLocaleDateString() : ''
 .clean-row-main strong{font-size:12.5px;color:#1d2a42;overflow-wrap:anywhere}
 .clean-row-main span{font-size:12px;color:#7b889e;overflow-wrap:anywhere}
 .clean-row-main .clean-why{color:#52627b}
+.clean-row-side{display:flex;align-items:center;gap:8px;flex:none}
+.clean-ready{font-size:12.5px;color:#7c2d12;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:8px 10px;margin:0}
 .clean-actions{display:flex;justify-content:flex-end}
 .clean-result{border-top:1px solid #e9ecf2;padding-top:10px;display:grid;gap:6px}
 .clean-result h4{margin:0;font-size:13px;color:#0f172a}

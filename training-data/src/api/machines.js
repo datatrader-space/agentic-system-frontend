@@ -30,6 +30,9 @@ export const machinesApi = {
   // containers the person confirmed from the `images` diagnostic's list. POST -> 202 {request_id, request}; read back
   // with `diagnosis`.
   maintain: (id, action, args = {}) => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/maintain/`, { method: 'POST', body: { action, arguments: args } }),
+  // A machine paused for its disk takes work again (an Admin; ADM-1526): only once its disk is below the resume line.
+  // -> {machine}; 409 with the reason otherwise.
+  resume: id => apiFetch(`${APP}/workspace/machines/${encodeURIComponent(id)}/resume/`, { method: 'POST', body: {} }),
 };
 
 // ── a machine's name (owner, 2026-11-30) ─────────────────────────────────────────────────────────────────────────
@@ -412,14 +415,77 @@ export function cleanupPlan(answer) {
   const bytes = images.reduce((sum, image) => sum + (Number(image.size) || 0), 0);
   return { images, containers, bytes, empty: !images.length && !containers.length };
 }
-// What the machine did, in one line.
+// What the machine did, in one line (an image removal, or a removal of kept model files and folders: ADM-1526).
 export function removalLine(answer) {
-  const images = answer?.removed?.images?.length || 0;
-  const containers = answer?.removed?.containers?.length || 0;
+  const count = key => answer?.removed?.[key]?.length || 0;
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const images = count('images');
+  const containers = count('containers');
+  const models = count('models') + count('sam3');
+  const folders = count('folders');
   const freed = bytesWords(answer?.bytes_freed);
-  const parts = [`${images} image${images === 1 ? '' : 's'}`];
-  if (containers) parts.push(`${containers} leftover container${containers === 1 ? '' : 's'}`);
+  const parts = [];
+  if (images || !(models || folders || containers)) parts.push(plural(images, 'image'));
+  if (models) parts.push(plural(models, 'model file'));
+  if (folders) parts.push(plural(folders, 'job folder'));
+  if (containers) parts.push(plural(containers, 'leftover container'));
   const failed = answer?.failed?.length || 0;
   const said = `Removed ${parts.join(' and ')}, ${answer?.bytes_measured === false ? 'about ' : ''}${freed} freed.`;
   return failed ? `${said} ${failed} could not be removed; the reason is shown for each.` : said;
+}
+
+// ── the disk (backend: machines.disk_row, machine_diagnostics `disk` / `remove_files`; agent 1.12.0: disk.py) ──────────
+// ADM-1526 (the owner, 2026-12-10): a machine whose disk is 95% full is PAUSED (no new work; what runs goes on) until an
+// Admin frees disk and presses Resume below 90%. Pure waste is cleared by the agent itself; a model file is never removed
+// unless an Admin chooses it here. The backend decides the pause and the resume; these helpers only put it in words.
+export const DISK_AGENT = '1.12.0';
+const percentWords = value => `${Math.round(Number(value))}%`;
+// The disk line under a machine's name: null when there is nothing to say.
+export function diskBanner(machine) {
+  const disk = machine?.disk;
+  if (!disk) return null;
+  const free = gb(disk.free_gb);
+  const size = free && gb(disk.total_gb) ? ` (${free} free of ${gb(disk.total_gb)})` : free ? ` (${free} free)` : '';
+  if (disk.paused) {
+    const now = Number.isFinite(Number(disk.used_percent)) && disk.used_percent !== null ? `${percentWords(disk.used_percent)} full` : 'nearly full';
+    const next = disk.may_resume
+      ? 'Its disk is below the line now: press Resume to give it work again.'
+      : `Free disk under Disk space until it is below ${percentWords(disk.resume_below)}, then resume it.`;
+    return { tone: 'paused', title: `Paused: its disk is ${now}${size}`, text: `It takes no new work; what it runs now goes on. ${next}` };
+  }
+  if (disk.warn) {
+    return { tone: 'warn', title: `Its disk is ${percentWords(disk.used_percent)} full${size}`, text: `At ${percentWords(disk.pause_percent)} it pauses and takes no new work. Free disk under Disk space.` };
+  }
+  return null;
+}
+// Why the full disk list (models, images, folders) cannot be shown, in words ('' when it can). An older agent still
+// lists its images (cleanupWhy).
+export function diskToolsWhy(machine) {
+  if (!machine) return '';
+  if (machine.disk?.tools ?? agentAtLeast(machine.agent_version, DISK_AGENT)) return '';
+  const needs = machine.disk?.tools_agent || DISK_AGENT;
+  return `Listing the model files on the disk needs agent ${needs}. ${machineLabel(machine)} runs ${machine.agent_version || 'an older agent'}; it updates itself when it is idle.`;
+}
+// A kept model's title: the model it is of, else what it is.
+export function modelTitle(row) {
+  if (row?.name) return String(row.name);
+  if (row?.kind === 'sam3') return 'SAM 3';
+  return `Model file ${String(row?.id || '').slice(0, 12)}`;
+}
+// When it was last used: "today", "yesterday", "3 days ago", or the date.
+export function lastUsedWords(iso, now = Date.now()) {
+  const at = Date.parse(iso || '');
+  if (!Number.isFinite(at)) return '';
+  const days = Math.floor((now - at) / 86400000);
+  if (days <= 0) return 'used today';
+  if (days === 1) return 'used yesterday';
+  if (days < 30) return `used ${days} days ago`;
+  return `used ${new Date(at).toLocaleDateString()}`;
+}
+// The disk now, in one line, from the `disk` answer.
+export function diskUseLine(disk) {
+  const total = Number(disk?.total);
+  const free = Number(disk?.free);
+  if (!Number.isFinite(total) || total <= 0) return '';
+  return `${bytesWords(free)} free of ${bytesWords(total)}${disk?.used_percent !== null && disk?.used_percent !== undefined ? `, ${percentWords(disk.used_percent)} full` : ''}.`;
 }

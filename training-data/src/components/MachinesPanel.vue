@@ -3,7 +3,7 @@
 // The person's whole part is the one command shown here; training and running models on a machine are chosen on the
 // Train tab and the Deployments page's Edge Devices tab. Backend: training_models_data/machines_api.py.
 import { computed, onUnmounted, ref } from 'vue';
-import { Check, Copy, FolderKanban, Pencil, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
+import { Check, Copy, FolderKanban, HardDrive, Pencil, Play, Plus, Server, Trash2, Wrench } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
@@ -12,7 +12,7 @@ import MachineNeeds from './MachineNeeds.vue';
 import MachineAgentLog from './MachineAgentLog.vue';
 import MachineDiagnostics from './MachineDiagnostics.vue';
 import MachineCleanup from './MachineCleanup.vue';
-import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand, machineLabel, machineNameProblem, MACHINE_NAME_MAX, projectChoices, projectsToSave, projectsSaid, projectsChosen, TRASHED_NOTE } from '../api/machines.js';
+import { machinesApi, machineState, capabilityLine, lastSeen, projectsLine, MACHINE_COMMANDS, reachCommand, machineLabel, machineNameProblem, MACHINE_NAME_MAX, projectChoices, projectsToSave, projectsSaid, projectsChosen, TRASHED_NOTE, diskBanner } from '../api/machines.js';
 
 const props = defineProps({ embedded: Boolean });
 const emit = defineEmits(['changed']);
@@ -52,6 +52,19 @@ async function copyCheck(text, what) {
 const hosts = computed(() => data.value?.firewall_hosts || []);
 const reachChecks = computed(() => hosts.value.map(h => ({ host: h.host, command: reachCommand(h.host) })).filter(c => c.command));
 const offlineMinutes = computed(() => data.value?.offline_minutes || 3);
+
+// ── a machine paused for its disk (ADM-1526): an Admin resumes it once the disk is below the line ─────────────────
+const resuming = ref(''); const resumeError = ref({});
+async function resume(m) {
+  if (resuming.value) return;
+  resuming.value = m.id; resumeError.value = { ...resumeError.value, [m.id]: '' };
+  try {
+    await machinesApi.resume(m.id);
+    announce(`${machineLabel(m)} takes work again.`);
+    await load();
+  } catch (e) { resumeError.value = { ...resumeError.value, [m.id]: e.message }; }
+  finally { resuming.value = ''; }
+}
 
 // ── removing one ─────────────────────────────────────────────────────────────────────────────────────────
 const removing = ref(null); const removeBusy = ref(false); const removeError = ref('');
@@ -155,9 +168,21 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
             <progress v-if="m.prefetch.state === 'downloading' && m.prefetch.percent !== null" max="100" :value="m.prefetch.percent"
                       :aria-label="`AADML update downloaded: ${m.prefetch.percent}%`"></progress>
           </div>
+          <!-- ADM-1526: the disk nearly full warns; full pauses the machine until an Admin resumes it. -->
+          <div v-if="diskBanner(m)" class="machine-disk" :class="`is-${diskBanner(m).tone}`" :role="diskBanner(m).tone === 'paused' ? 'alert' : 'status'">
+            <HardDrive :size="16" aria-hidden="true"/>
+            <div class="machine-disk-text">
+              <p><strong>{{ diskBanner(m).title }}</strong></p>
+              <p>{{ diskBanner(m).text }}</p>
+              <p v-if="resumeError[m.id]" class="field-error" role="alert">{{ resumeError[m.id] }}</p>
+            </div>
+            <UiButton v-if="data.may_manage && m.disk?.paused" :disabled="!m.disk.may_resume || !!resuming" :aria-label="`Resume ${machineLabel(m)}`" @click="resume(m)">
+              <Play :size="14" aria-hidden="true"/> {{ resuming === m.id ? 'Resuming…' : 'Resume' }}
+            </UiButton>
+          </div>
           <MachineAgentLog v-if="data.may_manage" :machine="m" :now="now"/>
           <MachineDiagnostics v-if="data.may_manage" :machine="m"/>
-          <MachineCleanup v-if="data.may_manage" :machine="m"/>
+          <MachineCleanup v-if="data.may_manage" :machine="m" @changed="load"/>
         </div>
         <div v-if="data.may_manage" class="machine-actions">
           <UiButton :aria-label="`Projects ${machineLabel(m)} works for`" @click="startScope(m)"><FolderKanban :size="16" aria-hidden="true"/> Projects</UiButton>
@@ -297,6 +322,11 @@ onUnmounted(() => { gone = true; clearTimeout(pollTimer); clearTimeout(checkTime
 .machine-title strong{font-size:14px;overflow-wrap:anywhere}
 .machine-row p{margin:4px 0 0}
 .machine-meta{font-size:12px}
+.machine-disk{display:flex;align-items:flex-start;gap:10px;margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid #fed7aa;background:#fff7ed;color:#7c2d12}
+.machine-disk.is-paused{border-color:#fecaca;background:#fef2f2;color:#7f1d1d}
+.machine-disk svg{flex:none;margin-top:2px}
+.machine-disk-text{flex:1;min-width:0;display:grid;gap:2px}
+.machine-disk-text p{margin:0;font-size:12.5px;line-height:1.5}
 .machine-prefetch{margin-top:6px}.machine-prefetch p{font-size:12px;color:#52627b;line-height:1.6}.machine-prefetch.is-failed p,.machine-prefetch.is-skipped p{color:#9a5b00}.machine-prefetch progress{width:100%;max-width:320px;height:6px;margin-top:4px;accent-color:#2563eb}
 .machines-help{margin-top:22px;padding:22px 24px}
 .machines-help h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 14px;color:#0f172a}
