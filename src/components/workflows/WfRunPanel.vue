@@ -278,7 +278,7 @@ import { openTestSocket } from './runTestSocket'
 import { withLinkWorkspace } from '@/services/activeWorkspace'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
-  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
+  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, RATE_WINDOW_MS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
@@ -640,7 +640,7 @@ async function onSocket(mine, body) {
   if (body.type === 'frame') {
     addFrame(body)
     // A camera's frames come only here (a webcam's answers are counted where they are sent, sendFrame).
-    if (source.value === 'camera') { const at = Date.now(); answeredAt.value = [...answeredAt.value.filter((t) => at - t <= 10000), at] }
+    if (source.value === 'camera') { const at = Date.now(); answeredAt.value = [...answeredAt.value.filter((t) => at - t <= RATE_WINDOW_MS), at] }
     return
   }
   if (body.type === 'rate') { if (LIVE_RATES.includes(Number(body.fps))) rate.value = Number(body.fps); return }
@@ -764,7 +764,7 @@ async function sendFrame(mine, blob, sendId, sentAt) {
     if (data?.frame) {
       addFrame(data.frame)
       const at = Date.now()
-      answeredAt.value = [...answeredAt.value.filter((t) => at - t <= 10000), at]
+      answeredAt.value = [...answeredAt.value.filter((t) => at - t <= RATE_WINDOW_MS), at]
     }
     if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(data.cost_usd)) }
   } catch (e) {

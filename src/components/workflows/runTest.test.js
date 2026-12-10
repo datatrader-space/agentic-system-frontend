@@ -182,7 +182,9 @@ describe('the real rate of a live test (ADM-1517)', () => {
     expect(answeredRate([9000], 10000)).toBeNull()
     expect(answeredRate([9600, 9800], 10000)).toBeNull()                 // under a second: no rate yet
     expect(answeredRate([6000, 7000, 8000, 9000, 10000], 10000)).toBe(1)
-    expect(answeredRate([1000, 6000, 8000, 10000], 10000)).toBe(0.5)      // older than 5 s left out
+    expect(answeredRate([6000, 8000, 10000], 10000)).toBe(0.5)
+    expect(answeredRate([1000, 20000, 25000], 25000)).toBe(0.2)          // older than 15 s left out
+    expect(answeredRate([10000, 16000], 20000)).toBeCloseTo(0.1)         // a slow model still has a rate
   })
   it('says the rate, and when it is below the chosen one, by how much and why', () => {
     expect(liveRateText(null, 5)).toBe('')

@@ -157,8 +157,11 @@ export function testStateText(test) {
   return test.state || ''
 }
 
-/** The window over which a live test's answered rate is measured. */
-export const RATE_WINDOW_MS = 5000
+/**
+ * The window over which a live test's answered rate is measured: 15 s, so a slow model (OWLv2 at 0.3 a second on a
+ * small GPU, live 2026-12-10) still has the two answers a rate needs.
+ */
+export const RATE_WINDOW_MS = 15000
 
 /**
  * Frames answered a second over the last RATE_WINDOW_MS, from the moments the answers came (epoch ms): null until
