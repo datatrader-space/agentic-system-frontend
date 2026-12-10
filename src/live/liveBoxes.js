@@ -126,6 +126,15 @@ export function colourOf(label) {
   return PALETTE[hash % PALETTE.length];
 }
 
+// An object's colour: a TRACKED object's own, by its track number (each person keeps one colour from frame to frame, and
+// people next to each other differ; with more than ten they repeat, and the "#3" on the label tells them apart), else
+// its class's.
+export function objectColour(object) {
+  const track = object?.track;
+  if (Number.isInteger(track)) return PALETTE[(((track - 1) % PALETTE.length) + PALETTE.length) % PALETTE.length];
+  return colourOf(object?.class ?? object?.label);
+}
+
 // The rectangle the video's picture fills inside its element (object-fit: contain).
 export function pictureRect(elementWidth, elementHeight, videoWidth, videoHeight) {
   if (!elementWidth || !elementHeight || !videoWidth || !videoHeight) return { x: 0, y: 0, w: elementWidth, h: elementHeight };
@@ -171,7 +180,7 @@ export function drawBoxes(context, objects, rect, ratio = 1) {
   context.textBaseline = 'top';
   const at = (x, y) => [(rect.x + x * rect.w) * ratio, (rect.y + y * rect.h) * ratio];
   for (const object of objects || []) {
-    const colour = colourOf(object.class ?? object.label);
+    const colour = objectColour(object);
     // The skeleton first, so the box and its label stay on top.
     const points = pointsOf(object);
     if (points.length) {

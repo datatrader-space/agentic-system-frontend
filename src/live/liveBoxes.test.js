@@ -3,7 +3,7 @@
 // boxes are drawn at the moment the video shows it (the server clock against the video's own delay), moved along their
 // tracks between answers; how far behind the answers are is said; the socket sends its token first and reconnects.
 import { describe, expect, it, vi } from 'vitest';
-import { BoxTimeline, STREAM_SOCKET, boxLabel, colourOf, drawBoxes, openLiveSocket, pictureRect, pointsOf, skeletonOf } from './liveBoxes.js';
+import { BoxTimeline, STREAM_SOCKET, boxLabel, colourOf, drawBoxes, objectColour, openLiveSocket, pictureRect, pointsOf, skeletonOf } from './liveBoxes.js';
 
 const frame = (wall, objects, sent = wall + 0.2) => ({ type: 'frame', wall, sent, objects });
 
@@ -57,6 +57,14 @@ describe('drawing helpers', () => {
   it('gives a label one colour and finds the picture inside a letterboxed video', () => {
     expect(colourOf('person')).toBe(colourOf('person'));
     expect(pictureRect(800, 600, 1600, 900)).toEqual({ x: 0, y: 75, w: 800, h: 450 });
+  });
+
+  it('gives each tracked person their own colour, kept from frame to frame, and an untracked object its class colour', () => {
+    const people = [1, 2, 3, 4, 5, 6].map(track => objectColour({ class: 'person', track }));
+    expect(new Set(people).size).toBe(6);                              // six people side by side: six colours
+    expect(objectColour({ class: 'person', track: 3, box: [0, 0, 1, 1] })).toBe(people[2]);   // the same person later
+    expect(objectColour({ class: 'person', track: 11 })).toBe(people[0]);                     // past ten they repeat
+    expect(objectColour({ class: 'person' })).toBe(colourOf('person'));                       // no tracker: by class
   });
 });
 
