@@ -425,11 +425,16 @@ export function removalLine(answer) {
   const folders = count('folders');
   const freed = bytesWords(answer?.bytes_freed);
   const parts = [];
-  if (images || !(models || folders || containers)) parts.push(plural(images, 'image'));
+  const failed = answer?.failed?.length || 0;
+  // Nothing went (it was already gone, or in use when the machine ran it): said so, never "Removed 0 images".
+  if (!(images || models || folders || containers)) {
+    return failed ? `Nothing was removed; ${failed} could not be removed and the reason is shown for each.`
+      : 'Nothing was removed: it was already gone from the machine, or in use when the machine ran the removal.';
+  }
+  if (images) parts.push(plural(images, 'image'));
   if (models) parts.push(plural(models, 'model file'));
   if (folders) parts.push(plural(folders, 'job folder'));
   if (containers) parts.push(plural(containers, 'leftover container'));
-  const failed = answer?.failed?.length || 0;
   const said = `Removed ${parts.join(' and ')}, ${answer?.bytes_measured === false ? 'about ' : ''}${freed} freed.`;
   return failed ? `${said} ${failed} could not be removed; the reason is shown for each.` : said;
 }
@@ -471,6 +476,27 @@ export function modelTitle(row) {
   if (row?.name) return String(row.name);
   if (row?.kind === 'sam3') return 'SAM 3';
   return `Model file ${String(row?.id || '').slice(0, 12)}`;
+}
+// The kept model files as one row per model (ADM-1526, owner 2026-12-10: an Admin removes a model, not its files one by
+// one): the files sharing the backend's `model` key (machine_diagnostics.name_models) go together, with their total size,
+// the latest use, Ready when any is, In use when any is (then the model is not offered for removal). A file no job named
+// stays a row of its own. Biggest first.
+export function modelGroups(models) {
+  const groups = new Map();
+  for (const row of models || []) {
+    const key = row?.model ? `model:${row.model}` : `file:${row?.kind}:${row?.id}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, title: modelTitle(row), files: [], size: 0, last_used: '', ready: false, in_use: false };
+      groups.set(key, group);
+    }
+    group.files.push(row);
+    group.size += Number(row?.size) || 0;
+    if ((Date.parse(row?.last_used || '') || 0) > (Date.parse(group.last_used || '') || 0)) group.last_used = row.last_used;
+    group.ready = group.ready || !!row?.ready;
+    group.in_use = group.in_use || !!row?.in_use;
+  }
+  return [...groups.values()].sort((a, b) => b.size - a.size);
 }
 // When it was last used: "today", "yesterday", "3 days ago", or the date.
 export function lastUsedWords(iso, now = Date.now()) {

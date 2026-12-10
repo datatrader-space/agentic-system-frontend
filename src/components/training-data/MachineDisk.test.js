@@ -3,6 +3,8 @@
 // one 95% full is PAUSED and an Admin resumes it below 90%; Disk space lists everything AADML keeps on it (models named
 // and marked Ready, images, leftover containers, job folders), and each unused one has its own Remove, confirmed in the
 // app's dialog first (never a native confirm); a model goes through `remove_files`, an image through `remove_unused`.
+// A model is ONE row however many files it has (the backend's `model` key), removed with one Remove; what a removal took
+// leaves the list at once, and no Remove is offered while the list is asked for again.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import MachineCleanup from '../../../training-data/src/components/MachineCleanup.vue';
@@ -14,12 +16,14 @@ const disk = (over = {}) => ({ used_percent: 50, free_gb: 250, total_gb: 500, wa
 const machine = { id: MACHINE, name: '3198bb631340', label: 'TITAN (3198bb)', state: 'online', agent_version: '1.12.0', maintenance: true, maintenance_agent: '1.11.0', disk: disk() };
 const SMOL = '1'.repeat(64);
 const SEG = '2'.repeat(64);
+const SMOL_TOKENIZER = '5'.repeat(64);
 const listing = {
   disk: { total: 500 * GB, used: 480 * GB, free: 20 * GB, used_percent: 96 },
   models: [
-    { kind: 'model', id: SMOL, name: 'SmolVLM-256M base', file: 'base/model.safetensors', size: 1 * GB, last_used: new Date(Date.now() - 3 * 86400000).toISOString(), in_use: false, ready: false },
-    { kind: 'model', id: SEG, name: 'Aadml-Vision-seg-A0', file: 'model.onnx', size: 2 * GB, last_used: new Date().toISOString(), in_use: false, ready: true },
-    { kind: 'sam3', id: 'rev1', name: 'SAM 3', file: 'weights, revision rev1', size: 3 * GB, last_used: '', in_use: true, ready: true },
+    { kind: 'model', id: SMOL, model: 'a1b2c3d4e5f60718', name: 'SmolVLM-256M base', file: 'base/model.safetensors', size: 1 * GB, last_used: new Date(Date.now() - 3 * 86400000).toISOString(), in_use: false, ready: false },
+    { kind: 'model', id: SEG, model: 'ffeeddccbbaa9988', name: 'Aadml-Vision-seg-A0', file: 'model.onnx', size: 2 * GB, last_used: new Date().toISOString(), in_use: false, ready: true },
+    { kind: 'sam3', id: 'rev1', model: 'sam3', name: 'SAM 3', file: 'weights, revision rev1', size: 3 * GB, last_used: '', in_use: true, ready: true },
+    { kind: 'model', id: SMOL_TOKENIZER, model: 'a1b2c3d4e5f60718', name: 'SmolVLM-256M base', file: 'base/tokenizer.json', size: 1 * GB, last_used: new Date(Date.now() - 5 * 86400000).toISOString(), in_use: false, ready: false },
   ],
   images: [
     { id: 'sha256:' + '2'.repeat(64), names: ['ghcr.io/o/aadml-hf-photo@sha256:' + 'b'.repeat(64)], size: 9 * GB, created: '2026-11-20T10:00:00+00:00', in_use: false, why: [], old_version: true },
@@ -40,7 +44,7 @@ beforeEach(() => {
   vi.spyOn(machinesApi, 'diagnose').mockResolvedValue({ request_id: 'r1', request: { id: 'r1', state: 'answered', answer: listing } });
   vi.spyOn(machinesApi, 'maintain').mockResolvedValue({ request_id: 'r2', request: { id: 'r2', state: 'pending', change: true } });
   vi.spyOn(machinesApi, 'diagnosis').mockResolvedValue({ request: { id: 'r2', state: 'answered', change: true, answer: {
-    removed: { models: [{ id: SMOL, size: 1 * GB }], sam3: [], folders: [] }, kept: [], failed: [], bytes_freed: 1 * GB, bytes_measured: true } } });
+    removed: { models: [{ id: SMOL, size: 1 * GB }, { id: SMOL_TOKENIZER, size: 1 * GB }], sam3: [], folders: [] }, kept: [], failed: [], bytes_freed: 2 * GB, bytes_measured: true } } });
 });
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -50,13 +54,14 @@ test('a 1.12.0 agent lists the whole disk: models named and marked Ready, images
   expect(machinesApi.diagnose).toHaveBeenCalledWith(MACHINE, 'disk', {});
   const text = w.text();
   expect(text).toContain('Disk: 20 GB free of 500 GB, 96% full.');
-  expect(text).toContain('SmolVLM-256M base');
-  expect(text).toContain('base/model.safetensors · 1 GB · used 3 days ago');
-  expect(text).toContain('Aadml-Vision-seg-A0');
+  // One row per model: SmolVLM's two files are one row, its newest use shown; a one-file model shows its file.
+  expect(w.findAll('.clean-list')[0].findAll('li').map(li => li.find('strong').text())).toEqual(['SAM 3', 'SmolVLM-256M base', 'Aadml-Vision-seg-A0']);
+  expect(text).toContain('2 files · 2 GB · used 3 days ago');
+  expect(text).toContain('model.onnx · 2 GB · used today');
   expect(text).toContain('Folders of finished jobs');
   expect(text).toContain('job-abc');
   expect(text).toContain('a model is removed only when you choose it here');
-  expect(w.findAll('.badge').map(b => b.text())).toEqual(['Ready model', 'Ready model', 'In use', 'Unused', 'In use']);
+  expect(w.findAll('.badge').map(b => b.text())).toEqual(['Ready model', 'In use', 'Ready model', 'Unused', 'In use']);
   // Each unused one has its own Remove; one in use has none.
   expect(button(w, 'Remove SmolVLM-256M base from TITAN (3198bb)')).toBeTruthy();
   expect(button(w, 'Remove SAM 3 from TITAN (3198bb)')).toBeFalsy();
@@ -65,7 +70,7 @@ test('a 1.12.0 agent lists the whole disk: models named and marked Ready, images
   expect(button(w, 'Remove the folder job-abc from TITAN (3198bb)')).toBeTruthy();
 });
 
-test('removing one model asks in the app dialog first, then removes it through remove_files', async () => {
+test('one Remove takes every file of a model, asked in the app dialog first, through remove_files', async () => {
   vi.useFakeTimers();
   const changed = vi.fn();
   const w = mount(MachineCleanup, { props: { machine, onChanged: changed }, attachTo: document.body }); wrappers.push(w);
@@ -75,16 +80,37 @@ test('removing one model asks in the app dialog first, then removes it through r
   const dialog = w.get('dialog');
   expect(dialog.text()).toContain('Remove SmolVLM-256M base from TITAN (3198bb)?');
   expect(dialog.text()).toContain('SmolVLM-256M base (base/model.safetensors), 1 GB');
+  expect(dialog.text()).toContain('SmolVLM-256M base (base/tokenizer.json), 1 GB');
+  expect(dialog.text()).toContain('up to 2 GB freed');
   expect(dialog.text()).toContain('A model AADML needs again later is downloaded again.');
   expect(dialog.text()).not.toContain('Ready model hosted');
   expect(machinesApi.maintain).not.toHaveBeenCalled();
-  await dialog.findAll('button').find(b => b.text() === 'Remove 1').trigger('click');
+  // The list is asked for again after the removal; it has not answered yet.
+  machinesApi.diagnose.mockReturnValue(new Promise(() => {}));
+  await dialog.findAll('button').find(b => b.text() === 'Remove 2').trigger('click');
   await vi.advanceTimersByTimeAsync(2000);
   await flushPromises();
-  expect(machinesApi.maintain).toHaveBeenCalledWith(MACHINE, 'remove_files', { models: [SMOL], sam3: [], folders: [] });
-  expect(w.text()).toContain('Removed 1 model file, 1 GB freed.');
+  expect(machinesApi.maintain).toHaveBeenCalledWith(MACHINE, 'remove_files', { models: [SMOL, SMOL_TOKENIZER], sam3: [], folders: [] });
+  expect(w.text()).toContain('Removed 2 model files, 2 GB freed.');
+  // Named by the model, not by a hash.
+  expect(w.text()).toContain('Removed SmolVLM-256M base (base/tokenizer.json) (1 GB)');
+  // What went left the list at once, and no Remove is offered until the list answers again.
+  expect(button(w, 'Remove SmolVLM-256M base from TITAN (3198bb)')).toBeFalsy();
+  expect(button(w, 'Remove Aadml-Vision-seg-A0 from TITAN (3198bb)').attributes('disabled')).toBeDefined();
+  expect(button(w, 'Remove the folder job-abc from TITAN (3198bb)').attributes('disabled')).toBeDefined();
   expect(changed).toHaveBeenCalled();
   expect(window.confirm).not.toHaveBeenCalled();
+});
+
+test('a file no job named is a row of its own, and a removal that took nothing says so', async () => {
+  const unnamed = { kind: 'model', id: 'abcdef1234567890'.padEnd(64, '0'), model: '', name: '', file: '', size: GB, last_used: '', in_use: false, ready: false };
+  machinesApi.diagnose.mockResolvedValue({ request_id: 'r1', request: { id: 'r1', state: 'answered', answer: { ...listing, models: [unnamed, { ...unnamed, id: '9'.repeat(64) }] } } });
+  const w = render({ machine });
+  await open(w);
+  expect(w.findAll('.clean-list')[0].findAll('li')).toHaveLength(2);
+  expect(w.text()).toContain('Model file abcdef123456');
+  expect(removalLine({ removed: { models: [], sam3: [], folders: [] }, failed: [], bytes_freed: 0 })).toBe('Nothing was removed: it was already gone from the machine, or in use when the machine ran the removal.');
+  expect(removalLine({ removed: { images: [], containers: [] }, failed: [{ id: 'x' }], bytes_freed: 0 })).toBe('Nothing was removed; 1 could not be removed and the reason is shown for each.');
 });
 
 test('a Ready model warns that its next start downloads it again; Cancel removes nothing', async () => {
