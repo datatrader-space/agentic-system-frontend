@@ -169,6 +169,13 @@
                 class="form-input mb-2"
                 placeholder="Scopes (space-separated)"
               />
+              <input
+                v-model="formData.auth_config.user_scopes"
+                type="text" autocomplete="off" spellcheck="false"
+                class="form-input mb-2"
+                aria-label="User token scopes"
+                placeholder="User token scopes (Slack user_scope, optional) — acts as the person"
+              />
 
               <!-- Advanced Options (collapsible) -->
               <div class="oauth-advanced">

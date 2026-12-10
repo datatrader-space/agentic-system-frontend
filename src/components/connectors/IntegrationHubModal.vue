@@ -123,7 +123,20 @@
                       <span v-for="cap in (current?.capabilities || [])" :key="cap" class="text-[10px] font-semibold text-emerald-800 bg-white border border-emerald-200 rounded px-1.5 py-0.5">{{ cap }}</span>
                     </dd>
                   </div>
+                  <div v-if="current?.user_token_wanted && current?.has_user_token" class="col-span-2">
+                    <dt class="text-emerald-700/70">Acting as you</dt>
+                    <dd class="font-semibold text-emerald-900">{{ current.user_scopes_granted?.length ? current.user_scopes_granted.join(', ') : 'Yes' }}</dd>
+                  </div>
                 </dl>
+                <!-- The service asks for the person's own token (Slack user_scope) and this sign-in has none (ADM-1532). -->
+                <div v-if="current?.reconnect_for_user_token" role="status" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900">
+                  <p class="font-semibold">Reconnect to enable acting as you</p>
+                  <p class="mt-0.5">This sign-in can only act as the {{ detailItem.name }} app. Sign in again so actions like posting or searching as you can run.</p>
+                  <button @click="connectWithOAuth" :disabled="busy"
+                          class="mt-2 px-3 py-1.5 rounded-lg text-[12px] font-semibold text-white bg-slate-900 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer">
+                    <Icon icon="lucide:log-in" class="w-3.5 h-3.5" aria-hidden="true" /> {{ busy ? 'Opening…' : 'Sign in again' }}
+                  </button>
+                </div>
               </div>
 
               <!-- Not connected: method-specific -->

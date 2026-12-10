@@ -110,4 +110,18 @@ describe('OAuth providers admin page', () => {
     await flushPromises()
     expect(api.configureProvider).toHaveBeenCalledWith('slack', { client_id: 'cid-1', client_secret: 'secret-1' })
   })
+
+  it('saves the user token scopes as a list (ADM-1532, Slack user_scope)', async () => {
+    api.getConnectionProviders.mockResolvedValue({ data: [GOOGLE, { ...SLACK, default_scopes: ['chat:write'], user_scopes: ['search:read'] }] })
+    const w = await render()
+    await w.get('[aria-label="Edit Slack"]').trigger('click')
+    const field = w.get('#op-user-scopes')
+    expect(field.element.value).toBe('search:read')
+    await field.setValue('chat:write, search:read\nreactions:write')
+    await w.get('form[aria-labelledby="op-edit-title"]').trigger('submit')
+    await flushPromises()
+    const [slug, body] = api.updateProvider.mock.calls[0]
+    expect(slug).toBe('slack')
+    expect(body.user_scopes).toEqual(['chat:write', 'search:read', 'reactions:write'])
+  })
 })

@@ -370,6 +370,14 @@
                 Include a refresh scope (Atlassian: <code>offline_access</code>) or the connection
                 expires with the first access token.
               </p>
+              <label for="reg-user-scopes" class="block mt-3 mb-1.5 text-[12px] font-bold text-slate-700">User token scopes <span class="font-medium text-slate-500">(optional)</span></label>
+              <input id="reg-user-scopes" v-model="formData.auth_config.user_scopes" type="text" autocomplete="off" spellcheck="false"
+                placeholder="chat:write search:read"
+                class="w-full h-10 px-3 bg-white border border-slate-200 rounded-[8px] font-mono text-[13px] focus:outline-none focus:border-violet-400 transition-all" />
+              <p class="mt-1 text-[11px] font-medium text-slate-500">
+                Only for a provider that splits them (Slack): sent as <code>user_scope</code>, so the sign-in also returns a
+                token that acts as the person. Actions use it only when set to "user". Leave empty otherwise.
+              </p>
             </div>
             <div class="bg-indigo-50 border border-indigo-200 rounded-[10px] px-4 py-3 text-[12px] text-indigo-800">
               Register this redirect URI with your OAuth provider:
@@ -657,7 +665,7 @@ export default {
         key_name: '', key_value: '', placement: 'header', prefix: '',
         token: '',
         username: '', password: '',
-        authorization_url: '', token_url: '', client_id: '', client_secret: '', scopes: ''
+        authorization_url: '', token_url: '', client_id: '', client_secret: '', scopes: '', user_scopes: ''
       },
       // A service is USER-SCOPED by default; `is_builtin` is the only wider scope and is honoured
       // server-side ONLY for a platform admin, so a stale client cannot publish to everyone.
@@ -672,7 +680,7 @@ export default {
       api_key: ['key_name', 'key_value', 'placement', 'prefix'],
       bearer: ['token'],
       basic: ['username', 'password'],
-      oauth2: ['authorization_url', 'token_url', 'client_id', 'client_secret', 'scopes']
+      oauth2: ['authorization_url', 'token_url', 'client_id', 'client_secret', 'scopes', 'user_scopes']
     }
     const REQUIRED_AUTH_FIELDS = {
       none: [], api_key: ['key_name', 'key_value'], bearer: ['token'],
@@ -721,6 +729,8 @@ export default {
 
     const missingAuthFields = computed(() =>
       (REQUIRED_AUTH_FIELDS[formData.value.auth_type] || [])
+        // A sign-in asking only for user scopes (Slack user_scope) names its scopes there (ADM-1532).
+        .filter(f => !(f === 'scopes' && String(formData.value.auth_config.user_scopes || '').trim()))
         .filter(f => !formData.value.auth_config[f]))
 
     const authComplete = computed(() => missingAuthFields.value.length === 0)

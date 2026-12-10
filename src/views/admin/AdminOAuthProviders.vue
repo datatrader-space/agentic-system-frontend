@@ -70,6 +70,9 @@
             </div>
             <button type="button" class="link" @click="scopes.push({ scope: '', label: '', risk: 'low', default: false })"><Icon icon="lucide:plus" /> Add scope</button>
           </fieldset>
+          <label for="op-user-scopes">User token scopes
+            <small>Only for a provider that splits them (Slack). Sent as user_scope, so sign-in also gives a token that acts as the person. Separate with spaces or commas; leave empty otherwise.</small>
+            <textarea id="op-user-scopes" v-model="userScopes" rows="2" spellcheck="false" autocomplete="off" placeholder="chat:write search:read"></textarea></label>
           <label for="op-extra">Extra authorization parameters (JSON)<textarea id="op-extra" v-model="extraJson" rows="3" spellcheck="false" placeholder='{"prompt": "consent"}'></textarea></label>
           <p v-if="editError" class="form-err" role="alert">{{ editError }}</p>
         </div>
@@ -131,7 +134,10 @@ const editing = ref(null)
 const form = ref({})
 const scopes = ref([])
 const extraJson = ref('')
+const userScopes = ref('')
 const editError = ref('')
+// Scopes typed as one line: spaces, commas or new lines between them.
+const scopeList = (text) => String(text || '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
 
 const clientFor = ref(null)
 const client = ref({ client_id: '', client_secret: '' })
@@ -164,6 +170,7 @@ function openEdit(p) {
   })
   for (const d of defaults) if (!scopes.value.some((s) => s.scope === d)) scopes.value.push({ scope: d, label: '', risk: 'low', default: true })
   extraJson.value = p.extra_auth_params && Object.keys(p.extra_auth_params).length ? JSON.stringify(p.extra_auth_params, null, 2) : ''
+  userScopes.value = (p.user_scopes || []).join(' ')
   editing.value = p
 }
 
@@ -177,6 +184,7 @@ async function saveEdit() {
   const list = scopes.value.filter((s) => s.scope.trim()).map((s) => ({ scope: s.scope.trim(), label: s.label.trim(), risk: s.risk }))
   const payload = { ...form.value, available_scopes: list,
     default_scopes: scopes.value.filter((s) => s.default && s.scope.trim()).map((s) => s.scope.trim()),
+    user_scopes: scopeList(userScopes.value),
     extra_auth_params: extra }
   saving.value = true
   try {

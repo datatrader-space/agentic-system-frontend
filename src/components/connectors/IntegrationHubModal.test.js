@@ -31,8 +31,8 @@ beforeEach(() => {
   api.getConnectorCatalog.mockResolvedValue({ data: { items: [ITEM] } })
 })
 
-async function openWith(status) {
-  api.getConnectorServices.mockResolvedValue({ data: { services: [service(status)] } })
+async function openWith(status, extra = {}) {
+  api.getConnectorServices.mockResolvedValue({ data: { services: [{ ...service(status), ...extra }] } })
   wrapper = mount(IntegrationHubModal, { attachTo: document.body,
     global: { stubs: { Icon: blank, SkillsLibraryPanel: blank } } })
   await flushPromises()
@@ -59,5 +59,24 @@ describe('an expired sign-in', () => {
     expect(w.find('[role="alert"]').exists()).toBe(false)
     expect(w.text()).toContain('Connected to Google Search Console')
     expect(w.findAll('button').map(b => b.text().trim())).toContain('Disable')
+  })
+})
+
+// ADM-1532: a service that asks for the person's own token (Slack user_scope) and a sign-in that has none.
+describe('a sign-in that cannot act as the person', () => {
+  it('says "Reconnect to enable acting as you" and offers "Sign in again"', async () => {
+    const w = await openWith('connected', { user_token_wanted: true, has_user_token: false, reconnect_for_user_token: true })
+    const note = w.get('[role="status"]')
+    expect(note.text()).toContain('Reconnect to enable acting as you')
+    expect(note.text()).toContain('Sign in again')
+    expect(w.text()).toContain('Connected to Google Search Console')
+  })
+
+  it('a sign-in with the user token shows the scopes it acts with and no reconnect note', async () => {
+    const w = await openWith('connected', { user_token_wanted: true, has_user_token: true,
+      reconnect_for_user_token: false, user_scopes_granted: ['chat:write', 'search:read'] })
+    expect(w.text()).not.toContain('Reconnect to enable acting as you')
+    expect(w.text()).toContain('Acting as you')
+    expect(w.text()).toContain('chat:write, search:read')
   })
 })
