@@ -187,7 +187,7 @@ describe('the real rate of a live test (ADM-1517)', () => {
   it('says the rate, and when it is below the chosen one, by how much and why', () => {
     expect(liveRateText(null, 5)).toBe('')
     expect(liveRateText(4.8, 5)).toBe('4.8 frames a second answered')
-    expect(liveRateText(1, 2)).toBe('1 of 2 frames a second answered: the model takes about 1.0 s a frame')
-    expect(liveRateText(0.45, 5)).toBe('0.5 of 5 frames a second answered: the model takes about 2.2 s a frame')
+    expect(liveRateText(1, 2)).toBe('1 of 2 frames a second answered: as fast as the model and the connection allow')
+    expect(liveRateText(0.45, 5)).toBe('0.5 of 5 frames a second answered: as fast as the model and the connection allow')
   })
 })

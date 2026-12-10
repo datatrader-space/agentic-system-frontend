@@ -174,13 +174,14 @@ export function answeredRate(times, now = Date.now(), windowMs = RATE_WINDOW_MS)
 
 /**
  * A live test's real rate in words (ADM-1517, live 2026-12-10: 5 a second chosen, 0.45 answered, and nothing said so).
- * At or near the chosen rate: just the rate; below it: how far, and that the model sets the pace.
+ * At or near the chosen rate: just the rate; below it: how far, and that the model and the connection set the pace
+ * (the upload from the person's PC can take longer than the model).
  */
 export function liveRateText(rate, chosen) {
   if (rate == null || !Number.isFinite(rate)) return ''
   const shown = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1).replace(/\.0$/, '')
   if (!chosen || rate >= chosen * 0.9) return `${shown} frame${shown === '1' ? '' : 's'} a second answered`
-  return `${shown} of ${chosen} frames a second answered: the model takes about ${(1 / rate).toFixed(1)} s a frame`
+  return `${shown} of ${chosen} frames a second answered: as fast as the model and the connection allow`
 }
 
 // ── ADM-1517: the Run panel's player, step picker, rate and pause and draw ──

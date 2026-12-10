@@ -720,9 +720,11 @@ async function startWebcam(mine, graph, given) {
 }
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms) })
 let sendCount = 0
-// Two frames on the way at most: the next one uploads while the last is answered (the server runs them in turn and
-// skips one captured before a frame it answered). Live 2026-12-10, one at a time: 5 a second chosen, 0.45 answered.
-const IN_FLIGHT = 2
+// Four frames on the way at most, still sent no faster than the chosen rate: the next ones upload while the last is
+// answered (the server runs them in turn and skips one captured before a frame it answered). Live 2026-12-10: one at a
+// time, 5 a second chosen and 0.45 answered; two on the way, 1.0 answered, as the upload from the person's PC took
+// about 2 s a frame while the server answered in 0.5 s.
+const IN_FLIGHT = 4
 const answeredAt = ref([])          // when each webcam answer came (epoch ms), for the real rate
 async function sendLoop(mine) {
   let onTheWay = 0

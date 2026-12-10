@@ -213,7 +213,7 @@ describe('WfRunPanel', () => {
     w.unmount()
   })
 
-  it('the webcam keeps two frames on the way, ignores a skipped one and says the rate it is answered at', async () => {
+  it('the webcam keeps four frames on the way, ignores a skipped one and says the rate it is answered at', async () => {
     // ADM-1517, live 2026-12-10: one frame at a time, 5 a second chosen and 0.45 answered, and the panel said nothing.
     playerVideo.el = {}
     const track = { stop: vi.fn() }
@@ -231,15 +231,15 @@ describe('WfRunPanel', () => {
     await flushPromises()
     await w.get('form').trigger('submit')
     await flushPromises()
-    await new Promise((r) => { setTimeout(r, 700) })
-    // The second frame went while the first was answered; no third while two are on the way.
-    expect(api.sendWorkflowPreviewFrame).toHaveBeenCalledTimes(2)
+    await new Promise((r) => { setTimeout(r, 1300) })
+    // Frames go on at the chosen rate while the first ones are answered; no fifth while four are on the way.
+    expect(api.sendWorkflowPreviewFrame).toHaveBeenCalledTimes(4)
     expect(w.get('.wrp-state').text()).toBe('Testing your webcam…')
     answers[0]({ data: { test: 'webcam', skipped: 'older', frame: null, cost_usd: 0 } })
     answers[1]({ data: { test: 'webcam', frame: { frame: 0, t: 0, sent_at: Date.now(), objects: [], steps: {} }, cost_usd: 0.001 } })
     await flushPromises()
     await new Promise((r) => { setTimeout(r, 500) })
-    expect(api.sendWorkflowPreviewFrame.mock.calls.length).toBeGreaterThanOrEqual(3)    // room again: the next frames went
+    expect(api.sendWorkflowPreviewFrame.mock.calls.length).toBeGreaterThanOrEqual(5)    // room again: the next frames went
     expect(w.get('[data-test="wrp-cost"]').text()).toContain('$0.001')
     await w.get('[data-test="wrp-stop"]').trigger('click')
     await flushPromises()
