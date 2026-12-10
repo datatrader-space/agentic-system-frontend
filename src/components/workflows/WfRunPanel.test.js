@@ -129,8 +129,12 @@ describe('WfRunPanel', () => {
     await flushPromises()
     expect(w.get('[data-test="wrp-cost"]').text()).toContain('$0.002')
     expect(w.find('[data-test="wrp-stop"]').exists()).toBe(true)
-    sockets[0].handlers.onMessage({ type: 'ended', state: 'done', ended_because: 'ended', cost_usd: 0.003 })
+    // The count follows the frames that arrive, and the end carries the server's count (live 2026-12-10: "Done: 0
+    // frames" after a video whose frames were answered).
+    expect(w.get('.wrp-state').text()).toContain('2 frames so far')
+    sockets[0].handlers.onMessage({ type: 'ended', state: 'done', ended_because: 'ended', cost_usd: 0.003, frames: 16 })
     await flushPromises()
+    expect(w.get('.wrp-state').text()).toContain('Done: 16 frames')
     expect(w.find('[data-test="wrp-stop"]').exists()).toBe(false)
     expect(sockets[0].closed).toBe(true)
     expect(w.get('.stub-player').attributes('data-kind')).toBe('file')        // the video stays to scrub

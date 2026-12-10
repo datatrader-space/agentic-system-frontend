@@ -471,6 +471,14 @@ function addFrame(frame) {
   timeline.value.add(entry)
   revision.value += 1
   if (Number.isFinite(Number(frame.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(frame.cost_usd)) }
+  // A frame means the test runs, and its count follows the frames that reach the page ("Testing: N frames so far"):
+  // live 2026-12-10 it said "Waiting for the test to start…" while the frames played, then "Done: 0 frames".
+  const seen = Number(frame.frame) + 1
+  if (test.value && (test.value.state === 'queued' || seen > Number(test.value.frames || 0))) {
+    test.value = { ...test.value,
+                   state: test.value.state === 'queued' ? 'running' : test.value.state,
+                   frames: Number.isFinite(seen) ? Math.max(seen, Number(test.value.frames || 0)) : test.value.frames }
+  }
   said.value = `Frame ${Number(frame.frame) + 1}: ${frameSummary(frame, titleOf, summaryObjectsOf)}`
 }
 
@@ -621,7 +629,11 @@ async function onSocket(mine, body) {
   if (body.type === 'frame') { addFrame(body); return }
   if (body.type === 'rate') { if (LIVE_RATES.includes(Number(body.fps))) rate.value = Number(body.fps); return }
   if (body.type === 'ended') {
-    if (test.value) test.value = { ...test.value, state: body.state, ended_because: body.ended_because, error: body.error }
+    if (test.value) {
+      // The server's count at the end: "Done: 0 frames" after a video whose frames were answered (live 2026-12-10).
+      const frames = Number.isFinite(Number(body.frames)) ? Number(body.frames) : test.value.frames
+      test.value = { ...test.value, state: body.state, ended_because: body.ended_because, error: body.error, frames }
+    }
     if (Number.isFinite(Number(body.cost_usd))) { cost.known = true; cost.usd = Number(body.cost_usd) }
     said.value = endedText(body)
     if (body.state === 'failed' || body.ended_because === 'balance') problem.value = { text: endedText(body), step: '' }
