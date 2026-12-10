@@ -162,7 +162,7 @@ function searchNow() { clearTimeout(pause); search(); }
   <div class="om-page">
     <DeploymentHeader title="Open Models" heading-id="open-heading" eyebrow="DISCOVER YOUR NEXT FOUNDATION." :icon="Globe" description="Find supported models on Hugging Face and add them to your workspace for training or deployment."/>
     <DeploymentMetrics :items="openMetrics" :loaded="!!added && !listError"/>
-    <div class="models-info"><ShieldCheck :size="17" aria-hidden="true"/><p>Every model the Hub returns is shown. Each card says whether you can add it and, if not, why: safetensors weights and no custom code are always required.</p></div>
+    <div class="models-info"><ShieldCheck :size="17" aria-hidden="true"/><p>Every model the Hub returns is shown. Each card says whether you can add it and, if not, why: safe weights (safetensors, or standard PyTorch files AADML converts) and no custom code are always required.</p></div>
 
     <section class="om-section" aria-labelledby="om-added">
       <div class="models-list-head"><div><h3 id="om-added">Workspace models <span class="models-count">{{ added ? added.length : '—' }}</span></h3><p>Models available to your workspace's training and deployment flows.</p></div><UiButton :disabled="listing" @click="loadAdded"><RefreshCw :size="14" aria-hidden="true"/> Refresh</UiButton></div>
@@ -188,6 +188,7 @@ function searchNow() { clearTimeout(pause); search(); }
             <p v-if="m.failure" class="om-failure">{{ m.failure }}</p>
             <p v-if="storageLine(m)" :class="['om-note', 'om-storage', { unpaid: m.unpaid }]"><Wallet :size="13" aria-hidden="true"/>{{ storageLine(m) }}</p>
             <p v-if="addedFor(m)" class="om-note">{{ addedFor(m) }}</p>
+            <p v-if="m.adapter_of" class="om-note" data-test="om-adapter-of">LoRA adapter, served on {{ m.adapter_of }} from this workspace. Its base stays while the adapter is here.</p>
             <p v-if="placeLine(m)" class="om-note om-place-note">{{ placeLine(m) }}</p>
             <p v-if="m.copy_failure" class="om-failure">The copy failed: {{ m.copy_failure }}</p>
             <p v-if="m.state==='ready' && m.kind==='photo' && (m.uses || []).includes('train')" class="om-note" data-test="om-train-note">{{ trainNote(m) }}</p>
