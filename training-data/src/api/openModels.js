@@ -147,11 +147,14 @@ export const PLACE_HELP = {
   platform: "Downloaded once on AADML's platform machine and kept in AADML's storage: it runs anywhere, RunPod too.",
   runpod: "Downloaded once on RunPod and kept in AADML's storage: it runs anywhere, RunPod too.",
 };
+// Your own machines, for a model AADML keeps whole there too (``keeps`` all: its PyTorch weights are converted, ADM-1529).
+export const MACHINES_WHOLE_HELP = "Downloaded once on AADML's platform machine, where its PyTorch weights are converted, "
+  + "and kept whole in AADML's storage: each of your machines gets the converted copy from there.";
 
 export function placeChoices(quote, { only = null } = {}) {
   return (quote?.places || [])
     .filter(p => !only || only.includes(p.value))
-    .map(p => ({ value: p.value, label: p.label, help: PLACE_HELP[p.value] || '', refused: p.refused || '',
+    .map(p => ({ value: p.value, label: p.label, help: (p.value === 'machines' && p.keeps === 'all' ? MACHINES_WHOLE_HELP : PLACE_HELP[p.value]) || '', refused: p.refused || '',
       price: p.price?.paid ? `About ${p.price.fetch?.about}${p.price.storage?.per_day ? `, then ${p.price.storage.per_day} a day` : ''}`
         : p.price?.paid === false ? 'Not charged on this server' : '' }));
 }
