@@ -157,6 +157,32 @@ export function testStateText(test) {
   return test.state || ''
 }
 
+/** The window over which a live test's answered rate is measured. */
+export const RATE_WINDOW_MS = 5000
+
+/**
+ * Frames answered a second over the last RATE_WINDOW_MS, from the moments the answers came (epoch ms): null until
+ * two answers 1 s apart are known, so the first answer does not read as a rate.
+ */
+export function answeredRate(times, now = Date.now(), windowMs = RATE_WINDOW_MS) {
+  const recent = (times || []).filter((t) => now - t <= windowMs)
+  if (recent.length < 2) return null
+  const span = (now - recent[0]) / 1000
+  if (span < 1) return null
+  return (recent.length - 1) / span
+}
+
+/**
+ * A live test's real rate in words (ADM-1517, live 2026-12-10: 5 a second chosen, 0.45 answered, and nothing said so).
+ * At or near the chosen rate: just the rate; below it: how far, and that the model sets the pace.
+ */
+export function liveRateText(rate, chosen) {
+  if (rate == null || !Number.isFinite(rate)) return ''
+  const shown = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1).replace(/\.0$/, '')
+  if (!chosen || rate >= chosen * 0.9) return `${shown} frame${shown === '1' ? '' : 's'} a second answered`
+  return `${shown} of ${chosen} frames a second answered: the model takes about ${(1 / rate).toFixed(1)} s a frame`
+}
+
 // ── ADM-1517: the Run panel's player, step picker, rate and pause and draw ──
 
 /**

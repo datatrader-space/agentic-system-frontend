@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   clockText, costText, draftListens, fileKind, frameSummary, lastFrame, mergeFrames, previewError, shownValue, stepRows,
-  testActive, testStateText,
+  testActive, testStateText, answeredRate, liveRateText,
   LIVE_DEFAULT_RATE, LIVE_RATES, SOURCES, defaultShownStep, detectionObjects, endedText, findLikeSteps, frameFileName, frameJson,
   hourlyText, hourlyUsd, isLiveSource, lineSteps, pictureSteps, stepObjects, stepPicture, testSocketPath, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
@@ -173,5 +173,21 @@ describe('the Run panel (ADM-1517)', () => {
     const g = '11111111-2222-4333-8444-555555555555'
     expect(testSocketPath(g, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')).toBe(`/ws/workflow-graphs/${g}/tests/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/`)
     expect(testSocketPath(g, 'x/../y')).toBe('')
+  })
+})
+
+describe('the real rate of a live test (ADM-1517)', () => {
+  it('is measured over the last answers, and only once there are two a second apart', () => {
+    expect(answeredRate([], 10000)).toBeNull()
+    expect(answeredRate([9000], 10000)).toBeNull()
+    expect(answeredRate([9600, 9800], 10000)).toBeNull()                 // under a second: no rate yet
+    expect(answeredRate([6000, 7000, 8000, 9000, 10000], 10000)).toBe(1)
+    expect(answeredRate([1000, 6000, 8000, 10000], 10000)).toBe(0.5)      // older than 5 s left out
+  })
+  it('says the rate, and when it is below the chosen one, by how much and why', () => {
+    expect(liveRateText(null, 5)).toBe('')
+    expect(liveRateText(4.8, 5)).toBe('4.8 frames a second answered')
+    expect(liveRateText(1, 2)).toBe('1 of 2 frames a second answered: the model takes about 1.0 s a frame')
+    expect(liveRateText(0.45, 5)).toBe('0.5 of 5 frames a second answered: the model takes about 2.2 s a frame')
   })
 })

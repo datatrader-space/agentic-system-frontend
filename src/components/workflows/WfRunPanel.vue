@@ -278,7 +278,7 @@ import { openTestSocket } from './runTestSocket'
 import { withLinkWorkspace } from '@/services/activeWorkspace'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
-  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
+  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
@@ -506,7 +506,11 @@ let run = 0
 const timeLeft = computed(() => (live.value && endsAt.value ? timeLeftText(endsAt.value, now.value) : ''))
 const stateText = computed(() => {
   if (test.value) return testStateText(test.value)
-  if (busy.value && source.value === 'webcam') return session.id ? 'Testing your webcam…' : 'Opening the camera…'
+  if (busy.value && source.value === 'webcam') {
+    if (!session.id) return 'Opening the camera…'
+    const real = liveRateText(answeredRate(answeredAt.value, now.value), rate.value)
+    return real ? `Testing your webcam: ${real}.` : 'Testing your webcam…'
+  }
   if (busy.value) return 'Testing the photo…'
   return ''
 })
@@ -716,29 +720,45 @@ async function startWebcam(mine, graph, given) {
 }
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms) })
 let sendCount = 0
+// Two frames on the way at most: the next one uploads while the last is answered (the server runs them in turn and
+// skips one captured before a frame it answered). Live 2026-12-10, one at a time: 5 a second chosen, 0.45 answered.
+const IN_FLIGHT = 2
+const answeredAt = ref([])          // when each webcam answer came (epoch ms), for the real rate
 async function sendLoop(mine) {
+  let onTheWay = 0
+  answeredAt.value = []
   while (mine === run && session.id) {
     const began = Date.now()
-    const el = player.value?.video
-    const sentAt = Date.now()
-    const blob = el ? await captureJpeg(el, { maxBytes: session.maxBytes }) : null
-    if (mine !== run) return
-    if (blob) {
-      sendCount += 1
-      try {
-        const { data } = await props.api.sendWorkflowPreviewFrame(props.graphId, session.id, blob, { sendId: `f${sendCount}`, sentAt })
-        if (mine !== run) return
-        if (data?.frame) addFrame(data.frame)
-        if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(data.cost_usd)) }
-      } catch (e) {
-        if (mine !== run) return
-        const status = e?.response?.status
-        if (status === 410) { said.value = 'The webcam test reached its time limit and ended.'; finish(); return }
-        if (status !== 429) { fail(e); await stop({ quiet: true }); return }
+    if (onTheWay < IN_FLIGHT) {
+      const el = player.value?.video
+      const sentAt = Date.now()
+      const blob = el ? await captureJpeg(el, { maxBytes: session.maxBytes }) : null
+      if (mine !== run) return
+      if (blob) {
+        sendCount += 1
+        onTheWay += 1
+        sendFrame(mine, blob, `f${sendCount}`, sentAt).finally(() => { onTheWay -= 1 })
       }
     }
     const gap = 1000 / Math.max(1, Math.min(10, rate.value))
     await wait(Math.max(0, gap - (Date.now() - began)) + 25)
+  }
+}
+async function sendFrame(mine, blob, sendId, sentAt) {
+  try {
+    const { data } = await props.api.sendWorkflowPreviewFrame(props.graphId, session.id, blob, { sendId, sentAt })
+    if (mine !== run || data?.skipped) return
+    if (data?.frame) {
+      addFrame(data.frame)
+      const at = Date.now()
+      answeredAt.value = [...answeredAt.value.filter((t) => at - t <= 10000), at]
+    }
+    if (Number.isFinite(Number(data?.cost_usd))) { cost.known = true; cost.usd = Math.max(cost.usd, Number(data.cost_usd)) }
+  } catch (e) {
+    if (mine !== run) return
+    const status = e?.response?.status
+    if (status === 410) { said.value = 'The webcam test reached its time limit and ended.'; finish(); return }
+    if (status !== 429) { fail(e); await stop({ quiet: true }) }
   }
 }
 

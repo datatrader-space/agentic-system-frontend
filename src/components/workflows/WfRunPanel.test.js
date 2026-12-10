@@ -16,13 +16,19 @@ vi.mock('./runTestSocket', () => ({
   }),
 }))
 const player = { pause: vi.fn(), play: vi.fn(), snapshot: vi.fn(async () => new Blob(['jpg'], { type: 'image/jpeg' })), momentShown: vi.fn(() => 1765280000.5) }
+const playerVideo = { el: null }      // the webcam test reads its frames off the player's <video>
+vi.mock('@/utils/webcamDevices', async (original) => ({
+  ...(await original()),
+  captureJpeg: vi.fn(async () => new Blob(['jpg'], { type: 'image/jpeg' })),
+  videoInputs: vi.fn(async () => []),
+}))
 vi.mock('@/live/AnnotatedPlayer.vue', () => ({
   default: defineComponent({
     name: 'AnnotatedPlayer',
     props: ['source', 'token', 'timeline', 'revision', 'fps', 'boxes', 'label'],
     emits: ['frame', 'lost'],
     setup(props, { slots, expose }) {
-      expose({ pause: () => player.pause(), play: () => player.play(), snapshot: () => player.snapshot(), momentShown: () => player.momentShown(), video: null })
+      expose({ pause: () => player.pause(), play: () => player.play(), snapshot: () => player.snapshot(), momentShown: () => player.momentShown(), video: playerVideo.el })
       return () => h('div', { class: 'stub-player', 'data-kind': props.source?.kind || '' }, [slots.overlay?.(), slots.actions?.()])
     },
   }),
@@ -204,6 +210,42 @@ describe('WfRunPanel', () => {
     await flushPromises()
     expect(sockets[0].closed).toBe(true)
     expect(api.stopWorkflowPreviewTest).toHaveBeenCalledWith(GRAPH, TEST)
+    w.unmount()
+  })
+
+  it('the webcam keeps two frames on the way, ignores a skipped one and says the rate it is answered at', async () => {
+    // ADM-1517, live 2026-12-10: one frame at a time, 5 a second chosen and 0.45 answered, and the panel said nothing.
+    playerVideo.el = {}
+    const track = { stop: vi.fn() }
+    Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [track] })), enumerateDevices: vi.fn(async () => []) } })
+    const answers = []
+    const api = makeApi({
+      openWorkflowPreviewSession: vi.fn(async () => ({ data: { session: 's1', fps: 5, max_bytes: 2097152, max_seconds: 600 } })),
+      sendWorkflowPreviewFrame: vi.fn(() => new Promise((resolve) => { answers.push(resolve) })),
+      closeWorkflowPreviewSession: vi.fn(async () => ({})),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-webcam"]').trigger('click')
+    await flushPromises()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    await new Promise((r) => { setTimeout(r, 700) })
+    // The second frame went while the first was answered; no third while two are on the way.
+    expect(api.sendWorkflowPreviewFrame).toHaveBeenCalledTimes(2)
+    expect(w.get('.wrp-state').text()).toBe('Testing your webcam…')
+    answers[0]({ data: { test: 'webcam', skipped: 'older', frame: null, cost_usd: 0 } })
+    answers[1]({ data: { test: 'webcam', frame: { frame: 0, t: 0, sent_at: Date.now(), objects: [], steps: {} }, cost_usd: 0.001 } })
+    await flushPromises()
+    await new Promise((r) => { setTimeout(r, 500) })
+    expect(api.sendWorkflowPreviewFrame.mock.calls.length).toBeGreaterThanOrEqual(3)    // room again: the next frames went
+    expect(w.get('[data-test="wrp-cost"]').text()).toContain('$0.001')
+    await w.get('[data-test="wrp-stop"]').trigger('click')
+    await flushPromises()
+    expect(api.closeWorkflowPreviewSession).toHaveBeenCalledWith(GRAPH, 's1')
+    expect(track.stop).toHaveBeenCalled()
+    playerVideo.el = null
     w.unmount()
   })
 
