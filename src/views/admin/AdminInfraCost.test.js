@@ -53,9 +53,16 @@ const account = (extra = {}) => ({
   tag_keys: ['platform'], own_tag: { key: 'platform', value: 'aadml' }, status: 'ok', error_code: '', error: '',
   fetched_at: '2026-12-07T13:00:00+00:00', requests: 4, figures: figures(), resources: costResources(), ...extra,
 })
+const costNote = (extra = {}) => ({
+  request_price_usd: '0.01', read_requests: 3, read_usd: '0.03', fresh_hours: 6, refresh_minutes: 30, reads_per_day_max: 4,
+  all_day_usd_per_day: '0.12', all_day_usd_per_month: '3.60', export_every_hours: 3,
+  this_month: { month: '2026-12-01', requests: 23, usd: '0.23' }, last_month: { month: '2026-11-01', requests: 41, usd: '0.41' },
+  counting_since: '2026-12-09T14:00:00+00:00', ...extra,
+})
 const page = (over = {}) => ({
   from: '2026-11-08', to: '2026-12-07', today: '2026-12-07', min_from: '2025-12-01', presets: PRESETS,
   fresh_seconds: 21600, request_price_usd: '0.01',
+  cost_note: costNote(),
   refresh: { min_interval_seconds: 1800, wait_seconds: 0, next_allowed_at: null },
   accounts: [account()],
   ...over,
@@ -153,6 +160,33 @@ describe('Cost', () => {
     expect(w.find('[data-testid="shared-by-service"]').text()).toContain('Amazon S3')
     expect(w.find('[data-testid="by-tag-platform"]').text()).toContain("Kurumera (not AADML's)")
     expect(w.find('[data-testid="account-error"]').exists()).toBe(false)
+  })
+
+  it('says what the page costs us: the line shows the real spend, and it opens to each cost', async () => {
+    const w = await openCost()
+    const note = w.find('[data-testid="cost-note"]')
+    expect(note.element.tagName).toBe('DETAILS')
+    expect(note.find('summary').text()).toContain('What this page costs us')
+    expect(w.find('[data-testid="spend-summary"]').text()).toBe('This month 23 requests = $0.23 · last month $0.41')
+    const row = (k) => note.find(`[data-row="${k}"]`).text()
+    expect(row('read')).toContain('About 3 Cost Explorer requests = $0.03')
+    expect(row('read')).toContain('within 6 hours of the last read shows the stored figures and costs nothing')
+    expect(row('refresh')).toContain('about $0.03 each press, at most once every 30 minutes')
+    expect(row('all-day')).toContain('At most 4 automatic reads a day (one every 6 hours) = $0.12 a day, about $3.60 a month')
+    expect(row('export')).toContain('every 3 hours')
+    expect(row('resources')).toContain('free')
+    expect(row('live')).toContain('free')
+    expect(row('spent')).toContain('This month 23 requests = $0.23; last month 41 requests = $0.41')
+    expect(row('spent')).toContain('failed ones too, since')
+  })
+
+  it('without the cost figures from the server the line still says what a request costs, and nothing opens', async () => {
+    api.billingAdminInfraCost.mockResolvedValue({ data: page({ cost_note: undefined }) })
+    const w = await openCost()
+    const note = w.find('[data-testid="cost-note"]')
+    expect(note.text()).toContain('AWS charges $0.01 for every Cost Explorer request')
+    expect(note.find('dl').exists()).toBe(false)
+    expect(w.find('[data-testid="spend-summary"]').exists()).toBe(false)
   })
 
   it('shows "—" for a figure AWS did not report and leaves out the forecast when there is none', async () => {

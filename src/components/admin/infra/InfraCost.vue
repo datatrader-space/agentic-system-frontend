@@ -29,9 +29,38 @@
     </div>
     <p v-if="rangeError" class="range-error" role="alert" data-testid="range-error">{{ rangeError }}</p>
     <p v-if="waitSeconds > 0" class="wait-note" role="status" data-testid="refresh-wait">Refresh is available again in {{ minutesText(waitSeconds) }}.</p>
-    <p v-if="data" class="cost-note muted" data-testid="cost-note"><Info :size="14" aria-hidden="true" />
-      <span>AWS charges {{ money(data.request_price_usd) }} for every Cost Explorer request, so this tab shows the stored read
-        and reads AWS again after {{ hours(data.fresh_seconds) }}.</span></p>
+    <!-- What this page costs us (ADM-1525): worked out on the server from the settings it runs with, and what it has
+         really spent (every Cost Explorer request is counted). The summary line is always visible; the rest opens. -->
+    <details v-if="data" class="spend" data-testid="cost-note">
+      <summary>
+        <Info :size="15" aria-hidden="true" />
+        <span class="spend-line"><strong>What this page costs us</strong>
+          <span class="muted">AWS charges {{ money(data.request_price_usd) }} for every Cost Explorer request, so this tab shows
+            the stored read and reads AWS again after {{ hours(data.fresh_seconds) }}.</span>
+          <span v-if="note" class="spend-now" data-testid="spend-summary">This month {{ spendText(note.this_month) }} · last month {{ money(note.last_month.usd) }}</span></span>
+        <ChevronRight v-if="note" :size="15" class="chev" aria-hidden="true" />
+      </summary>
+      <dl v-if="note" class="spend-list">
+        <div data-row="read"><dt>One read of this tab</dt>
+          <dd>About {{ plural(note.read_requests, 'Cost Explorer request') }} = {{ money(note.read_usd) }}. Opening the tab within
+            {{ plural(note.fresh_hours, 'hour') }} of the last read shows the stored figures and costs nothing. A range that
+            includes another month AWS has not closed yet adds a request for it.</dd></div>
+        <div data-row="refresh"><dt>Refresh</dt>
+          <dd>Reads AWS at once: about {{ money(note.read_usd) }} each press, at most once every {{ plural(note.refresh_minutes, 'minute') }}.</dd></div>
+        <div data-row="all-day"><dt>Page open all day</dt>
+          <dd>At most {{ plural(note.reads_per_day_max, 'automatic read') }} a day (one every {{ plural(note.fresh_hours, 'hour') }})
+            = {{ money(note.all_day_usd_per_day) }} a day, about {{ money(note.all_day_usd_per_month) }} a month, plus any Refresh presses.</dd></div>
+        <div data-row="export"><dt>Older days per resource</dt>
+          <dd>Read from AWS's Data Export in S3<template v-if="note.export_every_hours"> every {{ plural(note.export_every_hours, 'hour') }}</template>:
+            under a cent a month. The export itself is free.</dd></div>
+        <div data-row="resources"><dt>AWS resources tab</dt>
+          <dd>The EC2 and S3 listings are free. Bucket sizes come from CloudWatch: under a cent a read.</dd></div>
+        <div data-row="live"><dt>Live load tab</dt><dd>Read from our own server, not AWS: free.</dd></div>
+        <div data-row="spent"><dt>Really spent</dt>
+          <dd>This month {{ spendText(note.this_month) }}; last month {{ spendText(note.last_month) }}. Every Cost Explorer
+            request is counted, failed ones too<template v-if="note.counting_since">, since {{ dateTime(note.counting_since) }}</template>.</dd></div>
+      </dl>
+    </details>
 
     <div v-if="loadError && !data" class="banner warn" role="alert"><AlertTriangle :size="16" aria-hidden="true" />
       <span>{{ loadError }}</span><button type="button" class="btn" @click="load(rangeNow())">Try again</button></div>
@@ -357,6 +386,8 @@ async function refresh () {
 const ownLabel = (a) => (a.own_tag ? "AADML's own" : 'Cost')
 const kindLabel = (k) => KINDS[k] || KINDS.other
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
+const note = computed(() => data.value?.cost_note || null)
+const spendText = (s) => (s ? `${plural(s.requests, 'request')} = ${money(s.usd)}` : DASH)
 function hours (s) {
   const n = Math.round((Number(s) || 0) / 3600)
   return n >= 1 ? plural(n, 'hour') : minutesText(s)
