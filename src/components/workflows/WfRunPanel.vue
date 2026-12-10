@@ -564,6 +564,7 @@ async function startTest(mine, graph, given) {
     if (mine !== run) { if (data?.test?.id) props.api.stopWorkflowPreviewTest(props.graphId, data.test.id).catch(() => {}); return }
     take(data)
     endsAt.value = data?.test?.ends_at || ''
+    if (showEnded(data?.test)) return
     listen(mine, data?.test?.id)
     if (source.value === 'camera') playCamera(mine, data?.test?.camera?.id || cameraId.value)
   } catch (e) { if (mine === run) { fail(e); finish() } }
@@ -577,15 +578,36 @@ function listen(mine, id) {
   closeSocket?.()
   closeSocket = openTestSocket(props.graphId, id, {
     onMessage: (body) => { if (mine === run) onSocket(mine, body) },
-    onClose: ({ reason }) => {
+    onClose: async ({ reason }) => {
       if (mine !== run || !busy.value) return
-      problem.value = reason === 'refused'
-        ? { text: 'You may no longer test this workflow in this workspace. The test ended.', step: '' }
-        : reason === 'ended' ? null : { text: 'The connection to the test was lost, so the test ended. Start it again.', step: '' }
+      if (reason === 'refused') {
+        problem.value = { text: 'You may no longer test this workflow in this workspace. The test ended.', step: '' }
+        finish(); return
+      }
+      if (reason === 'ended') { finish(); return }
+      // A test that ended before its socket joined (its model was offline, live 2026-12-10) is refused as gone: its own
+      // ending is read once and said, never "the connection was lost".
+      try {
+        const { data } = await props.api.getWorkflowPreviewTest(props.graphId, id)
+        if (mine !== run) return
+        take(data)
+        if (showEnded(data?.test)) return
+      } catch { /* said below */ }
+      if (mine !== run) return
+      problem.value = { text: 'The connection to the test was lost, so the test ended. Start it again.', step: '' }
       finish()
     },
   })
   if (!closeSocket) { problem.value = { text: 'AADML named a test this page cannot open.', step: '' }; finish() }
+}
+/** A test the server already ended: its ending is said (a failure as the problem) and the panel stops. */
+function showEnded(t) {
+  if (!t || t.state === 'queued' || t.state === 'running') return false
+  const body = { state: t.state, ended_because: t.ended_because, error: t.error }
+  said.value = endedText(body)
+  if (t.state === 'failed' || t.ended_because === 'balance') problem.value = { text: endedText(body), step: '' }
+  finish({ keepMedia: source.value === 'video' })
+  return true
 }
 async function onSocket(mine, body) {
   if (body.type === 'ready') {

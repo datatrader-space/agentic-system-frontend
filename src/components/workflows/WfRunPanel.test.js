@@ -137,6 +137,46 @@ describe('WfRunPanel', () => {
     w.unmount()
   })
 
+  // Live 2026-12-10, test bcc7544c: the model's machine was offline, the test failed in 0.14 s, its socket was refused
+  // as gone (4404) and the panel said "the connection to the test was lost". It says the test's own ending now.
+  const OFFLINE = 'RF-DETR Nano (objects, fast) is not running now: the machine it runs on is not online.'
+  async function startVideo(api) {
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await pickFile(w, new File(['x'], 'match.mp4', { type: 'video/mp4' }))
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    return w
+  }
+
+  it('a test that ended before its socket joined says its own ending, not a lost connection', async () => {
+    const api = makeApi({ getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'failed', ended_because: 'error', error: OFFLINE }, frames: [], cost_usd: 0 } })) })
+    const w = await startVideo(api)
+    sockets[0].handlers.onClose({ code: 4404, reason: 'gone' })
+    await flushPromises()
+    expect(api.getWorkflowPreviewTest).toHaveBeenCalledWith(GRAPH, TEST)
+    expect(w.get('[data-test="wrp-problem"]').text()).toBe(`The test failed: ${OFFLINE}`)
+    expect(w.find('[data-test="wrp-stop"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a test the start already answers as failed opens no socket and says why', async () => {
+    const api = makeApi({ previewWorkflowVideo: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'failed', ended_because: 'error', error: OFFLINE }, frames: [], cost_usd: 0 } })) })
+    const w = await startVideo(api)
+    expect(sockets).toHaveLength(0)
+    expect(w.get('[data-test="wrp-problem"]').text()).toBe(`The test failed: ${OFFLINE}`)
+    w.unmount()
+  })
+
+  it('a socket lost while the test still runs says the connection was lost', async () => {
+    const w = await startVideo(makeApi())
+    sockets[0].handlers.onClose({ code: 1006, reason: 'lost' })
+    await flushPromises()
+    expect(w.get('[data-test="wrp-problem"]').text()).toContain('The connection to the test was lost')
+    w.unmount()
+  })
+
   it('runs a camera live at 5 a second by default, with each rate\'s hourly cost, changes the rate and stops', async () => {
     const api = makeApi()
     const w = mountPanel({ api })
