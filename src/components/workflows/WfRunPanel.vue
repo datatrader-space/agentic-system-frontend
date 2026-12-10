@@ -498,6 +498,7 @@ const said = ref('')
 const test = ref(null)
 const session = reactive({ id: '', fps: LIVE_DEFAULT_RATE, maxBytes: 2 * 1024 * 1024 })
 const cost = reactive({ known: false, usd: 0 })
+const answeredAt = ref([])          // when each live answer came (epoch ms), for the real rate
 const endsAt = ref('')
 const now = ref(Date.now())
 let ticker = null
@@ -505,7 +506,12 @@ let closeSocket = null
 let run = 0
 const timeLeft = computed(() => (live.value && endsAt.value ? timeLeftText(endsAt.value, now.value) : ''))
 const stateText = computed(() => {
-  if (test.value) return testStateText(test.value)
+  if (test.value) {
+    // A camera test says its real rate too (live 2026-12-10: 5 a second chosen, about 2.2 answered, nothing said).
+    const real = source.value === 'camera' && test.value.state === 'running' && busy.value
+      ? liveRateText(answeredRate(answeredAt.value, now.value), rate.value) : ''
+    return real ? `Testing: ${test.value.frames || 0} frames so far, ${real}.` : testStateText(test.value)
+  }
   if (busy.value && source.value === 'webcam') {
     if (!session.id) return 'Opening the camera…'
     const real = liveRateText(answeredRate(answeredAt.value, now.value), rate.value)
@@ -564,6 +570,7 @@ async function testPhoto(mine, graph, given) {
 // ── Video and Camera: a test, its answers over its socket ──
 async function startTest(mine, graph, given) {
   busy.value = true
+  answeredAt.value = []
   if (source.value === 'video') {
     objectUrl = URL.createObjectURL(file.value)
     media.value = { kind: 'file', url: objectUrl }
@@ -630,7 +637,12 @@ async function onSocket(mine, body) {
     }
     return
   }
-  if (body.type === 'frame') { addFrame(body); return }
+  if (body.type === 'frame') {
+    addFrame(body)
+    // A camera's frames come only here (a webcam's answers are counted where they are sent, sendFrame).
+    if (source.value === 'camera') { const at = Date.now(); answeredAt.value = [...answeredAt.value.filter((t) => at - t <= 10000), at] }
+    return
+  }
   if (body.type === 'rate') { if (LIVE_RATES.includes(Number(body.fps))) rate.value = Number(body.fps); return }
   if (body.type === 'ended') {
     if (test.value) {
@@ -725,7 +737,6 @@ let sendCount = 0
 // time, 5 a second chosen and 0.45 answered; two on the way, 1.0 answered, as the upload from the person's PC took
 // about 2 s a frame while the server answered in 0.5 s.
 const IN_FLIGHT = 4
-const answeredAt = ref([])          // when each webcam answer came (epoch ms), for the real rate
 async function sendLoop(mine) {
   let onTheWay = 0
   answeredAt.value = []
@@ -792,6 +803,9 @@ async function stop({ quiet = false } = {}) {
   try {
     if (was.session) await props.api.closeWorkflowPreviewSession(props.graphId, was.session).catch(() => {})
     if (was.test) {
+      // The socket is closed already, which ends the test on the server too: a Stop that fails (a 502 while AADML
+      // restarts, live 2026-12-10) no longer leaves "Testing: 92 frames so far…" on the panel.
+      test.value = { ...test.value, state: 'cancelled', ended_because: 'stopped' }
       const { data } = await props.api.stopWorkflowPreviewTest(props.graphId, was.test)
       if (data?.test) test.value = data.test
       for (const line of Array.isArray(data?.frames) ? data.frames : []) addFrame(line)

@@ -249,6 +249,30 @@ describe('WfRunPanel', () => {
     w.unmount()
   })
 
+  it('a camera test says its real rate, and a Stop that fails still shows the test stopped', async () => {
+    // ADM-1517, live 2026-12-10: 5 a second chosen and about 2.2 answered with nothing said; and a Stop answered 502
+    // (AADML restarting) left "Testing: 92 frames so far…" although the closed socket had ended the test.
+    const api = makeApi({ stopWorkflowPreviewTest: vi.fn(async () => { throw Object.assign(new Error('bad gateway'), { response: { status: 502, data: '<html>' } }) }) })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-camera"]').trigger('click')
+    await flushPromises()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    const push = (n) => sockets[0].handlers.onMessage({ type: 'frame', frame: n, t: n, wall: 1765280000 + n, objects: [], steps: {} })
+    push(0)
+    await new Promise((r) => { setTimeout(r, 1100) })
+    push(1)
+    await new Promise((r) => { setTimeout(r, 1100) })      // the panel's clock ticks each second
+    await flushPromises()
+    expect(w.get('.wrp-state').text()).toMatch(/^Testing: 2 frames so far, 0\.\d of 5 frames a second answered: as fast as the model and the connection allow\.$/)
+    await w.get('[data-test="wrp-stop"]').trigger('click')
+    await flushPromises()
+    expect(sockets[0].closed).toBe(true)
+    expect(w.get('.wrp-state').text()).toBe('Stopped after 2 frames.')
+    w.unmount()
+  })
+
   it('closing the panel ends a running test', async () => {
     const api = makeApi()
     const w = mountPanel({ api })
