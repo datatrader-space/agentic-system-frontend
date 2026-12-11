@@ -860,6 +860,8 @@ export const useChatStore = defineStore('chat', {
         // never typed them, and drawing them as their own blue bubble is what made conv 1561 read as
         // if the operator kept shouting "DO THE NEXT PIECE OF WORK". Absent == authored by the user.
         authoredBy: info.authored_by || 'user',
+        // A Studio helper button's request and its answer (ADM-1535): the list does not draw them.
+        studioHelper: (m.metadata && m.metadata.studio_helper) || info.studio_helper || '',
         // Let's Code: the checkpoint taken before this user message's turn first changed a file, so the chat can
         // offer "Restore to before this message" (AGENT_ENGINE_CAPABILITIES_PLAN.md section 9).
         restoreCheckpointId: (m.metadata && m.metadata.restore_checkpoint_id) || null,
@@ -1228,14 +1230,17 @@ export const useChatStore = defineStore('chat', {
       // Show the user turn (with attachment previews) and the assistant placeholder up-front. The client id travels
       // with the message, so a frame about it (a voice note that could not be heard) finds THIS bubble.
       const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      // A Studio helper button's request (ADM-1535) is marked before it is drawn, and so is its answer below.
+      const studioHelper = (this.studioContext && this.studioContext.helper) || ''
       this.messages.push({
         id: nid(), role: 'user', content, status: 'done', clientMessageId,
-        attachments: atts.map(_bubbleAttachment),
+        attachments: atts.map(_bubbleAttachment), studioHelper,
       })
       // Claimed by this turn; the message bubble keeps the preview urls. A voice note leaves them for the next message.
       if (!voiceNote && !planAnswer) this.pendingAttachments = []
       this._planModeTurn = this.turnMode === 'plan'
       this._beginAssistant()
+      if (studioHelper) this.messages[this.messages.length - 1].studioHelper = studioHelper
 
       // Upload attachments to the conversation BEFORE sending the text — the backend auto-attaches
       // recent images (within one message) to the vision model, so they must exist first. Non-image
@@ -1978,6 +1983,7 @@ export const useChatStore = defineStore('chat', {
           // Same continuation marker as the main loader — a reconnect must not resurrect the
           // machine-authored prompts as user bubbles.
           authoredBy: (m.model_info && m.model_info.authored_by) || 'user',
+          studioHelper: (m.metadata && m.metadata.studio_helper) || (m.model_info && m.model_info.studio_helper) || '',
           // Same restore point as the main loader: a turn's checkpoint lands on its user row while it runs.
           restoreCheckpointId: (m.metadata && m.metadata.restore_checkpoint_id)
             || (_prev && _prev.restoreCheckpointId) || null,

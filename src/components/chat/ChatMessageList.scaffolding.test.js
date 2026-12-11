@@ -59,6 +59,16 @@ describe('ChatMessageList — run scaffolding', () => {
     expect(drawnIds(w)).toEqual(['a1'])
   })
 
+  it('does not draw a Video Studio helper request or its answer (ADM-1535)', () => {
+    const w = mountWith([
+      { id: 'u1', role: 'user', content: 'Write an editable creative prompt…', status: 'done', studioHelper: 'prompt' },
+      { id: 'a1', role: 'assistant', content: '{"prompt":"x"}', status: 'done', studioHelper: 'prompt' },
+      { id: 'u2', role: 'user', content: 'Make a poster', status: 'done' },
+      { id: 'a2', role: 'assistant', content: 'Here it is', status: 'done' },
+    ])
+    expect(drawnIds(w)).toEqual(['u2', 'a2'])
+  })
+
   it('draws no plan card in the thread, even for a message saved with the old plan anchors', () => {
     // A plan is reviewed on its card where the run paused and followed on the task list
     // (PLAN_REVIEW_LIKE_CLAUDE_PLAN.md); messages saved before 2026-11-19 still carry `plan_artifacts`.

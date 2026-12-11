@@ -87,7 +87,10 @@ const chat = useChatStore()
 // A role='user' row the SERVER wrote to carry a run forward, not something the operator typed.
 // `authoredBy` is stamped by agent/headless_consumer.py; it is absent on every ordinary message and
 // on every row written before the marker existed, so both read as the user's own — which is correct.
-const isRunScaffolding = (m) => m.role === 'user' && m.authoredBy === 'system'
+const isRunScaffolding = (m) => (m.role === 'user' && m.authoredBy === 'system')
+  // Video Studio's "Write it for me" / "Suggest settings" (ADM-1535): the page wrote the request and reads the answer
+  // into its form, so neither side of that exchange is a message of the conversation (`studio_helper` on both rows).
+  || !!m.studioHelper
 // The server's note that background tasks ended (`kind: system_event` with `metadata.background_tasks`): one card each.
 const isBackgroundEvent = (m) => !!m && m.kind === 'system_event' && Array.isArray(m.backgroundTasks) && m.backgroundTasks.length > 0
 
