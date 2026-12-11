@@ -1168,6 +1168,10 @@ export const useChatStore = defineStore('chat', {
       // `opts.planAnswer`: the plan card's button (answerPlan). It sends its own words, and the files waiting in the
       // composer stay there for the person's next typed message.
       const planAnswer = opts.planAnswer || null
+      // The Studio page and helper mark THIS message was sent with (ADM-1535), read before the first await: a new
+      // chat's creation (ensureConversation) or an upload lets the page reset studioContext, and the "Write it for me"
+      // request then went out unmarked, was drawn as the person's message and named the chat.
+      const studioContext = this.studioContext || undefined
       const content = voiceNote ? '' : (text || '').trim()
       const atts = voiceNote ? [voiceNote] : (planAnswer ? [] : this.pendingAttachments.slice())
       if (!content && atts.length === 0) return false
@@ -1199,7 +1203,7 @@ export const useChatStore = defineStore('chat', {
           videoRequest: opts.videoRequest || undefined,
           imageRequest: opts.imageRequest || undefined,
           studioMode: this.studioMode || undefined,
-          studioContext: this.studioContext || undefined,
+          studioContext,
           workflowContext: resolveWorkflowContext(this.workflowContext),
           researchMode: this.researchMode || undefined,
           researchDepth: this.researchMode ? this.researchDepth : undefined,
@@ -1231,7 +1235,7 @@ export const useChatStore = defineStore('chat', {
       // with the message, so a frame about it (a voice note that could not be heard) finds THIS bubble.
       const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       // A Studio helper button's request (ADM-1535) is marked before it is drawn, and so is its answer below.
-      const studioHelper = (this.studioContext && this.studioContext.helper) || ''
+      const studioHelper = (studioContext && studioContext.helper) || ''
       this.messages.push({
         id: nid(), role: 'user', content, status: 'done', clientMessageId,
         attachments: atts.map(_bubbleAttachment), studioHelper,
@@ -1287,7 +1291,7 @@ export const useChatStore = defineStore('chat', {
         videoRequest: opts.videoRequest || undefined,
         imageRequest: opts.imageRequest || undefined,
         studioMode: this.studioMode || undefined,
-        studioContext: this.studioContext || undefined,
+        studioContext,
         workflowContext: resolveWorkflowContext(this.workflowContext),
         researchMode: this.researchMode || undefined,
         researchDepth: this.researchMode ? this.researchDepth : undefined,

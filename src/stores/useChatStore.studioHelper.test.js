@@ -55,6 +55,23 @@ describe('a Studio helper exchange is marked, not drawn as conversation', () => 
     expect(chat.messages.map((m) => [m.role, m.studioHelper])).toEqual([['user', 'settings'], ['assistant', 'settings']])
   })
 
+  it('a helper request that starts a new chat keeps its mark when the page resets the context meanwhile', async () => {
+    // Live, chat ca967b14 (2026-12-11): the request went out unmarked, was drawn as the person's and named the chat.
+    const chat = useChatStore()
+    const sent = []
+    chat.ensureConversation = vi.fn(async () => {
+      chat.studioContext = { page: 'video' }          // the page re-entering its context while the chat is made
+      chat.conversationId = '9'
+      chat._conn = { sendMessage: (...a) => sent.push(a[3]), sendIfOpen() {} }
+      return '9'
+    })
+    chat.studioContext = { page: 'video', helper: 'prompt' }
+    await chat.sendMessage('Write an editable creative prompt…')
+    expect(chat.messages.map((m) => [m.role, m.studioHelper])).toEqual([['user', 'prompt'], ['assistant', 'prompt']])
+    expect(sent).toHaveLength(1)
+    expect(sent[0].studioContext).toEqual({ page: 'video', helper: 'prompt' })
+  })
+
   it('an ordinary Studio message is not marked', () => {
     const chat = useChatStore()
     chat.conversationId = '7'

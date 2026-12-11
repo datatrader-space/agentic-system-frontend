@@ -25,7 +25,7 @@
       <LivePrice v-bind="livePrice" v-model:accepted="quote.accepted.value" :empty="draftProblem ? '' : 'Fill in the details to see the price.'" />
       </div>
     </template>
-    <template #presets><template v-if="isAgent"><StudioLookPreview v-if="selected?.clientOnly" :look="selected" :settings="pageSettings" @select="choose" /><StudioCreativeCanvas v-else /></template><PresetGallery v-else :presets="presets" :selected="selectedId" @select="choose" /></template>
+    <template #presets><template v-if="isAgent"><StudioLookPreview v-if="selected?.clientOnly" :look="selected" :settings="pageSettings" @select="choose" /><StudioCreativeCanvas v-else :type="kind" /></template><PresetGallery v-else :presets="presets" :selected="selectedId" @select="choose" /></template>
     <template #looks><PresetGallery :presets="presets" :selected="selectedId" @select="choose" /></template>
     <template #versions><StudioVersions /></template>
     <template #results><ResultsFeed v-if="ready" :kind="kind" :conversation-id="video.conversationId" :show-approvals="!isAgent" @approved="tab = 'results'" @recreate="recreate" /><p v-else class="st-status">Open this session to see its results.</p></template>

@@ -20,26 +20,33 @@
   </section>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import api from '../../services/api'
+import { useVideoStore } from '../../stores/useVideoStore'
 import { safeMediaUrl } from '../../services/studioLooks'
 import MediaViewer from '../video/MediaViewer.vue'
 // The person's newest generated file in Video Studio (GET /video/library/, theirs only). Only http(s) or same-origin
-// addresses are shown.
+// addresses are shown. `type` is the page's own kind (the Image page shows a picture, the Video page a video: a speech
+// line made in another chat was shown on both, ADM-1535); it is read again when the open chat gets a new version.
+const props = defineProps({ type: { type: String, default: 'all' } })
+const video = useVideoStore()
 const state = ref('loading'), latest = ref(null), viewing = ref(false)
 const picture = computed(() => latest.value?.thumbnail_url || (latest.value?.media_type === 'image' ? latest.value.url : ''))
-let alive = true
-onMounted(async () => {
+let alive = true, asked = 0
+async function load() {
+  const mine = ++asked
   try {
-    const { data } = await api.get('/video/library/', { params: { source: 'generated', type: 'all', page: 1, limit: 1 } })
-    if (!alive) return
+    const { data } = await api.get('/video/library/', { params: { source: 'generated', type: props.type || 'all', page: 1, limit: 1 } })
+    if (!alive || mine !== asked) return
     const row = (data?.items || [])[0]
     const url = safeMediaUrl(row?.url)
     latest.value = row && url && ['image', 'video', 'audio'].includes(row.media_type)
       ? { ...row, url, thumbnail_url: safeMediaUrl(row.thumbnail_url), title: row.title || 'Your result' } : null
     state.value = 'ready'
-  } catch { if (alive) { latest.value = null; state.value = 'error' } }
-})
+  } catch { if (alive && mine === asked) { latest.value = null; state.value = 'error' } }
+}
+const newestVersion = () => [video.versions?.[0]?.attachment_id, video.imageVersions?.[0]?.attachment_id].join('|')
+watch(() => [props.type, newestVersion()], load, { immediate: true })
 onBeforeUnmount(() => { alive = false })
 </script>
 <style scoped>
