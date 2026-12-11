@@ -17,7 +17,7 @@
       </header>
 
       <nav v-if="compact" class="compact-org-tabs" aria-label="Organization sections"><button v-for="tab in compactTabs" :key="tab.key" type="button" :class="{ active: compactTab === tab.key }" :aria-current="compactTab === tab.key ? 'page' : undefined" @click="compactTab = tab.key">{{ tab.label }}</button></nav>
-      <div v-if="compact && compactTab === 'members' && store.orgSlug" class="compact-org-manage"><RouterLink :to="`/dashboard/org/${encodeURIComponent(store.orgSlug)}/settings/members`">Members, roles &amp; invitations <Icon icon="lucide:arrow-up-right" /></RouterLink></div>
+      <div v-if="compact && compactTab === 'members' && store.orgSlug" class="compact-org-manage"><RouterLink to="/dashboard/organization/members">Members, roles &amp; invitations <Icon icon="lucide:arrow-up-right" /></RouterLink></div>
       <div v-if="error === 'no_org'" class="state-banner">
         You don't belong to an organization yet. Create one to manage workspaces, members, and budgets.
       </div>
@@ -57,7 +57,7 @@
                 <td data-label="Workspace">
                   <span class="table-cell-inline">
                     <span class="table-icon"><Icon icon="lucide:building-2" /></span>
-                    <span class="truncate-text">{{ workspace.name }}</span>
+                    <RouterLink class="truncate-text ws-name-link" :to="`/dashboard/organization/workspaces/${encodeURIComponent(workspace.id)}`">{{ workspace.name }}</RouterLink>
                   </span>
                 </td>
                 <td data-label="Owner / Admin">
@@ -505,6 +505,7 @@ const orgTitle = computed(() => orgBaseName.value === 'Organization' ? 'Organiza
 const metrics = computed(() => store.metricCards)
 
 const workspaces = computed(() => store.workspaces.map((w, i) => ({
+  id: w.id,
   name: w.name,
   owner: w.owner || '—',
   initial: initialsOf(w.owner || w.name),
@@ -577,6 +578,8 @@ const organizationModules = [
   { label: 'Usage & Insights', to: '/dashboard/organization/usage-insights', icon: 'lucide:chart-line' },
   { label: 'Policies & Controls', to: '/dashboard/organization/policies-controls', icon: 'lucide:shield-check' },
   { label: 'Activity', to: '/dashboard/organization/activity', icon: 'lucide:activity' },
+  { label: 'Members', to: '/dashboard/organization/members', icon: 'lucide:users' },
+  { label: 'Settings', to: '/dashboard/organization/settings', icon: 'lucide:settings' },
 ]
 </script>
 
@@ -1898,4 +1901,9 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
 .organization-page.organization-compact{display:block;min-height:0;padding:14px 0 0;background:transparent}.organization-compact .org-main{max-width:none}.organization-compact .page-head{display:block;margin-bottom:14px}.organization-compact .page-head h1{font-size:14px;line-height:1.5}.organization-compact .page-head p{font-size:11px;margin-top:4px;line-height:1.5}.organization-compact .head-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.organization-compact .head-actions button,.organization-compact .head-actions a{min-height:30px;height:auto;font-size:11px;padding:7px 10px}.organization-compact .status-pill{display:none}.organization-compact .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;margin:16px 0}.organization-compact .metric-card{padding:12px;min-height:0;border-radius:8px;box-shadow:none}.organization-compact .metric-card strong{font-size:21px}.organization-compact .metric-icon{width:30px;height:30px}
 .compact-org-tabs{display:flex;gap:16px;overflow:auto;border-bottom:1px solid var(--vm-line-2);margin-bottom:16px}.compact-org-tabs button{flex-shrink:0;border:0;border-bottom:2px solid transparent;padding:9px 0;background:none;color:var(--vm-ink-faint);font-size:12px;cursor:pointer}.compact-org-tabs button.active{color:var(--vm-ink);border-bottom-color:#2563eb}.compact-org-manage{font-size:12px;margin:0 0 14px;color:var(--vm-link)}.compact-org-manage a{display:inline-flex;align-items:center;gap:5px}.compact-org-manage svg{width:13px;height:13px}
 .organization-compact .top-grid,.organization-compact .bottom-grid,.organization-compact .card-grid{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:12px;margin:0}.organization-compact .panel,.organization-compact .rail-card{padding:14px;border-radius:9px;box-shadow:none;min-width:0}.organization-compact h2{font-size:13px}.organization-compact .panel-head{gap:10px;flex-wrap:wrap}.organization-compact .panel-head a{font-size:11px}.organization-compact .billing-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:16px}.organization-compact .budget-summary strong{font-size:23px}.organization-compact .billing-cycle{padding:12px 0;border:0}.organization-compact .org-rail{display:grid;grid-template-columns:1fr;position:static;gap:12px;margin-top:12px;width:auto}.organization-compact table,.organization-compact tbody{display:block!important;width:100%!important;min-width:0!important}.organization-compact thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.organization-compact tbody{display:grid!important;gap:10px}.organization-compact tbody tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--vm-line-2);border-radius:8px;padding:12px}.organization-compact table td{display:flex!important;flex-direction:column;align-items:flex-start!important;min-width:0!important;width:auto!important;padding:0!important;border:0!important;white-space:normal!important;font-size:12px!important;gap:4px;overflow-wrap:anywhere}.organization-compact td[data-label]::before{content:attr(data-label);font-size:10px;color:var(--vm-ink-faint)}.organization-compact td[colspan]{grid-column:1/-1}.organization-compact .table-cell-inline{max-width:100%;gap:7px}.organization-compact .table-cell-inline>span:last-child{min-width:0;overflow-wrap:anywhere}.organization-compact .members-panel td:first-child{grid-column:1/-1}.organization-compact .members-panel td:first-child>span{margin:0}.organization-compact .activity-list li{display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;font-size:12px}.organization-compact .activity-list li em{grid-column:2;font-size:10px}.organization-compact .placeholder-body{padding:16px 0;min-height:0}.organization-compact .placeholder-body p{font-size:12px}
+
+/* ADM-1534: a workspace's name opens its detail on the organization page. */
+.ws-name-link { color: inherit; text-decoration: none; }
+.ws-name-link:hover { color: var(--vm-link); text-decoration: underline; }
+.ws-name-link:focus-visible { outline: 2px solid #3156e9; outline-offset: 2px; border-radius: 3px; }
 </style>

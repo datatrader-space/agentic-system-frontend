@@ -44,6 +44,7 @@ export default {
 
   'dashboard-organization': { label: 'Organization', parent: 'dashboard-home' },
   'dashboard-organization-module': { label: 'Module', parent: 'dashboard-organization', dynamic: true },
+  'dashboard-organization-workspace': { label: 'Workspace', parent: 'dashboard-organization', dynamic: true },
   'dashboard-org-settings': { label: 'Org settings', parent: 'dashboard-home', dynamic: true },
   'dashboard-org-settings-tab': { label: 'Org settings', parent: 'dashboard-home', dynamic: true },
 

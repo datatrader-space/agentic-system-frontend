@@ -278,6 +278,8 @@ const router = createRouter({
         { path: 'budgets', name: 'dashboard-budgets', component: BudgetsPage },
         { path: 'organization', name: 'dashboard-organization', component: OrganizationPage },
         { path: 'organization/:module', name: 'dashboard-organization-module', component: OrganizationModulePage },
+        // ADM-1534: one workspace of the active organization, inside the organization page (tabs in :wsTab).
+        { path: 'organization/:module(workspaces)/:wsId/:wsTab?', name: 'dashboard-organization-workspace', component: OrganizationModulePage },
         { path: 'activity', name: 'dashboard-activity', component: LLMDashboard },
         // The person's runs across their chats (LONG_RUN_LIKE_CLAUDE_CODE_PLAN.md 3.6).
         { path: 'sessions', name: 'dashboard-sessions', component: () => import('./views/SessionsPage.vue') },

@@ -111,7 +111,7 @@ describe('workspace switcher popover', () => {
 
   it('keeps the creation actions, and shows a retry instead of a false empty state on failure', async () => {
     await render()
-    expect(popup().querySelector('.ws-footer a').getAttribute('href')).toBe('/org/example-team/settings')
+    expect(popup().querySelector('.ws-footer a').getAttribute('href')).toBe('/dashboard/organization/settings')   // ADM-1534: the organization page
     button('New workspace').click(); await flushPromises()
     expect(document.querySelector('.ws-modal-title').textContent).toBe('New Workspace')
     expect(actions.createWorkspace).not.toHaveBeenCalled()

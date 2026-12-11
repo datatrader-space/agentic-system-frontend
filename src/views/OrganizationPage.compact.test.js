@@ -33,9 +33,9 @@ describe('compact organization settings', () => {
     expect(w.text()).toContain('Team workspace')
     await tab(w, 'Members').trigger('click')
     expect(w.findAll('.members-panel tbody tr')).toHaveLength(8)
-    expect(w.get('.compact-org-manage a').attributes('href')).toBe('/dashboard/org/test-team/settings/members')
+    expect(w.get('.compact-org-manage a').attributes('href')).toBe('/dashboard/organization/members')   // ADM-1534
     await tab(w, 'More').trigger('click')
-    expect(w.findAll('.module-list a')).toHaveLength(8)
+    expect(w.findAll('.module-list a')).toHaveLength(10)   // + Members, Settings (ADM-1534)
     expect(w.text()).toContain('coming soon')
     expect(api.inviteOrgMember).not.toHaveBeenCalled()
     expect(api.createWorkspace).not.toHaveBeenCalled()

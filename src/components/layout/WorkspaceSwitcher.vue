@@ -41,7 +41,7 @@
             </template>
           </div>
           <div class="ws-footer">
-            <router-link v-if="activeOrg" :to="`/org/${activeOrg.slug}/settings`" class="ws-footer-link" @click="close()"><Settings2 :size="16" aria-hidden="true" /><span>Organization settings</span></router-link>
+            <router-link v-if="activeOrg" to="/dashboard/organization/settings" class="ws-footer-link" @click="close()"><Settings2 :size="16" aria-hidden="true" /><span>Organization settings</span></router-link>
             <button type="button" class="ws-footer-link" :disabled="!activeOrg || loading" @click="openCreateWorkspace"><Plus :size="16" aria-hidden="true" /><span>New workspace</span></button>
             <button type="button" class="ws-footer-link" @click="openCreateOrg"><Building2 :size="16" aria-hidden="true" /><span>New organization</span></button>
           </div>
@@ -272,7 +272,7 @@ async function createWorkspace() {
       slug: newWsSlug.value || newWsName.value.toLowerCase().replace(/\s+/g, '-'),
     })
     showCreateModal.value = false
-    await switchWorkspace(res.data, org, { to: `/workspace/${res.data.id}` })
+    await switchWorkspace(res.data, org, { to: `/dashboard/organization/workspaces/${res.data.id}` })
   } catch (err) {
     console.error('[WorkspaceSwitcher] Create failed:', err?.response?.data || err)
     notify.error(err?.response?.data?.detail || err?.response?.data?.name?.[0] || 'Failed to create workspace')
@@ -305,7 +305,7 @@ async function createOrg() {
     const org = res.data
     const firstWs = org.workspaces?.[0]
     showCreateOrgModal.value = false
-    if (firstWs) await switchWorkspace(firstWs, org, { to: `/workspace/${firstWs.id}` })
+    if (firstWs) await switchWorkspace(firstWs, org, { to: `/dashboard/organization/workspaces/${firstWs.id}` })
     else { await loadMyOrgs(); router.push(`/org/${org.slug}/settings`) }
   } catch (err) {
     if (err?.response?.status === 409) {

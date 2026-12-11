@@ -2,15 +2,19 @@
   <main class="org-module-page" :class="`org-module-page--${active.key}`">
     <header class="module-head">
       <div>
-        <h1>{{ active.title }}</h1>
-        <p>{{ active.copy }}</p>
+        <h1>{{ detailWs ? detailWs.name : active.title }}</h1>
+        <p>{{ detailWs ? 'Workspace of your organization: what it holds, who changed what, and its settings.' : active.copy }}</p>
       </div>
       <div class="module-actions">
-        <RouterLink class="ghost" to="/dashboard/organization">
+        <RouterLink v-if="wsDetailId" class="ghost" to="/dashboard/organization/workspaces" data-test="ws-back">
+          <Icon icon="lucide:arrow-left" />
+          All workspaces
+        </RouterLink>
+        <RouterLink v-else class="ghost" to="/dashboard/organization">
           <Icon icon="lucide:arrow-left" />
           Overview
         </RouterLink>
-        <button class="ghost" @click="exportActivity"><Icon icon="lucide:download" /> Export</button>
+        <button v-if="!wsDetailId" class="ghost" @click="exportActivity"><Icon icon="lucide:download" /> Export</button>
         <button v-if="actionRoute" class="primary" @click="onAction"><Icon :icon="active.actionIcon" /> {{ active.action }}</button>
       </div>
     </header>
@@ -33,7 +37,7 @@
       are on <RouterLink to="/dashboard/billing">Billing</RouterLink>.
     </p>
 
-    <section class="metric-grid">
+    <section v-if="active.metrics.length && !wsDetailId" class="metric-grid">
       <article v-for="metric in active.metrics" :key="metric.label" class="metric-card">
         <span>{{ metric.label }}</span>
         <strong>{{ metric.value }}</strong>
@@ -41,7 +45,34 @@
       </article>
     </section>
 
-    <section v-if="active.key === 'workspaces'" class="content-grid single">
+    <!-- ADM-1534: one workspace's detail (moved here from the old /dashboard/workspace/:wsId page). Only a workspace
+         the organization overview lists for this person opens; any other id is "not found" and calls nothing. -->
+    <section v-if="active.key === 'workspaces' && wsDetailId" class="content-grid single">
+      <p v-if="!wsLoaded" class="muted-note" role="status">{{ wsLoadError || 'Loading workspace…' }}</p>
+      <OrgWorkspaceDetail
+        v-else
+        :workspace="detailWs"
+        :org-slug="panelSlug"
+        :can-manage="orgStore.isAdmin"
+        :active-workspace-id="activeWorkspaceId"
+        :active-workspace-slug="activeWorkspaceSlug"
+        :tab="String(route.params.wsTab || '')"
+        @manage-members="openMembers(detailWs)"
+        @delete="deleteDetailWorkspace"
+        @saved="loadModule"
+      />
+    </section>
+
+    <!-- ADM-1534: the organization's members, roles and invitations, and its settings (moved here from the old
+         /dashboard/org/:orgSlug/settings page). -->
+    <section v-else-if="active.key === 'members'" class="content-grid single">
+      <OrgMembersPanel v-if="panelSlug" :org-slug="panelSlug" :role="orgStore.role || ''" />
+    </section>
+    <section v-else-if="active.key === 'settings'" class="content-grid single">
+      <OrgSettingsPanel v-if="panelSlug" :org-slug="panelSlug" @saved="onOrgSaved" />
+    </section>
+
+    <section v-else-if="active.key === 'workspaces'" class="content-grid single">
       <article class="panel">
         <div class="table-tools">
           <div class="search"><Icon icon="lucide:search" /><input v-model="wsSearch" placeholder="Search workspaces..." /></div>
@@ -58,14 +89,14 @@
             </thead>
             <tbody>
               <tr v-for="w in filteredWorkspaces" :key="w.id">
-                <td>{{ w.name }}</td>
+                <td><RouterLink class="ws-open" :to="`/dashboard/organization/workspaces/${encodeURIComponent(w.id)}`" data-test="ws-open">{{ w.name }}</RouterLink></td>
                 <td>{{ w.owner }}</td>
                 <td>{{ w.members }}</td>
                 <td>{{ w.agents }}</td>
                 <td>{{ w.budgetLabel }}</td>
                 <td><span class="status active">Active</span></td>
                 <td class="ws-actions-cell">
-                  <button class="more" @click.stop="toggleRowMenu(w, $event)">...</button>
+                  <button class="more" :aria-label="`Actions for ${w.name}`" aria-haspopup="menu" :aria-expanded="menuOpenId === w.id" @click.stop="toggleRowMenu(w, $event)">...</button>
                 </td>
               </tr>
               <tr v-if="!filteredWorkspaces.length">
@@ -198,10 +229,14 @@
     <Teleport to="body">
       <div v-if="menuOpenId !== null" class="menu-backdrop" @click="closeRowMenu" />
       <div v-if="menuOpenId !== null && menuWs" class="row-menu-fixed" :style="{ top: menuPos.top + 'px', left: menuPos.left + 'px' }">
-        <button @click="openWorkspaceSettings(menuWs)"><Icon icon="lucide:settings" /> Settings &amp; guardrails</button>
-        <button @click="openMembers(menuWs)"><Icon icon="lucide:users" /> Manage members</button>
-        <button @click="openRename(menuWs)"><Icon icon="lucide:pencil" /> Rename</button>
-        <button class="danger" @click="deleteWorkspace(menuWs)"><Icon icon="lucide:trash-2" /> Delete</button>
+        <button data-test="ws-menu-open" @click="openWorkspace(menuWs)"><Icon icon="lucide:arrow-up-right" /> Open</button>
+        <!-- Owner/admin actions only (the server refuses them to anyone else: FlatWorkspaceDetailView). -->
+        <template v-if="orgStore.isAdmin">
+          <button data-test="ws-menu-settings" @click="openWorkspaceSettings(menuWs)"><Icon icon="lucide:settings" /> Settings &amp; guardrails</button>
+          <button data-test="ws-menu-members" @click="openMembers(menuWs)"><Icon icon="lucide:users" /> Manage members</button>
+          <button data-test="ws-menu-rename" @click="openRename(menuWs)"><Icon icon="lucide:pencil" /> Rename</button>
+          <button class="danger" data-test="ws-menu-delete" @click="deleteWorkspace(menuWs)"><Icon icon="lucide:trash-2" /> Delete</button>
+        </template>
       </div>
     </Teleport>
 
@@ -274,12 +309,18 @@
 
 <script setup>
 import { watchOwnRouteParam } from '@/composables/useOwnRouteParam'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import tenancyApi from '../services/tenancyApi'
 import api from '../services/api'
-import { useOrganizationStore } from '../stores/useOrganizationStore'
+import { getActiveWorkspaceId } from '../services/activeWorkspace'
+import { SPEND_ROLES, useOrganizationStore } from '../stores/useOrganizationStore'
+
+// ADM-1534: loaded only when their section opens (the first-load bundle stays as it was).
+const OrgWorkspaceDetail = defineAsyncComponent(() => import('../components/org/OrgWorkspaceDetail.vue').then((m) => m.default))
+const OrgMembersPanel = defineAsyncComponent(() => import('../components/org/OrgMembersPanel.vue').then((m) => m.default))
+const OrgSettingsPanel = defineAsyncComponent(() => import('../components/org/OrgSettingsPanel.vue').then((m) => m.default))
 import { setBreadcrumbLabel } from '@/composables/useBreadcrumbs'
 import { notify } from '../composables/useNotify'
 import { confirm } from '../composables/useConfirm'
@@ -367,6 +408,20 @@ const modules = [
     action: 'Export',
     actionIcon: 'lucide:download',
   },
+  {
+    key: 'members',
+    short: 'Members',
+    title: 'Members & invitations',
+    copy: "Who is in your organization, their roles, and the invitations that haven't been accepted yet.",
+    icon: 'lucide:users',
+  },
+  {
+    key: 'settings',
+    short: 'Settings',
+    title: 'Organization settings',
+    copy: "Your organization's name, single sign-on, and deleting it.",
+    icon: 'lucide:settings',
+  },
 ]
 
 const activeStatic = computed(() => modules.find((module) => module.key === route.params.module) || modules[0])
@@ -422,10 +477,38 @@ function toggleRowMenu(w, ev) {
 }
 function closeRowMenu() { menuOpenId.value = null; menuWs.value = null }
 
-// Open the workspace dashboard on its Settings tab (name/slug + LLM guardrails editor).
+// ADM-1534: a workspace opens in this page (/dashboard/organization/workspaces/:wsId[/:wsTab]).
+const wsDetailId = computed(() => (route.params.wsId ? String(route.params.wsId) : ''))
+const wsLoaded = ref(false)       // the overview's workspace list has arrived (until then: no "not found")
+const wsLoadError = ref('')
+// Only a workspace the overview lists for this person (fail closed): any other id is "not found".
+const detailWs = computed(() => (wsDetailId.value ? wsRows.value.find((w) => String(w.id) === wsDetailId.value) || null : null))
+const panelSlug = ref('')        // the active organization's slug, for the panels
+const activeWorkspaceId = ref(String(getActiveWorkspaceId() || ''))
+const activeWorkspaceSlug = computed(() => wsRows.value.find((w) => String(w.id) === activeWorkspaceId.value)?.slug || '')
+
+function workspaceUrl(ws, tab = '') {
+  return `/dashboard/organization/workspaces/${encodeURIComponent(ws.id)}${tab ? `/${tab}` : ''}`
+}
+function openWorkspace(ws) {
+  closeRowMenu()
+  router.push(workspaceUrl(ws))
+}
+// Its Settings tab (name + LLM guardrails editor).
 function openWorkspaceSettings(ws) {
   closeRowMenu()
-  router.push(`/dashboard/workspace/${ws.id}/settings`)
+  router.push(workspaceUrl(ws, 'settings'))
+}
+async function deleteDetailWorkspace() {
+  if (detailWs.value && await deleteWorkspace(detailWs.value)) router.push('/dashboard/organization/workspaces')
+}
+// The organization's address name may have changed: every later call uses the new one.
+function onOrgSaved({ slug } = {}) {
+  if (slug && slug !== orgStore.orgSlug) {
+    orgStore.orgSlug = slug
+    panelSlug.value = slug
+  }
+  orgStore.refresh()
 }
 
 // Rename
@@ -459,13 +542,15 @@ async function deleteWorkspace(ws) {
     message: `"${ws.name}" and its memberships will be permanently removed. This cannot be undone.`,
     confirmText: 'Delete', danger: true,
   })
-  if (!ok) return
+  if (!ok) return false
   try {
     await tenancyApi.deleteWorkspace(ws.id)
     notify.success('Workspace deleted')
     await loadModule()
+    return true
   } catch (e) {
     notify.error(e?.response?.data?.detail || e?.response?.data?.error || 'Delete failed')
+    return false
   }
 }
 
@@ -578,7 +663,7 @@ const active = computed(() => ({
   secondary: liveSecondary.value,
 }))
 
-setBreadcrumbLabel(() => active.value?.title || active.value?.name)
+setBreadcrumbLabel(() => detailWs.value?.name || active.value?.title || active.value?.name)
 
 function resetLive() {
   spendRefused.value = false
@@ -599,16 +684,31 @@ function fmtTime(iso) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
+// Sections that load their own data (ADM-1534); they need only the active organization's slug.
+const PANEL_KEYS = ['members', 'settings']
+
 async function loadModule() {
   resetLive()
   const key = activeStatic.value.key
+  if (PANEL_KEYS.includes(key)) {
+    panelSlug.value = (await orgStore.resolveOrgSlug()) || ''
+    return
+  }
   if (!LIVE_KEYS.includes(key)) return   // no backend yet: nothing to fetch
   const slug = await orgStore.resolveOrgSlug()
-  if (!slug) return
+  if (!slug) {
+    if (key === 'workspaces') { wsLoadError.value = "Your organization couldn't be found."; wsLoaded.value = false }
+    return
+  }
+  panelSlug.value = slug
   loading.value = true
   try {
     if (key === 'workspaces') {
-      const { data } = await tenancyApi.getOrgOverview(slug)
+      wsLoadError.value = ''
+      const { data } = await tenancyApi.getOrgOverview(slug).catch((e) => {
+        wsLoadError.value = "The workspaces couldn't be loaded. Reload the page to try again."
+        throw e
+      })
       const ws = data.workspaces || []
       // Raw objects (with ids) power the interactive table + row actions.
       wsRows.value = ws.map((w) => ({
@@ -621,12 +721,16 @@ async function loadModule() {
         w.name, w.owner || '—', String(w.members ?? 0), String(w.agents ?? 0),
         w.budget_used_pct == null ? '—' : `${Math.round(w.budget_used_pct)}%`, 'Active',
       ])
+      wsLoaded.value = true
+      if (!orgStore.org && data.organization) orgStore.org = data.organization   // its role decides the admin controls
       const m = data.metrics || {}
       liveMetrics.value = [
         { label: 'Total Workspaces', value: String(m.workspaces ?? 0), change: '', tone: '' },
         { label: 'Members', value: String(m.members ?? 0), change: '', tone: 'good' },
         { label: 'Agents', value: String(m.agents ?? 0), change: '', tone: 'good' },
-        { label: 'Monthly Spend', value: usd(m.monthly_spend_usd), change: '', tone: '' },
+        // The org's spend: its owners, admins and billing role only (ADM-1418, Billing's can_read_org).
+        ...(SPEND_ROLES.includes(data.organization?.role)
+          ? [{ label: 'Monthly Spend', value: usd(m.monthly_spend_usd), change: '', tone: '' }] : []),
       ]
     } else if (key === 'activity') {
       const { data } = await tenancyApi.getOrgActivity(slug, { days: 30, page: activityPage.value, page_size: 50 })
@@ -2026,4 +2130,11 @@ select {
 .orgmod-modal-leave-active { transition: opacity 0.16s ease; }
 .orgmod-modal-enter-from,
 .orgmod-modal-leave-to { opacity: 0; }
+
+/* ADM-1534: a workspace's name opens its detail. */
+.ws-open { color: var(--vm-ink); text-decoration: none; font-weight: 850; }
+.ws-open:hover { color: var(--vm-link); text-decoration: underline; }
+.ws-open:focus-visible,
+.row-menu-fixed button:focus-visible,
+.ws-actions-cell .more:focus-visible { outline: 2px solid #3156e9; outline-offset: 2px; }
 </style>
