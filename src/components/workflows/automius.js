@@ -100,6 +100,7 @@ export const isDynamicEvent = (e) => e?.registration !== 'admin' && e?.dynamic !
 //   command_prefix: '@automius'     a comment starting with it gives {{trigger.command}} and {{trigger.command_text}}
 //   commands_only: bool             a comment without the prefix does not start the workflow
 //   resume_statuses: []             a comment on an issue in one of them starts it again ({{trigger.resumed}} true)
+//   one_run_per_issue: bool         default true (absent = true): skip an event for an issue with a running run (ADM-1548)
 export const JIRA_FILTER_LISTS = Object.freeze([
   { key: 'projects', label: 'Projects', placeholder: 'ABC, WEB…', help: 'Project keys. Empty: every project.' },
   { key: 'issue_types', label: 'Issue types', placeholder: 'Bug, Story…', help: 'Empty: every issue type.' },

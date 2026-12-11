@@ -990,6 +990,10 @@
       "commit": {
        "kind": "text",
        "description": "with \"Open a pull request\": the commit"
+      },
+      "changed": {
+       "kind": "boolean",
+       "description": "whether the agent changed any file: false when the step ended with no changes"
       }
      }
     },
@@ -12151,6 +12155,140 @@
    "branches": [
     "passed",
     "failed_check"
+   ]
+  },
+  {
+   "type": "logic.fail_if",
+   "category": "logic",
+   "label": "Fail if",
+   "sub": "Fail here, with a message, when a condition is true",
+   "order": 112,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "condition": {
+     "match": "all",
+     "filters": [
+      {
+       "left": "",
+       "op": "eq",
+       "right": ""
+      }
+     ]
+    },
+    "message": ""
+   },
+   "fields": [
+    {
+     "type": "note",
+     "text": "When the condition is true this step fails with the message: a retry edge from it (\"retry from step X\") runs the earlier steps again, its error branch runs, or the run fails. When it is false the run goes on."
+    },
+    {
+     "key": "condition",
+     "type": "condition",
+     "title": "Condition",
+     "insertable": true,
+     "help": "{match: all|any, filters: [{left, op, right}]}, as a Router route. Operators: eq, ne, gt, gte, lt, lte, contains, not_contains, starts_with, ends_with, exists, not_exists, is_empty, not_empty, matches. left and right are templates; numbers compare as numbers when both sides are numbers."
+    },
+    {
+     "key": "message",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Message",
+     "placeholder": "QA rejected the change: {{nodes.qa.output.findings}}",
+     "help": "The step's error when the condition is true; a retried step reads it as {{retry.error}}."
+    }
+   ],
+   "hint": "Use it as a gate: Fail if {{nodes.qa.output.passed}} does not equal true, with a retry edge back to the step that does the work.",
+   "output_sample": {
+    "failed": false,
+    "message": "",
+    "text": "The condition is false: passed on."
+   },
+   "outputs": {
+    "failed": {
+     "kind": "boolean",
+     "description": "whether the condition was true (the step failed)"
+    },
+    "message": {
+     "kind": "text",
+     "description": "the message, when the step failed"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what happened"
+    }
+   },
+   "inputs": {},
+   "branches": [],
+   "operators": [
+    [
+     "eq",
+     "equals"
+    ],
+    [
+     "ne",
+     "does not equal"
+    ],
+    [
+     "gt",
+     ">"
+    ],
+    [
+     "gte",
+     ">="
+    ],
+    [
+     "lt",
+     "<"
+    ],
+    [
+     "lte",
+     "<="
+    ],
+    [
+     "contains",
+     "contains"
+    ],
+    [
+     "not_contains",
+     "does not contain"
+    ],
+    [
+     "starts_with",
+     "starts with"
+    ],
+    [
+     "ends_with",
+     "ends with"
+    ],
+    [
+     "exists",
+     "exists"
+    ],
+    [
+     "not_exists",
+     "does not exist"
+    ],
+    [
+     "is_empty",
+     "is empty"
+    ],
+    [
+     "not_empty",
+     "is not empty"
+    ],
+    [
+     "matches",
+     "matches pattern"
+    ]
    ]
   }
  ],

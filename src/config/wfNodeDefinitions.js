@@ -182,6 +182,8 @@ export const WF_ICONS = Object.freeze({
   'action.visual_diff': 'lucide:images',
   'action.rollback_deployment': 'lucide:undo-2',
   'action.smoke_check': 'lucide:heart-pulse',
+  // ADM-1548: Fail if (a gate that fails the step with a message when its condition is true).
+  'logic.fail_if': 'lucide:octagon-x',
 })
 
 // THE category set (plan §3.2): one label, one Lucide icon and one colour token per category. The colours are the

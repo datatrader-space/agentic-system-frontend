@@ -103,6 +103,8 @@
         <FrameCodeSettings v-else-if="type === 'action.frame_code'" />
         <!-- ADM-1520: Claim once, its key and its two outputs -->
         <ClaimSettings v-else-if="type === CLAIM_TYPE" />
+        <!-- ADM-1548: Fail if, its condition (a Router route's filters) and its message -->
+        <FailIfSettings v-else-if="type === 'logic.fail_if'" />
 
         <!-- ADM-1470: "Input from earlier steps" under the prompt, the same control as the Run agent step's -->
         <template v-else-if="type === 'llm.call'">
@@ -187,6 +189,7 @@ import { withStepInputField } from './stepInput'
 import ModelCallOutput from './ModelCallOutput.vue'
 import AiAttachedSettings from './AiAttachedSettings.vue'
 import ClaimSettings from './ClaimSettings.vue'
+import FailIfSettings from './FailIfSettings.vue'
 import WebhookSigningSettings from './WebhookSigningSettings.vue'
 import RetryEdgeSettings from './RetryEdgeSettings.vue'
 import { CLAIM_TYPE } from '../automius'

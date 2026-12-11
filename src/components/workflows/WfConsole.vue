@@ -159,7 +159,8 @@ const summary = computed(() => {
   const prefix = viewed ? `Viewing run #${r.id}` : `Run #${r.id}`
   const test = (r.dryRun ?? r.dry_run) ? ' (test)' : ''
   return {
-    text: `${prefix}${test}: ${moving ? 'running…' : status}`,
+    // ADM-1548: the concurrency key the run took, when the workflow has one (runs with the same key wait for each other).
+    text: `${prefix}${test}: ${moving ? 'running…' : status}${r.concurrency_key ? ` · key ${r.concurrency_key}` : ''}`,
     icon: moving ? 'lucide:loader-circle' : (RUN_ICON[status] || 'lucide:circle'),
     tone: moving ? 'running' : (RUN_TONE[status] || 'muted'),
     spin: moving,

@@ -62,7 +62,7 @@ describe('JiraTriggerSettings', () => {
     await wrapper.get('input[name="jira-labels"]').setValue('automius')
     await wrapper.get('textarea[name="jira-jql"]').setValue('project = ADM')
     await wrapper.get('input[name="jira-command-prefix"]').setValue('@automius')
-    await wrapper.get('input[role="switch"]').setValue(true)
+    await wrapper.get('input[name="jira-commands-only"]').setValue(true)
     await wrapper.get('input[name="jira-resume-statuses"]').setValue('Needs Info')
     expect(wrapper.get('input[name="jira-projects"]').element.value).toBe('ADM, WEB, ')
     expect(wrapper.text()).toContain('{{trigger.command}}')
@@ -97,6 +97,21 @@ describe('JiraTriggerSettings', () => {
     wrapper.unmount()
     mountJira({}, { triggers: [] })
     expect(wrapper.text()).toContain('Save the workflow to register it.')
+  })
+
+  // ADM-1548: a second event for an issue that already has a running run is skipped, unless switched off.
+  it('One run per issue is on by default and saves false when switched off', async () => {
+    const ctx = mountJira()
+    const sw = wrapper.get('input[name="jira-one-run-per-issue"]')
+    expect(sw.element.checked).toBe(true)
+    expect(wrapper.text()).toContain('Skip an event for an issue that already has a running run')
+    await sw.setValue(false)
+    ctx.save()
+    expect(saved(ctx).one_run_per_issue).toBe(false)
+    expect(wrapper.text()).toContain('Every event starts a run')
+    await wrapper.get('input[name="jira-one-run-per-issue"]').setValue(true)
+    ctx.save()
+    expect(saved(ctx).one_run_per_issue).toBe(true)
   })
 
   it('a viewer sees the settings but no Refresh', () => {

@@ -47,6 +47,8 @@
     </fieldset>
 
     <CodeWorkspaceField v-if="section === 'agent'" />
+    <!-- ADM-1548: with a project, Full or Read only (a QA step reads and runs tests, never edits) -->
+    <CodeAccessField v-if="section === 'agent' && editor.data.value.code_workspace" />
 
     <div v-if="section === 'settings'" class="ar-field">
       <label class="ar-label" :for="`${uid}-mode`">Output</label>
@@ -68,6 +70,7 @@ import { computed, ref, useId } from 'vue'
 import WfVarField from '../WfVarField.vue'
 import AgentRunPicker from './AgentRunPicker.vue'
 import CodeWorkspaceField from './CodeWorkspaceField.vue'
+import CodeAccessField from './CodeAccessField.vue'
 import { useNodeEditor } from './nodeEditor'
 import StepInputField from './StepInputField.vue'
 import MatchNextStep from './MatchNextStep.vue'

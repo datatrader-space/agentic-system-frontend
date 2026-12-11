@@ -5,10 +5,11 @@
     Process in order          one run at a time; the next run waits for the one before it
     Keep data confidential    a run stores no step inputs or outputs, only statuses and errors
     Keep failed runs to retry a failed run is parked as "needs attention" with Retry
-    advanced: Concurrency limit (runs at the same time) and Spend limit (USD per run)
+    advanced: Concurrency limit (runs at the same time), Concurrency key and Runs per key (ADM-1548: runs with the same
+              key wait for each other, e.g. one run per Jira component), and Spend limit (USD per run)
 
   The values are the workflow's own (`process_in_order`, `confidential`, `keep_failed_runs`, `max_concurrent_runs`,
-  `spend_cap_usd`). OK sends only the changed ones (PATCH, useWorkflowDoc.updateSettings); Cancel drops them. They are
+  `spend_cap_usd`, `concurrency_key` (a {{ }} template, '' = none), `per_key_limit` (>= 1, default 1)). OK sends only the changed ones (PATCH, useWorkflowDoc.updateSettings); Cancel drops them. They are
   not part of the draft, so they need no Save of the workflow. A viewer or runner sees them, disabled.
 -->
 <template>
@@ -44,6 +45,23 @@
             <p :id="`${uid}-conc-help`" class="wfs-help">{{ form.process_in_order ? 'Process in order runs one at a time, whatever this says.' : 'How many runs may go at the same time. Empty: no limit of its own.' }}</p>
           </div>
           <div class="wfs-field">
+            <label class="wfs-label" :for="`${uid}-key`">Concurrency key</label>
+            <WfVarField
+              :id="`${uid}-key`" label="Concurrency key" mono :keys="keyChoices" :placeholder="KEY_PLACEHOLDER"
+              :describedby="`${uid}-key-help`" :disabled="readOnly || saving" :model-value="form.concurrency_key"
+              @update:model-value="(v) => (form.concurrency_key = v)"
+            />
+            <p :id="`${uid}-key-help`" class="wfs-help">{{ KEY_HELP }}</p>
+          </div>
+          <div class="wfs-field">
+            <label class="wfs-label" :for="`${uid}-perkey`">Runs per key</label>
+            <NumberField
+              :id="`${uid}-perkey`" label="Runs per key" :model-value="form.per_key_limit" :min="1" :max="100" integer optional
+              placeholder="1" :describedby="`${uid}-perkey-help`" @update:model-value="(v) => (form.per_key_limit = v)"
+            />
+            <p :id="`${uid}-perkey-help`" class="wfs-help">{{ String(form.concurrency_key || '').trim() ? 'How many runs with the same key may go at the same time.' : 'Used when a concurrency key is set.' }}</p>
+          </div>
+          <div class="wfs-field">
             <label class="wfs-label" :for="`${uid}-cap`">Spend limit (USD per run)</label>
             <NumberField
               :id="`${uid}-cap`" label="Spend limit" :model-value="form.spend_cap_usd" :min="0" min-exclusive optional
@@ -70,10 +88,11 @@
 </template>
 
 <script setup>
-import { reactive, ref, useId, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import AppSheet from '@/components/common/AppSheet.vue'
 import NumberField from './settings/NumberField.vue'
+import WfVarField from './WfVarField.vue'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const props = defineProps({
@@ -83,7 +102,20 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open'])
 
-const SETTINGS_KEYS = ['process_in_order', 'confidential', 'keep_failed_runs', 'max_concurrent_runs', 'spend_cap_usd']
+// Each setting's value when the server sends none (an empty box, No, or the per-key default of 1).
+const DEFAULTS = Object.freeze({
+  process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null,
+  concurrency_key: '', per_key_limit: 1,
+})
+const SETTINGS_KEYS = Object.keys(DEFAULTS)
+const KEY_PLACEHOLDER = '{{trigger.issue.fields.components.0.name}}'
+const KEY_HELP = 'Runs with the same key wait for each other; empty: no limit by key. Type {{ to insert a value from the trigger.'
+// The values a Jira trigger gives that make a useful key (the picker's list); any {{ }} value can be typed.
+const JIRA_KEYS = Object.freeze([
+  { id: '{{trigger.issue.fields.components.0.name}}', label: 'The issue\'s first component (its area)' },
+  { id: '{{trigger.issue.fields.project.key}}', label: 'The issue\'s project key' },
+  { id: '{{trigger.issue.key}}', label: 'The issue key' },
+])
 const QUESTIONS = [
   { key: 'process_in_order', title: 'Process in order', help: 'One run at a time: a run that starts while another is going waits for it, so runs finish in the order they started.' },
   { key: 'confidential', title: 'Keep data confidential', help: 'A run stores no step inputs or outputs, only each step\'s status and errors. Run history and the Output tab then show no values.' },
@@ -94,10 +126,12 @@ const helpOpen = ref(false)
 const advanced = ref(false)
 const saving = ref(false)
 const form = reactive({})
+const keyChoices = computed(() => ((props.doc.nodes?.value || []).some((n) => n?.type === 'trigger.connector' && n.data?.provider === 'jira') ? [...JIRA_KEYS] : []))
+const saved = (s, k) => s[k] ?? DEFAULTS[k]
 function reset() {
   const s = props.doc.meta.settings || {}
-  for (const k of SETTINGS_KEYS) form[k] = s[k] ?? (k.endsWith('_runs') || k.endsWith('_usd') ? null : false)
-  advanced.value = s.max_concurrent_runs != null || s.spend_cap_usd != null
+  for (const k of SETTINGS_KEYS) form[k] = saved(s, k)
+  advanced.value = s.max_concurrent_runs != null || s.spend_cap_usd != null || !!String(s.concurrency_key || '').trim()
 }
 watch(() => props.open, (now) => { if (now) reset() }, { immediate: true })
 
@@ -105,7 +139,9 @@ function close() { emit('update:open', false) }
 function cancel() { if (!saving.value) close() }
 async function ok() {
   const s = props.doc.meta.settings || {}
-  const changed = Object.fromEntries(SETTINGS_KEYS.filter((k) => (form[k] ?? null) !== (s[k] ?? null)).map((k) => [k, form[k] ?? null]))
+  if (form.per_key_limit == null) form.per_key_limit = DEFAULTS.per_key_limit   // an emptied box is the default, 1
+  form.concurrency_key = String(form.concurrency_key ?? '').trim()
+  const changed = Object.fromEntries(SETTINGS_KEYS.filter((k) => (form[k] ?? null) !== (saved(s, k) ?? null)).map((k) => [k, form[k] ?? null]))
   if (!Object.keys(changed).length) { close(); return }
   saving.value = true
   try {

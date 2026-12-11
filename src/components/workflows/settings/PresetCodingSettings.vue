@@ -1,7 +1,8 @@
 <!--
   The Coding agent step's own fields (ADM-1471 part B): the Let's Code project it works in (the Code workspace field of
   ADM-1466, required here), and whether the step opens a pull request after the agent's change, on which new branch.
-  Data, exactly: { code_workspace: <project id>, pull_request: true | false, branch: '<name>' | '' }. The server commits,
+  Data, exactly: { code_workspace: <project id>, pull_request: true | false, branch: '<name or {{ }} template>' | '',
+  code_access: 'full' | 'read_only' (ADM-1548, absent = full) }. The server commits,
   pushes and opens the pull request with the project's own Source control rules, as the person.
 
   ADM-1520 (Automius, backend plan §3 and §5): the project may also depend on the run: "By Jira project" maps a value
@@ -19,6 +20,8 @@
     </div>
     <CodeWorkspaceField v-if="mode === 'project'" title="Project" required :hint="PROJECT_HINT" />
     <CodeWorkspaceMapping v-else :key="mode" :mode="mode" />
+    <!-- ADM-1548: Full, or Read only (reads, searches, runs tests; never edits, commits or pushes) -->
+    <CodeAccessField />
 
     <label class="pcs-switch">
       <input
@@ -34,11 +37,11 @@
     </p>
 
     <FieldShell v-if="data.pull_request" :id="`${uid}-branch`" title="Branch name" :help="BRANCH_HELP" :errors="branchErrors">
-      <input
-        :id="`${uid}-branch`" class="pcs-in" type="text" autocomplete="off" spellcheck="false" translate="no"
-        placeholder="fix/login-bug" :value="data.branch || ''" :aria-describedby="`${uid}-branch-help`"
-        @input="editor.set('branch', $event.target.value, 'Branch name')"
-      >
+      <!-- ADM-1548: a template too ({{ }} values as pills), e.g. one branch per Jira issue -->
+      <WfVarField
+        :id="`${uid}-branch`" label="Branch name" mono placeholder="fix/login-bug" :describedby="`${uid}-branch-help`"
+        :disabled="editor.readOnly.value" v-bind="editor.bindCustom('Branch name', () => data.branch, (v) => editor.set('branch', v, 'Branch name'))"
+      />
     </FieldShell>
 
     <!-- ADM-1520: a preview link of the change (backend plan §5) -->
@@ -78,12 +81,14 @@
 import { computed, ref, useId, watch } from 'vue'
 import CodeWorkspaceField from './CodeWorkspaceField.vue'
 import CodeWorkspaceMapping from './CodeWorkspaceMapping.vue'
+import CodeAccessField from './CodeAccessField.vue'
+import WfVarField from '../WfVarField.vue'
 import { DEFAULT_FROM, WORKSPACE_MODES, workspaceMode } from '../automius'
 import FieldShell from './FieldShell.vue'
 import { useNodeEditor } from './nodeEditor'
 
 const PROJECT_HINT = "The Let's Code project the agent changes, with its code tools, in the project's sandbox."
-const BRANCH_HELP = 'A new branch. Leave it empty for a new branch on each run (aadml/run-…).'
+const BRANCH_HELP = 'A new branch. It may use {{ }} values, for example automius/{{trigger.issue.key}}-{{trigger.issue.summary}}. Leave it empty for a new branch on each run (aadml/run-…).'
 // Git's own rules for a branch name, as the server checks them (source_control.BRANCH_NAME).
 const BRANCH_NAME = /^(?!\/)(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._/-]{1,100}(?<!\/)(?<!\.lock)$/
 
@@ -122,7 +127,8 @@ function previewErrors(key) {
 const branchErrors = computed(() => {
   const found = (editor.issuesAt?.('data.branch') || []).map((i) => i.message)
   const b = String(data.value.branch || '').trim()
-  return b && !BRANCH_NAME.test(b) && !found.length ? ['That branch name cannot be used.'] : found
+  // A template is checked by the server once its values are known, so only a plain name is checked here.
+  return b && !b.includes('{{') && !BRANCH_NAME.test(b) && !found.length ? ['That branch name cannot be used.'] : found
 })
 </script>
 

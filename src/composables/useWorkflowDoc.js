@@ -258,7 +258,8 @@ export function useWorkflowDoc(graphId, {
  etag: '', status: 'draft', triggers: [], lastRun: null, publishedVersionId: null,
     myRole: 'viewer', owner: null, workspace: null,
     // Workflow settings (ADM-1413 plan §10.2), saved with PATCH by updateSettings, never with the draft.
-    settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null },
+    // ADM-1548: concurrency_key ('' = none) and per_key_limit (runs with the same key at once, default 1).
+    settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null, concurrency_key: '', per_key_limit: 1 },
     folder: null, labels: [],
     // The retired steps this draft opened converted (ADM-1413 plan §5.4: [{ id, from }]); empty once it is saved.
     converted: [],

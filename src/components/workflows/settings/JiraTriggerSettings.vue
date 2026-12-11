@@ -59,6 +59,11 @@
           @input="editor.set('jql', $event.target.value)"
         />
       </FieldShell>
+      <label class="jt-switch">
+        <input type="checkbox" role="switch" name="jira-one-run-per-issue" :checked="data.one_run_per_issue !== false" :disabled="ro" :aria-describedby="`${uid}-orpi-help`" @change="editor.set('one_run_per_issue', $event.target.checked)">
+        <span><strong>One run per issue</strong></span>
+      </label>
+      <p :id="`${uid}-orpi-help`" class="jt-help">{{ data.one_run_per_issue !== false ? 'Skip an event for an issue that already has a running run. The trigger history shows each skip.' : 'Every event starts a run, even for an issue that already has one running.' }}</p>
     </section>
 
     <section class="jt-box" :aria-labelledby="`${uid}-c`">
@@ -77,7 +82,7 @@
         <template v-if="!hasCommentEvent"> Tick a comment event above for commands to arrive.</template>
       </p>
       <label class="jt-switch">
-        <input type="checkbox" role="switch" :checked="!!data.commands_only" :disabled="ro || !data.command_prefix" :aria-describedby="`${uid}-co-help`" @change="editor.set('commands_only', $event.target.checked)">
+        <input type="checkbox" role="switch" name="jira-commands-only" :checked="!!data.commands_only" :disabled="ro || !data.command_prefix" :aria-describedby="`${uid}-co-help`" @change="editor.set('commands_only', $event.target.checked)">
         <span><strong>Only commands</strong></span>
       </label>
       <p :id="`${uid}-co-help`" class="jt-help">{{ data.commands_only ? 'A comment without the prefix does not start the workflow.' : 'Every comment that passes the filters starts the workflow.' }}</p>

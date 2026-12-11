@@ -85,6 +85,28 @@ describe('the Coding agent', () => {
     await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: true, branch: 'bad..name' })
     expect(wrapper.text()).toContain('That branch name cannot be used.')
   })
+
+  // ADM-1548: one branch per Jira issue, written as a template the server fills in when the step runs.
+  it('takes a {{ }} template as the branch, with no git-name error, and says the example', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: true, branch: '' })
+    expect(wrapper.text()).toContain('automius/{{trigger.issue.key}}-{{trigger.issue.summary}}')
+    await wrapper.find('input[id$="-branch"]').setValue('automius/{{trigger.issue.key}}-{{trigger.issue.summary}}')
+    expect(wrapper.text()).not.toContain('That branch name cannot be used.')
+    expect(wrapper.find('[id$="-branch"]').element.closest('.wvf')).not.toBeNull()   // the variable-pill field
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data.branch).toBe('automius/{{trigger.issue.key}}-{{trigger.issue.summary}}')
+  })
+
+  // ADM-1548: a QA step reads and runs tests in the project, never edits it.
+  it('Code access is Full by default and saves read_only', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Check it', code_workspace: SHOP_API, pull_request: false, branch: '' })
+    expect(options('ca')).toEqual(['Full', 'Read only: reads, searches and runs tests, never edits, commits or pushes'])
+    expect(select('ca').element.value).toBe('full')
+    await select('ca').setValue('read_only')
+    expect(wrapper.text()).toContain('every edit, commit and push is refused')
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data.code_access).toBe('read_only')
+  })
 })
 
 describe('the Video agent', () => {

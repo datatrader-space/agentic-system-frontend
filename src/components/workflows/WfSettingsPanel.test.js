@@ -63,6 +63,44 @@ describe('WfSettingsPanel', () => {
     expect(other.updateSettings).not.toHaveBeenCalled()
   })
 
+  // ADM-1548: runs with the same concurrency key wait for each other, per_key_limit of them at a time.
+  it('the concurrency key and runs per key are under advanced, sent only when changed', async () => {
+    const doc = fakeDoc()
+    doc.nodes = { value: [{ id: 't', type: 'trigger.connector', data: { provider: 'jira' } }] }
+    await mountPanel(doc)
+    q('.wfs-adv-sw input').click()
+    await flushPromises()
+    const key = q('input[id$="-key"]')
+    expect(key.placeholder).toBe('{{trigger.issue.fields.components.0.name}}')
+    expect(q('[role="dialog"]').textContent).toContain('Runs with the same key wait for each other; empty: no limit by key')
+    key.value = '{{trigger.issue.fields.components.0.name}}'
+    key.dispatchEvent(new Event('input'))
+    const perKey = q('input[id$="-perkey"]')
+    expect(perKey.value).toBe('1')
+    perKey.value = '2'
+    perKey.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('OK').click()
+    await flushPromises()
+    expect(doc.updateSettings).toHaveBeenCalledWith({ concurrency_key: '{{trigger.issue.fields.components.0.name}}', per_key_limit: 2 })
+  })
+
+  it('a saved key opens advanced; clearing it sends an empty key, and an emptied runs-per-key is 1', async () => {
+    const doc = fakeDoc({ concurrency_key: '{{trigger.issue.key}}', per_key_limit: 3 })
+    await mountPanel(doc)
+    const key = q('input[id$="-key"]')
+    expect(key.value).toBe('{{trigger.issue.key}}')
+    key.value = ''
+    key.dispatchEvent(new Event('input'))
+    const perKey = q('input[id$="-perkey"]')
+    perKey.value = ''
+    perKey.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('OK').click()
+    await flushPromises()
+    expect(doc.updateSettings).toHaveBeenCalledWith({ concurrency_key: '', per_key_limit: 1 })
+  })
+
   it('a viewer sees the settings disabled and only Close', async () => {
     await mountPanel(fakeDoc(), { readOnly: true })
     expect(q('fieldset.wfs-set').disabled).toBe(true)

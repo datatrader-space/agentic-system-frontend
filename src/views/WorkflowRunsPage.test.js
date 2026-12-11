@@ -245,3 +245,19 @@ describe('a link to one run (?run=<id>)', () => {
     }
   })
 })
+
+// ADM-1548: a run of a workflow with a concurrency key shows the key it took, in its row and in its detail.
+describe('WorkflowRunsPage — concurrency key', () => {
+  it('shows the run\'s concurrency key when it has one, and nothing when it has none', async () => {
+    lists = [{ results: [run(1, 'running', { concurrency_key: 'Profile' }), run(2)], next_cursor: null, has_more: false }]
+    statuses = { [uuid(1)]: 'running' }
+    const w = mountPage()
+    await tick()
+    const keys = w.findAll('.wf-table__key')
+    expect(keys).toHaveLength(1)
+    expect(keys[0].text()).toBe('Concurrency key Profile')
+    await w.find('.wf-table__open').trigger('click')
+    await tick()
+    expect(w.get('.wf-detail__key').text()).toContain('Concurrency key Profile: runs with the same key wait for each other.')
+  })
+})

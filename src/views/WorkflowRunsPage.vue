@@ -302,7 +302,13 @@ watch(() => route?.query?.run, openFromQuery)
                 <RotateCw :size="12" :stroke-width="2" aria-hidden="true" />{{ run.recovery_count }}
               </span>
             </td>
-            <td>{{ run.trigger_kind }}</td>
+            <td>
+              {{ run.trigger_kind }}
+              <!-- ADM-1548: the concurrency key this run took (runs with the same key wait for each other) -->
+              <span v-if="run.concurrency_key" class="wf-table__key" :title="`Concurrency key: ${run.concurrency_key}`">
+                <span class="sr-only">Concurrency key </span><code translate="no">{{ run.concurrency_key }}</code>
+              </span>
+            </td>
             <td>{{ run.version ?? '—' }}</td>
             <td>{{ run.started_at ? new Date(run.started_at).toLocaleString() : '—' }}</td>
           </tr>
@@ -324,6 +330,9 @@ watch(() => route?.query?.run, openFromQuery)
 
       <aside v-if="selected" class="wf-detail" aria-labelledby="wf-detail-title">
         <h2 id="wf-detail-title" class="wf-detail__title">{{ selected.workflow_name }}</h2>
+        <p v-if="selected.concurrency_key" class="wf-detail__key">
+          Concurrency key <code translate="no">{{ selected.concurrency_key }}</code>: runs with the same key wait for each other.
+        </p>
 
         <div v-if="selected.dead_reason" class="wf-dead">
           <strong>Why it stopped</strong>
@@ -434,6 +443,8 @@ watch(() => route?.query?.run, openFromQuery)
 }
 .wf-table__open:hover { color: var(--vm-link); text-decoration: underline; }
 .wf-table__empty { text-align: center; color: var(--vm-ink-faint); padding: 2rem; }
+.wf-table__key { display: block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vm-ink-faint); font-size: .85em; }
+.wf-detail__key { margin: 0 0 .5rem; color: var(--vm-ink-soft); font-size: .9em; overflow-wrap: anywhere; }
 .wf-table__note {
   display: inline-flex; align-items: center; gap: 2px; margin-left: .4rem; color: var(--vm-ink-faint); font-size: .85em;
 }
