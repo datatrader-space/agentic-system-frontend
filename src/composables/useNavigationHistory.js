@@ -107,7 +107,6 @@ export function useNavigationHistory() {
                 'mcp-servers': 'MCP',
                 'connections': 'Connections',
                 'workspace-hub': 'Workspaces',
-                'workspace-dashboard': 'Workspace',
                 'settings': 'Settings',
             }
 

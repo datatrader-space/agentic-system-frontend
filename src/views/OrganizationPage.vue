@@ -344,7 +344,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import LoadError from '../components/common/LoadError.vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { storeToRefs } from 'pinia'
 import { useOrganizationStore } from '../stores/useOrganizationStore'
@@ -360,6 +360,21 @@ const { org, loading, error, loaded } = storeToRefs(store)
 const isAdmin = computed(() => store.isAdmin)
 
 onMounted(() => { if (!store.loaded) store.load() })
+
+// ADM-1534: a saved link to the old settings page of ANOTHER organization lands here (config/legacyOrgRoutes.js). This
+// page shows the active organization only, so it says the link was for another one and how to open it, once.
+const route = useRoute()
+const router = useRouter()
+onMounted(() => {
+  if (props.compact || !route) return                    // the compact copy in Settings is never a link's landing page
+  const other = typeof route.query?.other_org === 'string' ? route.query.other_org : ''
+  if (!other) return
+  notify.info(`That link was for another organization (${other}). This page shows the organization you are working in; `
+    + 'to open the other one, switch organization in the workspace menu.')
+  const query = { ...route.query }
+  delete query.other_org
+  router.replace({ query })
+})
 
 // ── Invite / add member modal (org or workspace scope) ──────────────────────
 const invite = reactive({

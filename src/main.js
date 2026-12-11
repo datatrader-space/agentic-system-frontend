@@ -21,6 +21,7 @@ import { installChunkReload } from './services/chunkReload'
 import { prerenderedRoutes, redirectsSignedIn, SIGNED_IN_HINT_KEY, takeOverPrerendered } from './prerenderedPages'
 import reveal, { keepOnScreenShown } from './directives/reveal'
 import { useWorkspace } from './composables/useWorkspace'
+import { legacyOrgSettingsTarget, legacyWorkspaceTarget } from './config/legacyOrgRoutes'
 
 // The Kurumera connector's own mark (`kurumera:logo`) is served by /api/iconify from the backend's
 // icon_store.LOCAL_ICONS, like any other runtime icon, so its markup lives in one place.
@@ -75,8 +76,6 @@ const Contact = () => import('./views/Contact.vue')
 const ServiceRegistration = () => import('./views/ServiceRegistration.vue')
 const OAuthProviderRegistration = () => import('./views/OAuthProviderRegistration.vue')
 const ServiceDrafts = () => import('./views/ServiceDrafts.vue')
-const OrgSettings = () => import('./views/OrgSettings.vue')
-const WorkspaceDashboard = () => import('./views/WorkspaceDashboard.vue')
 const InviteAccept = () => import('./views/InviteAccept.vue')
 const NotFound = () => import('./views/NotFound.vue')
 const IntegrationGuide = () => import('./views/IntegrationGuide.vue')
@@ -315,8 +314,8 @@ const router = createRouter({
         { path: 'connectors/oauth-provider/new', name: 'dashboard-oauth-provider-new', redirect: '/admin-dashboard/oauth-providers/new' },
         { path: 'services/wizard', name: 'dashboard-service-wizard', component: ServiceRegistration },
         { path: 'services/drafts', name: 'dashboard-service-drafts', component: ServiceDrafts },
-        { path: 'workspace/:wsId', name: 'dashboard-workspace', component: WorkspaceDashboard },
-        { path: 'workspace/:wsId/:tab', name: 'dashboard-workspace-tab', component: WorkspaceDashboard },
+        // ADM-1534: the old workspace page moved into the organization page; saved links land there.
+        { path: 'workspace/:wsId/:tab?', name: 'dashboard-workspace', redirect: to => legacyWorkspaceTarget(to.params.wsId, to.params.tab) },
         // The old Connections page is retired (ADM-1151): connectors are on Connectors, OAuth providers in the admin
         // dashboard. Old links and bookmarks still land somewhere useful; a ?tab=credentials link opens the vault.
         { path: 'connections', name: 'dashboard-connections', redirect: to => ({ path: '/dashboard/connectors', query: to.query.tab === 'credentials' ? { panel: 'credentials' } : {} }) },
@@ -324,8 +323,8 @@ const router = createRouter({
         // The page moved under Integrations; old links and bookmarks keep working (the tab is kept).
         { path: 'integration-guide/:agentId?', name: 'dashboard-integration-guide',
           redirect: to => ({ path: to.params.agentId ? `/dashboard/integrations/agents/${to.params.agentId}` : '/dashboard/integrations', query: to.query }) },
-        { path: 'org/:orgSlug/settings', name: 'dashboard-org-settings', component: OrgSettings },
-        { path: 'org/:orgSlug/settings/:tab', name: 'dashboard-org-settings-tab', component: OrgSettings },
+        // ADM-1534: the old org settings page moved into the organization page; saved links land there.
+        { path: 'org/:orgSlug/settings/:tab?', name: 'dashboard-org-settings', redirect: to => legacyOrgSettingsTarget(to.params.orgSlug, to.params.tab) },
         { path: 'org-guardrails', name: 'dashboard-org-guardrails', component: () => import('./views/OrgGuardrails.vue') },
         { path: 'admin', name: 'dashboard-admin', redirect: '/admin-dashboard/platform' },
         { path: 'model-pricing', name: 'dashboard-model-pricing', redirect: '/admin-dashboard/model-pricing' },
@@ -446,10 +445,8 @@ const router = createRouter({
     { path: '/services/wizard', name: 'service-wizard', redirect: '/dashboard/services/wizard' },
     { path: '/services/drafts', name: 'service-drafts', redirect: '/dashboard/services/drafts' },
     { path: '/workspaces', name: 'workspace-hub', redirect: '/dashboard/workspaces' },
-    { path: '/org/:orgSlug/settings', name: 'org-settings', redirect: to => `/dashboard/org/${to.params.orgSlug}/settings` },
-    { path: '/org/:orgSlug/settings/:tab', name: 'org-settings-tab', redirect: to => `/dashboard/org/${to.params.orgSlug}/settings/${to.params.tab}` },
-    { path: '/workspace/:wsId', name: 'workspace-dashboard', redirect: to => `/dashboard/workspace/${to.params.wsId}` },
-    { path: '/workspace/:wsId/:tab', name: 'workspace-tab', redirect: to => `/dashboard/workspace/${to.params.wsId}/${to.params.tab}` },
+    { path: '/org/:orgSlug/settings/:tab?', name: 'org-settings', redirect: to => legacyOrgSettingsTarget(to.params.orgSlug, to.params.tab) },
+    { path: '/workspace/:wsId/:tab?', name: 'workspace-dashboard', redirect: to => legacyWorkspaceTarget(to.params.wsId, to.params.tab) },
     { path: '/connections', name: 'connections', redirect: '/dashboard/connectors' },
     { path: '/docs/connections', name: 'connection-docs', redirect: '/dashboard/connectors' },
     { path: '/integration-guide/:agentId?', name: 'integration-guide', redirect: to => ({ path: to.params.agentId ? `/dashboard/integrations/agents/${to.params.agentId}` : '/dashboard/integrations', query: to.query }) },

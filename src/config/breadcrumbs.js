@@ -45,14 +45,10 @@ export default {
   'dashboard-organization': { label: 'Organization', parent: 'dashboard-home' },
   'dashboard-organization-module': { label: 'Module', parent: 'dashboard-organization', dynamic: true },
   'dashboard-organization-workspace': { label: 'Workspace', parent: 'dashboard-organization', dynamic: true },
-  'dashboard-org-settings': { label: 'Org settings', parent: 'dashboard-home', dynamic: true },
-  'dashboard-org-settings-tab': { label: 'Org settings', parent: 'dashboard-home', dynamic: true },
 
   'dashboard-service-register': { label: 'Register service', parent: 'dashboard-home' },
   'dashboard-service-wizard': { label: 'Service wizard', parent: 'dashboard-home' },
   'dashboard-service-drafts': { label: 'Service drafts', parent: 'dashboard-home' },
-  'dashboard-workspace': { label: 'Workspace', parent: 'dashboard-home', dynamic: true },
-  'dashboard-workspace-tab': { label: 'Workspace', parent: 'dashboard-home', dynamic: true },
 
   'dashboard-documentation': { label: 'Documentation', parent: 'dashboard-home' },
 

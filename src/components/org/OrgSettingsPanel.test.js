@@ -7,7 +7,8 @@ const confirmFn = vi.hoisted(() => vi.fn())
 // The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
 vi.mock('../../utils/lazyComponent', async () => { const { defineAsyncComponent } = await import('vue'); return { lazyComponent: (loader) => defineAsyncComponent(() => loader().then((m) => m.default)) } })
 vi.mock('../../services/tenancyApi', () => ({ default: tenancy }))
-vi.mock('../../composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn() } }))
+const notifyFn = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('../../composables/useNotify', () => ({ notify: notifyFn }))
 vi.mock('../../composables/useConfirm', () => ({ confirm: confirmFn }))
 vi.mock('./OrgSsoSettings.vue', () => ({ default: { props: ['orgSlug'], template: '<div data-test="sso-stub">{{ orgSlug }}</div>' } }))
 import OrgSettingsPanel from './OrgSettingsPanel.vue'
@@ -70,5 +71,25 @@ describe('OrgSettingsPanel', () => {
     await w.get('form').trigger('submit')
     await flushPromises()
     expect(tenancy.updateOrg).not.toHaveBeenCalled()
+  })
+
+  it('a failed load shows the error and no form to save', async () => {
+    tenancy.getOrg.mockRejectedValue({ response: { status: 403, data: { error: 'not_a_member' } } })
+    wrapper = mount(OrgSettingsPanel, { props: { orgSlug: 'test-team' } })
+    await flushPromises(); await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('not_a_member')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('[data-test="org-danger"]').exists()).toBe(false)
+  })
+
+  it('a failed save says so and reports nothing saved', async () => {
+    const w = await render('owner')
+    await w.get('[data-test="org-name"]').setValue('Renamed team')
+    tenancy.updateOrg.mockRejectedValue({ response: { status: 400, data: { slug: ['That address name is taken.'] } } })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(notifyFn.error).toHaveBeenCalledWith('That address name is taken.')
+    expect(notifyFn.success).not.toHaveBeenCalled()
+    expect(w.emitted('saved')).toBeUndefined()
   })
 })

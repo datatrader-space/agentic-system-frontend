@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SettingsModal from './SettingsModal.vue'
@@ -38,6 +38,10 @@ async function searchSections(value) {
   await nextTick()
 }
 const section = (label) => [...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find(button => button.textContent.trim() === label)
+// ConfirmDialog loads reka-ui's FocusScope in the background (setTimeout + dynamic import). Load it once up front so
+// that import is never still being transformed while a later test runs; under a full-suite load it made the next
+// test's flushPromises wait past the 5 s timeout.
+beforeAll(async () => { await import('reka-ui') }, 60000)
 afterEach(() => { _settleConfirm(false); confirmation?.unmount(); wrapper?.unmount(); document.body.innerHTML = ''; vi.restoreAllMocks() })
 
 describe('compact settings modal', () => {

@@ -93,4 +93,13 @@ describe('OrgMembersPanel', () => {
     expect(w.get('[data-test="members-readonly"]').text()).toContain(`You are a ${role}`)
     expect(tenancy.getOrgInvites).not.toHaveBeenCalled()
   })
+
+  it('before the role is known nothing that writes is offered and the invitations are not read (fail closed)', async () => {
+    const w = await render('')
+    expect(w.find('[data-test="member-role"]').exists()).toBe(false)
+    expect(w.find('[data-test="member-remove"]').exists()).toBe(false)
+    expect(w.find('[data-test="invite-toggle"]').exists()).toBe(false)
+    expect(w.find('[data-test="pending-invites"]').exists()).toBe(false)
+    expect(tenancy.getOrgInvites).not.toHaveBeenCalled()
+  })
 })

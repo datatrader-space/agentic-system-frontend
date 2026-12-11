@@ -49,5 +49,7 @@ describe('Iconify API provider', () => {
       return /(?<![\w-])logos:[a-z0-9]/.test(text) && !text.includes("import 'virtual:icon-subset-logos'")
     }).map((file) => path.relative(src, file))
     expect(missing).toEqual([])
-  })
+    // It reads every source file from disk: a cold disk (first run after an install, or a busy full suite) took 5.7 s
+    // against vitest's 5 s default for in-memory tests, while a warm run takes 0.3 s. The check itself is unchanged.
+  }, 30000)
 })

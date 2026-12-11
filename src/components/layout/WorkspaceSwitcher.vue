@@ -306,7 +306,7 @@ async function createOrg() {
     const firstWs = org.workspaces?.[0]
     showCreateOrgModal.value = false
     if (firstWs) await switchWorkspace(firstWs, org, { to: `/dashboard/organization/workspaces/${firstWs.id}` })
-    else { await loadMyOrgs(); router.push(`/org/${org.slug}/settings`) }
+    else { await loadMyOrgs(); router.push('/dashboard/organization') }
   } catch (err) {
     if (err?.response?.status === 409) {
       createOrgError.value = err.response.data?.detail || 'You can only own one organisation at this time.'
