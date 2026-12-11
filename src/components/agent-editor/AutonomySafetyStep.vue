@@ -45,10 +45,45 @@
           </div>
           <p class="mode-plan-hint">To have the agent write a plan for you to approve first, choose Plan in the chat box for that message. The approved plan then runs in this mode.</p>
 
-          <!-- Advanced controls (Service Setup and the rest) -->
+          <!-- Advanced controls (Code Execution / Service Setup) -->
           <div class="capabilities-block">
             <p class="mb-3 text-[11px] font-bold uppercase tracking-wide text-[#94A3B8]">Controls &amp; limits</p>
             <div class="capability-grid">
+              <!-- Code Execution (was "Code Mode"), off for a new agent (ADM-1530). Not offered for the Let's Code Coding Agent
+                   (its one file system is the project's sandbox, ADM-1188) nor for the Platform Super Agent, which always has
+                   these tools: the server ignores the switch for both. -->
+              <div v-if="!isCodingAgent && !isSuperAgent" class="capability-card rounded-xl border transition-colors" :class="codeModeEnabled ? 'border-violet-300 bg-gradient-to-r from-violet-50 to-indigo-50' : 'border-[#E5E7EB] bg-white'">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-600">
+                      <Code2 :size="18" :stroke-width="2" />
+                    </span>
+                    <div>
+                      <div class="text-[13.5px] font-semibold text-[#0F172A]">Code Execution</div>
+                      <div class="mt-0.5 text-[12px] text-[#64748B]">Run code, use files and a browser in a cloud sandbox, and call your services' APIs.</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="codeModeEnabled"
+                    @click="codeModeEnabled = !codeModeEnabled"
+                    :class="['relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2', codeModeEnabled ? 'bg-violet-600' : 'bg-gray-300']"
+                  >
+                    <span :class="['inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform', codeModeEnabled ? 'translate-x-6' : 'translate-x-1']" />
+                  </button>
+                </div>
+                <div v-if="codeModeEnabled" class="mt-3 border-t border-violet-200/60 pt-3">
+                  <div class="flex items-start gap-2 text-[12px] text-[#475569]">
+                    <span class="mt-0.5 text-violet-500">ℹ</span>
+                    <div>
+                      <p class="mb-1">The agent gets its own cloud sandbox: it reads and edits files, runs commands, installs and tests there (<strong>CODE_*</strong>), writes and runs scripts (<strong>EXECUTE_SCRIPT</strong>), uses a browser (<strong>BROWSER_*</strong>), and calls an assigned service's API directly with <strong>CALL_SERVICE_API</strong> when no dedicated tool covers the endpoint. A sandbox starts only when the agent first uses one of these tools.</p>
+                      <p class="text-[#94A3B8]">Only services assigned to this agent are reachable. Credentials stay on the server.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Service Setup (was "Builder Mode") -->
               <div class="capability-card rounded-xl border transition-colors" :class="serviceSetupEnabled ? 'border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50' : 'border-[#E5E7EB] bg-white'">
                 <div class="flex items-center justify-between gap-3">
@@ -559,6 +594,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   Clapperboard,
+  Code2,
   Database,
   Hand,
   LayoutTemplate,
@@ -764,8 +800,15 @@ const planningMinSteps = computed({
   get: () => policy.value.planning_min_steps ?? '',
   set: (value) => _setLimit('planning_min_steps', value),
 })
-// Advanced execution controls (mapped from the legacy "Builder Mode" field). The Code Execution switch is gone
-// (ADM-1530): every agent has the sandbox, scripts and service API calls.
+// Advanced execution controls (mapped from the legacy "Code Mode" / "Builder Mode" fields).
+// The shared Let's Code Coding Agent (built-in key `lets-code`) works only in a project's sandbox.
+const isCodingAgent = computed(() => !!agent.value.is_builtin_agent && agent.value.builtin_key === 'lets-code')
+// The Platform Super Agent holds everything without assignment, these tools included (ADM-1530).
+const isSuperAgent = computed(() => !!agent.value.is_platform_super_agent)
+const codeModeEnabled = computed({
+  get: () => !!agent.value.code_mode_enabled,
+  set: (value) => { agent.value.code_mode_enabled = value },
+})
 // In-chat account connection (CONNECT_SERVICE). ON by default, matching every agent before the switch existed.
 const connectInChatEnabled = computed({
   get: () => agent.value.connect_service_enabled !== false,

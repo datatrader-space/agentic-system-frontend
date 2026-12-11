@@ -214,18 +214,27 @@ describe('rendering a step does not edit the draft', () => {
 })
 
 describe('AutonomySafetyStep', () => {
-  it('offers no Code Execution switch: every agent has the sandbox, scripts and service API calls (ADM-1530)', async () => {
+  it('offers Code Execution to an agent, off until turned on, and not to the Coding Agent or the Super Agent (ADM-1188, ADM-1530)', async () => {
     const agent = reactive({ id: AGENT, name: 'A' })
     const normal = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
-    expect(normal.text()).not.toContain('Code Execution')
-    expect('code_mode_enabled' in agent).toBe(false)
+    expect(normal.text()).toContain('Code Execution')
+    const toggle = normal.findAll('[role="switch"]').find((s) => s.element.closest('.capability-card')?.textContent.includes('Code Execution'))
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    expect(agent.code_mode_enabled).toBe(true)
     const coding = mount(AutonomySafetyStep, {
       props: { agent: reactive({ id: AGENT_2, name: 'Coding Agent', is_builtin_agent: true, builtin_key: 'lets-code' }) },
       global: { stubs },
     })
     await flushPromises()
     expect(coding.text()).not.toContain('Code Execution')
+    const superAgent = mount(AutonomySafetyStep, {
+      props: { agent: reactive({ id: AGENT_2, name: 'Super Agent', is_platform_super_agent: true }) },
+      global: { stubs },
+    })
+    await flushPromises()
+    expect(superAgent.text()).not.toContain('Code Execution')
   })
 
   it('shows the Workflows switch at the agent\'s default until chosen, and stores the choice (ADM-1358)', async () => {
