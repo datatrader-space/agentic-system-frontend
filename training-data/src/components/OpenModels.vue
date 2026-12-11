@@ -15,7 +15,7 @@ import {
   openModelsApi, SEARCH_KINDS, SHOWN, TYPE_PAUSE_MS, QUERY_LIMIT, POLL_MS, queryProblem, hubLink, shortCount, usesText, stateBadge,
   anyFetching, hiddenSummary, mergePage, resultsSaid, addRefusal, addedFor, quoteLines, quoteNote, modelBadge, storageLine,
   placeChoices, quoteFor, placeLine,
-  trainNote, gpuFacts, kindLabel, sizeShown,
+  trainNote, gpuFacts, kindLabel, addedKindLabel, sizeShown,
 } from '../api/openModels.js';
 
 // ``initialWords``: a search to open with (a Train page asked for its kind's proven base model, api/openModels askToAdd).
@@ -173,7 +173,7 @@ function searchNow() { clearTimeout(pause); search(); }
         <li v-for="m in added" :key="m.id">
           <div class="om-row-head">
             <span class="model-row-icon" aria-hidden="true"><MessageSquareText v-if="m.kind==='chat'" :size="18"/><ImageIcon v-else :size="18"/></span>
-            <div class="om-added-name"><strong>{{ m.name }}</strong><small>{{ m.publisher }} · {{ kindLabel(m.kind) }} · {{ sizeShown(m) }} · commit {{ (m.revision || "").slice(0, 12) }}</small></div>
+            <div class="om-added-name"><strong>{{ m.name }}</strong><small>{{ m.publisher }} · {{ addedKindLabel(m) }} · {{ sizeShown(m) }} · commit {{ (m.revision || "").slice(0, 12) }}</small></div>
             <div class="om-row-tags"><span class="om-added-licence"><Scale :size="14" aria-hidden="true"/>{{ m.licence_name }}</span><UiBadge :tone="modelBadge(m)[0]">{{ modelBadge(m)[1] }}</UiBadge></div>
           </div>
           <div class="om-row-notes">

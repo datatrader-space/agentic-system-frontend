@@ -74,6 +74,8 @@ export const KIND_LABELS = { chat: 'Chat', photo: 'Photo', image_gen: 'Image gen
 export function kindLabel(kind) {
   return KIND_LABELS[kind] || '';
 }
+// An added model's kind as the server says it (a sealed table model is a "Table model", not a "Photo": ADM-1533).
+export const addedKindLabel = model => model?.kind_label || kindLabel(model?.kind);
 
 // A result's size as the server worked it out (open_models.size_label: its parameters and its weights' GB, or "size
 // not known"); never "0". An older answer without it shows its parameter count, else "size not known".
@@ -113,6 +115,8 @@ export function addRefusal(row, { mayAdd = false, gatedEnabled = false } = {}) {
 
 // What an added model is for, said under its name.
 export function addedFor(model) {
+  // A sealed model's own line (placeLine) says where it runs; it was told "from a dedicated deployment" (ADM-1533 live).
+  if (model?.sealed) return 'Used as is; not offered for training.';
   const uses = model?.uses || [];
   if (uses.includes('train') && uses.includes('deploy')) return 'Offered in the Train tab, and can be deployed as is.';
   if (uses.includes('train')) return 'Offered in the Train tab.';

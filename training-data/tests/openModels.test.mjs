@@ -165,6 +165,8 @@ test('a model AADML only serves can be added; a gated one only once AADML\'s acc
   assert.equal(addedFor({ uses: ['train'] }), 'Offered in the Train tab.');
   assert.equal(addedFor({ uses: ['train', 'deploy'] }), 'Offered in the Train tab, and can be deployed as is.');
   assert.equal(addedFor({}), '');
+  // A sealed model is not deployed from a dedicated deployment: it runs on the person's own machines (ADM-1533 live).
+  assert.equal(addedFor({ uses: ['deploy'], sealed: { loader: 'sklearn' } }), 'Used as is; not offered for training.');
   for (const text of [addRefusal(deployOnly, { mayAdd: true }), addedFor({ uses: ['deploy'] })]) {
     assert.equal(/cannot be trained/.test(text), false);
   }
@@ -272,6 +274,9 @@ test('a card says its kind and its size in words, never "0", and an admin with a
   assert.equal(kindLabel('image_gen'), 'Image generation');
   assert.equal(kindLabel('video_gen'), 'Video generation');
   assert.equal(kindLabel('chat'), 'Chat');
+  const { addedKindLabel } = await import('../src/api/openModels.js');
+  assert.equal(addedKindLabel({ kind: 'photo', kind_label: 'Table model' }), 'Table model');      // the server's words first
+  assert.equal(addedKindLabel({ kind: 'photo' }), 'Photo');
   assert.equal(sizeShown({ size_label: '17.2 GB', size: '' }), '17.2 GB');
   assert.equal(sizeShown({ size: '0' }), 'size not known');
   assert.equal(sizeShown({ size: '' }), 'size not known');
