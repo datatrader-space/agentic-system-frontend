@@ -1,4 +1,4 @@
-/* An AI Agent's ports and its attached Model, Memory and Tool nodes (ADM-1471 part A, aiAttach.js). Tokens only: the
+/* An AI Agent's ports and its attached Model, Memory, Tool and Skill nodes (ADM-1471 part A, aiAttach.js). Tokens only: the
    colours are the builder's own (workflow-builder.css), the agent category's violet for the ports and the lines. */
 
 /* ── the four ports under an AI Agent card (WfAiPorts.vue) ── */

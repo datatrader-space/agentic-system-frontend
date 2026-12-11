@@ -1,4 +1,4 @@
-// An AI Agent's attached Model, Memory and Tool nodes (ADM-1471 part A): the graph rules, the Tool node made from a
+// An AI Agent's attached Model, Memory, Tool and Skill nodes (ADM-1471 part A): the graph rules, the Tool node made from a
 // picker item, "Let the agent decide", the builder's own checks and where tidy up puts them.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

@@ -1,7 +1,7 @@
 <!--
   One workflow step on the canvas (plan §3.2). n8n-style shapes (owner 2026-12-09): a step is an 84 px square with
   its icon inside and its title and ONE badge line BELOW it (`shape-box`; a trigger's left side is round, with a bolt
-  before it); an AI Agent is a 230 x 84 card with its title inside and its Model, Memory and Tool ports along the bottom
+  before it); an AI Agent is a 230 x 84 card with its title inside and its Model, Memory, Tools and Skills ports along the bottom
   (`shape-agent`). A step's failure output is on its right side, under its other outputs, so it never meets the title.
   Every setting lives in the node window (WfNodeModal); the card shows no fields.
 
@@ -77,7 +77,7 @@
       ><Icon icon="lucide:plus" aria-hidden="true" /></button>
     </template>
 
-    <!-- An AI Agent's Model, Memory and Tools ports (ADM-1471, WfAiPorts.vue). -->
+    <!-- An AI Agent's Model, Memory, Tools and Skills ports (ADM-1471, WfAiPorts.vue). -->
     <WfAiPorts v-if="aiPorts" :node-id="id" :title="title" :ghost="view.ghost" :read-only="view.readOnly" />
 
     <!-- An agent proposal: accept or reject this change (plan §3.4). -->

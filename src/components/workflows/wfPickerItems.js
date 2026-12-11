@@ -85,7 +85,7 @@ export function placeFor(ctx, nodes, edges) {
 /**
  * The operations that add `node` and wire it as `ctx` says. Throws when the connection the picker was opened for
  * no longer exists (it was deleted meanwhile), would make a trigger a target, or would join a step to an AI Agent's
- * port or an attached node's handle (ADM-1471: those take only Model, Memory and Tool nodes, aiAttach.js).
+ * port or an attached node's handle (ADM-1471: those take only Model, Memory, Tool and Skill nodes, aiAttach.js).
  */
 export function connectOps(ctx, node, edges) {
   const ops = [{ op: 'add_node', node }]
