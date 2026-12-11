@@ -214,10 +214,12 @@ describe('rendering a step does not edit the draft', () => {
 })
 
 describe('AutonomySafetyStep', () => {
-  it('offers Code Execution to an agent, and not to the Let\'s Code Coding Agent (ADM-1188)', async () => {
-    const normal = mount(AutonomySafetyStep, { props: { agent: reactive({ id: AGENT, name: 'A' }) }, global: { stubs } })
+  it('offers no Code Execution switch: every agent has the sandbox, scripts and service API calls (ADM-1530)', async () => {
+    const agent = reactive({ id: AGENT, name: 'A' })
+    const normal = mount(AutonomySafetyStep, { props: { agent }, global: { stubs } })
     await flushPromises()
-    expect(normal.text()).toContain('Code Execution')
+    expect(normal.text()).not.toContain('Code Execution')
+    expect('code_mode_enabled' in agent).toBe(false)
     const coding = mount(AutonomySafetyStep, {
       props: { agent: reactive({ id: AGENT_2, name: 'Coding Agent', is_builtin_agent: true, builtin_key: 'lets-code' }) },
       global: { stubs },
