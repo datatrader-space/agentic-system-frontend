@@ -171,3 +171,36 @@ describe('a proposal of the AI builder on an empty canvas', () => {
     expect(startPrompt()).toBeTruthy()
   })
 })
+
+describe('an AI Agent\'s Skills + (ADM-1549)', () => {
+  const SKILL = { id: '00000000-0000-4000-8000-0000000000d1', name: 'Release notes', description: '', source: 'builtin' }
+  async function pickSkill() {
+    wrapper.findComponent({ name: 'WfCanvas' }).vm.$emit('pick', { mode: 'attach', target: { nodeId: 'agent', port: 'ai_skill' } })
+    await settle()
+    const ctx = picker.ctx
+    picker.choose({ skill: SKILL })
+    await settle()
+    return ctx
+  }
+
+  it('opens the picker on the Skills port and adds the chosen skill as a Skill node joined to the agent', async () => {
+    await mountPage()
+    const ctx = await pickSkill()
+    expect(ctx.target).toEqual({ nodeId: 'agent', port: 'ai_skill' })
+    expect(ctx.skillIds).toEqual(new Set())
+    const doc = canvasApi.doc
+    const node = doc.nodes.value.find((n) => n.type === 'ai.skill')
+    expect(node.data).toEqual({ skill_id: SKILL.id, name: 'Release notes' })
+    expect(doc.edges.value).toContainEqual(expect.objectContaining({ source: node.id, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_skill' }))
+    expect(canvasApi.select).toHaveBeenCalledWith([node.id])
+  })
+
+  it('the picker knows the skills the agent has, and the same skill is never added twice', async () => {
+    await mountPage()
+    await pickSkill()
+    const ctx = await pickSkill()
+    expect(ctx.skillIds).toEqual(new Set([SKILL.id]))
+    expect(canvasApi.doc.nodes.value.filter((n) => n.type === 'ai.skill')).toHaveLength(1)
+    expect(notify.error).toHaveBeenCalledWith('This agent already has the skill Release notes.')
+  })
+})

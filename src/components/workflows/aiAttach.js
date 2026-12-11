@@ -1,10 +1,11 @@
 // An AI Agent step's attached nodes (ADM-1471 part A, agentic-docs/WORKFLOW_AI_STEPS_PLAN.md "2. AI Agent"), n8n
 // cluster style. Pure, so the graph rules are tested without a DOM.
 //
-// THE GRAPH. An attached node is a real node in graph.nodes, of type `ai.model`, `ai.memory` or `ai.tool`. It never
+// THE GRAPH. An attached node is a real node in graph.nodes, of type `ai.model`, `ai.memory`, `ai.tool` or `ai.skill`. It never
 // runs: the server leaves it out of the run's order. It is attached by an ordinary edge
-//   { id, source: <attached node>, target: <agent.run step>, sourceHandle: 'attach', targetHandle: 'ai_model' | 'ai_memory' | 'ai_tool' }
-// The agent card has three ports underneath (WfAiPorts.vue): Model (one node), Memory (one node) and Tools (many). An
+//   { id, source: <attached node>, target: <agent.run step>, sourceHandle: 'attach', targetHandle: 'ai_model' | 'ai_memory' | 'ai_tool' | 'ai_skill' }
+// The agent card has four ports underneath (WfAiPorts.vue): Model (one node), Memory (one node), Tools (many) and Skills
+// (many, ADM-1549). An
 // attached card (WfAttachedNode.vue) has one handle, `attach`, on its top. An attachment is never data flow: it is
 // left out of what a step reads from the steps before it (wfVarExpr.ancestorIds, stepInput.withInputPrefill) and is
 // drawn dashed (WfEdge.vue).
@@ -25,6 +26,9 @@
 //                never raw SQL, with the connection's own credentials
 //              { tool_type: 'mcp_server', label, server_id, server_name, tools: 'all' | ['<the server's own tool name>'] }
 //                'all': every tool the server has when the run starts
+//   ai.skill   { skill_id: '<the skill's public id>', name: '<its name, for the canvas only>' }   ADM-1549: a built-in skill or
+//              one of the person's own skills of the active workspace (WfSkillPicker, GET /workflow-graphs/ai-skills/).
+//              An agent with Skill nodes holds exactly those skills in its turn (named in its prompt, loaded on use).
 import { newEdgeId, newNodeId } from '@/utils/wfVarExpr'
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { hasValue, inputsAsParameters, loadToolInputs, toolInputsState } from './settings/toolInputs'
@@ -34,12 +38,15 @@ import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not 
 export const AGENT_TYPE = 'agent.run'
 export const ATTACH_HANDLE = 'attach'
 
-/** The three ports of an AI Agent card, left to right: id, the attached node type, its label and how many it takes. */
+/** The four ports of an AI Agent card, left to right: id, the attached node type, its label and how many it takes. */
 export const AI_PORTS = Object.freeze([
   Object.freeze({ id: 'ai_model', type: 'ai.model', label: 'Model', many: false }),
   Object.freeze({ id: 'ai_memory', type: 'ai.memory', label: 'Memory', many: false }),
   Object.freeze({ id: 'ai_tool', type: 'ai.tool', label: 'Tools', many: true }),
+  Object.freeze({ id: 'ai_skill', type: 'ai.skill', label: 'Skills', many: true }),
 ])
+/** The Skills port (ADM-1549): its + opens the skill picker (WfSkillPicker), not the apps picker. */
+export const SKILL_PORT = 'ai_skill'
 const PORT_OF_TYPE = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.type, p])))
 const PORT_BY_ID = Object.freeze(Object.fromEntries(AI_PORTS.map((p) => [p.id, p])))
 
@@ -59,7 +66,7 @@ export function isAttachedType(type) { return Object.prototype.hasOwnProperty.ca
 export const portOfType = (type) => PORT_OF_TYPE[type] || null
 /** The port with this handle id, or null. */
 export const portById = (id) => PORT_BY_ID[id] || null
-/** Whether a node type shows the three ports (an AI Agent step). */
+/** Whether a node type shows the AI ports (an AI Agent step). */
 export const hasAiPorts = (type) => type === AGENT_TYPE
 
 /** Whether an edge is an attachment (never data flow), from its handles alone. */
@@ -87,9 +94,9 @@ export function stepToFollow(nodeId, nodes, edges) {
 }
 
 /** Why a step connection to or from an attached node or an AI port is refused. */
-export const NOT_A_STEP_CONNECTION = "An AI Agent's Model, Memory and Tool nodes plug into its ports and never run on their own, so a step is never connected to them. Connect the step to the AI Agent instead."
+export const NOT_A_STEP_CONNECTION = "An AI Agent's Model, Memory, Tool and Skill nodes plug into its ports and never run on their own, so a step is never connected to them. Connect the step to the AI Agent instead."
 
-/** The nodes attached to an agent, by port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes] } in edge order. */
+/** The nodes attached to an agent, by port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes], ai_skill: [nodes] }. */
 export function attachmentsOf(agentId, nodes, edges) {
   const out = Object.fromEntries(AI_PORTS.map((p) => [p.id, []]))
   const byId = new Map((nodes || []).map((n) => [n.id, n]))
@@ -101,7 +108,7 @@ export function attachmentsOf(agentId, nodes, edges) {
   return out
 }
 
-/** Whether a port of an agent takes another node (Model and Memory take one; Tools any number). */
+/** Whether a port of an agent takes another node (Model and Memory take one; Tools and Skills any number). */
 export function portIsFree(agentId, portId, nodes, edges) {
   const port = portById(portId)
   if (!port) return false
@@ -153,6 +160,7 @@ export function attachedDefaults(type, registryDefaults = {}) {
   if (type === 'ai.model') return { model_id: null, ...base }
   if (type === 'ai.memory') return { mode: 'conversation', key: '{{trigger.chat_id}}', turns: 20, ...base }
   if (type === 'ai.tool') return { tool_type: 'action.tool', params: {}, ...base }
+  if (type === 'ai.skill') return { skill_id: null, name: '', ...base }
   return base
 }
 
@@ -162,7 +170,7 @@ export function attachedDefaults(type, registryDefaults = {}) {
  */
 export function attachOps(agent, type, data, { nodes = [], edges = [] } = {}) {
   const port = portOfType(type)
-  if (!port || !agent || !hasAiPorts(agent.type)) throw new Error('Only an AI Agent step takes a model, a memory or tools.')
+  if (!port || !agent || !hasAiPorts(agent.type)) throw new Error('Only an AI Agent step takes a model, a memory, tools or skills.')
   if (!portIsFree(agent.id, port.id, nodes, edges)) throw new Error(`This agent already has a ${port.label.toLowerCase()}. Open it to change it.`)
   const node = {
     id: newNodeId(type, (nodes || []).map((n) => n.id)), type,
@@ -170,6 +178,29 @@ export function attachOps(agent, type, data, { nodes = [], edges = [] } = {}) {
   }
   const edge = attachEdge(node.id, agent.id, port.id, edges)
   return { node, ops: [{ op: 'add_node', node }, { op: 'add_edge', edge }] }
+}
+
+// ── a Skill node from what the skill picker offers (ADM-1549) ──
+
+/** The data of a Skill node for a picker row ({ id, name }): the skill's public id, and its name for the canvas. */
+export function skillData(skill) {
+  if (!skill?.id) throw new Error('Choose a skill.')
+  return { skill_id: String(skill.id), name: String(skill.name || '') }
+}
+
+/** The skill ids already joined to an agent (lower case), so the picker marks them and nothing is added twice. */
+export function attachedSkillIds(agentId, nodes, edges) {
+  return new Set((attachmentsOf(agentId, nodes, edges)[SKILL_PORT] || [])
+    .map((n) => String(n.data?.skill_id || '').toLowerCase()).filter(Boolean))
+}
+
+/** The operations that add a Skill node for `skill` under `agent` (its Skills +): { node, ops }. Throws for a skill it has. */
+export function attachSkillOps(skill, agent, { nodes = [], edges = [] } = {}) {
+  const data = skillData(skill)
+  if (agent && attachedSkillIds(agent.id, nodes, edges).has(data.skill_id.toLowerCase())) {
+    throw new Error(`This agent already has the skill ${data.name || 'you chose'}.`)
+  }
+  return attachOps(agent, 'ai.skill', data, { nodes, edges })
 }
 
 // ── a Tool node from what the apps picker offers ──
@@ -313,6 +344,7 @@ export function attachedBadge(type, data) {
     const n = Number(d.turns)
     return { text: Number.isInteger(n) && n > 0 ? `Last ${n} turns` : 'Conversation', needsSetup: !String(d.key ?? '').trim() }
   }
+  if (type === 'ai.skill') return d.skill_id ? { text: 'Skill', needsSetup: false } : { text: 'Needs setup', needsSetup: true }
   if (type === 'ai.tool') {
     if (isResourceTool(d.tool_type)) return resourceBadge(d)
     if (d.tool_type === 'action.subworkflow') return d.workflow_id ? { text: d.workflow_name || 'Sub-workflow', needsSetup: false } : { text: 'Needs setup', needsSetup: true }
@@ -378,6 +410,9 @@ export function attachedIssues(nodes, edges, inputsOf = () => null) {
     if (!attachEdgeOf(n.id, edges)) {
       out.push({ node_id: n.id, path: '', code: 'attach.not_connected', message: `Connect this node to an AI Agent's ${port.label} port.` })
     }
+    if (n.type === 'ai.skill' && !String(n.data?.skill_id || '').trim()) {
+      out.push({ node_id: n.id, path: 'data.skill_id', code: 'config.missing', message: 'Choose the skill the agent may use.' })
+    }
     if (n.type !== 'ai.tool') continue
     const d = n.data || {}
     if (isResourceTool(d.tool_type)) {
@@ -407,7 +442,7 @@ export function attachedIssues(nodes, edges, inputsOf = () => null) {
 // ── tidy up ──
 
 /**
- * Where tidy up puts attached nodes: a row under their agent, Model, Memory, then Tools left to right, centred under
+ * Where tidy up puts attached nodes: a row under their agent, Model, Memory, Tools, then Skills left to right, centred under
  * the agent. `placed` is { id: { x, y } } of the steps already laid out; `sizes` { id: { width, height } }.
  * Returns { id: { x, y } } for every attached node that is attached; an unattached one is left where it is.
  */

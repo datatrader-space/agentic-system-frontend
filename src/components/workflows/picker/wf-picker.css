@@ -84,6 +84,9 @@
 .wfp-quick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0;border-left:1px solid var(--wf-line);background:var(--wf-surface-soft);overflow-y:auto}
 .wfp.is-compact .wfp-main{grid-row:2;grid-column:1}
 .wfp.is-compact .wfp-quick{grid-row:2;grid-column:2}
+/* The skill picker (WfSkillPickerPanel, ADM-1549): one column, no nav and no quick strip. */
+.wfp.is-single,.wfp.is-single.is-compact{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.wfp.is-single .wfp-main,.wfp.is-single.is-compact .wfp-main{grid-row:1;grid-column:1}
 
 .wfp-quick__btn{position:relative;display:grid;flex-shrink:0;place-items:center;width:38px;height:38px;padding:0;border:1px solid transparent;border-radius:50%;background:var(--wfp-tone,var(--wf-accent));color:var(--wf-on-accent);box-shadow:inset 0 -2px 0 var(--wf-shadow-tint);transition:transform .12s,box-shadow .12s}
 /* Dark theme: the category tones are light there, so the strip keeps the soft style and stays legible. */

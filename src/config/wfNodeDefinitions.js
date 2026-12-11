@@ -70,6 +70,7 @@ export const WF_ICONS = Object.freeze({
   'ai.model': 'lucide:cpu',
   'ai.memory': 'lucide:brain',
   'ai.tool': 'lucide:hammer',
+  'ai.skill': 'lucide:book-open-check',     // ADM-1549: a skill (playbook) the agent may follow
   'vision.model': 'lucide:scan-search',
   'vision.filter': 'lucide:filter',
   'vision.crop': 'lucide:crop',

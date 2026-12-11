@@ -395,7 +395,7 @@ import { WorkflowInputError } from '@/utils/workflowInput'
 import { freeWorkflowPosition } from '@/utils/workflowNodePlacement'
 import { hydrateNode, serializeNode, nodeTitle, toggleOffOps } from '@/components/workflows/wfNodeData'
 import { createNode, connectOps, placeFor, pushRecent } from '@/components/workflows/wfPickerItems'
-import { attachToolOps, stepToFollow } from '@/components/workflows/aiAttach'
+import { SKILL_PORT, attachSkillOps, attachToolOps, attachedSkillIds, stepToFollow } from '@/components/workflows/aiAttach'
 import { withInputPrefill } from '@/components/workflows/settings/stepInput'
 import { findingKey, issueMap, missingOnly, precheckMissing, stillMissing } from '@/components/workflows/wfMissingInputs'
 import { useStepConnections } from '@/components/workflows/wfConnections'
@@ -593,10 +593,14 @@ function openPicker(ctx) {
     // An empty workflow's first step is its trigger, so the picker opens on the triggers.
     next = only ? { mode: 'from', source: { nodeId: only.id, handle: firstOutputHandle(only.type, only.data) } } : { mode: 'free', firstStep: !doc.nodes.value.length }
   }
+  // An AI Agent's Skills + (ADM-1549): the skill picker marks the skills the agent already has.
+  if (next?.mode === 'attach' && next.target?.port === SKILL_PORT) {
+    next = { ...next, skillIds: attachedSkillIds(next.target.nodeId, doc.nodes.value, doc.edges.value) }
+  }
   pickerCtx.value = next
   pickerOpen.value = true
 }
-function addFromPicker({ item, agent }) {
+function addFromPicker({ item, agent, skill }) {
   const ctx = pickerCtx.value || { mode: 'free' }
   let position = ctx.position
   if (!position && ctx.mode === 'free') {
@@ -606,7 +610,10 @@ function addFromPicker({ item, agent }) {
   let node
   let ops
   try {
-    if (ctx.mode === 'attach') {
+    if (ctx.mode === 'attach' && skill) {
+      // An AI Agent's Skills + (ADM-1549, aiAttach.js): the skill becomes the agent's Skill node, on its Skills port.
+      ({ node, ops } = attachSkillOps(skill, nodes.find((n) => n.id === ctx.target?.nodeId), { nodes, edges: doc.edges.value }))
+    } else if (ctx.mode === 'attach') {
       // An AI Agent's Tools + (ADM-1471, aiAttach.js): the action becomes the agent's Tool node, plugged into its port.
       ({ node, ops } = attachToolOps(item, nodes.find((n) => n.id === ctx.target?.nodeId), { nodes, edges: doc.edges.value }))
     } else {
@@ -618,13 +625,13 @@ function addFromPicker({ item, agent }) {
     notify.error(e.message)
     return
   }
-  if (!apply(ctx.mode === 'insert' ? 'Insert step' : ctx.mode === 'attach' ? 'Add tool' : 'Add step', ops)) return
-  pushRecent(item.id)
+  if (!apply(skill ? 'Add skill' : ctx.mode === 'insert' ? 'Insert step' : ctx.mode === 'attach' ? 'Add tool' : 'Add step', ops)) return
+  if (item) pushRecent(item.id)
   pickerOpen.value = false
   announce(`Added ${nodeTitle(node.type, node.data)}.`)
   nextTick(() => {
     canvas.value?.select([node.id])
-    openNode(node.id)
+    if (!skill) openNode(node.id)          // a Skill node has nothing to set: it stays selected on the canvas
   })
 }
 

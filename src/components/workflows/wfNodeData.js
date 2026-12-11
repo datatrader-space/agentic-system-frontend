@@ -137,7 +137,9 @@ export function interopPlatform(from) {
 
 /** The card's title: the person's label, else the registry's name for the type. */
 export function nodeTitle(type, data) {
-  return (data && data.label) || presetOf(type, data)?.label || wfDef(type)?.label || type
+  // A Skill node (ADM-1549) is titled by its skill's name until it is renamed.
+  const skillName = type === 'ai.skill' ? String(data?.name || '').trim() : ''
+  return (data && data.label) || skillName || presetOf(type, data)?.label || wfDef(type)?.label || type
 }
 
 // The apps' own coloured logos (owner 2026-12-09): a Tool step, an AI Agent's Tool and an app trigger show the logo of

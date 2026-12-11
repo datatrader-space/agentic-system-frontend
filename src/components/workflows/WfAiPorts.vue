@@ -1,8 +1,9 @@
 <!--
-  The three ports under an AI Agent card (ADM-1471 part A, aiAttach.js), n8n cluster style: Model, Memory and Tools,
-  each a small diamond with its word under it. A port that takes another node has a + under it: Model and Memory add
-  their node at once and open it; Tools opens the apps picker, and the chosen action becomes the agent's Tool node.
-  Model and Memory take one node each, Tools any number. Drawn inside WfNode (the Handles need the node's own context).
+  The four ports under an AI Agent card (ADM-1471 part A, aiAttach.js), n8n cluster style: Model, Memory, Tools and
+  Skills (ADM-1549), each a small diamond with its word under it. A port that takes another node has a + under it: Model
+  and Memory add their node at once and open it; Tools opens the apps picker, and the chosen action becomes the agent's
+  Tool node; Skills opens the skill picker (WfSkillPicker), and the chosen skill becomes a Skill node. Model and Memory
+  take one node each, Tools and Skills any number. Drawn inside WfNode (the Handles need the node's own context).
 
     <WfAiPorts :node-id="id" :title="title" :ghost="view.ghost" :read-only="view.readOnly" />
 -->
@@ -38,8 +39,8 @@ const props = defineProps({
 })
 
 // Where each port sits along the card's bottom edge; the "on error" output is moved to the right (wf-ai.css).
-const LEFT = { ai_model: '15%', ai_memory: '40%', ai_tool: '65%' }
-const NOUN = { ai_model: 'a model', ai_memory: 'a memory', ai_tool: 'a tool' }
+const LEFT = { ai_model: '10%', ai_memory: '30%', ai_tool: '50%', ai_skill: '70%' }
+const NOUN = { ai_model: 'a model', ai_memory: 'a memory', ai_tool: 'a tool', ai_skill: 'a skill' }
 
 const ctx = inject(WF_CANVAS)
 const canAdd = computed(() => !props.ghost && !props.readOnly)

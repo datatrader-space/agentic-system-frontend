@@ -113,3 +113,19 @@ describe('WfNodePicker', () => {
     w.unmount()
   })
 })
+
+describe('WfNodePicker on an AI Agent\'s Skills + (ADM-1549)', () => {
+  it('opens on the skill picker, not the apps, and passes the chosen skill on', async () => {
+    const skill = { id: '00000000-0000-4000-8000-0000000000c1', name: 'Release notes', description: '', source: 'builtin' }
+    const api = { getWorkflowAiSkills: vi.fn().mockResolvedValue({ data: { skills: [skill] } }) }
+    const { w, cat } = picker({ api, ctx: { mode: 'attach', target: { nodeId: 'agent', port: 'ai_skill' }, skillIds: new Set() } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(cat.load).not.toHaveBeenCalled()
+    expect(w.find('h2.wf-sr').text()).toBe('Add a skill for the agent')
+    expect(w.find('.wfp-nav').exists()).toBe(false)
+    await w.find('.wfp-row__main').trigger('click')
+    expect(w.emitted('choose')[0][0]).toEqual({ skill })
+    w.unmount()
+  })
+})

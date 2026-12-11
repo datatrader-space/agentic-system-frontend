@@ -1,12 +1,13 @@
 // What the canvas tells an AI Agent's ports and its attached nodes (ADM-1471 part A, aiAttach.js). WfCanvas spreads this
 // into the context its cards read (WF_CANVAS), so the canvas itself keeps one line for it.
 //
-//   attachments(agentId)     the nodes on each port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes] }
-//   portFree(agentId, port)  whether a port takes another node (Model and Memory one, Tools many)
+//   attachments(agentId)     the nodes on each port: { ai_model: [nodes], ai_memory: [nodes], ai_tool: [nodes], ai_skill: [nodes] }
+//   portFree(agentId, port)  whether a port takes another node (Model and Memory one, Tools and Skills many)
 //   attachedTo(id)           the agent an attached node is plugged into, or null
 //   attachedIssues(id)       what the builder sees wrong with an attached node, before the server: [messages]
 //   attach(agentId, port)    the + under a port: a Model or Memory node is added (one history entry) and opened; the
-//                            Tools + opens the apps picker in 'attach' mode (WorkflowBuilder adds the chosen action)
+//                            Tools + opens the apps picker in 'attach' mode (WorkflowBuilder adds the chosen action);
+//                            the Skills + opens the same popover on the skill picker (WfSkillPicker, ADM-1549)
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { notify } from '@/composables/useNotify'
 import { agentOf, attachOps, attachedDefaults, attachedIssues, attachmentsOf, portById, portIsFree, toolRef } from './aiAttach'

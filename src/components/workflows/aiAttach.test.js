@@ -6,7 +6,8 @@ const api = vi.hoisted(() => ({ getWorkflowToolInputs: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: api }))
 
 const {
-  AI_PORTS, agentDecides, agentDecidesPatch, agentOf, attachConnectionValid, attachOps, attachToolOps, attachedBadge,
+  AI_PORTS, agentDecides, agentDecidesPatch, agentOf, attachConnectionValid, attachOps, attachSkillOps, attachToolOps, attachedBadge,
+  attachedSkillIds, skillData,
   attachedIcon, attachedIssues, attachedPlaces, attachmentsOf, isAttachEdge, isResourceTool, isToolItem, missingFixed, portIsFree,
   resourceToolItems, stepToFollow, toolDataFromItem, toolRef,
 } = await import('./aiAttach')
@@ -33,9 +34,10 @@ const INPUTS = [
 beforeEach(() => { resetToolInputs(); api.getWorkflowToolInputs.mockReset() })
 
 describe('the ports and the attachment edges', () => {
-  it('has Model, Memory and Tools ports, left to right; only Tools takes many', () => {
+  it('has Model, Memory, Tools and Skills ports, left to right; Tools and Skills take many', () => {
     expect(AI_PORTS.map((p) => [p.id, p.type, p.label, p.many])).toEqual([
       ['ai_model', 'ai.model', 'Model', false], ['ai_memory', 'ai.memory', 'Memory', false], ['ai_tool', 'ai.tool', 'Tools', true],
+      ['ai_skill', 'ai.skill', 'Skills', true],
     ])
   })
   it('knows an attachment edge by its handles, and finds what is plugged in where', () => {
@@ -273,6 +275,40 @@ describe('what the builder sees before the server', () => {
       ['srv', 'config.missing', 'data.server_id'],
       ['srvt', 'config.missing', 'data.tools'],
     ])
+  })
+})
+
+describe('a Skill node (ADM-1549)', () => {
+  const SKILL = { id: '00000000-0000-4000-8000-00000000000A', name: 'Release notes', description: 'd', source: 'builtin' }
+  it('is the skill\'s public id and its name, plugged into the Skills port; several skills per agent', () => {
+    expect(skillData(SKILL)).toEqual({ skill_id: SKILL.id, name: 'Release notes' })
+    expect(() => skillData({})).toThrow('Choose a skill.')
+    const nodes = [agent()]
+    const { node, ops } = attachSkillOps(SKILL, nodes[0], { nodes, edges: [] })
+    expect(node.type).toBe('ai.skill')
+    expect(node.data).toEqual({ skill_id: SKILL.id, name: 'Release notes' })
+    expect(ops[1].edge).toMatchObject({ source: node.id, target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_skill' })
+    const doc = applyWorkflowOps({ name: 'W', nodes, edges: [], vars: {} }, ops).state
+    const second = attachSkillOps({ ...SKILL, id: '00000000-0000-4000-8000-00000000000b', name: 'Other' }, nodes[0], doc)
+    const both = applyWorkflowOps(doc, second.ops).state
+    expect(attachmentsOf('agent', both.nodes, both.edges).ai_skill.map((n) => n.data.name)).toEqual(['Release notes', 'Other'])
+    expect(attachedSkillIds('agent', both.nodes, both.edges)).toEqual(new Set([SKILL.id.toLowerCase(), '00000000-0000-4000-8000-00000000000b']))
+  })
+  it('the same skill twice on one agent is refused', () => {
+    const nodes = [agent()]
+    const doc = applyWorkflowOps({ name: 'W', nodes, edges: [], vars: {} }, attachSkillOps(SKILL, nodes[0], { nodes, edges: [] }).ops).state
+    expect(() => attachSkillOps({ ...SKILL, id: SKILL.id.toLowerCase() }, nodes[0], doc)).toThrow('already has the skill Release notes')
+  })
+  it('only plugs into an AI Agent\'s Skills port, and the builder names a Skill node with no skill', () => {
+    const nodes = [agent(), att('s', 'ai.skill', { skill_id: SKILL.id, name: 'x' }), att('t', 'ai.tool', { tool_type: 'action.tool', tool: 'X' })]
+    expect(attachConnectionValid({ source: 's', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_skill' }, nodes, [])).toBe(true)
+    expect(attachConnectionValid({ source: 's', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_tool' }, nodes, [])).toBe(false)
+    expect(attachConnectionValid({ source: 't', target: 'agent', sourceHandle: 'attach', targetHandle: 'ai_skill' }, nodes, [])).toBe(false)
+    expect(attachedBadge('ai.skill', { skill_id: SKILL.id })).toEqual({ text: 'Skill', needsSetup: false })
+    const empty = [agent(), att('e', 'ai.skill', { skill_id: null, name: '' })]
+    expect(attachedIssues(empty, [plug('e', 'agent', 'ai_skill')]).map((i) => [i.node_id, i.code, i.path]))
+      .toEqual([['e', 'config.missing', 'data.skill_id']])
+    expect(attachedIssues(empty, []).map((i) => i.code)).toEqual(['attach.not_connected', 'config.missing'])
   })
 })
 

@@ -9,6 +9,9 @@
   inputs carry data-wf-own-escape), and focus goes back to the + (appOverlayFocus). Below 640 px wide it is a bottom sheet
   (AppSheet) instead. The content is WfPickerPanel, drawn afresh on each open.
 
+  An AI Agent's Skills + (ADM-1549, ctx.mode 'attach' on the 'ai_skill' port) opens the same popover on the skill picker
+  (WfSkillPickerPanel) instead of the apps, and chooses { skill }.
+
   The apps, tools and MCP list load on first open; a failed load says why and can be tried again (F11). `frame`
   (ADM-1351): the workflow starts with "Each camera frame", and the steps a frame cannot run are listed disabled with
   the reason.
@@ -16,7 +19,8 @@
 <template>
   <AppSheet v-if="narrow" :open="open" :title="title" side="bottom" size="lg" :initial-focus="searchInput" @update:open="emit('update:open', $event)">
     <div ref="sheetBody" class="wfb-layer wfb-root wfb-picker wfp-shell is-sheet">
-      <WfPickerPanel v-if="open" v-bind="panelProps" compact @choose="emit('choose', $event)" />
+      <WfSkillPickerPanel v-if="open && skillMode" :api="api" :attached="ctx?.skillIds" compact @choose="emit('choose', $event)" />
+      <WfPickerPanel v-else-if="open" v-bind="panelProps" compact @choose="emit('choose', $event)" />
     </div>
   </AppSheet>
   <PopoverRoot v-else :open="open" :modal="true" @update:open="emit('update:open', $event)">
@@ -37,7 +41,8 @@
       >
         <div ref="popBody" class="wfb-layer wfb-root wfb-picker wfp-shell">
           <h2 class="wf-sr">{{ title }}</h2>
-          <WfPickerPanel v-if="open" v-bind="panelProps" @choose="emit('choose', $event)" />
+          <WfSkillPickerPanel v-if="open && skillMode" :api="api" :attached="ctx?.skillIds" @choose="emit('choose', $event)" />
+          <WfPickerPanel v-else-if="open" v-bind="panelProps" @choose="emit('choose', $event)" />
         </div>
       </PopoverContent>
     </PopoverPortal>
@@ -51,6 +56,8 @@ import AppSheet from '@/components/common/AppSheet.vue'
 import { useOpenerFocus } from '@/components/common/appOverlayFocus'
 import defaultApi from '@/services/api'
 import WfPickerPanel from './picker/WfPickerPanel.vue'
+import WfSkillPickerPanel from './picker/WfSkillPickerPanel.vue'
+import { SKILL_PORT } from './aiAttach'
 import { isTriggerMode } from './picker/wfApps'
 import { loadRecent } from './wfPickerItems'
 import './picker/wf-picker.css'
@@ -82,8 +89,11 @@ const popBody = ref(null)
 const sheetBody = ref(null)
 const searchInput = () => (popBody.value || sheetBody.value)?.querySelector('input[type="search"]') || null
 
+// An AI Agent's Skills + (ADM-1549): the skill picker, not the apps.
+const skillMode = computed(() => props.ctx?.mode === 'attach' && props.ctx?.target?.port === SKILL_PORT)
 const title = computed(() => {
   const m = props.ctx?.mode
+  if (skillMode.value) return 'Add a skill for the agent'
   if (isTriggerMode(props.ctx)) return 'Add a trigger'
   if (m === 'attach') return 'Add a tool for the agent'
   if (m === 'insert') return 'Insert a step'
@@ -120,7 +130,7 @@ watch(() => props.open, (now) => {
   remember()
   rect.value = readAnchor()
   recentIds.value = loadRecent()
-  props.catalog.load()
+  if (!skillMode.value) props.catalog.load()
 }, { immediate: true, flush: 'sync' })
 
 defineExpose({ anchorRect: () => rect.value })

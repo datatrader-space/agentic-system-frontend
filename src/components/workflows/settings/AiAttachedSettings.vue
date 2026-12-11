@@ -1,14 +1,15 @@
 <!--
-  The settings of an AI Agent's attached node (ADM-1471 part A, aiAttach.js), one place for the three kinds:
+  The settings of an AI Agent's attached node (ADM-1471 part A, aiAttach.js), one place for the four kinds:
 
     Model   the model this AI Agent step runs on (LlmModelField). Empty: a saved agent's own model, else the platform
             default.
     Memory  AiMemorySettings.
     Tool    AiToolSettings.
+    Skill   the skill it gives the agent (ADM-1549), chosen from the Skills +; nothing else to set.
 
   A node that is not plugged into an AI Agent says so first: it is not used until it is.
 
-    <AiAttachedSettings />   (NodeSettings, for ai.model, ai.memory and ai.tool)
+    <AiAttachedSettings />   (NodeSettings, for ai.model, ai.memory, ai.tool and ai.skill)
 -->
 <template>
   <div class="aa">
@@ -23,6 +24,13 @@
     </FieldShell>
     <AiMemorySettings v-else-if="type === 'ai.memory'" />
     <AiToolSettings v-else-if="type === 'ai.tool'" />
+    <FieldShell v-else-if="type === 'ai.skill'" :id="`${uid}-skill`" title="Skill" group :errors="errorsAt('data.skill_id')">
+      <p class="aa-skill"><Icon icon="lucide:book-open-check" aria-hidden="true" /><strong>{{ skillName }}</strong></p>
+      <p class="aa-help">
+        The agent holds exactly the skills on its Skills port: each is named in its instructions, and the agent loads a
+        skill's full playbook when it uses it. To give it another skill, use the + under Skills.
+      </p>
+    </FieldShell>
   </div>
 </template>
 
@@ -48,6 +56,7 @@ const agent = computed(() => {
   return id ? editor.doc.nodes.value.find((n) => n.id === id) || null : null
 })
 const agentTitle = computed(() => (agent.value ? nodeTitle(agent.value.type, agent.value.data) : ''))
+const skillName = computed(() => String(editor.node.value?.data?.name || '').trim() || 'No skill chosen')
 const savedAgent = computed(() => !!agent.value && agent.value.data?.agent_source !== 'here')
 const modelEmpty = computed(() => (savedAgent.value
   ? 'Empty: the agent\'s own model is used. Choose one to run this step on another model.'
@@ -61,4 +70,7 @@ const modelClear = computed(() => (savedAgent.value ? 'Use the agent\'s own mode
 .aa-warn { background: var(--vm-red-soft); color: var(--vm-red-ink); }
 .aa-note { background: var(--vm-surface-soft); color: var(--vm-ink-soft); }
 .aa-warn :deep(svg), .aa-note :deep(svg) { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; }
+.aa-skill { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 13px; }
+.aa-skill :deep(svg) { width: 16px; height: 16px; flex-shrink: 0; color: var(--wf-cat-agent); }
+.aa-help { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-soft); }
 </style>

@@ -1511,6 +1511,9 @@ export default {
   getWorkflowBuilderAgent: () => api.get('/workflow-graphs/builder-agent/'),
   getWorkflowAgentUsage: (agentId, workflowId = null) =>
     api.get('/workflow-graphs/agent-usage/', { params: { agent: agentId, ...(workflowId ? { workflow: workflowId } : {}) } }),
+  // An AI Agent's Skills + (ADM-1549): the built-in skills and the person's own skills of the active workspace
+  // (X-Workspace-ID) -> { workspace, skills: [{ id, name, description, source: 'builtin' | 'workspace' }] }.
+  getWorkflowAiSkills: () => api.get('/workflow-graphs/ai-skills/', { noCache: true }),
   // A Webhook / Connector trigger's signing secret, owner only (ADM-1399): reveal it, or rotate it (the old one stops
   // working at once). Each call is audited; the page keeps the value only while it is shown.
   getWorkflowTriggerSecret: (id, nodeId) => api.get(`/workflow-graphs/${id}/triggers/${encodeURIComponent(nodeId)}/secret/`),

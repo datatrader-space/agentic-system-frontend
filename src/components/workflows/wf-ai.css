@@ -1,14 +1,14 @@
 /* An AI Agent's ports and its attached Model, Memory and Tool nodes (ADM-1471 part A, aiAttach.js). Tokens only: the
    colours are the builder's own (workflow-builder.css), the agent category's violet for the ports and the lines. */
 
-/* ── the three ports under an AI Agent card (WfAiPorts.vue) ── */
+/* ── the four ports under an AI Agent card (WfAiPorts.vue) ── */
 .wfb-root .wf-h.wf-h--ai{width:9px;height:9px;min-width:9px;min-height:9px;border-radius:2px;border-color:var(--wf-cat-agent);background:var(--wf-surface);transform:translate(-50%,50%) rotate(45deg)}
 .wfb-root .wf-h.wf-h--ai:hover,.wfb-root .wf-h.wf-h--ai.connecting{border-color:var(--wf-accent);background:var(--wf-accent)}
 .wf-ai-port-label{position:absolute;bottom:-24px;z-index:1;transform:translateX(-50%);padding:0 4px;border-radius:4px;background:var(--wf-canvas);color:var(--wf-ink-soft);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;pointer-events:none}
 .wf-plus.wf-plus--ai{top:auto;right:auto;bottom:-62px;transform:translateX(-50%)}
 .wf-plus.wf-plus--ai::before{border-style:dashed;border-color:var(--wf-cat-agent)}
 .wf-plus.wf-plus--ai::after{top:auto;right:auto;bottom:100%;left:50%;width:2px;height:6px;transform:translateX(-50%)}
-/* The agent's "on error" output moves right, so the three ports have the bottom edge to themselves. */
+/* The agent's "on error" output moves right, so the four ports have the bottom edge to themselves. */
 .wfb-root .wf-node.has-ai-ports .wf-h--error{left:88%}
 .wf-node.has-ai-ports .wf-h-label--error{left:calc(88% + 10px)}
 .wf-node.has-ai-ports .wf-plus--error{left:88%}

@@ -35,17 +35,17 @@ function ctxWith(view = {}, extra = {}) {
 }
 const mountWith = (comp, props, ctx) => mount(comp, { props: { id: 'n1', ...props }, global: { provide: { [WF_CANVAS]: ctx } } })
 
-describe('an AI Agent card has three labelled ports underneath', () => {
-  it('Model, Memory and Tools on the bottom edge, each with a +; other cards have none', () => {
+describe('an AI Agent card has four labelled ports underneath', () => {
+  it('Model, Memory, Tools and Skills on the bottom edge, each with a +; other cards have none', () => {
     const ctx = ctxWith()
     const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: AGENT } }, ctx)
     const ports = w.findAll('.vf-handle--target').filter((x) => x.attributes('data-handle').startsWith('ai_'))
     expect(ports.map((p) => [p.attributes('data-handle'), p.attributes('data-position')])).toEqual([
-      ['ai_model', 'bottom'], ['ai_memory', 'bottom'], ['ai_tool', 'bottom'],
+      ['ai_model', 'bottom'], ['ai_memory', 'bottom'], ['ai_tool', 'bottom'], ['ai_skill', 'bottom'],
     ])
-    expect(w.findAll('.wf-ai-port-label').map((x) => x.text())).toEqual(['Model', 'Memory', 'Tools'])
+    expect(w.findAll('.wf-ai-port-label').map((x) => x.text())).toEqual(['Model', 'Memory', 'Tools', 'Skills'])
     expect(w.find('.wf-node').classes()).toContain('has-ai-ports')
-    expect(w.findAll('.wf-plus--ai')).toHaveLength(3)
+    expect(w.findAll('.wf-plus--ai')).toHaveLength(4)
     for (const type of ['llm.call', 'action.tool', 'action.http']) {
       const other = mountWith(WfNode, { type, data: {} }, ctxWith())
       expect(other.find('.wf-ai-port-label').exists()).toBe(false)
@@ -61,11 +61,15 @@ describe('an AI Agent card has three labelled ports underneath', () => {
     await w.find('[data-port="ai_tool"]').trigger('click')
     expect(ctx.attach).toHaveBeenCalledWith('n1', 'ai_tool')
     expect(w.find('[data-port="ai_memory"]').attributes('aria-label')).toMatch(/^Add a memory to /)
+    // ADM-1549: the Skills + adds to the Skills port.
+    await w.find('[data-port="ai_skill"]').trigger('click')
+    expect(ctx.attach).toHaveBeenCalledWith('n1', 'ai_skill')
+    expect(w.find('[data-port="ai_skill"]').attributes('aria-label')).toMatch(/^Add a skill to /)
   })
 
   it('a read-only viewer sees the ports but no +', () => {
     const w = mountWith(WfNode, { type: 'agent.run', data: { prompt: 'p', agent_id: AGENT } }, ctxWith({ readOnly: true }))
-    expect(w.findAll('.wf-ai-port-label')).toHaveLength(3)
+    expect(w.findAll('.wf-ai-port-label')).toHaveLength(4)
     expect(w.find('.wf-plus--ai').exists()).toBe(false)
   })
 })
@@ -94,6 +98,15 @@ describe('an attached card', () => {
     expect(srv.find('.wf-att__badge').text()).toBe('Shop · 1 tool')
     const empty = card({ tool_type: 'mcp_server', label: 'MCP server', server_id: null, tools: 'all' })
     expect(empty.find('.wf-att__badge').classes()).toContain('is-setup')
+    expect(empty.find('.wf-att__badge').text()).toBe('Needs setup')
+  })
+
+  it('a Skill node (ADM-1549): its book icon, the skill\'s name as its title, and "Skill" under it', () => {
+    const w = mountWith(WfAttachedNode, { type: 'ai.skill', data: { skill_id: '00000000-0000-4000-8000-000000000009', name: 'Release notes' } }, ctxWith())
+    expect(w.find('.wf-att__tile i').attributes('data-icon')).toBe('lucide:book-open-check')
+    expect(w.find('.wf-att__title').text()).toBe('Release notes')
+    expect(w.find('.wf-att__badge').text()).toBe('Skill')
+    const empty = mountWith(WfAttachedNode, { type: 'ai.skill', data: { skill_id: null, name: '' } }, ctxWith())
     expect(empty.find('.wf-att__badge').text()).toBe('Needs setup')
   })
 
