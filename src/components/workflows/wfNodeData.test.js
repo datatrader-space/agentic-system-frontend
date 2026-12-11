@@ -130,3 +130,16 @@ describe('an AI Agent and its attached nodes (ADM-1471)', () => {
     expect(nodeIcon('ai.tool', { tool_type: 'action.tool' })).toBe('lucide:hammer')
   })
 })
+
+// ADM-1517, live 2026-12-11: an "Ask a vision model" step's JSON Schema was dropped on save (the text field was removed
+// and never parsed), so the model answered in its own shape and the workflow's water_clarity was empty.
+describe('an Ask a vision model step\'s schema', () => {
+  it('is edited as text and saved as the schema the step reads', () => {
+    const schema = { type: 'object', properties: { water_clarity: { type: 'string' } } }
+    const edited = hydrateNode('vision.ask', { prompt: 'water?', answer: 'json', output_schema: schema })
+    expect(JSON.parse(edited.output_schema_json)).toEqual(schema)
+    const typed = { ...edited, output_schema_json: '{"type":"object","required":["overall"]}' }
+    expect(serializeNode('vision.ask', typed)).toEqual({ prompt: 'water?', answer: 'json', output_schema: { type: 'object', required: ['overall'] } })
+    expect(serializeNode('vision.ask', { ...edited, output_schema_json: '' })).toEqual({ prompt: 'water?', answer: 'json' })
+  })
+})

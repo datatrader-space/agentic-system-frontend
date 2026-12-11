@@ -33,14 +33,14 @@ vi.mock('vue-router', () => ({ useRoute: () => routeMock, useRouter: () => ({ pu
 vi.mock('@/composables/useHelpAssistant', () => ({ useHelpAssistant: () => ({ openAssistant: vi.fn() }) }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 const canvasApi = vi.hoisted(() => ({ addNote: vi.fn(() => true), focusNode: vi.fn(async () => true), select: vi.fn(), fit: vi.fn(), selectedIds: () => ({ nodeIds: [], edgeIds: [] }), focusedItem: () => null }))
-vi.mock('@/components/workflows/WfCanvas.vue', () => ({ default: defineComponent({ name: 'WfCanvas', setup(_p, { expose }) { expose(canvasApi); return () => h('div', { class: 'stub-canvas' }) } }) }))
+vi.mock('@/components/workflows/WfCanvas.vue', () => ({ default: defineComponent({ name: 'WfCanvas', props: ['run'], setup(_p, { expose }) { expose(canvasApi); return () => h('div', { class: 'stub-canvas' }) } }) }))
 const stub = (name) => ({ default: defineComponent({ name, props: ['open', 'nodeId', 'explain'], emits: ['update:open'], setup: (p) => () => h('div', { class: `stub-${name}`, 'data-open': String(!!p.open), 'data-node': p.nodeId || '', 'data-explain': p.explain ? p.explain.status : '' }) }) })
 const consoleApi = vi.hoisted(() => ({ showTab: vi.fn(), refresh: vi.fn() }))
 vi.mock('@/components/workflows/WfConsole.vue', () => ({ default: defineComponent({ name: 'WfConsole', props: ['open'], emits: ['update:open'], setup(p, { expose }) { expose(consoleApi); return () => h('div', { class: 'stub-WfConsole', 'data-open': String(!!p.open) }) } }) }))
 vi.mock('@/components/workflows/WfNodePicker.vue', () => stub('WfNodePicker'))
 vi.mock('@/components/workflows/WfNodeModal.vue', () => stub('WfNodeModal'))
 vi.mock('@/components/workflows/WfAgentBar.vue', () => stub('WfAgentBar'))
-vi.mock('@/components/workflows/WfRunPanel.vue', () => ({ default: defineComponent({ name: 'WfRunPanel', props: ['open', 'focusStep', 'canEdit', 'canRun'], emits: ['update:open', 'edit-step'], setup: (p) => () => h('div', { class: 'stub-WfRunPanel', 'data-open': String(!!p.open), 'data-focus': p.focusStep || '' }) }) }))
+vi.mock('@/components/workflows/WfRunPanel.vue', () => ({ default: defineComponent({ name: 'WfRunPanel', props: ['open', 'focusStep', 'canEdit', 'canRun'], emits: ['update:open', 'edit-step', 'frame-states'], setup: (p) => () => h('div', { class: 'stub-WfRunPanel', 'data-open': String(!!p.open), 'data-focus': p.focusStep || '' }) }) }))
 
 const { default: WorkflowBuilder } = await import('./WorkflowBuilder.vue')
 const routerPush = vi.hoisted(() => vi.fn())
@@ -220,6 +220,31 @@ describe('the builder frame on the page', () => {
     expect(q('.stub-WfRunPanel').dataset.focus).toBe('zone')
     expect(apiMock.runWorkflowGraph).not.toHaveBeenCalled()
     expect(consoleApi.showTab).not.toHaveBeenCalledWith('test')
+  })
+
+  // ADM-1517, owner 2026-12-11: "why workflow dont have any effect which node running, wires data traveling". The Run
+  // panel's frame lights the canvas; its wires flow while the test runs; null gives the canvas the last run back.
+  it("the Run panel's frame lights the canvas's steps and makes its wires flow while the test runs", async () => {
+    const frame = JSON.parse(JSON.stringify(GRAPH))
+    frame.graph.nodes = [
+      { id: 'cam', type: 'trigger.frame', position: { x: 0, y: 0 }, data: { inputs: [] } },
+      { id: 'zone', type: 'vision.zone', position: { x: 300, y: 0 }, data: { zone: { name: 'Bay', points: [], anchor: 'bottom' } } },
+    ]
+    frame.graph.edges = []
+    apiMock.getWorkflowGraphBundle = vi.fn(async () => ({ data: { graph: frame, all_graphs: [], scripts: [], agents: [] } }))
+    await mountPage()
+    const run = () => wrapper.findComponent({ name: 'WfCanvas' }).props('run')
+    expect(run().nodeStates.value).toEqual({})
+    expect(run().frameLive.value).toBe(false)
+    const states = { cam: { status: 'succeeded' }, zone: { status: 'failed', error: 'no zone' } }
+    wrapper.findComponent({ name: 'WfRunPanel' }).vm.$emit('frame-states', { states, live: true })
+    await nextTick()
+    expect(run().nodeStates.value).toEqual(states)
+    expect(run().frameLive.value).toBe(true)
+    wrapper.findComponent({ name: 'WfRunPanel' }).vm.$emit('frame-states', null)
+    await nextTick()
+    expect(run().nodeStates.value).toEqual({})
+    expect(run().frameLive.value).toBe(false)
   })
 
   it('a zone drawn on a paused test frame is an undoable draft change', async () => {

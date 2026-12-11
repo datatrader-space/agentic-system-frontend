@@ -186,6 +186,9 @@ function hover(kind, id, leaving = null) {
   if (id) hoverTarget.value = { kind, id }
   else if (!leaving || (hoverTarget.value?.kind === kind && hoverTarget.value?.id === leaving)) hoverTarget.value = null
 }
+// While a frame workflow's test runs (the Run panel, ADM-1517), each frame passes along every wire it went through:
+// those wires flow, as a running step's wires do in a run.
+function flowingWhileLive(state) { return unref(props.run.frameLive) && state === 'succeeded' ? 'running' : state }
 const edgeViews = computed(() => {
   const out = {}
   const h = hoverTarget.value
@@ -195,7 +198,7 @@ const edgeViews = computed(() => {
     const ran = !ghost && src?.status === 'succeeded' && !!states.value[e.target]?.status
     out[e.id] = {
       ghost, readOnly: props.readOnly, ran, from: titleOf(e.source), to: titleOf(e.target), attach: isAttachEdge(e),
-      kind: edgeKind(e), run: ghost ? 'idle' : edgeRun(states.value, e, isAttachEdge(e)),
+      kind: edgeKind(e), run: ghost ? 'idle' : flowingWhileLive(edgeRun(states.value, e, isAttachEdge(e))),
       lit: !!h && (h.kind === 'edge' ? h.id === e.id : e.source === h.id || e.target === h.id),
       dim: !!h && !(h.kind === 'edge' ? h.id === e.id : e.source === h.id || e.target === h.id),
       // A retry connection (ADM-1520): back to an earlier step, with what is wrong with it ('' when nothing).

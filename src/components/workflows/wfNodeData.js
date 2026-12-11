@@ -23,6 +23,11 @@ export const WF_RELIABILITY_TYPES = Object.freeze([
 ])
 export function hasReliability(type) { return WF_RELIABILITY_TYPES.includes(type) }
 
+// The steps whose JSON Schema is edited as text (`output_schema_json`): a Model call and an "Ask a vision model" step
+// answering in JSON (ADM-1517, live 2026-12-11: the vision step's schema was dropped on save and the model answered in
+// its own shape). The server parses the same list (workflow_graph/service.py _JSON_TEXT_FIELDS).
+const SCHEMA_AS_TEXT = new Set(['llm.call', 'vision.ask'])
+
 /** Stored node data -> the edited shape (JSON objects as text). */
 export function hydrateNode(type, data) {
   if (type === 'media.generate') return hydrateMediaNode(data)
@@ -31,7 +36,7 @@ export function hydrateNode(type, data) {
   // Empty rather than '{}' when there is no schema: a literal {} reads as "a schema requiring nothing". A Model call's
   // Structured output is a LIST of fields (ADM-1471, the shared OutputFieldsEditor), kept as it is: only a JSON Schema
   // object (the older form) is edited as text.
-  if (type === 'llm.call' && !Array.isArray(d.output_schema)) d.output_schema_json = d.output_schema ? JSON.stringify(d.output_schema, null, 2) : ''
+  if (SCHEMA_AS_TEXT.has(type) && !Array.isArray(d.output_schema)) d.output_schema_json = d.output_schema ? JSON.stringify(d.output_schema, null, 2) : ''
   if (type === 'action.http') d.json_text = d.json ? JSON.stringify(d.json, null, 2) : ''
   // Empty rather than '{}' when there are no filters: an empty filter set already means "every event".
   if (type === 'trigger.connector') {
@@ -59,7 +64,7 @@ export function serializeNode(type, data) {
     else rest.json = body
   }
   if (type === 'trigger.connector') rest.filters = workflowJson(filters_json, rest.filters || {}, {}, 'Resource filters')
-  if (type === 'llm.call' && !Array.isArray(rest.output_schema)) {
+  if (SCHEMA_AS_TEXT.has(type) && !Array.isArray(rest.output_schema)) {
     const schema = workflowJson(output_schema_json, rest.output_schema, undefined, 'Output schema')
     if (schema === undefined) delete rest.output_schema
     else rest.output_schema = schema

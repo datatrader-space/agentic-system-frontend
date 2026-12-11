@@ -1,6 +1,7 @@
 // ADM-1448 Phase 4, ADM-1517: the rules of the frame workflow's Run panel (WfRunPanel.vue, runTest.js).
 import { describe, expect, it } from 'vitest'
 import {
+  frameStepStates,
   clockText, costText, draftListens, fileKind, frameSummary, lastFrame, mergeFrames, previewError, shownValue, stepRows,
   testActive, testStateText, answeredRate, liveRateText,
   LIVE_DEFAULT_RATE, LIVE_RATES, SOURCES, defaultShownStep, detectionObjects, endedText, findLikeSteps, frameFileName, frameJson,
@@ -191,5 +192,20 @@ describe('the real rate of a live test (ADM-1517)', () => {
     expect(liveRateText(4.8, 5)).toBe('4.8 frames a second answered')
     expect(liveRateText(1, 2)).toBe('1 of 2 frames a second answered: as fast as the model and the connection allow')
     expect(liveRateText(0.45, 5)).toBe('0.5 of 5 frames a second answered: as fast as the model and the connection allow')
+  })
+})
+
+// ADM-1517 (owner 2026-12-11): the canvas lights each step by the frame on screen.
+describe('frameStepStates', () => {
+  it('marks answered steps succeeded and, on a frame that went through, the others skipped', () => {
+    expect(frameStepStates({ steps: { a: {}, b: { n: 1 } } }, ['a', 'b', 'c'])).toEqual({
+      a: { status: 'succeeded' }, b: { status: 'succeeded' }, c: { status: 'skipped' } })
+  })
+  it('marks the failed step with its error and leaves the steps it never reached unmarked', () => {
+    expect(frameStepStates({ steps: { a: {} }, step: 'b', error: 'offline' }, ['a', 'b', 'c'])).toEqual({
+      a: { status: 'succeeded' }, b: { status: 'failed', error: 'offline' } })
+  })
+  it('gives no states without a frame', () => {
+    expect(frameStepStates(null, ['a'])).toEqual({})
   })
 })

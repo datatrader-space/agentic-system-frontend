@@ -51,7 +51,7 @@
         ref="canvas"
         :doc="doc"
         :history="history"
-        :run="run"
+        :run="canvasRun"
         :proposal="proposal"
         :read-only="editLocked"
         :can-run="can.run"
@@ -194,7 +194,7 @@
     <WfRunPanel
       v-if="steps.ready && frameWorkflow" v-model:open="runPanelOpen" :graph-id="graphId" :doc="doc" :can-run="can.run"
       :can-edit="!editLocked" :sheet="consoleAsSheet" :focus-step="runFocus" @focus-node="focusNode" @edit-step="editStepFromRun"
-      @announce="announce"
+      @announce="announce" @frame-states="(v) => { frameStates = v }"
     />
     </div>
 
@@ -424,6 +424,15 @@ const run = useWorkflowRun(graphId, {
   precheck: ({ untilNode }) => checkMissing({ untilNode }),
   onMissingInputs: (errors) => showMissing(errors),
 })
+// A frame workflow's test in the Run panel lights the canvas from the frame on screen (ADM-1517, owner 2026-12-11):
+// each step by its answer on that frame, and the wires flowing while the test runs. The panel sends null when nothing
+// is on screen, and the canvas shows the last run's states again.
+const frameStates = ref(null)
+const canvasRun = {
+  ...run,
+  nodeStates: computed(() => (frameStates.value ? frameStates.value.states : run.nodeStates.value)),
+  frameLive: computed(() => !!frameStates.value?.live),
+}
 const catalog = useWorkflowCatalog()
 const proposal = useWorkflowProposal(doc, history)
 // A new proposal is brought into view, clear of the AI builder panel it came from (ADM-1471 live test: proposed steps

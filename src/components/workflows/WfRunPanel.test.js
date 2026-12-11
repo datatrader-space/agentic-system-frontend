@@ -167,6 +167,26 @@ describe('WfRunPanel', () => {
     return w
   }
 
+  // ADM-1517, owner 2026-12-11: the canvas showed nothing while a test ran. The frame on screen lights the canvas: each
+  // step by its answer, the wires flowing while the test runs; nothing on screen or the panel closed gives it back.
+  it('sends the canvas the state of each step on the frame on screen, and nothing once the panel closes', async () => {
+    const api = makeApi()
+    const w = await startVideo(api)
+    const player = w.findComponent({ name: 'AnnotatedPlayer' })
+    player.vm.$emit('frame', { frame: 3, t: 1.5, objects: [], steps: { frame: {}, find: { detections: [] } } })
+    await flushPromises()
+    expect(w.emitted('frame-states').at(-1)[0]).toEqual({
+      live: true,
+      states: { frame: { status: 'succeeded' }, find: { status: 'succeeded' }, like: { status: 'skipped' }, zone: { status: 'skipped' } },
+    })
+    player.vm.$emit('frame', { frame: 4, t: 2, objects: [], steps: { frame: {} }, step: 'find', error: 'SAM 3 is not running now.' })
+    await flushPromises()
+    expect(w.emitted('frame-states').at(-1)[0].states).toEqual({ frame: { status: 'succeeded' }, find: { status: 'failed', error: 'SAM 3 is not running now.' } })
+    await w.setProps({ open: false })
+    expect(w.emitted('frame-states').at(-1)[0]).toBeNull()
+    w.unmount()
+  })
+
   it('a test that ended before its socket joined says its own ending, not a lost connection', async () => {
     const api = makeApi({ getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'failed', ended_because: 'error', error: OFFLINE }, frames: [], cost_usd: 0 } })) })
     const w = await startVideo(api)

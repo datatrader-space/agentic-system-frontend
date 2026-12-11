@@ -133,6 +133,23 @@ export function stepRows(frame, nodes, titleOf = (id) => id) {
   return rows
 }
 
+/**
+ * The canvas's state of each step on one tested frame (ADM-1517, owner 2026-12-11: "which node running, wires data
+ * traveling ... like in the workflow builder"), in the shape a run's node states have (useWorkflowRun `nodeStates`):
+ * a step with an answer on the frame `succeeded`, the step the frame failed at `failed` with its error, and on a frame
+ * that went through, a step with no answer `skipped` (a branch not taken). After a failure the steps not reached stay
+ * unmarked. No frame: no states.
+ */
+export function frameStepStates(frame, nodeIds = []) {
+  if (!frame) return {}
+  const steps = frame.steps || {}
+  const out = {}
+  for (const id of Object.keys(steps)) out[id] = { status: 'succeeded' }
+  if (frame.error && frame.step) out[frame.step] = { status: 'failed', error: String(frame.error) }
+  if (!frame.error) for (const id of nodeIds || []) if (!(id in out)) out[id] = { status: 'skipped' }
+  return out
+}
+
 /** The frame's answer in a line: what was found, or why it failed. */
 export function frameSummary(frame, titleOf = (id) => id, objectsOf = (f) => f.objects || []) {
   if (!frame) return ''

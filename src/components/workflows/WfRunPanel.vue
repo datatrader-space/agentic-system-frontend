@@ -300,7 +300,7 @@ import { withLinkWorkspace } from '@/services/activeWorkspace'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
   LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, RATE_WINDOW_MS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
-  defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameSummary, hourlyText, isLiveSource,
+  defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameStepStates, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
 import {
@@ -317,7 +317,7 @@ const props = defineProps({
   sheet: { type: Boolean, default: false },          // below 1024 px: the panel covers the canvas
   focusStep: { type: String, default: '' },          // "Test up to here": the step whose results are shown
 })
-const emit = defineEmits(['update:open', 'focus-node', 'edit-step', 'announce'])
+const emit = defineEmits(['update:open', 'focus-node', 'edit-step', 'announce', 'frame-states'])
 
 const DRAW_MODES = [
   { id: 'find', label: 'Find objects like this', icon: 'lucide:scan-search' },
@@ -558,6 +558,14 @@ const problem = ref(null)
 const said = ref('')
 const test = ref(null)
 const session = reactive({ id: '', fps: LIVE_DEFAULT_RATE, maxBytes: 2 * 1024 * 1024, maxSide: 0, shortSide: 0 })
+// The canvas follows the frame on screen (ADM-1517, owner 2026-12-11): each step lit by its answer on that frame, and
+// the wires flowing while a test runs. Nothing on screen, or the panel closed: the canvas goes back to the last run.
+watch([shown, busy, () => props.open], ([frame, running, open]) => {
+  emit('frame-states', open && frame
+    ? { states: frameStepStates(frame, nodes.value.map((n) => n.id)), live: !!running }
+    : null)
+})
+onBeforeUnmount(() => emit('frame-states', null))
 const cost = reactive({ known: false, usd: 0 })
 const answeredAt = ref([])          // when each live answer came (epoch ms), for the real rate
 const endsAt = ref('')
