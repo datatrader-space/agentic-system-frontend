@@ -154,7 +154,11 @@ export const MACHINES_WHOLE_HELP = "Downloaded once on AADML's platform machine,
 export const MACHINES_ADAPTER_HELP = "Downloaded once on AADML's platform machine and kept whole in AADML's storage: each "
   + 'of your machines gets it from there, with its base model.';
 
+// A model whose weights are a Python pickle (ADM-1533 Phase 3, the backend's sealed_models.py): your own machines only.
+export const SEALED_HELP = 'Its weights are a Python pickle, which runs code when it is opened, so it runs only on your own machines, in a sealed container with no network. AADML keeps only its card; each machine downloads the pickle from Hugging Face and checks it.';
+export const SEALED_COST = 'Nothing to fetch or store: your machine downloads it. The machine fee applies while it runs.';
 function machinesHelp(place) {
+  if (place.sealed) return SEALED_HELP;
   if (place.keeps !== 'all') return PLACE_HELP.machines;
   return place.whole_because === 'adapter' ? MACHINES_ADAPTER_HELP : MACHINES_WHOLE_HELP;
 }
@@ -163,7 +167,7 @@ export function placeChoices(quote, { only = null } = {}) {
   return (quote?.places || [])
     .filter(p => !only || only.includes(p.value))
     .map(p => ({ value: p.value, label: p.label, help: (p.value === 'machines' ? machinesHelp(p) : PLACE_HELP[p.value]) || '', refused: p.refused || '',
-      price: p.price?.paid ? `About ${p.price.fetch?.about}${p.price.storage?.per_day ? `, then ${p.price.storage.per_day} a day` : ''}`
+      price: p.price?.sealed ? SEALED_COST : p.price?.paid ? `About ${p.price.fetch?.about}${p.price.storage?.per_day ? `, then ${p.price.storage.per_day} a day` : ''}`
         : p.price?.paid === false ? 'Not charged on this server' : '' }));
 }
 
@@ -176,6 +180,7 @@ export function quoteFor(quote, place) {
 
 // What an added model kept for the person's own machines says, '' for one with a full copy.
 export function placeLine(model) {
+  if (model?.sealed && model.state === 'ready') return 'Runs only on your own machines: its weights are a Python pickle, opened in a sealed container.';
   if (!model || model.complete !== false || model.state !== 'ready') return '';
   return 'Kept for your own machines: each one downloads its weights the first time. Make a copy to use it on RunPod.';
 }
@@ -190,7 +195,10 @@ export function quoteLines(quote) {
     { label: 'Size', value: [quote.size, quote.bytes ? bytesText(quote.bytes) : ''].filter(Boolean).join(', ') },
   ];
   const price = quote.price || {};
-  if (price.paid) {
+  if (price.sealed) {
+    lines.push({ label: 'Runs on', value: 'Your own machines only' });
+    lines.push({ label: 'Cost', value: SEALED_COST });
+  } else if (price.paid) {
     lines.push({ label: 'Fetch', value: `About ${price.fetch?.about}, up to ${price.fetch?.at_most} held` });
     lines.push({ label: 'Storage', value: `${price.storage?.per_day} a day, charged a day in advance` });
   } else if (price.paid === false) {

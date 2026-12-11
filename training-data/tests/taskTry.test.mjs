@@ -6,7 +6,7 @@ import { anySnippet } from '../src/api/models.js';
 
 test('the Try forms of the new tasks, by the hf_form the server gives', () => {
   // ADM-1462: a recording (audio) and words a voice says (speech) are tried here too, on the Test page and on Models.
-  assert.deepEqual(['text', 'video', 'table', 'series', 'audio', 'speech', 'photo'].map(f => takesTaskTry(f, '')), [true, true, true, true, true, true, false]);
+  assert.deepEqual(['text', 'video', 'table', 'series', 'audio', 'speech', 'tensor', 'photo'].map(f => takesTaskTry(f, '')), [true, true, true, true, true, true, true, false]);
   assert.equal(takesTaskTry('photo-prompted', 'keypoint-detection'), true);
   assert.equal(takesTaskTry('photo-prompted', 'zero-shot-object-detection'), false);
 });
@@ -103,4 +103,25 @@ test('a recording answers the words heard; a voice answer plays only when it is 
   assert.equal(madeAudioOf({ audio: 'UklGRg==', content_type: 'text/html' }), 'data:audio/wav;base64,UklGRg==');   // never another type
   assert.equal(madeAudioOf({ audio: 'x"><script>' }), '');            // the server's answer is untrusted
   assert.equal(madeAudioOf({}), '');
+});
+
+test('a sealed torch module is tried with a tensor: nested numbers and a type, checked before the call (ADM-1533)', async () => {
+  const { tensorBody, tensorAnswers, TENSOR_DTYPES } = await import('../src/api/taskTry.js');
+  assert.equal(takesTaskTry('tensor', 'tensor'), true);
+  assert.deepEqual(tensorBody('[[0.1, 2, 3]]', 'float64'), { body: { inputs: [[0.1, 2, 3]], dtype: 'float64' } });
+  assert.deepEqual(tensorBody('5').body, { inputs: 5, dtype: 'float32' });
+  assert.equal(tensorBody('').field, 'inputs');
+  assert.match(tensorBody('[1, "a"]').error, /numbers only/);
+  assert.match(tensorBody('[1, true]').error, /numbers only/);
+  assert.match(tensorBody('[1, 2').error, /could not be read/);
+  assert.match(tensorBody('[]').error, /1 to 1,000,000 numbers/);
+  assert.match(tensorBody('[[[[[[[[[[1]]]]]]]]]]').error, /deeper than 8/);
+  assert.equal(tensorBody('[1]', 'complex64').field, 'dtype');
+  assert.deepEqual(TENSOR_DTYPES, ['float32', 'float64', 'int64']);
+  // The answer is the server's: only {shape, values} are read, a value that is not a finite number shows as null.
+  assert.deepEqual(tensorAnswers({ shape: [1, 2], values: [0.5, null] }), [{ name: 'output', shape: [1, 2], values: [0.5, null] }]);
+  assert.deepEqual(tensorAnswers([{ shape: [1], values: [1] }, { logits: { shape: [2], values: [1, 'x'] } }]).map(t => [t.name, t.values]),
+    [['output[0]', [1]], ['output[1].logits', [1, null]]]);
+  assert.deepEqual(tensorAnswers({ shape: [-1], values: [] }), []);
+  assert.deepEqual(tensorAnswers('text'), []);
 });

@@ -199,7 +199,7 @@ function searchNow() { clearTimeout(pause); search(); }
               <!-- A failed fetch is fetched again from its row (live, 2026-11-12: Remove was the only way out, then Add again). The
                    same dialog as Add: its price first; the backend pins it anew (open_models.add). -->
               <UiButton v-if="mayAdd && m.state==='failed'" variant="primary" :disabled="adding===m.repo" @click="askAdd(m)"><RefreshCw :size="14" aria-hidden="true"/>{{ adding===m.repo ? 'Fetching…' : 'Fetch again' }}</UiButton>
-              <UiButton v-if="mayAdd && placeLine(m)" @click="askCopy(m)"><Copy :size="14" aria-hidden="true"/>Make a copy</UiButton>
+              <UiButton v-if="mayAdd && placeLine(m) && !m.sealed" @click="askCopy(m)"><Copy :size="14" aria-hidden="true"/>Make a copy</UiButton>
               <UiButton v-if="mayAdd" :disabled="m.state==='fetching'" :title="m.state==='fetching' ? 'It can be removed once its fetch has ended.' : ''" @click="askRemove(m)"><Trash2 :size="14" aria-hidden="true"/>Remove</UiButton>
             </div>
             <div class="om-row-use">

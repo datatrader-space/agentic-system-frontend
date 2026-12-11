@@ -314,3 +314,21 @@ test('a Train page hands its kind\'s proven base model to Open models, read once
   kept['tmd.openmodels.add'] = '<script>';
   assert.equal(takeAddAsk(store), '');                                   // only a repository name is ever taken
 });
+
+test('a model whose weights are a pickle is offered on your own machines only, with nothing to fetch (ADM-1533)', async () => {
+  const { placeChoices, quoteLines, placeLine, SEALED_HELP, SEALED_COST } = await import('../src/api/openModels.js');
+  const price = { paid: false, sealed: true };
+  const quote = { repo: 'a/b', name: 'b', publisher: 'a', price, sealed: { loader: 'sklearn', file: 'model.joblib', task: 'tabular-classification' },
+    places: [{ value: 'machines', label: 'Your own machines', keeps: 'small', sealed: true, price },
+      { value: 'platform', label: "AADML's platform machine", sealed: true, refused: 'Its weights are a Python pickle … never on AADML\'s platform machine.' },
+      { value: 'runpod', label: 'RunPod', sealed: true, refused: 'Its weights are a Python pickle … never on RunPod.' }] };
+  const [machines, platform, runpod] = placeChoices(quote);
+  assert.deepEqual([machines.help, machines.price, machines.refused], [SEALED_HELP, SEALED_COST, '']);
+  assert.ok(platform.refused.includes('pickle') && runpod.refused.includes('RunPod'));
+  const lines = Object.fromEntries(quoteLines(quote).map(l => [l.label, l.value]));
+  assert.equal(lines['Runs on'], 'Your own machines only');
+  assert.equal(lines.Cost, SEALED_COST);
+  assert.ok(!('Fetch' in lines));
+  assert.match(placeLine({ sealed: { loader: 'sklearn' }, state: 'ready', complete: false }), /own machines/);
+  assert.doesNotMatch(placeLine({ sealed: { loader: 'sklearn' }, state: 'ready', complete: false }), /Make a copy/);
+});

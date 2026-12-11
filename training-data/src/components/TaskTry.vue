@@ -2,14 +2,15 @@
 // Try a model of the tasks every kind of project is served for (platform_api.FORM_PAYLOAD_NOTES): a text (its labels,
 // or the things it finds marked in the text), a video clip (its actions with their scores), table rows (a prediction a
 // row), a series (its forecast on a chart), a recording (the words it heard, or a sound's labels), words a voice says
-// (the audio it made; ADM-1462, moved here from the Models page so the project's Test page tries them too) and a photo for keypoints (the points and skeleton drawn on it; boxes may
+// (the audio it made; ADM-1462, moved here from the Models page so the project's Test page tries them too), a tensor
+// for a sealed torch module (the tensors it answers, ADM-1533 Phase 3) and a photo for keypoints (the points and skeleton drawn on it; boxes may
 // be drawn first, else the server's detector finds the objects). ``call`` sends the input (the panel wakes the model
 // first, counts free tries, and gives back the answer or throws the server's words).
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { Upload, Send, Trash2, Download } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
 import ForecastChart from './ForecastChart.vue';
-import { VIDEO_TYPES, AUDIO_TYPES, TRY_MAX_MB, heardOf, madeAudioOf, tableRows, tableAnswers, seriesBody, scoredLabels, entitySpans, keypointAnswer, boxFrom } from '../api/taskTry.js';
+import { VIDEO_TYPES, AUDIO_TYPES, TRY_MAX_MB, heardOf, madeAudioOf, tableRows, tableAnswers, seriesBody, tensorBody, tensorAnswers, TENSOR_DTYPES, scoredLabels, entitySpans, keypointAnswer, boxFrom } from '../api/taskTry.js';
 import { spanPieces } from '../allKinds.js';
 const props = defineProps({ form: String, task: String, name: String, usable: Boolean, call: Function });
 const busy = ref(false); const error = ref(''); const field = ref(''); const answer = ref(null); const sent = ref(null);
@@ -74,6 +75,11 @@ const predictions = computed(() => tableAnswers(answer.value?.output));
 // The Scores column only when a prediction has scores (a category model's); a number is shown with its digits grouped.
 const anyScores = computed(() => predictions.value.some(p => (p.scores || []).length));
 const shownValue = v => (typeof v === 'number' ? v.toLocaleString() : v);
+// tensor
+const tensorText = ref(''); const dtype = ref('float32');
+function sendTensor() { const made = tensorBody(tensorText.value, dtype.value); if (made.error) { error.value = made.error; field.value = made.field; return; } send(made.body, { inputs: made.body.inputs }); }
+const tensors = computed(() => tensorAnswers(answer.value?.output));
+const tensorFile = computed(() => (answer.value ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(answer.value.output))}` : ''));
 // series
 const series = ref({ itemId: '', values: '', horizon: '', quantiles: '0.1, 0.5, 0.9' });
 function sendSeries() { const made = seriesBody(series.value); if (made.error) { error.value = made.error; field.value = made.field; return; } send(made.body, { values: made.body.series[0].values }); }
@@ -132,6 +138,14 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       </div>
       <UiButton type="submit" variant="primary" :disabled="!usable || busy"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Forecasting…' : 'Forecast' }}</UiButton>
     </form>
+    <form v-else-if="form === 'tensor'" class="try-form" novalidate data-test="tensor-form" @submit.prevent="sendTensor">
+      <label class="field-label" for="try-tensor">Tensor</label>
+      <textarea id="try-tensor" v-model="tensorText" class="text-input mono" rows="5" :aria-invalid="field === 'inputs'" spellcheck="false" placeholder="[[0.1, 0.2, 0.3]]…" aria-describedby="try-tensor-help" />
+      <small id="try-tensor-help" class="muted">Nested lists of numbers, as JSON, in the shape the model takes: up to 1,000,000 numbers.</small>
+      <label class="field-label" for="try-dtype">Type</label>
+      <select id="try-dtype" v-model="dtype" class="text-input" :aria-invalid="field === 'dtype'"><option v-for="d in TENSOR_DTYPES" :key="d" :value="d">{{ d }}</option></select>
+      <UiButton type="submit" variant="primary" :disabled="!usable || busy" data-test="tensor-go"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Asking the model…' : 'Run it' }}</UiButton>
+    </form>
     <label v-else-if="form === 'audio'" class="test-input" :class="{ off: !usable }" data-test="audio-input"><Upload :size="26" aria-hidden="true" /><strong>{{ busy ? 'Listening…' : sent ? 'Choose another recording' : 'Choose a recording' }}</strong><span>WAV, MP3, FLAC, OGG, WebM or M4A, up to {{ TRY_MAX_MB }} MB. The recording is not kept.</span>
       <input type="file" :accept="AUDIO_TYPES" :disabled="!usable || busy" aria-label="Choose a recording to try" @change="chooseAudio"></label>
     <form v-else-if="form === 'speech'" class="try-form" novalidate data-test="speech-form" @submit.prevent="sayIt">
@@ -169,6 +183,11 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
       <template v-else-if="form === 'table'"><h3>Predictions</h3>
         <table class="preds"><thead><tr><th scope="col">Row</th><th scope="col">Prediction</th><th v-if="anyScores" scope="col">Scores</th></tr></thead>
           <tbody><tr v-for="(p, i) in predictions" :key="i"><td>{{ i + 1 }}</td><td>{{ p.value !== undefined ? shownValue(p.value) : p.label || 'No prediction' }}</td><td v-if="anyScores">{{ (p.scores || []).map(([c, s]) => `${c} ${pct(s)}`).join(', ') }}</td></tr></tbody></table></template>
+      <template v-else-if="form === 'tensor'"><h3>What it answered</h3>
+        <div v-for="t in tensors" :key="t.name" class="tensor" data-test="tensor-answer"><p><strong>{{ t.name }}</strong> · shape [{{ t.shape.join(', ') }}] · {{ t.values.length.toLocaleString() }} numbers</p>
+          <pre class="raw">{{ t.values.map(v => (v === null ? 'not a number' : v)).join(', ') }}</pre></div>
+        <p v-if="!tensors.length" class="muted">The model answered no tensor.</p>
+        <a v-if="tensorFile" class="button" :href="tensorFile" :download="`${String(name || 'model').replace(/[^a-z0-9.-]+/gi, '-')}-answer.json`"><Download :size="15" aria-hidden="true" /> Download the answer</a></template>
       <template v-else-if="form === 'series'"><h3>Forecast</h3><ForecastChart v-for="(f, i) in forecasts" :key="i" :history="sent?.values || []" :answer="f" /></template>
       <template v-else><h3>{{ found.objects.length }} found</h3><ul class="objects"><li v-for="(o, i) in found.objects" :key="i">{{ o.label || 'Object' }}{{ o.score !== null ? ` ${pct(o.score)}` : '' }}: {{ o.points.length }} points</li></ul></template>
       <p class="muted">{{ answer.charged }}<template v-if="answer.billed_seconds"> · {{ answer.billed_seconds }} s</template></p>
@@ -193,6 +212,6 @@ const drawn = computed(() => (start.value && cursor.value ? boxFrom(start.value,
 .marked{white-space:pre-wrap;line-height:2;font-size:14px}.marked mark{background:#dbeafe;border-bottom:2px solid #2563eb;border-radius:3px;color:inherit}
 .marked mark::after{content:attr(data-label);font-size:10px;font-weight:600;color:#1d4ed8;margin-left:3px;vertical-align:super}
 .preds{border-collapse:collapse;font-size:13px;width:100%}.preds th,.preds td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;font-variant-numeric:tabular-nums}
-.objects{margin:0;padding-left:18px;font-size:13px}.raw{font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}
+.objects{margin:0;padding-left:18px;font-size:13px}.tensor p{margin:0 0 4px;font-size:13px;font-variant-numeric:tabular-nums}.raw{font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}
 @media(max-width:600px){.row3{grid-template-columns:1fr}.scores li{grid-template-columns:minmax(0,1fr) 60px}.scores meter{display:none}}
 </style>

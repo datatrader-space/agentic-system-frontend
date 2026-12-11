@@ -4,8 +4,9 @@
 // model server's, so it is untrusted: only these fields are read, each checked.
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-// The forms a task Try of its own handles (open_models.HF_TASK_FORMS), and the photo-prompted tasks it handles.
-export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series', 'audio', 'speech'];
+// The forms a task Try of its own handles (open_models.HF_TASK_FORMS, and SEALED_FORMS: a sealed torch module's
+// ``tensor``), and the photo-prompted tasks it handles.
+export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series', 'audio', 'speech', 'tensor'];
 export const takesTaskTry = (form, task) => TASK_TRY_FORMS.includes(form) || (form === 'photo-prompted' && task === 'keypoint-detection');
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo';
 // The largest file the Try call takes (platform_servers.HF_CALL_BYTES).
@@ -75,6 +76,43 @@ export function tableAnswers(output) {
     }
     return { other: true };
   });
+}
+
+// ── a tensor (a sealed torch module, ADM-1533 Phase 3): nested lists of numbers as JSON -> {inputs, dtype} ──
+// The server's own limits (ml/sealed_serve/models.py): at most a million numbers, nested at most 8 deep.
+export const TENSOR_DTYPES = ['float32', 'float64', 'int64'];
+export const TENSOR_MAX_NUMBERS = 1_000_000;
+function tensorCount(value, depth) {
+  if (depth > 8) return { error: 'The tensor is nested deeper than 8 lists.' };
+  if (Array.isArray(value)) {
+    let count = 0;
+    for (const item of value) { const inner = tensorCount(item, depth + 1); if (inner.error) return inner; count += inner.count; }
+    return { count };
+  }
+  return finite(value) ? { count: 1 } : { error: 'The tensor holds numbers only, each finite.' };
+}
+export function tensorBody(text, dtype = 'float32') {
+  const source = String(text || '').trim();
+  if (!source) return { error: 'Write the tensor as nested lists of numbers, such as [[0.1, 0.2, 0.3]].', field: 'inputs' };
+  let inputs;
+  try { inputs = JSON.parse(source); } catch { return { error: 'The tensor could not be read: write it as JSON lists.', field: 'inputs' }; }
+  const counted = tensorCount(inputs, 0);
+  if (counted.error) return { error: counted.error, field: 'inputs' };
+  if (counted.count < 1 || counted.count > TENSOR_MAX_NUMBERS) return { error: `The tensor holds 1 to ${TENSOR_MAX_NUMBERS.toLocaleString('en')} numbers.`, field: 'inputs' };
+  if (!TENSOR_DTYPES.includes(dtype)) return { error: `The type is one of ${TENSOR_DTYPES.join(', ')}.`, field: 'dtype' };
+  return { body: { inputs, dtype } };
+}
+// What a torch module answered: each tensor as {shape, values} (a list or a record of them too), read field by field.
+// [] when it answered nothing that is a tensor.
+export function tensorAnswers(output, name = 'output') {
+  if (output && !Array.isArray(output) && typeof output === 'object' && Array.isArray(output.shape) && Array.isArray(output.values)) {
+    const shape = output.shape.filter(n => Number.isInteger(n) && n >= 0);
+    if (shape.length !== output.shape.length) return [];
+    return [{ name, shape, values: output.values.map(v => (finite(v) ? v : null)) }];
+  }
+  if (Array.isArray(output)) return output.flatMap((item, i) => tensorAnswers(item, `${name}[${i}]`));
+  if (output && typeof output === 'object') return Object.entries(output).flatMap(([k, v]) => tensorAnswers(v, `${name}.${k}`));
+  return [];
 }
 
 // ── a series: values in time order -> {series: [{item_id, values}], horizon, quantiles} ──
