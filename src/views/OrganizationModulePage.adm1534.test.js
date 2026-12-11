@@ -8,6 +8,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const tenancy = vi.hoisted(() => ({ getOrgOverview: vi.fn(), getOrgActivity: vi.fn(), getWorkspace: vi.fn(), deleteWorkspace: vi.fn(), getWSMembers: vi.fn(), getOrgMembers: vi.fn() }))
 const api = vi.hoisted(() => ({ getBudgetsSummary: vi.fn() }))
 const confirmFn = vi.hoisted(() => vi.fn())
+// The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
+vi.mock('../utils/lazyComponent', async () => { const { defineAsyncComponent } = await import('vue'); return { lazyComponent: (loader) => defineAsyncComponent(() => loader().then((m) => m.default)) } })
 vi.mock('../services/tenancyApi', () => ({ default: tenancy }))
 vi.mock('../services/api', () => ({ default: api }))
 vi.mock('../services/activeWorkspace', () => ({ getActiveWorkspaceId: () => '00000000-0000-4000-8000-000000000022' }))

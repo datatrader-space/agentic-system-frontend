@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 const tenancy = vi.hoisted(() => ({ getOrg: vi.fn(), updateOrg: vi.fn(), deleteOrg: vi.fn() }))
 const confirmFn = vi.hoisted(() => vi.fn())
+// The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
+vi.mock('../../utils/lazyComponent', async () => { const { defineAsyncComponent } = await import('vue'); return { lazyComponent: (loader) => defineAsyncComponent(() => loader().then((m) => m.default)) } })
 vi.mock('../../services/tenancyApi', () => ({ default: tenancy }))
 vi.mock('../../composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../../composables/useConfirm', () => ({ confirm: confirmFn }))

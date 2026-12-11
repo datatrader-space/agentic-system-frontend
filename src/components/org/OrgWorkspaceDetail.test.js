@@ -12,6 +12,8 @@ const tenancy = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({ getGlobalAgentPolicy: vi.fn() }))
 const creds = vi.hoisted(() => ({ listGlobal: vi.fn(), deleteWorkspaceCredential: vi.fn() }))
 const confirmFn = vi.hoisted(() => vi.fn())
+// The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
+vi.mock('../../utils/lazyComponent', async () => { const { defineAsyncComponent } = await import('vue'); return { lazyComponent: (loader) => defineAsyncComponent(() => loader().then((m) => m.default)) } })
 vi.mock('../../services/tenancyApi', () => ({ default: tenancy }))
 vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('../../services/toolsApi', () => ({ credentialsApi: creds }))

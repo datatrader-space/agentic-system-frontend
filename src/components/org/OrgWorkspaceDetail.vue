@@ -211,7 +211,8 @@
 // workspaces the person can open; with no row this shows "not found" and calls nothing (fail closed, ADM-1418).
 // Every write is checked again by the server: name, guardrails and delete need an org owner or admin
 // (tenancy/views.py FlatWorkspaceDetailView); sharing follows tenancy.sharing.share/revoke.
-import { computed, defineAsyncComponent, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { lazyComponent } from '../../utils/lazyComponent'
 import { RouterLink } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import tenancyApi from '../../services/tenancyApi'
@@ -221,7 +222,7 @@ import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import './orgAdmin.css'
 
-const PlatformLlmPolicy = defineAsyncComponent(() => import('../admin/PlatformLlmPolicy.vue').then((m) => m.default))
+const PlatformLlmPolicy = lazyComponent(() => import('../admin/PlatformLlmPolicy.vue'), { loadingLabel: 'Loading the model policy…' })
 
 const props = defineProps({
   workspace: { type: Object, default: null },          // { id, name, slug, members } from the org overview

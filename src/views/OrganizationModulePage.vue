@@ -309,7 +309,8 @@
 
 <script setup>
 import { watchOwnRouteParam } from '@/composables/useOwnRouteParam'
-import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { lazyComponent } from '../utils/lazyComponent'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import tenancyApi from '../services/tenancyApi'
@@ -318,9 +319,9 @@ import { getActiveWorkspaceId } from '../services/activeWorkspace'
 import { SPEND_ROLES, useOrganizationStore } from '../stores/useOrganizationStore'
 
 // ADM-1534: loaded only when their section opens (the first-load bundle stays as it was).
-const OrgWorkspaceDetail = defineAsyncComponent(() => import('../components/org/OrgWorkspaceDetail.vue').then((m) => m.default))
-const OrgMembersPanel = defineAsyncComponent(() => import('../components/org/OrgMembersPanel.vue').then((m) => m.default))
-const OrgSettingsPanel = defineAsyncComponent(() => import('../components/org/OrgSettingsPanel.vue').then((m) => m.default))
+const OrgWorkspaceDetail = lazyComponent(() => import('../components/org/OrgWorkspaceDetail.vue'))
+const OrgMembersPanel = lazyComponent(() => import('../components/org/OrgMembersPanel.vue'))
+const OrgSettingsPanel = lazyComponent(() => import('../components/org/OrgSettingsPanel.vue'))
 import { setBreadcrumbLabel } from '@/composables/useBreadcrumbs'
 import { notify } from '../composables/useNotify'
 import { confirm } from '../composables/useConfirm'

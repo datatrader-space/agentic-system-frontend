@@ -51,13 +51,14 @@
 // ADM-1534: the organization's own settings on /dashboard/organization/settings (moved here from the old org
 // settings page): its name and address name, single sign-on (owners and admins), and deleting it (owner only).
 // The org APIs answer the ACTIVE organization only; the server checks every write (tenancy/views.py OrgDetailView).
-import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { lazyComponent } from '../../utils/lazyComponent'
 import tenancyApi from '../../services/tenancyApi'
 import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import './orgAdmin.css'
 
-const OrgSsoSettings = defineAsyncComponent(() => import('./OrgSsoSettings.vue').then((m) => m.default))
+const OrgSsoSettings = lazyComponent(() => import('./OrgSsoSettings.vue'), { loadingLabel: 'Loading single sign-on…' })
 
 const props = defineProps({ orgSlug: { type: String, default: '' } })
 const emit = defineEmits(['saved'])
