@@ -1394,7 +1394,10 @@ export default {
               llm_notes: action.llm_notes,
               risk_level: action.risk_level,
               enriched_by_llm: action.enriched_by_llm,
-              execution_pattern: action.execution_pattern || 'simple'
+              execution_pattern: action.execution_pattern || 'simple',
+              // A GraphQL action's operation (ADM-1546): what its call sends as `query`. Without it the
+              // saved action sent a bare JSON body, which every GraphQL server refuses.
+              graphql_document: action.graphql_document || ''
             })
           })
         })
