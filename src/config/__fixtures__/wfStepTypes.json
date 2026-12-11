@@ -562,7 +562,8 @@
     "provider": "",
     "connection": "",
     "event_type": "",
-    "filters": {}
+    "filters": {},
+    "one_run_per_issue": true
    },
    "fields": [
     {
@@ -581,7 +582,8 @@
      "key": "event_type",
      "type": "string",
      "title": "Event type",
-     "placeholder": "the provider's own name, e.g. push"
+     "placeholder": "the provider's own name, e.g. InboundMessage",
+     "help": "One event of the provider. Jira and GitHub steps choose several in event_types (a GitHub step saved with only this one is read as that one event)."
     },
     {
      "key": "filters_json",
@@ -701,9 +703,71 @@
       "provider": "jira"
      },
      "help": "A comment on an issue in one of these statuses starts the workflow again for that issue ({{trigger.resumed}} is true). A comment on an issue in any other status does not."
+    },
+    {
+     "key": "event_types",
+     "type": "string",
+     "list": true,
+     "optionsKey": "connectorEvents",
+     "allowNew": false,
+     "title": "GitHub events",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "One or more of GitHub's repository webhook events (push, pull_request, issues, workflow_run ...). Empty: every event the webhook sends. ping, GitHub's test delivery, is always answered and never starts a run."
+    },
+    {
+     "key": "actions",
+     "type": "string",
+     "list": true,
+     "title": "Actions (optional)",
+     "placeholder": "opened, closed",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "Only deliveries whose payload action is one of these (pull_request: opened, closed, synchronize ...). Empty: every action."
+    },
+    {
+     "key": "repository",
+     "type": "string",
+     "mono": true,
+     "title": "Repository",
+     "placeholder": "owner/name",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "The repository the webhook is on. A delivery from another repository starts nothing."
+    },
+    {
+     "key": "registration",
+     "type": "enum",
+     "title": "Webhook on GitHub",
+     "showIf": {
+      "provider": "github"
+     },
+     "options": [
+      [
+       "dynamic",
+       "AADML adds the webhook to the repository with your GitHub sign-in"
+      ],
+      [
+       "manual",
+       "I add it myself"
+      ]
+     ],
+     "help": "AADML adds, changes and removes the webhook itself; your GitHub sign-in must be an admin of the repository. I add it myself: the repository's Settings, Webhooks, with this trigger's address, content type application/json, its signing secret and the same events."
+    },
+    {
+     "key": "one_run_per_issue",
+     "type": "boolean",
+     "title": "One run per issue at a time",
+     "showIf": {
+      "provider": "jira"
+     },
+     "help": "On: an event for a Jira task that already has an unfinished run of this workflow starts nothing (the trigger history says which run). Events made by this workflow's own Jira connection never start a run."
     }
    ],
-   "hint": "Save the workflow to get this trigger's address and signing secret, then add a webhook in the provider's own webhook settings. In GitHub: the repository's Settings, Webhooks, Add webhook. Payload URL = the address; Content type = application/json (the default form type arrives empty); Secret = the signing secret; choose the same event as Event type. Other providers (HighLevel, for example) have their own webhook settings with the same three things. The step starts only on its own event type.",
+   "hint": "GitHub: choose the events and the repository, and save: AADML adds the webhook to the repository with your GitHub sign-in (or choose I add it myself: the repository's Settings, Webhooks, Add webhook; Payload URL = the address; Content type = application/json; Secret = the signing secret; the same events). Other providers (HighLevel, for example): save the workflow to get this trigger's address and signing secret, then add a webhook in the provider's own settings. The step starts only on its own events.",
    "output_sample": null,
    "outputs": {
     "text": {
@@ -712,7 +776,7 @@
     },
     "trigger": {
      "kind": "object",
-     "description": "the connector's event. Jira: event, issue {key, id, summary, status, project, issue_type, labels, fields}, comment {id, body, author}, changelog [{field, from, to}], user, sprint, version, project, worklog, attachment, issue_link, command, command_text, resumed, timestamp, raw"
+     "description": "the connector's event. GitHub: GitHub's own payload as sent, e.g. action, repository, sender, pull_request {number, merged, head, base, ...}, issue, comment, ref, commits, workflow_run. Jira: event, issue {key, id, summary, status, project, issue_type, labels, fields}, comment {id, body, author}, changelog [{field, from, to}], user, sprint, version, project, worklog, attachment, issue_link, command, command_text, resumed, timestamp, raw"
     }
    },
    "inputs": {},
@@ -896,6 +960,7 @@
     "agent_name": "",
     "workflows": [],
     "code_workspace": null,
+    "code_access": "full",
     "agent_source": "saved",
     "instructions": ""
    },
@@ -967,6 +1032,10 @@
        "kind": "object",
        "description": "the files this step changed, {files: [{path, status}], total}"
       },
+      "changed": {
+       "kind": "boolean",
+       "description": "whether this step changed any file (with \"Open a pull request\": whether its branch changes anything against its base); false: no pull request"
+      },
       "project": {
        "kind": "object",
        "description": "the project, {id, name}"
@@ -990,10 +1059,6 @@
       "commit": {
        "kind": "text",
        "description": "with \"Open a pull request\": the commit"
-      },
-      "changed": {
-       "kind": "boolean",
-       "description": "whether the agent changed any file: false when the step ended with no changes"
       }
      }
     },
@@ -1320,7 +1385,8 @@
     "image": "",
     "model": "",
     "classes": "",
-    "threshold": null
+    "threshold": null,
+    "merge": "same"
    },
    "fields": [
     {
@@ -1354,6 +1420,26 @@
      "max": 1,
      "title": "Least confidence (optional)",
      "placeholder": "the model's own"
+    },
+    {
+     "key": "merge",
+     "type": "enum",
+     "title": "Overlapping boxes",
+     "options": [
+      [
+       "same",
+       "Merge the same kind (one person boxed twice)"
+      ],
+      [
+       "any",
+       "Merge any kind (one fruit as both lemon and lime)"
+      ],
+      [
+       "off",
+       "Keep every box"
+      ]
+     ],
+     "help": "A model can box one object twice. Merging keeps the surer box, so nothing is counted twice: boxes of the same kind are merged when they overlap by more than half, boxes of any kind when they are nearly the same box."
     }
    ],
    "hint": "A Test run does not call the model and charges nothing: it shows an empty answer. Use Run to find objects on a real image.",
@@ -1752,7 +1838,8 @@
     "script_id": null,
     "image": "",
     "images": "",
-    "detections": ""
+    "detections": "",
+    "values": []
    },
    "fields": [
     {
@@ -1798,6 +1885,25 @@
      "title": "Detections (optional)",
      "placeholder": "{{nodes.find.output.detections}}",
      "help": "What a Find objects (or Filter objects) step found. The script reads it as ../input/detections.json, every box in the pixels of its image."
+    },
+    {
+     "key": "values",
+     "type": "kv",
+     "title": "Values (optional)",
+     "addLabel": "+ Add value",
+     "insertable": true,
+     "cols": [
+      {
+       "key": "name",
+       "ph": "name",
+       "mono": true
+      },
+      {
+       "key": "value",
+       "ph": "value or {{template}}"
+      }
+     ],
+     "help": "Values from earlier steps the script reads as ../input/values.json, {name: value}. A template is filled in as its value ({{nodes.qa.output.passed}} is true or false); it is never put into the code."
     }
    ],
    "hint": "Runs in a sandbox, never on AADML's servers. A script that writes ../output/image.jpg (or .png or .webp) gives the next steps that image as {{nodes.<id>.output.image}}. A Test run does not run the script. A stream's frames cannot run a script: each run of a script is a sandbox run, and a stream's frames run only steps without side effects.",
@@ -2950,11 +3056,145 @@
    ]
   },
   {
+   "type": "logic.fail_if",
+   "category": "logic",
+   "label": "Fail if",
+   "sub": "Fail here, with a message, when a condition is true",
+   "order": 31,
+   "trigger": false,
+   "executable": true,
+   "billable": false,
+   "frame_mode": false,
+   "custom": true,
+   "palette": true,
+   "retired": false,
+   "custom_tail": "",
+   "defaults": {
+    "condition": {
+     "match": "all",
+     "filters": [
+      {
+       "left": "",
+       "op": "eq",
+       "right": ""
+      }
+     ]
+    },
+    "message": ""
+   },
+   "fields": [
+    {
+     "type": "note",
+     "text": "When the condition is true this step fails with the message: a retry edge from it (\"retry from step X\") runs the earlier steps again, its error branch runs, or the run fails. When it is false the run goes on."
+    },
+    {
+     "key": "condition",
+     "type": "condition",
+     "title": "Condition",
+     "insertable": true,
+     "help": "{match: all|any, filters: [{left, op, right}]}, as a Router route. Operators: eq, ne, gt, gte, lt, lte, contains, not_contains, starts_with, ends_with, exists, not_exists, is_empty, not_empty, matches. left and right are templates; numbers compare as numbers when both sides are numbers."
+    },
+    {
+     "key": "message",
+     "type": "textarea",
+     "rows": 3,
+     "insertable": true,
+     "title": "Message",
+     "placeholder": "QA rejected the change: {{nodes.qa.output.findings}}",
+     "help": "The step's error when the condition is true; a retried step reads it as {{retry.error}}."
+    }
+   ],
+   "hint": "Use it as a gate: Fail if {{nodes.qa.output.passed}} does not equal true, with a retry edge back to the step that does the work.",
+   "output_sample": {
+    "failed": false,
+    "message": "",
+    "text": "The condition is false: passed on."
+   },
+   "outputs": {
+    "failed": {
+     "kind": "boolean",
+     "description": "whether the condition was true (the step failed)"
+    },
+    "message": {
+     "kind": "text",
+     "description": "the message, when the step failed"
+    },
+    "text": {
+     "kind": "text",
+     "description": "what happened"
+    }
+   },
+   "inputs": {},
+   "branches": [],
+   "operators": [
+    [
+     "eq",
+     "equals"
+    ],
+    [
+     "ne",
+     "does not equal"
+    ],
+    [
+     "gt",
+     ">"
+    ],
+    [
+     "gte",
+     ">="
+    ],
+    [
+     "lt",
+     "<"
+    ],
+    [
+     "lte",
+     "<="
+    ],
+    [
+     "contains",
+     "contains"
+    ],
+    [
+     "not_contains",
+     "does not contain"
+    ],
+    [
+     "starts_with",
+     "starts with"
+    ],
+    [
+     "ends_with",
+     "ends with"
+    ],
+    [
+     "exists",
+     "exists"
+    ],
+    [
+     "not_exists",
+     "does not exist"
+    ],
+    [
+     "is_empty",
+     "is empty"
+    ],
+    [
+     "not_empty",
+     "is not empty"
+    ],
+    [
+     "matches",
+     "matches pattern"
+    ]
+   ]
+  },
+  {
    "type": "logic.iterator",
    "category": "logic",
    "label": "Iterator",
    "sub": "Run the next steps once per item",
-   "order": 31,
+   "order": 32,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3010,7 +3250,7 @@
    "category": "logic",
    "label": "Array aggregator",
    "sub": "Collect each item's results into a list",
-   "order": 32,
+   "order": 33,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3097,7 +3337,7 @@
    "category": "logic",
    "label": "Text aggregator",
    "sub": "Join each item's text",
-   "order": 33,
+   "order": 34,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3179,7 +3419,7 @@
    "category": "data",
    "label": "Set variable",
    "sub": "Keep a value for the later steps",
-   "order": 34,
+   "order": 35,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3242,7 +3482,7 @@
    "category": "action",
    "label": "Webhook response",
    "sub": "Answer the webhook call that started the run",
-   "order": 35,
+   "order": 36,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3327,7 +3567,7 @@
    "category": "vision",
    "label": "Track objects",
    "sub": "Give each object a number that stays with it",
-   "order": 36,
+   "order": 37,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3409,7 +3649,7 @@
    "category": "vision",
    "label": "In zone",
    "sub": "Keep or mark the objects inside a zone",
-   "order": 37,
+   "order": 38,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3498,7 +3738,7 @@
    "category": "vision",
    "label": "Time in zone",
    "sub": "How long each object has been in a zone",
-   "order": 38,
+   "order": 39,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3583,7 +3823,7 @@
    "category": "vision",
    "label": "Line counter",
    "sub": "Count the objects crossing a line, in and out",
-   "order": 39,
+   "order": 40,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3661,7 +3901,7 @@
    "category": "vision",
    "label": "Count",
    "sub": "Objects per class on this frame",
-   "order": 40,
+   "order": 41,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3690,6 +3930,15 @@
      "title": "Classes (optional)",
      "placeholder": "person, car",
      "help": "Comma separated, for example person, car. Empty keeps every class."
+    },
+    {
+     "key": "window_seconds",
+     "type": "number",
+     "min": 1,
+     "max": 3600,
+     "title": "Over the last (seconds, optional)",
+     "placeholder": "30",
+     "help": "Also gives the most seen at once (peak) and the usual count (typical) in this window: objects that hide behind each other or leave the view for a moment, such as fish in a tank, are still counted."
     }
    ],
    "hint": "",
@@ -3702,11 +3951,19 @@
    "outputs": {
     "count": {
      "kind": "number",
-     "description": "how many objects"
+     "description": "how many objects on this frame"
     },
     "classes": {
      "kind": "object",
      "description": "how many of each class"
+    },
+    "peak": {
+     "kind": "number",
+     "description": "the most seen at once over the last seconds set (with Over the last)"
+    },
+    "typical": {
+     "kind": "number",
+     "description": "the median count over the last seconds set (with Over the last)"
     }
    },
    "inputs": {
@@ -3721,7 +3978,7 @@
    "category": "vision",
    "label": "Speed and direction",
    "sub": "How fast each object moves and which way",
-   "order": 41,
+   "order": 42,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -3862,7 +4119,7 @@
    "category": "vision",
    "label": "Heatmap and paths",
    "sub": "Where objects spend their time, and their paths",
-   "order": 42,
+   "order": 43,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4033,7 +4290,7 @@
    "category": "vision",
    "label": "Steady detections",
    "sub": "No flicker: show an object once it is sure",
-   "order": 43,
+   "order": 44,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4144,7 +4401,7 @@
    "category": "vision",
    "label": "Distance between objects",
    "sub": "How far apart objects are; too close",
-   "order": 44,
+   "order": 45,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4284,7 +4541,7 @@
    "category": "vision",
    "label": "Overlap checks",
    "sub": "Objects inside, holding or touching other objects",
-   "order": 45,
+   "order": 46,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4398,7 +4655,7 @@
    "category": "vision",
    "label": "Safety gear",
    "sub": "Each person's helmet, vest, gloves, mask; what is missing",
-   "order": 46,
+   "order": 47,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4519,7 +4776,7 @@
    "category": "vision",
    "label": "Camera tampering",
    "sub": "Covered, black, out of focus, moved or frozen",
-   "order": 47,
+   "order": 48,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4615,7 +4872,7 @@
    "category": "vision",
    "label": "Unusual behaviour",
    "sub": "Unlike the usual, not moving, crowding, a group changed",
-   "order": 48,
+   "order": 49,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4759,7 +5016,7 @@
    "category": "logic",
    "label": "Stays / absent",
    "sub": "True once a condition has held for some seconds",
-   "order": 49,
+   "order": 50,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4839,7 +5096,7 @@
    "category": "vision",
    "label": "Motion",
    "sub": "Whether the picture moved since the last frame",
-   "order": 50,
+   "order": 51,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4918,7 +5175,7 @@
    "category": "logic",
    "label": "Only every",
    "sub": "Let a branch through at most once in some seconds",
-   "order": 51,
+   "order": 52,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -4991,7 +5248,7 @@
    "category": "logic",
    "label": "Aggregate over time",
    "sub": "Totals per minute, hour or day, per class or zone",
-   "order": 52,
+   "order": 53,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5205,7 +5462,7 @@
    "category": "logic",
    "label": "Schedule window",
    "sub": "Pass only inside chosen days and hours",
-   "order": 53,
+   "order": 54,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5268,7 +5525,7 @@
    "category": "vision",
    "label": "Raise event",
    "sub": "Write a camera event and start its workflows",
-   "order": 54,
+   "order": 55,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5376,7 +5633,7 @@
    "category": "vision",
    "label": "Outputs",
    "sub": "What the workflow answers: the picture, the objects, numbers",
-   "order": 55,
+   "order": 56,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5469,7 +5726,7 @@
    "category": "action",
    "label": "Alert people",
    "sub": "Tell workspace members, by bell and e-mail",
-   "order": 56,
+   "order": 57,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5555,7 +5812,7 @@
    "category": "action",
    "label": "Camera device",
    "sub": "Call a siren, light, relay or gate",
-   "order": 57,
+   "order": 58,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -5617,7 +5874,7 @@
    "category": "vision",
    "label": "Classify",
    "sub": "Name the class of an image or of each object",
-   "order": 58,
+   "order": 59,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -5676,7 +5933,7 @@
      "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
     }
    ],
-   "hint": "On objects each one keeps its class and gains class_label (and class_score from a classification model). A Test run calls no model.",
+   "hint": "On objects each one keeps its class and gains class_label (and class_score from a classification model). On a camera's frames the model is asked in the background, the picture or each tracked object: its answer appears a moment later, so the video never waits for the model. A Test run calls no model.",
    "output_sample": {
     "class": "full",
     "score": 0.93,
@@ -5749,7 +6006,7 @@
    "category": "vision",
    "label": "Action recognition",
    "sub": "What each tracked person or animal is doing",
-   "order": 59,
+   "order": 60,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -5909,7 +6166,7 @@
    "category": "vision",
    "label": "Inspect each object",
    "sub": "A second model on each object: lice on a fish …",
-   "order": 60,
+   "order": 61,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -6057,7 +6314,7 @@
    "category": "vision",
    "label": "Find small objects",
    "sub": "Find objects on tiles of a large picture",
-   "order": 61,
+   "order": 62,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -6166,7 +6423,7 @@
    "category": "vision",
    "label": "Find similar",
    "sub": "Objects that look like words or an example picture",
-   "order": 62,
+   "order": 63,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -6300,7 +6557,7 @@
    "category": "vision",
    "label": "Attributes",
    "sub": "Each object's colour, and what it is like",
-   "order": 63,
+   "order": 64,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -6411,7 +6668,7 @@
    "category": "vision",
    "label": "Depth",
    "sub": "How near each object is to the camera",
-   "order": 64,
+   "order": 65,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -6508,7 +6765,7 @@
    "category": "vision",
    "label": "Keep evidence picture",
    "sub": "Keep the picture behind a count or a record",
-   "order": 65,
+   "order": 66,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6577,7 +6834,7 @@
    "category": "vision",
    "label": "Measure size and weight",
    "sub": "Length, area and weight: fish biomass, parcels",
-   "order": 66,
+   "order": 67,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6740,7 +6997,7 @@
    "category": "vision",
    "label": "Feeding and pellets",
    "sub": "Uneaten pellets; stop feeding when appetite drops",
-   "order": 67,
+   "order": 68,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6864,7 +7121,7 @@
    "category": "vision",
    "label": "Scene change",
    "sub": "The picture is unlike the last minutes'",
-   "order": 68,
+   "order": 69,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -6939,7 +7196,7 @@
    "category": "vision",
    "label": "Combine models",
    "sub": "Keep the objects several models agree on",
-   "order": 69,
+   "order": 70,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7041,7 +7298,7 @@
    "category": "vision",
    "label": "Rows, stands and gaps",
    "sub": "Plants per row, planting gaps, row spacing",
-   "order": 70,
+   "order": 71,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7179,7 +7436,7 @@
    "category": "vision",
    "label": "Where people look",
    "sub": "Each person's head direction; facing a shelf or a screen",
-   "order": 71,
+   "order": 72,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7252,7 +7509,7 @@
    "category": "vision",
    "label": "Image fix-up",
    "sub": "A clearer picture: underwater, night, haze, fisheye",
-   "order": 72,
+   "order": 73,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7420,7 +7677,7 @@
    "category": "vision",
    "label": "Floor-plan mapping",
    "sub": "Each object's place on a floor plan, in metres",
-   "order": 73,
+   "order": 74,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7556,7 +7813,7 @@
    "category": "vision",
    "label": "Map positions",
    "sub": "Latitude and longitude of each object (drone pictures)",
-   "order": 74,
+   "order": 75,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7726,7 +7983,7 @@
    "category": "logic",
    "label": "Only on change",
    "sub": "Pass only when a value changed",
-   "order": 75,
+   "order": 76,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7787,7 +8044,7 @@
    "category": "logic",
    "label": "Rate limiter",
    "sub": "At most N times in a period",
-   "order": 76,
+   "order": 77,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7847,7 +8104,7 @@
    "category": "action",
    "label": "MQTT publish",
    "sub": "A message to a topic: feeders, dashboards, building systems",
-   "order": 77,
+   "order": 78,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -7968,7 +8225,7 @@
    "category": "action",
    "label": "Modbus write",
    "sub": "A PLC's coil or registers: stop, reject, turn on",
-   "order": 78,
+   "order": 79,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8077,7 +8334,7 @@
    "category": "action",
    "label": "OPC UA write",
    "sub": "A value to a node of a PLC or SCADA over OPC UA",
-   "order": 79,
+   "order": 80,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8182,7 +8439,7 @@
    "category": "action",
    "label": "PTZ follow",
    "sub": "A PTZ camera turns to keep an object in the middle",
-   "order": 80,
+   "order": 81,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8309,7 +8566,7 @@
    "category": "action",
    "label": "Save sensor reading",
    "sub": "Keep a sensor's latest value (oxygen, temperature)",
-   "order": 81,
+   "order": 82,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8379,7 +8636,7 @@
    "category": "data",
    "label": "Sensor reading",
    "sub": "A sensor's latest value, on each camera frame",
-   "order": 82,
+   "order": 83,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8452,7 +8709,7 @@
    "category": "action",
    "label": "Compliance report",
    "sub": "A Data table's rows of a period, CSV and PDF by e-mail",
-   "order": 83,
+   "order": 84,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -8545,7 +8802,7 @@
    "category": "vision",
    "label": "Same object across cameras",
    "sub": "One id for a person or vehicle on every camera",
-   "order": 84,
+   "order": 85,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -8675,7 +8932,7 @@
    "category": "vision",
    "label": "Content safety",
    "sub": "Weapons, violence, nudity, blood or drugs on the picture",
-   "order": 85,
+   "order": 86,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -8780,7 +9037,7 @@
    "category": "vision",
    "label": "Ask a vision model",
    "sub": "A question about the picture: text, yes or no, a class",
-   "order": 86,
+   "order": 87,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -8877,7 +9134,7 @@
      "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
     }
    ],
-   "hint": "The yes handle runs when the answer is yes, the no handle otherwise. On a camera's frames the model is asked at most every few seconds (10 unless changed); between, the last answer stands. A Test run calls no model.",
+   "hint": "The yes handle runs when the answer is yes, the no handle otherwise. On a camera's frames the model is asked at most every few seconds (10 unless changed), in the background: the video never waits for the model, and a new answer appears a moment later; between, the last answer stands. A Test run calls no model.",
    "output_sample": {
     "text": "yes",
     "yes": true,
@@ -8911,6 +9168,10 @@
      "kind": "number",
      "description": "how old the answer is, on a camera's frames"
     },
+    "waiting": {
+     "kind": "text",
+     "description": "while the hosted model is starting: its words; asked again when due"
+    },
     "<field>": {
      "kind": "any",
      "description": "each field of the JSON answer"
@@ -8931,7 +9192,7 @@
    "category": "vision",
    "label": "Read text",
    "sub": "Read text, a number plate or a badge number",
-   "order": 87,
+   "order": 88,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -9002,6 +9263,15 @@
      "placeholder": "The lot number starts with L"
     },
     {
+     "key": "min_width",
+     "type": "number",
+     "min": 0,
+     "max": 4000,
+     "title": "Skip objects narrower than (pixels, optional)",
+     "placeholder": "80",
+     "help": "On objects: one whose box is narrower than this is not read (a far-off car's plate cannot be read, so it is not paid for). Empty or 0 reads every object."
+    },
+    {
      "key": "every_seconds",
      "type": "number",
      "min": 1,
@@ -9010,7 +9280,7 @@
      "help": "On a camera's frames the model is asked at most this often (per object when the objects carry a track number); between, the step answers what it said last. 10 unless you change it."
     }
    ],
-   "hint": "On objects each one gains text (and plate, list and label for a plate; badge and holder for a badge). A Test run calls no model and records nothing.",
+   "hint": "On objects each one gains text (and plate, list and label for a plate; badge and holder for a badge). On a camera's frames the picture, or each tracked object, is read in the background: its text appears a moment later and stays (on the object while it is tracked), so the video never waits for the model. A Test run calls no model and records nothing.",
    "output_sample": {
     "text": "LEA1234",
     "texts": [
@@ -9072,7 +9342,7 @@
    "category": "vision",
    "label": "Read codes",
    "sub": "Barcodes and QR codes, with where each is",
-   "order": 88,
+   "order": 89,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -9160,7 +9430,7 @@
    "category": "vision",
    "label": "Recognise people",
    "sub": "Who of the workspace's consenting people is seen",
-   "order": 89,
+   "order": 90,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -9261,7 +9531,7 @@
    "category": "vision",
    "label": "Sounds heard",
    "sub": "Glass breaking, a scream, an alarm … on the camera's sound",
-   "order": 90,
+   "order": 91,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9345,7 +9615,7 @@
    "category": "vision",
    "label": "Find keypoints",
    "sub": "Each person's body points (pose)",
-   "order": 91,
+   "order": 92,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -9443,7 +9713,7 @@
    "category": "vision",
    "label": "Find objects like this",
    "sub": "Objects that look like the ones you drew",
-   "order": 92,
+   "order": 93,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -9542,7 +9812,7 @@
    "category": "vision",
    "label": "Draw masks",
    "sub": "Fill each object's outline, see-through",
-   "order": 93,
+   "order": 94,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9622,7 +9892,7 @@
    "category": "vision",
    "label": "Draw labels",
    "sub": "Any text on each object",
-   "order": 94,
+   "order": 95,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9717,7 +9987,7 @@
    "category": "vision",
    "label": "Draw zones and lines",
    "sub": "The zones and lines of this workflow, with counts",
-   "order": 95,
+   "order": 96,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9786,7 +10056,7 @@
    "category": "vision",
    "label": "Draw keypoints",
    "sub": "Each person's skeleton",
-   "order": 96,
+   "order": 97,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9860,7 +10130,7 @@
    "category": "vision",
    "label": "Write text",
    "sub": "Text on the picture: totals, the time",
-   "order": 97,
+   "order": 98,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -9984,7 +10254,7 @@
    "category": "vision",
    "label": "Blur",
    "sub": "Blur faces, plates or any class before it is shown or kept",
-   "order": 98,
+   "order": 99,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -10082,7 +10352,7 @@
    "category": "vision",
    "label": "Object removed",
    "sub": "An object that was in a zone is gone",
-   "order": 99,
+   "order": 100,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -10229,7 +10499,7 @@
    "category": "vision",
    "label": "Left behind",
    "sub": "A new object stays with nobody near it",
-   "order": 100,
+   "order": 101,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -10349,7 +10619,7 @@
    "category": "action",
    "label": "Record clip",
    "sub": "Keep the video around a camera event",
-   "order": 101,
+   "order": 102,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -10443,7 +10713,7 @@
    "category": "vision",
    "label": "Custom code (frame)",
    "sub": "Your Python on each frame, in a sandbox",
-   "order": 102,
+   "order": 103,
    "trigger": false,
    "executable": true,
    "billable": true,
@@ -10689,7 +10959,7 @@
    "category": "data",
    "label": "SQL database",
    "sub": "Postgres, MySQL / MariaDB, SQL Server",
-   "order": 103,
+   "order": 104,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -11096,7 +11366,7 @@
    "category": "data",
    "label": "MongoDB",
    "sub": "Find, insert, update, delete, aggregate",
-   "order": 104,
+   "order": 105,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -11373,7 +11643,7 @@
    "category": "data",
    "label": "Redis",
    "sub": "Get, set, keys, hashes, lists, publish",
-   "order": 105,
+   "order": 106,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -11629,7 +11899,7 @@
    "category": "trigger",
    "label": "New database rows",
    "sub": "New rows in a table or collection",
-   "order": 106,
+   "order": 107,
    "trigger": true,
    "executable": true,
    "billable": false,
@@ -11751,7 +12021,7 @@
    "category": "action",
    "label": "Needs setup",
    "sub": "A step from another platform with no AADML step yet",
-   "order": 107,
+   "order": 108,
    "trigger": false,
    "executable": false,
    "billable": false,
@@ -11778,7 +12048,7 @@
    "category": "logic",
    "label": "Claim once",
    "sub": "Only one run works on a task at a time",
-   "order": 108,
+   "order": 109,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -11851,7 +12121,7 @@
    "category": "logic",
    "label": "Release claim",
    "sub": "Free a claimed key",
-   "order": 109,
+   "order": 110,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -11861,7 +12131,8 @@
    "retired": false,
    "custom_tail": "",
    "defaults": {
-    "key": "{{trigger.issue.key}}"
+    "key": "{{trigger.issue.key}}",
+    "graph_id": null
    },
    "fields": [
     {
@@ -11871,6 +12142,14 @@
      "insertable": true,
      "title": "Key",
      "placeholder": "{{trigger.issue.key}}"
+    },
+    {
+     "key": "graph_id",
+     "type": "enum",
+     "optionsKey": "graphs",
+     "title": "Claimed by workflow (optional)",
+     "placeholder": "This workflow",
+     "help": "Empty: this workflow's claim. Another workflow of the same owner in this workspace: its claim on the key, for example a merge workflow freeing the task its task workflow claimed."
     }
    ],
    "hint": "",
@@ -11901,7 +12180,7 @@
    "category": "action",
    "label": "Visual check",
    "sub": "Compare screenshots before and after",
-   "order": 110,
+   "order": 111,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -12029,7 +12308,7 @@
    "category": "action",
    "label": "Roll back deployment",
    "sub": "Production back to the previous deploy",
-   "order": 111,
+   "order": 112,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -12096,7 +12375,7 @@
    "category": "action",
    "label": "Smoke check",
    "sub": "Is the site up and right?",
-   "order": 112,
+   "order": 113,
    "trigger": false,
    "executable": true,
    "billable": false,
@@ -12180,140 +12459,6 @@
    "branches": [
     "passed",
     "failed_check"
-   ]
-  },
-  {
-   "type": "logic.fail_if",
-   "category": "logic",
-   "label": "Fail if",
-   "sub": "Fail here, with a message, when a condition is true",
-   "order": 113,
-   "trigger": false,
-   "executable": true,
-   "billable": false,
-   "frame_mode": false,
-   "custom": true,
-   "palette": true,
-   "retired": false,
-   "custom_tail": "",
-   "defaults": {
-    "condition": {
-     "match": "all",
-     "filters": [
-      {
-       "left": "",
-       "op": "eq",
-       "right": ""
-      }
-     ]
-    },
-    "message": ""
-   },
-   "fields": [
-    {
-     "type": "note",
-     "text": "When the condition is true this step fails with the message: a retry edge from it (\"retry from step X\") runs the earlier steps again, its error branch runs, or the run fails. When it is false the run goes on."
-    },
-    {
-     "key": "condition",
-     "type": "condition",
-     "title": "Condition",
-     "insertable": true,
-     "help": "{match: all|any, filters: [{left, op, right}]}, as a Router route. Operators: eq, ne, gt, gte, lt, lte, contains, not_contains, starts_with, ends_with, exists, not_exists, is_empty, not_empty, matches. left and right are templates; numbers compare as numbers when both sides are numbers."
-    },
-    {
-     "key": "message",
-     "type": "textarea",
-     "rows": 3,
-     "insertable": true,
-     "title": "Message",
-     "placeholder": "QA rejected the change: {{nodes.qa.output.findings}}",
-     "help": "The step's error when the condition is true; a retried step reads it as {{retry.error}}."
-    }
-   ],
-   "hint": "Use it as a gate: Fail if {{nodes.qa.output.passed}} does not equal true, with a retry edge back to the step that does the work.",
-   "output_sample": {
-    "failed": false,
-    "message": "",
-    "text": "The condition is false: passed on."
-   },
-   "outputs": {
-    "failed": {
-     "kind": "boolean",
-     "description": "whether the condition was true (the step failed)"
-    },
-    "message": {
-     "kind": "text",
-     "description": "the message, when the step failed"
-    },
-    "text": {
-     "kind": "text",
-     "description": "what happened"
-    }
-   },
-   "inputs": {},
-   "branches": [],
-   "operators": [
-    [
-     "eq",
-     "equals"
-    ],
-    [
-     "ne",
-     "does not equal"
-    ],
-    [
-     "gt",
-     ">"
-    ],
-    [
-     "gte",
-     ">="
-    ],
-    [
-     "lt",
-     "<"
-    ],
-    [
-     "lte",
-     "<="
-    ],
-    [
-     "contains",
-     "contains"
-    ],
-    [
-     "not_contains",
-     "does not contain"
-    ],
-    [
-     "starts_with",
-     "starts with"
-    ],
-    [
-     "ends_with",
-     "ends with"
-    ],
-    [
-     "exists",
-     "exists"
-    ],
-    [
-     "not_exists",
-     "does not exist"
-    ],
-    [
-     "is_empty",
-     "is empty"
-    ],
-    [
-     "not_empty",
-     "is not empty"
-    ],
-    [
-     "matches",
-     "matches pattern"
-    ]
    ]
   }
  ],

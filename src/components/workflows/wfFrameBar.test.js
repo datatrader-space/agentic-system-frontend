@@ -15,6 +15,8 @@ describe('triggerChip', () => {
     expect(triggerChip([{ id: 'm', type: 'trigger.manual', data: {} }]).text).toBe('Manual')
     expect(triggerChip([{ id: 't', type: 'trigger.table', data: {} }]).text).toBe('Table row')
     expect(triggerChip([{ id: 'c', type: 'trigger.connector', data: { provider: 'github', event_type: 'push' } }]).text).toBe('Github · push')
+    // ADM-1548: a list of events reads as its first one and how many more.
+    expect(triggerChip([{ id: 'c', type: 'trigger.connector', data: { provider: 'github', event_types: ['pull_request', 'push', 'issues'] } }]).text).toBe('Github · pull_request +2')
   })
 
   it('counts the other triggers, and is null with no trigger', () => {

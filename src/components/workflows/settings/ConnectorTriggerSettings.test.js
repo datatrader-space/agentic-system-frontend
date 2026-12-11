@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Connector event trigger (ADM-1413): Event type from the apps catalog's events, and the GitHub webhook steps.
+// The Connector event trigger (ADM-1413): Event type from the apps catalog's events; GitHub and Jira draw their own.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { h, shallowRef } from 'vue'
@@ -34,23 +34,22 @@ const eventSelect = () => wrapper.get('select[id$="-event_type"]')
 
 describe('ConnectorTriggerSettings', () => {
   it("Event type is a select of the provider's catalog events; a pick is saved as the event type", async () => {
-    const ctx = mountTrigger({ provider: 'github', event_type: '' })
-    expect(eventSelect().findAll('option').map((o) => o.text())).toEqual(['Choose an event…', 'Push (push)', 'Issues (issues)', 'Another event…'])
-    await eventSelect().setValue('issues')
-    expect(wrapper.text()).toContain('An issue opened or changed')
+    const ctx = mountTrigger({ provider: 'highlevel', event_type: '' })
+    expect(eventSelect().findAll('option').map((o) => o.text())).toEqual(['Choose an event…', 'Contact created (ContactCreate)', 'Another event…'])
+    await eventSelect().setValue('ContactCreate')
     ctx.save()
-    expect(ctx.doc.nodes.value[0].data.event_type).toBe('issues')
+    expect(ctx.doc.nodes.value[0].data.event_type).toBe('ContactCreate')
   })
 
   it('"Another event…" and a saved value the list does not have are typed by hand', async () => {
-    const ctx = mountTrigger({ provider: 'github', event_type: 'workflow_run' })
+    const ctx = mountTrigger({ provider: 'highlevel', event_type: 'InboundMessage' })
     expect(eventSelect().element.value).toBe('__other__')
     const typed = wrapper.get('input[aria-label="Event type, typed"]')
-    expect(typed.element.value).toBe('workflow_run')
-    typed.element.value = 'release'
+    expect(typed.element.value).toBe('InboundMessage')
+    typed.element.value = 'ContactUpdate'
     await typed.trigger('input')
     ctx.save()
-    expect(ctx.doc.nodes.value[0].data.event_type).toBe('release')
+    expect(ctx.doc.nodes.value[0].data.event_type).toBe('ContactUpdate')
   })
 
   it('without catalog events for the provider, Event type is a text field', () => {
@@ -59,23 +58,20 @@ describe('ConnectorTriggerSettings', () => {
     expect(wrapper.get('input[id$="-event_type"]').attributes('type')).toBe('text')
   })
 
-  it('for GitHub, five steps say how to add the webhook, with the Payload URL to copy and application/json', () => {
+  // ADM-1548: a GitHub trigger draws its own keys (events grouped with a search, actions, repository, the webhook on
+  // GitHub), never the single Event type, and keeps the inbound address and the signing secret.
+  it('for GitHub, GithubTriggerSettings draws the events, never the single Event type', () => {
     mountTrigger({ provider: 'GitHub', event_type: 'push' })
-    const steps = wrapper.findAll('.ct-list > li').map((li) => li.text())
-    expect(steps).toHaveLength(5)
-    expect(steps[0]).toContain('Settings, then Webhooks, then Add webhook')
-    expect(steps[1]).toContain('Payload URL')
-    expect(steps[1]).toContain(`${window.location.origin}/api/workflow-graph-hooks/connector/abc/`)
-    expect(wrapper.findAll('.ct-list button').some((b) => b.attributes('aria-label') === 'Copy the payload url')).toBe(true)
-    expect(steps[2]).toContain('application/json')
-    expect(steps[2]).toContain('arrives empty')
-    expect(steps[3]).toContain('signing secret above')
-    expect(steps[4]).toContain('(push)')
+    expect(wrapper.find('select[id$="-event_type"]').exists()).toBe(false)
+    expect(wrapper.find('input[id$="-repository"]').exists()).toBe(false)
+    expect(wrapper.findAll('.gt-ev')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Inbound address')
+    expect(wrapper.text()).not.toContain('Register this address with the provider')
   })
 
   it('another provider gets the general note, not the GitHub steps', () => {
     mountTrigger({ provider: 'highlevel', event_type: 'ContactCreate' })
-    expect(wrapper.find('.ct-steps').exists()).toBe(false)
+    expect(wrapper.find('.gt-steps').exists()).toBe(false)
     expect(wrapper.text()).toContain('Register this address with the provider')
   })
 
@@ -86,6 +82,6 @@ describe('ConnectorTriggerSettings', () => {
     expect(wrapper.find('select[id$="-event_type"]').exists()).toBe(false)
     expect(wrapper.findAll('.jt-sum').map((s) => s.text())).toEqual(['Issues1', 'Comments1'])
     expect(wrapper.text()).toContain('Inbound address')
-    expect(wrapper.find('.ct-steps').exists()).toBe(false)
+    expect(wrapper.find('.gt-steps').exists()).toBe(false)
   })
 })

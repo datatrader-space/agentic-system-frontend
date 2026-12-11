@@ -7,6 +7,7 @@
 import { wfDef } from '@/config/wfNodeDefinitions'
 import { nodeTitle, secretKeys } from './wfNodeData'
 import { SCHEDULE_TYPE, scheduleChip } from './wfSchedule'
+import { connectorEventSummary } from './githubTrigger'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // The server's placeholder for a secret variable's value (schemas.py SECRET_PLACEHOLDER).
@@ -24,7 +25,7 @@ const TRIGGER_WORDS = {
   'trigger.frame': () => 'Each camera frame',
   'trigger.training.stream_event': () => 'Camera event',
   'trigger.channel': (d) => (d.platform ? `${d.platform[0].toUpperCase()}${d.platform.slice(1)} message` : 'Channel message'),
-  'trigger.connector': (d) => [d.provider ? `${d.provider[0].toUpperCase()}${d.provider.slice(1)}` : 'App event', d.event_type].filter(Boolean).join(' · '),
+  'trigger.connector': (d) => [d.provider ? `${d.provider[0].toUpperCase()}${d.provider.slice(1)}` : 'App event', connectorEventSummary(d)].filter(Boolean).join(' · '),
   [SCHEDULE_TYPE]: (d) => scheduleChip(d) || 'Schedule not set',
 }
 

@@ -13,6 +13,7 @@ import { scheduleSummary } from './wfSchedule'
 import { isTemplate, paramsOf } from './settings/toolParams'
 import { PRESET_ICONS, presetBadge, presetOf } from './agentPresets'
 import { attachedIcon } from './aiAttach'
+import { connectorEventSummary } from './githubTrigger'
 import 'virtual:icon-subset-logos' // the bundled app logos this file names (brandIcon), before their first render
 
 // The node types that take retries, a timeout and an `on_error` choice: the reliability settings in the node window,
@@ -86,7 +87,7 @@ const TRIGGER_KIND = {
   'trigger.schedule': (d) => (scheduleSummary(d) ? `Schedule · ${scheduleSummary(d)}` : 'Schedule'),
   'trigger.webhook': () => 'Webhook',
   'trigger.channel': (d) => [d.platform ? d.platform[0].toUpperCase() + d.platform.slice(1) : 'Channel', d.channel].filter(Boolean).join(' · '),
-  'trigger.connector': (d) => [d.provider || 'Connector', d.event_type].filter(Boolean).join(' · '),
+  'trigger.connector': (d) => [d.provider || 'Connector', connectorEventSummary(d)].filter(Boolean).join(' · '),
   'trigger.training.stream_event': (d) => ['Camera', d.source_name || (d.source ? `#${d.source}` : '')].filter(Boolean).join(' · '),
 }
 

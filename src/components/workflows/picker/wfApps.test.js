@@ -118,10 +118,12 @@ describe('trigger mode', () => {
     expect(groups[0].items[0]).toMatchObject({ kind: 'node', nodeType: 'trigger.connector', label: 'New email', data: { provider: 'google', event_type: 'gmail.new_message' } })
   })
   // ADM-1520: a Jira trigger takes a list of events (backend plan §9: event_types), the picked one ticked.
-  it('a Jira event adds a Connector event with event_types, another app keeps its one event_type', () => {
+  it('a Jira or GitHub event adds a Connector event with event_types, another app keeps its one event_type', () => {
     const jira = { key: 'connector.jira', name: 'Jira', provider: 'jira' }
     expect(eventItem(jira, { event_type: 'comment_created', label: 'Comment created' }).data).toEqual({ provider: 'jira', event_types: ['comment_created'] })
-    expect(eventItem({ key: 'g', name: 'GitHub', provider: 'github' }, { event_type: 'push' }).data).toEqual({ provider: 'github', event_type: 'push' })
+    // ADM-1548: a GitHub event starts with AADML adding the webhook (the person names the repository).
+    expect(eventItem({ key: 'g', name: 'GitHub', provider: 'github' }, { event_type: 'push' }).data).toEqual({ provider: 'github', event_types: ['push'], registration: 'dynamic' })
+    expect(eventItem({ key: 'h', name: 'HighLevel', provider: 'highlevel' }, { event_type: 'ContactCreate' }).data).toEqual({ provider: 'highlevel', event_type: 'ContactCreate' })
   })
   it('search in trigger mode lists the matching triggers and events first, then the apps and other steps', () => {
     const r = searchPicker(apps(), 'email', { ctx: { mode: 'free', firstStep: true } })

@@ -6,15 +6,16 @@
     [{ event_type, label, description, provider }], gathered from every app of that provider), with "Another event…"
     for a value typed by hand. A saved value the list does not have shows as typed. Without catalog events it is a
     text field, as before.
-  - For GitHub, numbered steps under the address and the secret say how to add the repository webhook. Content type
-    must be application/json: GitHub's default form type arrives with an empty body here, so no filter ever matches.
+  - For GitHub (ADM-1548), GithubTriggerSettings draws the GitHub keys (the events, grouped with a search, the actions,
+    the repository and the webhook on GitHub: AADML adds it, or the person does with the numbered steps) in place of
+    the registry's fields for them; the inbound address and the signing secret stay shown.
   - For Jira (ADM-1520), JiraTriggerSettings draws the Jira keys (the events, grouped and ticked, the filters, the
     comment command, the Needs Info resume and the webhook at Jira) in place of the registry's fields for them; the
     inbound address and the signing secret stay shown for an admin webhook.
 -->
 <template>
   <div class="ct">
-    <SchemaForm :fields="fields" :exclude="isJiraProvider ? JIRA_KEYS : []">
+    <SchemaForm :fields="fields" :exclude="isJiraProvider ? JIRA_KEYS : (isGithub ? GITHUB_KEYS : [])">
       <template #field-event_type="{ id }">
         <template v-if="events.length">
           <select
@@ -41,26 +42,14 @@
     </SchemaForm>
 
     <JiraTriggerSettings v-if="isJiraProvider" :events="events" :catalog-loading="!!editor.catalog?.loading?.value" />
+    <GithubTriggerSettings
+      v-else-if="isGithub" :events="events" :catalog-loading="!!editor.catalog?.loading?.value" :path="path"
+      :address-note="addressNote"
+    />
     <InboundUrl :path="path" label="Inbound address" method="POST" v-bind="addressNote" />
     <TriggerSecretField :path="path" />
 
-    <section v-if="isGithub" class="ct-steps" :aria-labelledby="`${uid}-gh`">
-      <h4 :id="`${uid}-gh`" class="ct-steps-h"><Icon icon="lucide:webhook" aria-hidden="true" />Connect GitHub to this trigger</h4>
-      <ol class="ct-list">
-        <li>In the repository, open <strong>Settings</strong>, then <strong>Webhooks</strong>, then <strong>Add webhook</strong>.</li>
-        <li>
-          <span><strong>Payload URL</strong>: this address.</span>
-          <InboundUrl :path="path" label="Payload URL" v-bind="addressNote" />
-        </li>
-        <li><strong>Content type</strong>: <code translate="no">application/json</code>. The default form type arrives empty here, so no filter would ever match.</li>
-        <li><strong>Secret</strong>: the signing secret above.</li>
-        <li>
-          Under the events to send, choose the same event as <strong>Event type</strong>
-          <template v-if="eventType"> (<code translate="no">{{ eventType }}</code>)</template>.
-        </li>
-      </ol>
-    </section>
-    <p v-else-if="!isJiraProvider" class="ct-help">
+    <p v-if="!isJiraProvider && !isGithub" class="ct-help">
       Register this address with the provider and give it the signing secret. The event type is read from
       <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
     </p>
@@ -68,26 +57,25 @@
 </template>
 
 <script setup>
-import { computed, ref, useId, watch } from 'vue'
-import { Icon } from '@iconify/vue'
+import { computed, ref, watch } from 'vue'
 import SchemaForm from '../SchemaForm.vue'
 import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
 import JiraTriggerSettings from './JiraTriggerSettings.vue'
+import GithubTriggerSettings from './GithubTriggerSettings.vue'
 import { isJira } from '../automius'
+import { GITHUB_KEYS, isGithub as isGithubProvider } from '../githubTrigger'
 import { useNodeEditor } from './nodeEditor'
 import { WF_NODE_DEFS } from '@/config/wfNodeDefinitions'
-import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 const OTHER = '__other__'
 const editor = useNodeEditor()
-const uid = `ct-${useId()}`
 const ro = computed(() => editor.readOnly.value)
 const data = computed(() => editor.data.value)
 const fields = computed(() => WF_NODE_DEFS['trigger.connector']?.fields || [])
 const provider = computed(() => String(data.value.provider || '').trim().toLowerCase())
 const eventType = computed(() => data.value.event_type || '')
-const isGithub = computed(() => provider.value === 'github')
+const isGithub = computed(() => isGithubProvider(provider.value))
 const isJiraProvider = computed(() => isJira(provider.value))
 
 
@@ -137,11 +125,5 @@ const addressNote = computed(() => (ro.value ? { emptyText: 'Only the owner and 
 .ct-in + .ct-in { margin-top: 6px; }
 .ct-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
 .ct-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-faint); }
-.ct-help code, .ct-list code { font-family: var(--vm-font-mono, ui-monospace, monospace); color: var(--vm-ink-soft); }
-.ct-steps { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--vm-line); border-radius: 8px; background: var(--vm-surface-soft); }
-.ct-steps-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--vm-ink); }
-.ct-steps-h :deep(svg) { width: 14px; height: 14px; }
-.ct-list { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.5; color: var(--vm-ink-soft); }
-.ct-list li { display: list-item; }
-.ct-list li > span { display: block; margin-bottom: 4px; }
+.ct-help code { font-family: var(--vm-font-mono, ui-monospace, monospace); color: var(--vm-ink-soft); }
 </style>

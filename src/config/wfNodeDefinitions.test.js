@@ -51,7 +51,7 @@ describe('the registry taken from the server', () => {
       'action.http', 'logic.condition', 'logic.approval', 'logic.foreach', 'logic.delay', 'action.subworkflow']) {
       expect(wfDef(type), type).toBeTruthy()
     }
-    expect(wfDefaultData('vision.model')).toEqual({ image: '', model: '', classes: '', threshold: null })
+    expect(wfDefaultData('vision.model')).toEqual({ image: '', model: '', classes: '', threshold: null, merge: 'same' })
     expect(wfDefaultData('vision.filter')).toEqual({ detections: '', classes: '', min_score: null, zone: null })
     expect(wfDefaultData('vision.crop')).toEqual({ detections: '', padding: 0, max: 20 })
     expect(wfDefaultData('vision.draw')).toEqual({ detections: '', labels: true })
