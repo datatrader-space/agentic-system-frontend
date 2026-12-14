@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-const tenancy = vi.hoisted(() => ({ getOrgOverview: vi.fn(), getOrgActivity: vi.fn(), getWorkspace: vi.fn(), deleteWorkspace: vi.fn(), getWSMembers: vi.fn(), getOrgMembers: vi.fn() }))
+const tenancy = vi.hoisted(() => ({ getOrgOverview: vi.fn(), getOrgActivity: vi.fn(), getWorkspace: vi.fn(), deleteWorkspace: vi.fn(), getWSMembers: vi.fn(), getOrgMembers: vi.fn(), updateWSMember: vi.fn(), addWSMember: vi.fn(), removeWSMember: vi.fn() }))
 const api = vi.hoisted(() => ({ getBudgetsSummary: vi.fn() }))
 const confirmFn = vi.hoisted(() => vi.fn())
 // The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
@@ -18,7 +18,7 @@ vi.mock('../composables/useConfirm', () => ({ confirm: confirmFn }))
 vi.mock('../components/org/OrgWorkspaceDetail.vue', () => ({ default: {
   props: ['workspace', 'orgSlug', 'canManage', 'activeWorkspaceId', 'activeWorkspaceSlug', 'tab'], emits: ['delete', 'manage-members', 'saved'],
   template: `<div data-test="detail-stub">{{ workspace && workspace.id }}|{{ orgSlug }}|{{ canManage }}|{{ activeWorkspaceSlug }}|{{ tab }}
-    <button data-test="stub-delete" @click="$emit('delete')" /></div>` } }))
+    <button data-test="stub-delete" @click="$emit('delete')" /><button data-test="stub-members" @click="$emit('manage-members')" /></div>` } }))
 vi.mock('../components/org/OrgMembersPanel.vue', () => ({ default: { props: ['orgSlug', 'role'], template: '<div data-test="members-stub">{{ orgSlug }}|{{ role }}</div>' } }))
 vi.mock('../components/org/OrgSettingsPanel.vue', () => ({ default: { props: ['orgSlug'], template: '<div data-test="settings-stub">{{ orgSlug }}</div>' } }))
 import OrganizationModulePage from './OrganizationModulePage.vue'
@@ -107,5 +107,29 @@ describe('members and settings modules', () => {
     const w = await render('/dashboard/organization/settings', 'member')
     expect(w.get('[data-test="settings-stub"]').text()).toBe('test-team')
     expect(w.findAll('nav[aria-label="Organization modules"] a').map((a) => a.text())).toEqual(expect.arrayContaining(['Members', 'Settings']))
+  })
+
+  it("a workspace's members window changes a member's role by their id, and every control has a name (ADM-1550)", async () => {
+    const MEMBER = '00000000-0000-4000-8000-000000000301'
+    tenancy.getWSMembers.mockResolvedValue({ data: [{ id: '00000000-0000-4000-8000-000000000302', user: MEMBER, username: 'max', role: 'member' }] })
+    tenancy.getOrgMembers.mockResolvedValue({ data: [] })
+    tenancy.updateWSMember.mockResolvedValue({ data: {} })
+    const w = await render(`/dashboard/organization/workspaces/${WS}`)
+    await w.get('[data-test="stub-members"]').trigger('click'); await flushPromises()
+    const role = document.querySelector('[data-test="ws-member-role"]')
+    expect(role.getAttribute('aria-label')).toBe('Role of max in this workspace')
+    expect(document.querySelector('[data-test="ws-member-remove"]').getAttribute('aria-label')).toBe('Remove max from this workspace')
+    role.value = 'viewer'; role.dispatchEvent(new Event('change')); await flushPromises()
+    expect(tenancy.updateWSMember).toHaveBeenCalledExactlyOnceWith(WS, MEMBER, { role: 'viewer' })
+    expect(tenancy.getWSMembers).toHaveBeenCalledTimes(2)              // reloaded: what the server kept
+  })
+
+  it('the delete question says everything in the workspace is deleted (ADM-1550)', async () => {
+    confirmFn.mockResolvedValue(false)
+    const w = await render(`/dashboard/organization/workspaces/${WS}`)
+    await w.get('[data-test="stub-delete"]').trigger('click'); await flushPromises()
+    const message = confirmFn.mock.calls[0][0].message
+    expect(message).toContain('agents, chats, runs, files, workflows, schedules and knowledge base')
+    expect(message).not.toContain('its memberships will be permanently removed')
   })
 })

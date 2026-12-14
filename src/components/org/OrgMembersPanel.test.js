@@ -23,10 +23,12 @@ const INVITES = [{ id: INVITE, email: 'new@example.test', name: 'New person', ro
   created_at: '2026-12-01T10:00:00Z', expires_at: '2026-12-08T10:00:00Z' }]
 
 let wrapper
-async function render(role) {
+const WS_A = '00000000-0000-4000-8000-000000000201'
+const WS_B = '00000000-0000-4000-8000-000000000202'
+async function render(role, props = {}) {
   tenancy.getOrgMembers.mockResolvedValue({ data: MEMBERS.map((m) => ({ ...m })) })
   tenancy.getOrgInvites.mockResolvedValue({ data: INVITES.map((i) => ({ ...i })) })
-  wrapper = mount(OrgMembersPanel, { props: { orgSlug: 'test-team', role }, global: { stubs: { Icon: { template: '<span />' } } } })
+  wrapper = mount(OrgMembersPanel, { props: { orgSlug: 'test-team', role, ...props }, global: { stubs: { Icon: { template: '<span />' } } } })
   await flushPromises()
   return wrapper
 }
@@ -61,7 +63,7 @@ describe('OrgMembersPanel', () => {
     tenancy.inviteOrgMember.mockResolvedValue({ data: {} })
     await w.get('[data-test="invite-form"]').trigger('submit')
     await flushPromises()
-    expect(tenancy.inviteOrgMember).toHaveBeenCalledWith('test-team', { name: 'Sam Lee', email: 'sam@example.test', role: 'viewer' })
+    expect(tenancy.inviteOrgMember).toHaveBeenCalledWith('test-team', { name: 'Sam Lee', email: 'sam@example.test', role: 'viewer', workspace_ids: [], workspace_role: 'member' })
 
     tenancy.resendInvite.mockResolvedValue({})
     await w.get('[data-test="invite-resend"]').trigger('click')
@@ -101,5 +103,29 @@ describe('OrgMembersPanel', () => {
     expect(w.find('[data-test="invite-toggle"]').exists()).toBe(false)
     expect(w.find('[data-test="pending-invites"]').exists()).toBe(false)
     expect(tenancy.getOrgInvites).not.toHaveBeenCalled()
+  })
+
+  it('an invitation can also add the person to chosen workspaces, with a role there (ADM-1550)', async () => {
+    const w = await render('admin', { workspaces: [{ id: WS_A, name: 'Alpha' }, { id: WS_B, name: 'Beta' }] })
+    await w.get('[data-test="invite-toggle"]').trigger('click')
+    await w.get('#org-invite-name').setValue('New Person')
+    await w.get('#org-invite-email').setValue('new2@example.test')
+    expect(w.find('[data-test="invite-workspace-role"]').exists()).toBe(false)   // shown once a workspace is chosen
+    await w.findAll('[data-test="invite-workspace"]')[1].setValue(true)
+    await w.get('[data-test="invite-workspace-role"]').setValue('viewer')
+    tenancy.inviteOrgMember.mockResolvedValue({ data: {} })
+    await w.get('[data-test="invite-form"]').trigger('submit'); await flushPromises()
+    expect(tenancy.inviteOrgMember).toHaveBeenCalledWith('test-team', {
+      name: 'New Person', email: 'new2@example.test', role: 'member', workspace_ids: [WS_B], workspace_role: 'viewer' })
+  })
+
+  it('with no workspace chosen, the invitation names none', async () => {
+    const w = await render('owner', { workspaces: [{ id: WS_A, name: 'Alpha' }] })
+    await w.get('[data-test="invite-toggle"]').trigger('click')
+    await w.get('#org-invite-name').setValue('Only Org')
+    await w.get('#org-invite-email').setValue('onlyorg@example.test')
+    tenancy.inviteOrgMember.mockResolvedValue({ data: {} })
+    await w.get('[data-test="invite-form"]').trigger('submit'); await flushPromises()
+    expect(tenancy.inviteOrgMember).toHaveBeenCalledWith('test-team', expect.objectContaining({ workspace_ids: [] }))
   })
 })

@@ -19,7 +19,7 @@
         <article class="oa-panel" aria-labelledby="ws-info-title">
           <header class="oa-head">
             <h2 id="ws-info-title">Workspace info</h2>
-            <button v-if="canManage" type="button" class="oa-btn" data-test="ws-manage-members" @click="emit('manage-members')">
+            <button v-if="canManageMembers" type="button" class="oa-btn" data-test="ws-manage-members" @click="emit('manage-members')">
               <Icon icon="lucide:users" aria-hidden="true" /> Manage members
             </button>
           </header>
@@ -121,8 +121,9 @@
         </p>
       </article>
 
-      <!-- Settings: name, LLM guardrails, delete (organization owners and admins) -->
-      <template v-else-if="currentTab === 'settings' && canManage">
+      <!-- Settings: name and LLM guardrails (org owners and admins, and this workspace's admins); delete (org owners and
+           admins only) -->
+      <template v-else-if="currentTab === 'settings' && canManageSettings">
         <article class="oa-panel" aria-labelledby="ws-general-title">
           <header class="oa-head"><h2 id="ws-general-title">General</h2></header>
           <form class="oa-form" @submit.prevent="saveName">
@@ -160,12 +161,13 @@
           </template>
         </article>
 
-        <article class="oa-panel danger" aria-labelledby="ws-danger-title">
+        <article v-if="canManage" class="oa-panel danger" aria-labelledby="ws-danger-title">
           <header class="oa-head"><h2 id="ws-danger-title">Danger zone</h2></header>
           <div class="oa-danger-row">
             <div>
               <strong>Delete this workspace</strong>
-              <p>Deletes the workspace and its memberships. Its members stay in the organization. This cannot be undone.</p>
+              <p>Deletes the workspace and everything in it: its agents, chats, runs, files, workflows, schedules and
+                knowledge base. Its members stay in the organization. This cannot be undone.</p>
             </div>
             <button type="button" class="oa-btn danger" data-test="ws-delete" @click="emit('delete')">Delete workspace</button>
           </div>
@@ -261,7 +263,7 @@ const tabs = computed(() => [
   { key: 'services', label: 'Services', icon: 'lucide:plug', count: resources.services.length },
   { key: 'mcp', label: 'MCP servers', icon: 'lucide:server', count: resources.mcp.length },
   { key: 'credentials', label: 'Credentials', icon: 'lucide:key-round' },
-  ...(props.canManage ? [{ key: 'settings', label: 'Settings', icon: 'lucide:settings' }] : []),
+  ...(canManageSettings.value ? [{ key: 'settings', label: 'Settings', icon: 'lucide:settings' }] : []),
 ])
 // A tab this person may not open (or an unknown one) shows the overview.
 const currentTab = computed(() => (tabs.value.some((t) => t.key === props.tab) ? props.tab : 'overview'))
@@ -282,6 +284,11 @@ const llmPolicy = ref({})
 const llmAbsolute = ref({})
 const llmErrors = ref({})
 const savingLlm = ref(false)
+// Members and settings (name, guardrails) are managed by an organization owner or admin, or by an admin OF THIS
+// workspace (ADM-1550); the server says which (`can_manage_members`, `can_manage_settings`) and checks every change
+// again. Deleting the workspace stays with the organization's owner and admins (`canManage`).
+const canManageMembers = computed(() => props.canManage || !!detail.value?.can_manage_members)
+const canManageSettings = computed(() => props.canManage || !!detail.value?.can_manage_settings)
 
 const list = (data, key) => (Array.isArray(data) ? data : (data?.[key] || data?.results || []))
 function errText(e, fallback) {
@@ -374,7 +381,7 @@ watch(() => props.workspace?.name, (n) => { if (n) nameForm.value = n })
 // ── Settings ────────────────────────────────────────────────────────────────
 async function saveName() {
   const name = nameForm.value.trim()
-  if (!props.canManage || !name || savingName.value) return
+  if (!canManageSettings.value || !name || savingName.value) return
   savingName.value = true
   try {
     await tenancyApi.updateWorkspace(props.workspace.id, { name })
@@ -387,7 +394,7 @@ async function saveName() {
   }
 }
 async function saveLlm() {
-  if (!props.canManage || savingLlm.value) return
+  if (!canManageSettings.value || savingLlm.value) return
   savingLlm.value = true
   llmErrors.value = {}
   try {

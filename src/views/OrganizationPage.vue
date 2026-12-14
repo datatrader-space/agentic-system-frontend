@@ -267,6 +267,8 @@
                   <option value="billing">Billing</option>
                 </select>
               </div>
+              <InviteWorkspacePicker v-model:ids="invite.workspaceIds" v-model:role="invite.inviteWsRole"
+                                     :workspaces="store.workspaces" id-prefix="org-page-invite" />
               <p class="scope-hint">Sends an email invite to join the organization.</p>
             </template>
 
@@ -344,6 +346,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import LoadError from '../components/common/LoadError.vue'
+import InviteWorkspacePicker from '../components/org/InviteWorkspacePicker.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { storeToRefs } from 'pinia'
@@ -380,8 +383,8 @@ onMounted(() => {
 const invite = reactive({
   open: false, busy: false,
   scope: 'org',
-  // org scope
-  name: '', email: '', role: 'member',
+  // org scope (ADM-1550: and the workspaces they join on accepting, with their role there)
+  name: '', email: '', role: 'member', workspaceIds: [], inviteWsRole: 'member',
   // workspace scope
   workspaceId: '', userId: '', wsRole: 'member',
   candidates: [], candidatesLoading: false,
@@ -391,6 +394,8 @@ function openInvite() {
   invite.name = ''
   invite.email = ''
   invite.role = 'member'
+  invite.workspaceIds = []
+  invite.inviteWsRole = 'member'
   invite.workspaceId = ''
   invite.userId = ''
   invite.wsRole = 'member'
@@ -432,7 +437,9 @@ async function submitInvite() {
   if (!store.orgSlug) { notify.error('No organization selected'); return }
   invite.busy = true
   try {
-    await tenancyApi.inviteOrgMember(store.orgSlug, { email, name, role: invite.role })
+    await tenancyApi.inviteOrgMember(store.orgSlug, {
+      email, name, role: invite.role, workspace_ids: invite.workspaceIds, workspace_role: invite.inviteWsRole,
+    })
     notify.success(`Invitation sent to ${email}`)
     invite.open = false
     store.loadMembers()

@@ -66,7 +66,7 @@
     <!-- ADM-1534: the organization's members, roles and invitations, and its settings (moved here from the old
          /dashboard/org/:orgSlug/settings page). -->
     <section v-else-if="active.key === 'members'" class="content-grid single">
-      <OrgMembersPanel v-if="panelSlug" :org-slug="panelSlug" :role="orgStore.role || ''" />
+      <OrgMembersPanel v-if="panelSlug" :org-slug="panelSlug" :role="orgStore.role || ''" :workspaces="orgStore.workspaces" />
     </section>
     <section v-else-if="active.key === 'settings'" class="content-grid single">
       <OrgSettingsPanel v-if="panelSlug" :org-slug="panelSlug" @saved="onOrgSaved" />
@@ -269,13 +269,13 @@
             <h3>Members — {{ membersModal.ws?.name }}</h3>
 
             <div class="add-member-row">
-              <select v-model="membersModal.addUserId">
+              <select v-model="membersModal.addUserId" aria-label="Organization member to add">
                 <option value="" disabled>Add an org member…</option>
                 <option v-for="c in membersModal.candidates" :key="c.user" :value="c.user">
                   {{ c.username || c.email }}
                 </option>
               </select>
-              <select v-model="membersModal.addRole">
+              <select v-model="membersModal.addRole" aria-label="Their role in this workspace">
                 <option value="member">Member</option>
                 <option value="admin">Admin</option>
                 <option value="viewer">Viewer</option>
@@ -289,10 +289,17 @@
 
             <div class="members-list">
               <p v-if="membersModal.loading" class="muted-note">Loading…</p>
-              <div v-for="m in membersModal.list" :key="m.id" class="member-row">
+              <div v-for="m in membersModal.list" :key="m.id" class="member-row" data-test="ws-member-row">
                 <span class="member-name">{{ m.username || m.email }}</span>
-                <span class="member-role">{{ m.role }}</span>
-                <button class="link-danger" @click="removeWsMember(m)"><Icon icon="lucide:x" /></button>
+                <select class="member-role" :value="m.role" :aria-label="`Role of ${m.username || m.email} in this workspace`"
+                        :disabled="membersModal.busy" data-test="ws-member-role" @change="changeWsMemberRole(m, $event.target.value)">
+                  <option value="member">Member</option>
+                  <option value="admin">Admin</option>
+                  <option value="viewer">Viewer</option>
+                  <option value="billing">Billing</option>
+                </select>
+                <button class="link-danger" type="button" :aria-label="`Remove ${m.username || m.email} from this workspace`"
+                        data-test="ws-member-remove" @click="removeWsMember(m)"><Icon icon="lucide:x" aria-hidden="true" /></button>
               </div>
               <p v-if="!membersModal.loading && !membersModal.list.length" class="muted-note">No members yet.</p>
             </div>
@@ -540,7 +547,7 @@ async function deleteWorkspace(ws) {
   closeRowMenu()
   const ok = await confirm({
     title: 'Delete workspace?',
-    message: `"${ws.name}" and its memberships will be permanently removed. This cannot be undone.`,
+    message: `"${ws.name}" is deleted with everything in it: its agents, chats, runs, files, workflows, schedules and knowledge base. Its members stay in the organization. This cannot be undone.`,
     confirmText: 'Delete', danger: true,
   })
   if (!ok) return false
@@ -596,6 +603,19 @@ async function addWsMember() {
   } finally {
     membersModal.busy = false
   }
+}
+async function changeWsMemberRole(m, role) {
+  if (!role || role === m.role || membersModal.busy) return
+  membersModal.busy = true
+  try {
+    await tenancyApi.updateWSMember(membersModal.ws.id, m.user, { role })
+    notify.success(`${m.username || m.email} is now ${role === 'admin' ? 'an' : 'a'} ${role} here`)
+  } catch (e) {
+    notify.error(e?.response?.data?.detail || e?.response?.data?.error || 'The role was not changed')
+  } finally {
+    membersModal.busy = false
+  }
+  await refreshMembers()                                // what the server kept, either way
 }
 async function removeWsMember(m) {
   const ok = await confirm({ title: 'Remove member?', message: `Remove ${m.username || m.email} from "${membersModal.ws.name}"?`, confirmText: 'Remove', danger: true })

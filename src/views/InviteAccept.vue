@@ -48,6 +48,10 @@
           <strong>{{ invite.organization_name }}</strong> as a
           <span class="role-chip">{{ invite.role }}</span>.
         </p>
+        <p v-if="invite.workspaces?.length" class="invite-detail" data-test="invite-workspaces">
+          You also join {{ invite.workspaces.map((w) => w.name).join(', ') }} as a
+          <span class="role-chip">{{ invite.workspace_role || 'member' }}</span>.
+        </p>
         <p v-if="invite.message" class="invite-message">"{{ invite.message }}"</p>
 
         <!-- Not logged in -->
@@ -83,7 +87,14 @@
       <div v-else-if="acceptedOrg" class="invite-card invite-accepted">
         <div class="invite-icon invite-icon--success">✓</div>
         <h2>Welcome to {{ acceptedOrg.name }}!</h2>
-        <p>You've successfully joined the organisation. Taking you there…</p>
+        <p>You've successfully joined the organisation.</p>
+        <p v-if="acceptedOrg.workspaces?.length" data-test="accepted-workspaces">
+          Your workspaces: {{ acceptedOrg.workspaces.map((w) => w.name).join(', ') }}.
+        </p>
+        <!-- ADM-1550: a member, viewer or billing member who was given no workspace can open none yet. -->
+        <p v-else-if="!['owner', 'admin'].includes(acceptedOrg.role)" class="invite-auth-notice" data-test="accepted-no-workspace">
+          You are not in any of its workspaces yet. Ask an owner or admin of {{ acceptedOrg.name }} to add you to one.
+        </p>
         <a :href="acceptedNext" class="btn-primary">Continue</a>
       </div>
     </div>
@@ -150,7 +161,9 @@ async function accept() {
     acceptedOrg.value = r.data.organization
     acceptedNext.value = r.data.next || '/dashboard'
     invite.value = null // hide the pending card
-    window.location.assign(acceptedNext.value)
+    // Someone given no workspace stays here to read that they must ask for one (ADM-1550); Continue still goes on.
+    const org = acceptedOrg.value || {}
+    if (org.workspaces?.length || ['owner', 'admin'].includes(org.role)) window.location.assign(acceptedNext.value)
   } catch (err) {
     // A refusal is never shown as a success: notify.show guesses the colour from the words, and "We sent a link"
     // came out green while the invitation was NOT accepted (2026-10-16).

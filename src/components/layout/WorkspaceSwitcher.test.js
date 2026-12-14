@@ -69,7 +69,7 @@ describe('workspace switcher popover', () => {
     button('Customer support workspace').click()
     await flushPromises()
     // The switch itself reloads into the new workspace (useWorkspace); the router is not used for it.
-    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/workspace/${WS_SUPPORT}` })
+    expect(actions.switchWorkspace).toHaveBeenCalledWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/dashboard/organization/workspaces/${WS_SUPPORT}` })
     expect(actions.push).not.toHaveBeenCalled()
     expect(popup()).toBeNull()
     expect(state.myOrgs.value[0].workspaces).toHaveLength(2)
@@ -129,8 +129,29 @@ describe('workspace switcher popover', () => {
     expect(popup().classList.contains('ws-dropdown--dark')).toBe(false)
     button('Customer support workspace').click(); await flushPromises()
     // The switch reloads into the workspace's page through switchWorkspace's `to`, never router.push.
-    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/workspace/${WS_SUPPORT}` })
+    expect(actions.switchWorkspace).toHaveBeenCalledExactlyOnceWith(state.myOrgs.value[0].workspaces[1], state.myOrgs.value[0], { to: `/dashboard/organization/workspaces/${WS_SUPPORT}` })
     expect(actions.push).not.toHaveBeenCalled()
+  })
+
+  it('creates another organization from its name alone and says plainly when the daily limit is reached (ADM-1550)', async () => {
+    await render()
+    button('New organization').click(); await flushPromises()
+    expect(document.querySelector('input[placeholder="acme-corp"]')).toBeNull()        // the server makes the slug
+    const name = document.getElementById('ws-new-org-name')
+    expect(document.querySelector('label[for="ws-new-org-name"]')).not.toBeNull()
+    name.value = 'Second Team'; name.dispatchEvent(new Event('input')); await flushPromises()
+    actions.createOrg.mockRejectedValueOnce({ response: { status: 429, data: {} } })
+    document.querySelector('.ws-btn-create').click(); await flushPromises()
+    expect(actions.createOrg).toHaveBeenCalledExactlyOnceWith({ name: 'Second Team' })
+    expect(document.querySelector('.ws-form-error').textContent).toContain('Try again tomorrow')
+    expect(document.body.textContent).not.toMatch(/only own one/i)
+
+    const ORG2 = '00000000-0000-4000-8000-000000000002'
+    const WS2 = '00000000-0000-4000-8000-000000000020'
+    actions.createOrg.mockResolvedValueOnce({ data: { id: ORG2, name: 'Second Team', workspaces: [{ id: WS2, name: 'Default' }] } })
+    document.querySelector('.ws-btn-create').click(); await flushPromises()
+    expect(actions.switchWorkspace).toHaveBeenCalledWith({ id: WS2, name: 'Default' }, expect.objectContaining({ id: ORG2 }),
+      { to: `/dashboard/organization/workspaces/${WS2}` })
   })
 
   it('in Video Studio, draws the menu and its dialogs dark and keeps the person on the page after a switch (N-1, N-2)', async () => {

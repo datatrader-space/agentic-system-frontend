@@ -84,12 +84,8 @@
             <h3 class="ws-modal-title">Create Organisation</h3>
             <div>
               <div class="ws-form-group">
-                <label>Organisation Name</label>
-                <input v-model="newOrgName" placeholder="e.g. Acme Corp" class="ws-input" @keydown.enter="createOrg" autofocus />
-              </div>
-              <div class="ws-form-group">
-                <label>Slug <span style="color:#6b7280;font-weight:400">(used in URLs)</span></label>
-                <input v-model="newOrgSlug" placeholder="acme-corp" class="ws-input" />
+                <label for="ws-new-org-name">Organisation Name</label>
+                <input id="ws-new-org-name" v-model="newOrgName" name="org-name" autocomplete="organization" placeholder="e.g. Acme Corp…" class="ws-input" @keydown.enter="createOrg" autofocus />
               </div>
               <div v-if="createOrgError" class="ws-form-error">{{ createOrgError }}</div>
               <div class="ws-modal-actions">
@@ -149,7 +145,6 @@ const creating = ref(false)
 // Create Organisation state
 const showCreateOrgModal = ref(false)
 const newOrgName = ref('')
-const newOrgSlug = ref('')
 const creatingOrg = ref(false)
 const createOrgError = ref('')
 
@@ -246,7 +241,7 @@ function retry() {
 function select(ws, org) {
   close()
   if (activeWorkspace.value && String(activeWorkspace.value.id) === String(ws.id)) return
-  switchWorkspace(ws, org, props.navigateOnSwitch ? { to: `/workspace/${ws.id}` } : {})
+  switchWorkspace(ws, org, props.navigateOnSwitch ? { to: `/dashboard/organization/workspaces/${ws.id}` } : {})
 }
 
 function openCreateWorkspace() {
@@ -283,24 +278,18 @@ async function createWorkspace() {
 function openCreateOrg() {
   close()
   newOrgName.value = ''
-  newOrgSlug.value = ''
   createOrgError.value = ''
   showCreateOrgModal.value = true
 }
 
-watch(newOrgName, (val) => {
-  newOrgSlug.value = val.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
-})
 
 async function createOrg() {
   if (!newOrgName.value.trim()) return
   creatingOrg.value = true
   createOrgError.value = ''
   try {
-    const res = await tenancyApi.createOrg({
-      name: newOrgName.value.trim(),
-      slug: newOrgSlug.value || undefined,
-    })
+    // The server makes the slug from the name (ADM-1550): a name already used elsewhere gets a free one.
+    const res = await tenancyApi.createOrg({ name: newOrgName.value.trim() })
     // The new org's first workspace becomes the active one.
     const org = res.data
     const firstWs = org.workspaces?.[0]
@@ -308,10 +297,11 @@ async function createOrg() {
     if (firstWs) await switchWorkspace(firstWs, org, { to: `/dashboard/organization/workspaces/${firstWs.id}` })
     else { await loadMyOrgs(); router.push('/dashboard/organization') }
   } catch (err) {
-    if (err?.response?.status === 409) {
-      createOrgError.value = err.response.data?.detail || 'You can only own one organisation at this time.'
+    if (err?.response?.status === 429) {
+      createOrgError.value = 'You have created several organizations today. Try again tomorrow.'
     } else {
-      createOrgError.value = err?.response?.data?.slug?.[0] || err?.response?.data?.detail || 'Failed to create organisation.'
+      const d = err?.response?.data
+      createOrgError.value = d?.name?.[0] || d?.detail || 'The organization was not created.'
     }
   }
   creatingOrg.value = false

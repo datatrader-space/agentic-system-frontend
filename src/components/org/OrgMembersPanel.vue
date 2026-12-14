@@ -27,6 +27,8 @@
             <option v-for="r in ROLES" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
         </div>
+        <InviteWorkspacePicker v-model:ids="invite.workspaceIds" v-model:role="invite.workspaceRole"
+                               :workspaces="workspaces" id-prefix="org-invite" />
         <button type="submit" class="oa-btn primary" :disabled="invite.busy || !invite.name.trim() || !invite.email.trim()">
           {{ invite.busy ? 'Sending…' : 'Send invite' }}
         </button>
@@ -99,6 +101,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import tenancyApi from '../../services/tenancyApi'
+import InviteWorkspacePicker from './InviteWorkspacePicker.vue'
 import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
 import './orgAdmin.css'
@@ -106,6 +109,7 @@ import './orgAdmin.css'
 const props = defineProps({
   orgSlug: { type: String, default: '' },
   role: { type: String, default: '' },        // the person's role in the organization (store role / my_role)
+  workspaces: { type: Array, default: () => [] },   // the organization's workspaces, to add an invited person to
 })
 
 // The roles an owner or admin may give (tenancy/views.py _INVITABLE_ORG_ROLES); 'owner' is never given.
@@ -124,7 +128,7 @@ const membersError = ref('')
 const invitesError = ref('')
 const busyId = ref(null)
 const inviteOpen = ref(false)
-const invite = reactive({ name: '', email: '', role: 'member', busy: false })
+const invite = reactive({ name: '', email: '', role: 'member', workspaceIds: [], workspaceRole: 'member', busy: false })
 
 const list = (data) => (Array.isArray(data) ? data : (data?.results || []))
 function errText(e, fallback) {
@@ -165,9 +169,11 @@ async function sendInvite() {
   if (!name || !email || invite.busy || !canManage.value) return
   invite.busy = true
   try {
-    await tenancyApi.inviteOrgMember(props.orgSlug, { name, email, role: invite.role })
+    await tenancyApi.inviteOrgMember(props.orgSlug, {
+      name, email, role: invite.role, workspace_ids: invite.workspaceIds, workspace_role: invite.workspaceRole,
+    })
     notify.success(`Invitation sent to ${email}`)
-    invite.name = ''; invite.email = ''; invite.role = 'member'
+    invite.name = ''; invite.email = ''; invite.role = 'member'; invite.workspaceIds = []; invite.workspaceRole = 'member'
     inviteOpen.value = false
     await loadInvites()
   } catch (e) {

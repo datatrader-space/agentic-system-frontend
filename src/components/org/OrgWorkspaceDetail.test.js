@@ -167,4 +167,36 @@ describe('OrgWorkspaceDetail', () => {
     expect(w.find('[data-test="ws-share-open"]').exists()).toBe(false)
     expect(w.find('[data-test="ws-unshare"]').exists()).toBe(false)
   })
+
+  it('an admin of this workspace who is not an org admin gets Manage members, and nothing else (ADM-1550)', async () => {
+    mockApis()
+    tenancy.getWorkspace.mockResolvedValue({ data: { id: WS, name: 'Research', slug: 'research', can_manage_members: true } })
+    const w = await render({ canManage: false })
+    expect(w.find('[data-test="ws-manage-members"]').exists()).toBe(true)
+    await w.get('[data-test="ws-manage-members"]').trigger('click')
+    expect(w.emitted('manage-members')).toHaveLength(1)
+    expect(w.find('[data-test="ws-tab-settings"]').exists()).toBe(false)     // rename, guardrails, delete: org admins
+  })
+
+  it("an admin of this workspace renames it and sets its guardrails, but cannot delete it (ADM-1550)", async () => {
+    mockApis()
+    tenancy.getWorkspace.mockResolvedValue({ data: { id: WS, name: 'Research', slug: 'research', llm_policy: {},
+      can_manage_members: true, can_manage_settings: true } })
+    tenancy.updateWorkspace.mockResolvedValue({ data: { llm_policy: {} } })
+    const w = await render({ canManage: false, tab: 'settings' })
+    expect(w.find('[data-test="ws-tab-settings"]').exists()).toBe(true)
+    expect(w.find('[data-test="ws-guardrails"]').exists()).toBe(true)
+    expect(w.find('[data-test="ws-delete"]').exists()).toBe(false)
+    await w.get('[data-test="ws-name"]').setValue('Research 2')
+    await w.get('form.oa-form').trigger('submit'); await flushPromises()
+    expect(tenancy.updateWorkspace).toHaveBeenCalledWith(WS, { name: 'Research 2' })
+  })
+
+  it('the delete warning says everything in the workspace goes, not only its memberships (ADM-1550)', async () => {
+    mockApis()
+    const w = await render({ tab: 'settings' })
+    const text = w.get('.oa-danger-row').text()
+    expect(text).toMatch(/agents, chats, runs, files, workflows, schedules and\s+knowledge base/)
+    expect(text).not.toContain('Deletes the workspace and its memberships')
+  })
 })
