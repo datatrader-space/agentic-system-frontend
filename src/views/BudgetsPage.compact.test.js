@@ -11,7 +11,6 @@ vi.mock('../composables/useConfirm', () => ({ useConfirm: () => confirmAsk }))
 import BudgetsPage from './BudgetsPage.vue'
 import { useBudgetStore } from '../stores/useBudgetStore'
 const ORG = '00000000-0000-4000-8000-000000000007'
-const OTHER_ORG = '00000000-0000-4000-8000-000000000008'
 const BUDGET = '00000000-0000-4000-8000-000000000001'
 const OTHER_BUDGET = '00000000-0000-4000-8000-000000000002'
 const APPROVAL = '00000000-0000-4000-8000-000000000004'
@@ -111,5 +110,26 @@ describe('compact budgets', () => {
     await modal.findAll('button').find(b => b.text().includes('Create rule')).trigger('click')
     await flushPromises()
     expect(store.saveRule).toHaveBeenCalledWith(expect.objectContaining({ budget: OTHER_BUDGET }))
+  })
+
+  // A budget with only a daily limit: the summary's Remaining / percent are monthly and it carries no spend for today,
+  // so the row says it is capped daily ("Daily cap"), never "No cap", and shows no made-up figure.
+  it('a daily-only budget reads "Daily cap", not "No cap", and shows no guessed remaining', async () => {
+    const { w, store } = await render(false)
+    store.$patch({ scopes: [
+      { budget_id: BUDGET, scope_type: 'org', name: 'Team budget', monthly_limit_usd: 100, daily_limit_usd: 20, percent: 10, remaining: 90 },
+      { budget_id: OTHER_BUDGET, scope_type: 'workflow', name: 'Automius task lane - daily', monthly_limit_usd: null,
+        daily_limit_usd: 20, spent: 7.6, remaining: null, percent: null, over_limit: false, tracked: true },
+    ] })
+    await flushPromises()
+    const rows = w.findAll('.budget-table tbody tr')
+    const daily = rows.find((r) => r.text().includes('Automius task lane - daily'))
+    expect(daily.get('[data-label="Status"]').text()).toBe('Daily cap')
+    expect(daily.get('[data-label="Daily Budget"]').text()).toBe('$20.00')
+    expect(daily.get('[data-label="Remaining"]').text()).toBe('—')
+    expect(daily.text()).not.toContain('No cap')
+    const monthly = rows.find((r) => r.text().includes('Team budget'))
+    expect(monthly.get('[data-label="Status"]').text()).toBe('On track')
+    expect(monthly.get('[data-label="Remaining"]').text()).toContain('$90.00')
   })
 })

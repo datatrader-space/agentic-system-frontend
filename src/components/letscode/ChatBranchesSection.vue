@@ -1,8 +1,10 @@
 <template>
   <!-- Chats' branches (backend phase 7b): a Coding Agent chat may work in its own copy of the project (a git worktree on
        its own branch), so two chats never edit the same files at once. Here the person sees each one, opens its
-       changes, merges its branch into the shared copy, or discards it. Hidden while no chat has a copy of its own. -->
-  <section v-if="list.length || error" class="cbs" aria-labelledby="cbs-h" data-test="chat-branches">
+       changes, merges its branch into the shared copy, or discards it. Hidden while no chat has a copy of its own.
+       A workflow run's own folder (ADM-1548) is listed under "Workflow runs": looked at only, as the run commits,
+       pushes and opens its pull request itself. -->
+  <section v-if="list.length || runs.length || error" class="cbs" aria-labelledby="cbs-h" data-test="chat-branches">
     <div class="cbs-h">
       <h4 id="cbs-h" class="cbs-title">Chats' branches <span class="cbs-count">{{ list.length }}</span></h4>
       <span v-if="into" class="cbs-into">merge into <code>{{ into }}</code></span>
@@ -13,7 +15,7 @@
     </div>
     <p v-if="error" class="cbs-note err" role="alert">{{ error }}</p>
 
-    <ul class="cbs-list">
+    <ul v-if="list.length" class="cbs-list">
       <li v-for="w in list" :key="key(w)" class="cbs-item" :data-test="`cbs-row-${key(w)}`">
         <div class="cbs-row">
           <button type="button" class="cbs-open" :aria-expanded="openId === key(w) ? 'true' : 'false'"
@@ -87,6 +89,39 @@
         </p>
       </li>
     </ul>
+    <!-- Workflow runs' own folders (ADM-1548): read only. No merge, discard, commit or push here: the run does that. -->
+    <template v-if="runs.length">
+      <div class="cbs-h cbs-sub">
+        <h4 id="cbs-runs-h" class="cbs-title">Workflow runs <span class="cbs-count">{{ runs.length }}</span></h4>
+        <span class="cbs-into">read only</span>
+      </div>
+      <ul class="cbs-list" aria-labelledby="cbs-runs-h" data-test="cbs-runs">
+        <li v-for="r in runs" :key="r.run_id" class="cbs-item" :data-test="`cbs-run-${r.run_id}`">
+          <div class="cbs-row">
+            <button type="button" class="cbs-open" :aria-expanded="openId === runKey(r) ? 'true' : 'false'"
+                    title="Show the files this run changes" @click="toggleRun(r)">
+              <Icon :icon="openId === runKey(r) ? 'lucide:chevron-down' : 'lucide:chevron-right'" class="cbs-chev" aria-hidden="true" />
+              <span class="cbs-name">{{ runTitle(r) }}</span>
+            </button>
+            <span class="cbs-pill" :class="runTone(r)" :data-test="`cbs-run-status-${r.run_id}`">{{ runStatus(r) }}</span>
+          </div>
+          <div class="cbs-meta">
+            <code class="cbs-branch" translate="no" :title="r.branch"><Icon icon="lucide:git-branch" aria-hidden="true" /> {{ r.branch || 'no branch' }}</code>
+            <span class="cbs-facts">{{ runFacts(r) }}</span>
+          </div>
+          <ul v-if="openId === runKey(r)" class="cbs-files">
+            <li v-if="!runFiles(r).length" class="cbs-note">This run has not changed any file yet.</li>
+            <li v-for="f in runFiles(r)" :key="f.path">
+              <button type="button" class="cbs-file" :title="`Show the changes in ${f.path} (read only)`"
+                      :data-test="`cbs-run-file-${f.path}`" @click="openRunDiff(r, f)">
+                <span class="cbs-badge" :class="f.status">{{ letter(f) }}</span>
+                <span class="cbs-path">{{ f.path }}</span>
+              </button>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </template>
   </section>
 </template>
 
@@ -108,6 +143,7 @@ const props = defineProps({
 const emit = defineEmits(['open-diff', 'changed', 'branches', 'merge-conflict'])
 
 const list = ref([])
+const runs = ref([])                  // workflow runs' own folders (ADM-1548), read only
 const into = ref('')
 const loading = ref(false)
 const error = ref('')
@@ -141,6 +177,29 @@ function mergeHint(w) {
 }
 const _LETTER = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U', conflict: '!' }
 const letter = (f) => _LETTER[f.status] || '?'
+// A workflow run's row (ADM-1548): named by its UUID; its files are every file its work changes against its base.
+const runKey = (r) => `run:${r.run_id}`
+const runTitle = (r) => String(r.workflow_name || '').trim() || 'Untitled workflow'
+const runFiles = (r) => (Array.isArray(r.files) ? r.files : [])
+const _RUN_STATUS = { queued: 'Queued', running: 'Running', waiting: 'Waiting', paused: 'Paused', blocked: 'Needs a decision',
+  success: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', dead: 'Stopped' }
+const runStatus = (r) => _RUN_STATUS[r.status] || (r.status ? String(r.status) : 'Unknown')
+const runTone = (r) => ({ running: 'working', success: 'ok', failed: 'bad', dead: 'bad' }[r.status] || '')
+function runFacts(r) {
+  const out = []
+  const n = runFiles(r).length
+  out.push(n ? `${plural(n, 'file', 'files')} changed` : 'No files changed')
+  if (r.ahead) out.push(`${plural(r.ahead, 'commit', 'commits')} ahead of ${r.base || 'its base'}`)
+  if (r.changes) out.push(`${plural(r.changes, 'change', 'changes')} not committed`)
+  return out.join(' · ')
+}
+function toggleRun(r) {
+  const k = runKey(r)
+  openId.value = openId.value === k ? '' : k
+}
+function openRunDiff(r, f) {
+  emit('open-diff', { path: f.path, status: f.status, run: String(r.run_id), chatLabel: r.branch || 'run' })
+}
 function setNote(w, text, err = true) {
   if (text) notes[key(w)] = { text, err }
   else delete notes[key(w)]
@@ -153,11 +212,12 @@ async function load() {
     const { data } = await api.getChatWorktrees(props.systemId, props.repoId)
     if (gone) return
     list.value = Array.isArray(data?.worktrees) ? data.worktrees : []
+    runs.value = Array.isArray(data?.runs) ? data.runs.filter((r) => r && r.run_id) : []
     into.value = data?.into || ''
     emit('branches', list.value)
   } catch (e) {
     // No chats' branches to show is the usual case; a failure is said only when there were some on screen.
-    if (list.value.length) error.value = e?.response?.data?.error || 'The chats\' branches could not be loaded.'
+    if (list.value.length || runs.value.length) error.value = e?.response?.data?.error || 'The chats\' branches could not be loaded.'
   } finally {
     loading.value = false
   }
@@ -300,7 +360,7 @@ async function discard(w) {
 
 onMounted(load)
 onBeforeUnmount(() => { gone = true })
-watch(() => [props.systemId, props.repoId], () => { list.value = []; openId.value = ''; load() })
+watch(() => [props.systemId, props.repoId], () => { list.value = []; runs.value = []; openId.value = ''; load() })
 defineExpose({ refresh: load })
 </script>
 
@@ -325,7 +385,11 @@ defineExpose({ refresh: load })
 .cbs-chev { width: 12px; height: 12px; flex: 0 0 auto; color: var(--vm-ink-faint); }
 .cbs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cbs-pill { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.cbs-pill { background: var(--vm-surface-soft); color: var(--vm-ink-soft); }
 .cbs-pill.working { background: var(--vm-violet-soft); color: var(--vm-violet-ink); }
+.cbs-pill.ok { color: color-mix(in srgb, var(--vm-green) 65%, var(--vm-ink)); }
+.cbs-pill.bad { color: var(--vm-red-ink); }
+.cbs-sub { border-top: 1px solid var(--vm-line); margin-top: 4px; }
 .cbs-pill :deep(svg) { width: 11px; height: 11px; }
 .cbs-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 3px 0 6px 16px; }
 .cbs-branch { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

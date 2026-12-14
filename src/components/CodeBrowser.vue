@@ -732,13 +732,16 @@ const nextTabId = () => Date.now() * 1000 + (_tabSeq++ % 1000)
 // A change from Source control opens as its own tab ("app.py (changes)"), like VS Code's diff editor.
 // From History, ``sha`` (and ``from`` for a rename): the file as that commit changed it, its own tab "app.py (abc1234)".
 // From a chat's branch in Source control, ``chat`` (and ``chatLabel``): the file as that chat's own copy changed it.
-async function openDiff({ path, sha = '', short = '', from = '', chat = '', chatLabel = '' }) {
+// From a workflow run's folder (ADM-1548), ``run``: the file in that run's own copy, read only (no staging).
+async function openDiff({ path, sha = '', short = '', from = '', chat = '', run = '', chatLabel = '' }) {
   showFilesInFront()
-  const existing = openTabs.value.find(t => t.type === 'diff' && !t.compare && t.path === path && (t.sha || '') === sha && (t.chat || '') === String(chat || ''))
+  const existing = openTabs.value.find(t => t.type === 'diff' && !t.compare && t.path === path && (t.sha || '') === sha
+    && (t.chat || '') === String(chat || '') && (t.run || '') === String(run || ''))
   if (existing) { activeTabId.value = existing.id; return }
-  const tag = sha ? (short || sha.slice(0, 7)) : (chat ? (chatLabel || 'chat') : 'changes')
+  const tag = sha ? (short || sha.slice(0, 7)) : ((chat || run) ? (chatLabel || (run ? 'run' : 'chat')) : 'changes')
   const tab = {
-    id: nextTabId(), type: 'diff', path, sha, from, chat: chat ? String(chat) : '', name: `${path.split('/').pop()} (${tag})`,
+    id: nextTabId(), type: 'diff', path, sha, from, chat: chat ? String(chat) : '', run: run ? String(run) : '',
+    name: `${path.split('/').pop()} (${tag})`,
     language: detectLanguage(path), loading: true, note: '', noteIcon: '', originalText: '', modified: '',
   }
   openTabs.value.push(tab)
@@ -753,18 +756,26 @@ async function loadDiffInto(live) {
   try {
     const { data } = await whileSandboxStarts(() => (live.sha
       ? api.getSourceControlDiff(props.systemId, props.repositoryId, live.path, { sha: live.sha, from: live.from })
-      : (live.chat
-        ? api.getSourceControlDiff(props.systemId, props.repositoryId, live.path, { chat: live.chat })
+      : (live.run || live.chat
+        ? api.getSourceControlDiff(props.systemId, props.repositoryId, live.path,
+          live.run ? { run: live.run } : { chat: live.chat })
         : api.getSourceControlDiff(props.systemId, props.repositoryId, live.path))),
       { onWaiting: (s) => { live.waiting = s }, isCancelled: () => unmounted })
     if (data.redacted) { live.note = 'This file holds secrets, so its values are not shown.'; live.noteIcon = 'lucide:lock' }
     else if (data.binary) { live.note = 'Binary file. There is no text to compare.' }
     else if (data.original === undefined && data.modified === undefined) { live.note = 'The changes cannot be shown for this file.' }
+    // A run's file with no change left uncommitted: the run committed it on its branch (its own commits hold it).
+    else if (live.run && (data.original || '') === (data.modified || '')) {
+      live.note = 'The run has committed this change on its branch; nothing in this file is waiting to be committed.'
+      live.noteIcon = 'lucide:git-commit-horizontal'
+    }
     // Discarded or committed since the tab opened: say so instead of two identical sides.
     else if (!live.sha && (data.original || '') === (data.modified || '')) { live.note = 'This file has no changes now.'; live.noteIcon = 'lucide:check-circle-2' }
     else {
       live.originalText = data.original || ''; live.modified = data.modified || ''
-      if (!live.sha) await loadHunksInto(live)
+      // Stage / Unstage one change acts on the SHARED copy only: a chat's or a run's tab shows no hunk buttons (a
+      // run's copy is read only, and the hunks read here are the shared copy's).
+      if (!live.sha && !live.chat && !live.run) await loadHunksInto(live)
     }
   } catch (e) {
     live.note = e?.response?.data?.error || 'The changes could not be loaded.'

@@ -80,8 +80,9 @@
           </label>
 
           <label class="bm-field">
-            <span>Alert thresholds (comma %, e.g. 50, 80, 100)</span>
-            <input v-model="alertText" type="text" placeholder="50, 80, 100" />
+            <span>Alert thresholds (comma %, e.g. 50, 80)</span>
+            <input v-model="alertText" type="text" placeholder="50, 80" aria-describedby="bm-alert-hint" />
+            <small id="bm-alert-hint" class="bm-note" data-test="bm-alert-hint">When spend reaches each share of the daily or monthly limit, you get a warning notification (once per day or month). 100 is the limit itself: reaching it does what the action above says.</small>
           </label>
         </div>
 

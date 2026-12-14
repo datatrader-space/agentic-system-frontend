@@ -295,8 +295,11 @@ const SCOPE_TONE = { org: 'violet', workspace: 'violet', agent: 'purple', workfl
 const budgetRows = computed(() => store.scopes.map((s) => {
   const pct = s.percent
   const untracked = s.tracked === false   // spend can't be attributed for this scope (no usable signal)
-  const statusTone = untracked ? 'slate' : (pct == null ? 'green' : (pct >= 100 ? 'red' : (pct >= 80 ? 'amber' : 'green')))
-  const status = untracked ? 'Not tracked' : (pct == null ? 'No cap' : (pct >= 100 ? 'Over budget' : (pct >= 80 ? 'At risk' : 'On track')))
+  // Remaining / Usage / percent are the server's MONTHLY figures. A budget with only a daily limit has none of them,
+  // and the summary carries no spend for today, so the row says it is capped daily and shows no guessed number.
+  const dailyOnly = s.monthly_limit_usd == null && s.daily_limit_usd != null
+  const statusTone = untracked ? 'slate' : (pct == null ? (dailyOnly ? 'slate' : 'green') : (pct >= 100 ? 'red' : (pct >= 80 ? 'amber' : 'green')))
+  const status = untracked ? 'Not tracked' : (pct == null ? (dailyOnly ? 'Daily cap' : 'No cap') : (pct >= 100 ? 'Over budget' : (pct >= 80 ? 'At risk' : 'On track')))
   const usd = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
   return {
     budget_id: s.budget_id,

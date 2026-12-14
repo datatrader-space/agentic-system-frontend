@@ -728,14 +728,16 @@ export default {
   getSourceControlStatus: (systemId, repoId, { chat } = {}) =>
     api.get(`/systems/${systemId}/repositories/${repoId}/source-control/status/`,
       chat ? { params: { chat }, noCache: true } : undefined),
-  // A file's change in the working tree, or as commit `sha` changed it (History; `from` for a renamed file).
-  getSourceControlDiff: (systemId, repoId, path, { sha, from, chat } = {}) =>
+  // A file's change in the working tree, or as commit `sha` changed it (History; `from` for a renamed file). `run`: a
+  // workflow run's own folder (ADM-1548), read only; never with `chat`.
+  getSourceControlDiff: (systemId, repoId, path, { sha, from, chat, run } = {}) =>
     api.get(`/systems/${systemId}/repositories/${repoId}/source-control/diff/`, {
-      params: { path, ...(sha ? { sha } : {}), ...(from ? { from } : {}), ...(chat ? { chat } : {}) },
+      params: { path, ...(sha ? { sha } : {}), ...(from ? { from } : {}), ...(run ? { run } : (chat ? { chat } : {})) },
       ...(sha ? {} : { noCache: true }),
     }),
   // Chats' own copies (backend phase 7b): -> { worktrees: [{ chat_id, chat_title, chat_exists, branch, base, sha, ahead,
-  // behind, present, changes, active, working, has_work }], count, into }.
+  // behind, present, changes, active, working, has_work }], count, into, runs: [{ run_id, workflow_id, workflow_name,
+  // status, branch, base, ahead, changes, files: [{ path, status }] }] } (`runs`: workflow runs' own folders, ADM-1548).
   getChatWorktrees: (systemId, repoId) =>
     api.get(`/systems/${systemId}/repositories/${repoId}/source-control/worktrees/`, { noCache: true }),
   // Merge a chat's branch into the shared copy; `message` commits the chat's uncommitted changes first. `chat`: the

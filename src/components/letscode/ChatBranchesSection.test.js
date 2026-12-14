@@ -214,3 +214,65 @@ describe('Chats’ branches: a pull request from a chat’s branch (ADM-1327)', 
     expect(w.find(`[data-test="cbs-preview-link-${CHAT_77}"]`).attributes('href')).toBe('https://w-git.vercel.app')
   })
 })
+
+// ADM-1548: each workflow run's own folder of the project, read only (the run commits, pushes and opens its PR itself).
+describe('Workflow runs in Source control', () => {
+  const RUN_A = '00000000-0000-4000-8000-0000000000a1'
+  const RUN_B = '00000000-0000-4000-8000-0000000000b2'
+  const run = (over = {}) => ({
+    run_id: RUN_A, workflow_id: '00000000-0000-4000-8000-0000000000f1', workflow_name: 'Automius task lane',
+    status: 'running', branch: 'aadml/run-a1', base: 'main', ahead: 2, changes: 1,
+    files: [{ path: 'src/app.js', status: 'modified' }, { path: 'src/new.js', status: 'untracked' }], ...over,
+  })
+  const withRuns = (worktrees, runs) => ({ data: { worktrees, count: worktrees.length, into: 'main', runs } })
+
+  it('lists each run with its workflow, branch, status and files changed, even when no chat has a copy', async () => {
+    api.getChatWorktrees.mockResolvedValue(withRuns([], [run(), run({ run_id: RUN_B, workflow_name: '', status: 'success',
+      branch: 'aadml/run-b2', ahead: 0, changes: 0, files: [] })]))
+    const w = await mountSection()
+    expect(w.find('[data-test="chat-branches"]').exists()).toBe(true)
+    const group = w.get('[data-test="cbs-runs"]')
+    expect(w.text()).toContain('Workflow runs')
+    const a = group.get(`[data-test="cbs-run-${RUN_A}"]`)
+    expect(a.text()).toContain('Automius task lane')
+    expect(a.text()).toContain('aadml/run-a1')
+    expect(a.get(`[data-test="cbs-run-status-${RUN_A}"]`).text()).toBe('Running')
+    expect(a.text()).toContain('2 files changed')
+    expect(a.text()).toContain('2 commits ahead of main')
+    expect(a.text()).toContain('1 change not committed')
+    const b = group.get(`[data-test="cbs-run-${RUN_B}"]`)
+    expect(b.text()).toContain('Untitled workflow')
+    expect(b.get(`[data-test="cbs-run-status-${RUN_B}"]`).text()).toBe('Succeeded')
+    expect(b.text()).toContain('No files changed')
+  })
+
+  it('offers no merge, discard, pull request, commit or push for a run folder', async () => {
+    api.getChatWorktrees.mockResolvedValue(withRuns([], [run()]))
+    const w = await mountSection()
+    const row = w.get(`[data-test="cbs-run-${RUN_A}"]`)
+    expect(row.findAll('button').map((b) => b.text()).join(' ')).not.toMatch(/Merge|Discard|pull request|Commit|Push/i)
+    expect(row.find('form').exists()).toBe(false)
+    expect(row.find('a').exists()).toBe(false)
+  })
+
+  it("opens a run's file as that run's diff (run=), never as a chat's", async () => {
+    api.getChatWorktrees.mockResolvedValue(withRuns([wt()], [run()]))
+    const w = await mountSection()
+    const row = w.get(`[data-test="cbs-run-${RUN_A}"]`)
+    await row.get('.cbs-open').trigger('click')
+    await flushPromises()
+    expect(api.getSourceControlStatus).not.toHaveBeenCalled()   // the run's own file list is in its row
+    await row.get('[data-test="cbs-run-file-src/app.js"]').trigger('click')
+    expect(w.emitted('open-diff')[0][0]).toEqual({ path: 'src/app.js', status: 'modified', run: RUN_A, chatLabel: 'aadml/run-a1' })
+    expect(w.emitted('open-diff')[0][0].chat).toBeUndefined()
+  })
+
+  it('shows no Workflow runs group when the server lists none (another person\'s or workspace\'s runs never come)', async () => {
+    api.getChatWorktrees.mockResolvedValue(withRuns([wt()], []))
+    const w = await mountSection()
+    expect(w.find('[data-test="cbs-runs"]').exists()).toBe(false)
+    api.getChatWorktrees.mockResolvedValue(list([]))
+    const w2 = await mountSection()
+    expect(w2.find('[data-test="chat-branches"]').exists()).toBe(false)
+  })
+})

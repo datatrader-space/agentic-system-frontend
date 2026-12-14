@@ -128,4 +128,29 @@ describe('CodeBrowser: a chat in its own working copy (backend phase 7b)', () =>
     expect(w.text()).toContain('page.tsx (aadml/chat-92)')
     w.unmount()
   })
+
+  it("a workflow run's change opens read only from the run's own folder (run=), with no Stage buttons (ADM-1548)", async () => {
+    const api = (await import('../services/api')).default
+    const RUN = '00000000-0000-4000-8000-0000000000a1'
+    api.getSourceControlDiff = vi.fn(() => Promise.resolve({ data: { original: 'a', modified: 'b' } }))
+    api.getSourceControlHunks = vi.fn(() => Promise.resolve({ data: { unstaged: { hunks: [] }, staged: { hunks: [] } } }))
+    const w = await browser(null)
+    await w.vm.$.setupState.openDiff({ path: 'src/app.js', status: 'modified', run: RUN, chatLabel: 'aadml/run-a1' })
+    await flushPromises()
+    expect(api.getSourceControlDiff).toHaveBeenCalledWith(SYSTEM, REPO, 'src/app.js', { run: RUN })
+    expect(api.getSourceControlHunks).not.toHaveBeenCalled()     // the hunks are the shared copy's: never for a run
+    expect(w.text()).toContain('app.js (aadml/run-a1)')
+    w.unmount()
+  })
+
+  it("a run's file it has committed says so instead of showing two equal sides", async () => {
+    const api = (await import('../services/api')).default
+    const RUN = '00000000-0000-4000-8000-0000000000a2'
+    api.getSourceControlDiff = vi.fn(() => Promise.resolve({ data: { original: 'same', modified: 'same' } }))
+    const w = await browser(null)
+    await w.vm.$.setupState.openDiff({ path: 'README.md', status: 'modified', run: RUN, chatLabel: 'aadml/run-a2' })
+    await flushPromises()
+    expect(w.text()).toContain('The run has committed this change on its branch')
+    w.unmount()
+  })
 })
