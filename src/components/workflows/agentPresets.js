@@ -43,7 +43,12 @@ export function presetConfigured(data) {
 /** The card's badge line for a configured preset step: its agent and the choice that matters most. */
 export function presetBadge(preset, data) {
   const d = data || {}
-  if (preset.id === 'coding') return d.pull_request ? `${preset.agent} · opens a pull request` : preset.agent
+  if (preset.id === 'coding') {
+    // ADM-1548: a draft pull request, or pushing to an existing branch with no pull request.
+    if (d.pull_request === 'draft') return `${preset.agent} · opens a draft pull request`
+    if (d.pull_request) return `${preset.agent} · opens a pull request`
+    return d.existing_branch === true ? `${preset.agent} · works on an existing branch` : preset.agent
+  }
   if (preset.id === 'video') {
     const bits = [d.video_model || 'Default video model', Number(d.duration) > 0 ? `${Number(d.duration)} s` : '', d.aspect_ratio || '']
     return bits.filter(Boolean).join(' · ')

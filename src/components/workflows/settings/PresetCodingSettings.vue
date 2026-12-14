@@ -1,9 +1,13 @@
 <!--
   The Coding agent step's own fields (ADM-1471 part B): the Let's Code project it works in (the Code workspace field of
   ADM-1466, required here), and whether the step opens a pull request after the agent's change, on which new branch.
-  Data, exactly: { code_workspace: <project id>, pull_request: true | false, branch: '<name or {{ }} template>' | '',
-  code_access: 'full' | 'read_only' (ADM-1548, absent = full) }. The server commits,
+  Data, exactly: { code_workspace: <project id>, pull_request: true | false | 'draft', branch: '<name or {{ }} template>' | '',
+  pull_request_title: '<text or {{ }} template>' | '' (empty: the prompt's first line), existing_branch: true | false
+  (absent = false), code_access: 'full' | 'read_only' (ADM-1548, absent = full) }. The server commits,
   pushes and opens the pull request with the project's own Source control rules, as the person.
+  ADM-1548: 'draft' opens a draft pull request that a later step marks ready. existing_branch checks out the branch
+  named in `branch` exactly (it must exist on GitHub), commits and pushes to it and opens no pull request; the two
+  are separate modes here, so turning one on turns the other off.
 
   ADM-1520 (Automius, backend plan §3 and §5): the project may also depend on the run: "By Jira project" maps a value
   (the Jira issue's project key) to a project, "Template" reads a {{ }} value (CodeWorkspaceMapping.vue, automius.js).
@@ -25,21 +29,64 @@
 
     <label class="pcs-switch">
       <input
-        type="checkbox" role="switch" :checked="!!data.pull_request" :aria-describedby="`${uid}-pr-help`"
-        @change="editor.set('pull_request', $event.target.checked, 'Open a pull request')"
+        type="checkbox" role="switch" :checked="prOn" :aria-describedby="`${uid}-pr-help`"
+        :disabled="editor.readOnly.value" @change="togglePr($event.target.checked)"
       >
       <span><strong>Open a pull request</strong></span>
     </label>
     <p :id="`${uid}-pr-help`" class="pcs-help">
-      {{ data.pull_request
+      {{ prOn
         ? 'After the agent finishes, the step commits its changes on the branch below, pushes it and opens a pull request. The person running the workflow needs GitHub connected.'
-        : 'Off: the changes wait in the project\'s Source control for you to review, commit and push.' }}
+        : existingOn
+          ? 'Off: the step pushes to the existing branch below and opens no pull request.'
+          : 'Off: the changes wait in the project\'s Source control for you to review, commit and push.' }}
     </p>
 
-    <FieldShell v-if="data.pull_request" :id="`${uid}-branch`" title="Branch name" :help="BRANCH_HELP" :errors="branchErrors">
+    <!-- ADM-1548: a draft pull request, marked ready by a later step -->
+    <template v-if="prOn">
+      <label class="pcs-switch pcs-sub">
+        <input
+          type="checkbox" role="switch" :checked="data.pull_request === 'draft'" :aria-describedby="`${uid}-draft-help`"
+          :disabled="editor.readOnly.value" @change="setDraft($event.target.checked)"
+        >
+        <span><strong>Open it as a draft</strong></span>
+      </label>
+      <p :id="`${uid}-draft-help`" class="pcs-help pcs-sub">
+        A draft pull request is marked ready for review by a later step, for example GitHub "Mark pull request ready" after QA passes.
+      </p>
+      <FieldShell :id="`${uid}-prt`" title="Pull request title" help="Empty: the first line of the prompt." :errors="titleErrors">
+        <WfVarField
+          :id="`${uid}-prt`" label="Pull request title" placeholder="{{trigger.issue.key}}: {{trigger.issue.summary}}"
+          :describedby="`${uid}-prt-help`" :disabled="editor.readOnly.value"
+          v-bind="editor.bindCustom('Pull request title', () => data.pull_request_title, (v) => editor.set('pull_request_title', v))"
+        />
+      </FieldShell>
+    </template>
+
+    <!-- ADM-1548: push to a branch that already exists (e.g. the pull request a trigger names), no new pull request -->
+    <template v-else>
+      <label class="pcs-switch">
+        <input
+          type="checkbox" role="switch" :checked="existingOn" :aria-describedby="`${uid}-eb-help`"
+          :disabled="editor.readOnly.value" @change="toggleExisting($event.target.checked)"
+        >
+        <span><strong>Work on an existing branch</strong></span>
+      </label>
+      <p :id="`${uid}-eb-help`" class="pcs-help">
+        {{ existingOn
+          ? 'The step checks out the branch named below exactly, commits and pushes to it, and opens no pull request. The branch must already exist on GitHub.'
+          : 'Off: no branch is checked out or pushed.' }}
+      </p>
+    </template>
+
+    <FieldShell
+      v-if="prOn || existingOn" :id="`${uid}-branch`" title="Branch name" :required="existingOn"
+      :help="existingOn ? EXISTING_BRANCH_HELP : BRANCH_HELP" :errors="branchErrors"
+    >
       <!-- ADM-1548: a template too ({{ }} values as pills), e.g. one branch per Jira issue -->
       <WfVarField
-        :id="`${uid}-branch`" label="Branch name" mono placeholder="fix/login-bug" :describedby="`${uid}-branch-help`"
+        :id="`${uid}-branch`" label="Branch name" mono :placeholder="existingOn ? '{{nodes.pr.output.result.head}}' : 'fix/login-bug'"
+        :describedby="`${uid}-branch-help`"
         :disabled="editor.readOnly.value" v-bind="editor.bindCustom('Branch name', () => data.branch, (v) => editor.set('branch', v, 'Branch name'))"
       />
     </FieldShell>
@@ -89,6 +136,8 @@ import { useNodeEditor } from './nodeEditor'
 
 const PROJECT_HINT = "The Let's Code project the agent changes, with its code tools, in the project's sandbox."
 const BRANCH_HELP = 'A new branch. It may use {{ }} values, for example automius/{{trigger.issue.key}}-{{trigger.issue.summary}}. Leave it empty for a new branch on each run (aadml/run-…).'
+const EXISTING_BRANCH_HELP = 'The branch that already exists on GitHub, named exactly. It may use {{ }} values, for example {{nodes.pr.output.result.head}}.'
+const EXISTING_BRANCH_NEEDED = 'Name the existing branch to work on, for example {{steps.pr.head}}'
 // Git's own rules for a branch name, as the server checks them (source_control.BRANCH_NAME).
 const BRANCH_NAME = /^(?!\/)(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._/-]{1,100}(?<!\/)(?<!\.lock)$/
 
@@ -124,9 +173,31 @@ function previewErrors(key) {
   if (key === 'port' && !(Number.isInteger(preview.value.port) && preview.value.port >= 1 && preview.value.port <= 65535)) return ['A port from 1 to 65535.']
   return []
 }
+// ADM-1548: the pull request (true or 'draft') and the existing branch are two modes. Turning the pull request off and
+// on again keeps whether it was a draft; the branch and the title stay in the data either way.
+const prOn = computed(() => data.value.pull_request === true || data.value.pull_request === 'draft')
+const existingOn = computed(() => data.value.existing_branch === true)
+const lastPr = ref(data.value.pull_request === 'draft' ? 'draft' : true)
+watch(() => editor.node.value?.id, () => { lastPr.value = data.value.pull_request === 'draft' ? 'draft' : true })
+function togglePr(on) {
+  if (on) editor.patch({ pull_request: lastPr.value, existing_branch: false })
+  else {
+    lastPr.value = data.value.pull_request === 'draft' ? 'draft' : true
+    editor.set('pull_request', false)
+  }
+}
+function setDraft(on) {
+  lastPr.value = on ? 'draft' : true
+  editor.set('pull_request', lastPr.value)
+}
+function toggleExisting(on) {
+  editor.patch(on ? { existing_branch: true, pull_request: false } : { existing_branch: false })
+}
+const titleErrors = computed(() => (editor.issuesAt?.('data.pull_request_title') || []).map((i) => i.message))
 const branchErrors = computed(() => {
   const found = (editor.issuesAt?.('data.branch') || []).map((i) => i.message)
   const b = String(data.value.branch || '').trim()
+  if (!found.length && existingOn.value && !b) return [EXISTING_BRANCH_NEEDED]
   // A template is checked by the server once its values are known, so only a plain name is checked here.
   return b && !b.includes('{{') && !BRANCH_NAME.test(b) && !found.length ? ['That branch name cannot be used.'] : found
 })
@@ -147,6 +218,7 @@ const branchErrors = computed(() => {
 .pcs-switch input { accent-color: var(--vm-primary); width: 16px; height: 16px; }
 .pcs-switch input:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
 .pcs-help { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--vm-ink-faint); }
+.pcs-switch.pcs-sub, .pcs-help.pcs-sub { margin-left: 24px; }
 .pcs-in {
   width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--vm-line-2); border-radius: 6px;
   background-color: var(--vm-surface); color: var(--vm-ink); font: inherit; font-size: 13px;

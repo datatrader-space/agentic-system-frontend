@@ -109,6 +109,63 @@ describe('the Coding agent', () => {
   })
 })
 
+// ADM-1548: a draft pull request, its title, and pushing to an existing branch instead.
+describe('the Coding agent: draft, title and existing branch', () => {
+  const sw = (name) => wrapper.findAll('label.pcs-switch').find((l) => l.text() === name)?.find('input')
+
+  it('the draft switch writes "draft" and back to true, and shows only while the pull request is on', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: false, branch: '' })
+    expect(sw('Open it as a draft')).toBeUndefined()
+    await sw('Open a pull request').setValue(true)
+    expect(ctx.editor.data.value.pull_request).toBe(true)
+    await sw('Open it as a draft').setValue(true)
+    expect(ctx.editor.data.value.pull_request).toBe('draft')
+    expect(wrapper.text()).toContain('Mark pull request ready')
+    await sw('Open it as a draft').setValue(false)
+    expect(ctx.editor.data.value.pull_request).toBe(true)
+  })
+
+  it('turning the pull request off and on again keeps the draft, the branch and the title', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: 'draft',
+                                  branch: 'fix/x', pull_request_title: 'Fix x' })
+    expect(sw('Open a pull request').element.checked).toBe(true)
+    expect(sw('Open it as a draft').element.checked).toBe(true)
+    await sw('Open a pull request').setValue(false)
+    expect(ctx.editor.data.value).toMatchObject({ pull_request: false, branch: 'fix/x', pull_request_title: 'Fix x' })
+    await sw('Open a pull request').setValue(true)
+    expect(ctx.editor.data.value).toMatchObject({ pull_request: 'draft', branch: 'fix/x', pull_request_title: 'Fix x' })
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data).toMatchObject({ pull_request: 'draft', branch: 'fix/x', pull_request_title: 'Fix x' })
+  })
+
+  it('the pull request title is a {{ }} field that writes pull_request_title', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: true, branch: '' })
+    expect(wrapper.text()).toContain('Empty: the first line of the prompt.')
+    const title = wrapper.find('input[id$="-prt"]')
+    expect(title.element.closest('.wvf')).not.toBeNull()
+    await title.setValue('{{trigger.issue.key}}: {{trigger.issue.summary}}')
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data.pull_request_title).toBe('{{trigger.issue.key}}: {{trigger.issue.summary}}')
+  })
+
+  it('an existing branch shows the required branch field, turns the pull request off, and the other way round', async () => {
+    const ctx = await mountStep({ preset: 'coding', prompt: 'Fix it', code_workspace: SHOP_API, pull_request: false, branch: '' })
+    expect(wrapper.find('input[id$="-branch"]').exists()).toBe(false)
+    await sw('Work on an existing branch').setValue(true)
+    expect(ctx.editor.data.value).toMatchObject({ existing_branch: true, pull_request: false })
+    expect(wrapper.find('input[id$="-branch"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('(required)')
+    expect(wrapper.text()).toContain('Name the existing branch to work on, for example {{steps.pr.head}}')
+    await wrapper.find('input[id$="-branch"]').setValue('{{nodes.pr.output.result.head}}')
+    expect(wrapper.text()).not.toContain('Name the existing branch to work on')
+    await sw('Open a pull request').setValue(true)
+    expect(ctx.editor.data.value).toMatchObject({ existing_branch: false, pull_request: true })
+    expect(sw('Work on an existing branch')).toBeUndefined()
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data).toMatchObject({ existing_branch: false, pull_request: true, branch: '{{nodes.pr.output.result.head}}' })
+  })
+})
+
 describe('the Video agent', () => {
   it('lists the ready video models with their price per second, and a chosen model limits the settings', async () => {
     const ctx = await mountStep({ preset: 'video', prompt: 'A lighthouse', video_model: '', duration: 5, resolution: '', aspect_ratio: '16:9' })

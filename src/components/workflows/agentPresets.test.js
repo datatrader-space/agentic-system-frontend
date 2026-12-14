@@ -55,6 +55,10 @@ describe('agentPresets: the three built-in agent steps from the server registry'
     expect(nodeBadge('agent.run', video).text).toBe('kwaivgi/kling-v3.0-pro · 5 s · 9:16')
     const coding = { preset: 'coding', prompt: 'x', code_workspace: CODE_PROJECT, pull_request: true }
     expect(nodeBadge('agent.run', coding)).toEqual({ text: 'Coding Agent · opens a pull request', needsSetup: false })
+    // ADM-1548: a draft pull request, and an existing branch with no pull request
+    expect(nodeBadge('agent.run', { ...coding, pull_request: 'draft' }).text).toBe('Coding Agent · opens a draft pull request')
+    expect(nodeBadge('agent.run', { ...coding, pull_request: false, existing_branch: true }).text).toBe('Coding Agent · works on an existing branch')
+    expect(nodeBadge('agent.run', { ...coding, pull_request: false }).text).toBe('Coding Agent')
     expect(presetBadge(presetOf('agent.run', { preset: 'training_data' }), { dataset: 'train_val-v2' }))
       .toBe('Training Assistant · train_val-v2')
     expect(nodeBadge('agent.run', { preset: 'coding', prompt: 'x' })).toEqual({ text: 'Needs setup', needsSetup: true })
