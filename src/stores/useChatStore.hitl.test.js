@@ -49,6 +49,43 @@ describe('useChatStore — HITL approval queue', () => {
     expect(sendHitlResponse).not.toHaveBeenCalled()
   })
 
+  // ADM-1535, live 2026-12-14: with a question card open, Enter in the chat box did nothing and the words sat there.
+  it('words sent from the chat box answer an open question card, as its Other answer, and start no message', async () => {
+    const chat = useChatStore()
+    const sendHitlResponse = vi.fn(), sendMessage = vi.fn()
+    chat._conn = { sendHitlResponse, sendMessage }
+    chat.conversationId = 7
+    chat.isStreaming = true
+    chat._onEvent({ type: 'hitl_request', request_id: 'q1', response_type: 'structured',
+                    payload: { kind: 'ask_user', questions: [{ question: 'Mix or replace?', header: 'Sound', options: [] }] } })
+    expect(await chat.sendMessage('Replace it completely')).toBe(true)
+    expect(sendHitlResponse).toHaveBeenCalledWith('q1', { answers: [{ question: 'Mix or replace?', header: 'Sound',
+      selected: [], other: 'Replace it completely' }] }, '')
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(chat.hitlRequests).toHaveLength(0)
+  })
+
+  it('words sent while a tool approval waits decline it with those words as what to do instead', async () => {
+    const chat = useChatStore()
+    const sendHitlResponse = vi.fn()
+    chat._conn = { sendHitlResponse, sendMessage: vi.fn() }
+    chat._onEvent({ type: 'hitl_request', request_id: 'a1', response_type: 'binary', payload: { kind: 'tool_approval' } })
+    expect(await chat.sendMessage('only list the files')).toBe(true)
+    expect(sendHitlResponse).toHaveBeenCalledWith('a1', false, 'Do not run that as-is. Instead: only list the files')
+  })
+
+  it('with no card to answer the words go on as a message to the running agent', async () => {
+    const chat = useChatStore()
+    const sendHitlResponse = vi.fn(), sendMessage = vi.fn()
+    chat._conn = { sendHitlResponse, sendMessage }
+    chat.conversationId = 7
+    chat.isStreaming = true
+    chat._onEvent({ type: 'hitl_request', request_id: 'n1', response_type: 'none' })
+    expect(await chat.sendMessage('also make it brighter')).toBe(true)
+    expect(sendHitlResponse).not.toHaveBeenCalled()
+    expect(sendMessage).toHaveBeenCalled()
+  })
+
   it('keeps the live state, working copy and risk the server sends', () => {
     const chat = useChatStore()
     chat._onEvent({ type: 'hitl_request', request_id: 'r1', state: 'pending', working_copy: 'chat/42', risk: 'high' })

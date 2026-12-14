@@ -1175,6 +1175,10 @@ export const useChatStore = defineStore('chat', {
       const content = voiceNote ? '' : (text || '').trim()
       const atts = voiceNote ? [voiceNote] : (planAnswer ? [] : this.pendingAttachments.slice())
       if (!content && atts.length === 0) return false
+      // A question or approval card is open: words typed in the chat box are the answer to it, as in Claude Code
+      // (ADM-1535, live 2026-12-14: with a question card open, Enter in the Studio box did nothing and the words sat
+      // there). Files go on as a message of their own.
+      if (!voiceNote && !planAnswer && content && atts.length === 0 && this.answerOpenCardWithText(content)) return true
       // Ask for browser-notification permission on this user gesture (once). Lets us notify the user when
       // the run finishes if they've stepped away to another window/tab. No-op if already asked/decided.
       ensureNotifyPermission()
@@ -1383,6 +1387,26 @@ export const useChatStore = defineStore('chat', {
         const _cm = this._cur()
         if (_cm) _cm.prepStatus = 'Continuing after your answer'
       }
+    },
+
+    // Words typed in the chat box while a card waits: the answer to a question card (its "Other" answer, for every
+    // question on it), or the "do this instead" of a tool approval. false when no open card takes words.
+    answerOpenCardWithText(text) {
+      const t = String(text || '').trim()
+      const card = t && this.hitlRequests.find((r) => !hitlNothingToAnswer(r))
+      if (!card) return false
+      const kind = card.payload?.kind
+      if (kind === 'ask_user' && Array.isArray(card.payload.questions) && card.payload.questions.length) {
+        this.respondHitl({ request_id: card.request_id, feedback: '', response_value: { answers: card.payload.questions.map(
+          (q) => ({ question: q.question, header: q.header || '', selected: [], other: t })) } })
+        return true
+      }
+      if (kind === 'tool_approval' && card.response_type === 'binary') {
+        this.respondHitl({ request_id: card.request_id, response_value: false,
+                           feedback: `Do not run that as-is. Instead: ${t}` })
+        return true
+      }
+      return false
     },
 
     // Dismiss only a card with nothing to answer (a notification, one that expired or was replaced). A card that waits

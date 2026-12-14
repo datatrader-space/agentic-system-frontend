@@ -16,7 +16,7 @@
     <div class="sap-composer">
       <VideoComposerPanel variant="chat" :show-mode="false" :show-tasks="false" :draft="modelValue">
         <label class="sap-prompt"><span class="st-sr">Message the {{ label }} agent</span><textarea ref="input" class="sap-input" :value="modelValue" rows="2" maxlength="8000" placeholder="What do you want to make?" @input="$emit('update:modelValue', $event.target.value)" @keydown.enter="onEnter" /></label>
-        <template #actions><button type="button" class="sap-cheaper" data-test="studio-lower-cost" :aria-pressed="lowerCost ? 'true' : 'false'" title="Prefer a lower-cost draft: the agent keeps your direction and shows the model, its tradeoffs and the price before anything is made." :disabled="sending || chat.isBusy" @click="lowerCost = !lowerCost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3" /></svg><span>Lower cost</span></button><button v-if="chat.isBusy" type="button" class="st-button sap-stop" @click="chat.stop()"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" /></svg>Stop</button><button v-else type="button" class="st-button sap-send" data-test="studio-agent-send" :disabled="!ready || sending || (!modelValue.trim() && !video.refs.length)" @click="send"><span>Send</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg></button></template>
+        <template #actions><button type="button" class="sap-cheaper" data-test="studio-lower-cost" :aria-pressed="lowerCost ? 'true' : 'false'" title="Prefer a lower-cost draft: the agent keeps your direction and shows the model, its tradeoffs and the price before anything is made." :disabled="sending || chat.isBusy" @click="lowerCost = !lowerCost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3" /></svg><span>Lower cost</span></button><button v-if="chat.isBusy && !modelValue.trim()" type="button" class="st-button sap-stop" @click="chat.stop()"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" /></svg>Stop</button><button v-else type="button" class="st-button sap-send" data-test="studio-agent-send" :disabled="!ready || sending || (!modelValue.trim() && !video.refs.length)" @click="send"><span>Send</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg></button></template>
       </VideoComposerPanel>
     </div>
     <VideoLibrary v-if="video.libraryOpen" />
@@ -64,7 +64,9 @@ function collapse(event) {
   }
 }
 async function send() {
-  if (!props.ready || sending.value || chat.isBusy || (!props.modelValue.trim() && !video.refs.length)) return
+  // While the agent works, typed words still go: the answer to an open question card, else a message the running
+  // agent reads between its steps (the store decides, as on every chat page).
+  if (!props.ready || sending.value || (!props.modelValue.trim() && !video.refs.length)) return
   sending.value = true
   // The page and preset travel as the message's studio_context field (set by the page), never as text; the
   // lower-cost preference is its typed lower_cost field, on every message sent while it is on.

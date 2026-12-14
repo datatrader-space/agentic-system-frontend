@@ -167,3 +167,14 @@ it('announces a streamed answer once, when it is complete, and never re-reads hi
   await flushPromises()
   expect(announce.text()).toBe('Here is your shot list.')
 })
+
+// ADM-1535, live 2026-12-14: with a question card open the turn is busy, and Enter in the box did nothing.
+it('sends typed words while the agent is busy (the answer to an open card), and offers Send instead of Stop for them', async () => {
+  state.chat.isBusy = true; state.chat.stop = vi.fn()
+  state.chat.hitlRequests = [{ request_id:'q1', payload:{ kind:'ask_user' } }]
+  w = mount(StudioAgentPanel, { props:{ modelValue:'Replace the sound completely', label:'Video', ready:true }, global:{stubs} })
+  expect(w.find('.sap-stop').exists()).toBe(false)
+  await w.get('textarea').trigger('keydown', { key:'Enter' }); await flushPromises()
+  expect(state.video.sendAgentMessage).toHaveBeenCalledWith({ prompt:'Replace the sound completely', chat:state.chat })
+  expect(w.emitted('update:modelValue')).toEqual([['']])
+})
