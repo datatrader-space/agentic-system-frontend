@@ -32,9 +32,16 @@ describe('InviteAccept and workspaces', () => {
     const w = await render({ ...PENDING, workspaces: [{ id: 'w1', name: 'Alpha' }, { id: 'w2', name: 'Beta' }], workspace_role: 'viewer' })
     expect(w.get('[data-test="invite-workspaces"]').text()).toContain('Alpha, Beta')
     expect(w.get('[data-test="invite-workspaces"]').text()).toContain('viewer')
-    tenancy.acceptInvite.mockResolvedValue({ data: { organization: { name: 'Acme', role: 'member', workspaces: [{ id: 'w1', name: 'Alpha' }] }, next: '/dashboard' } })
+    tenancy.acceptInvite.mockResolvedValue({ data: { organization: { name: 'Acme', role: 'member', workspaces: [{ id: 'w0', name: 'Default' }, { id: 'w2', name: 'Beta' }] }, next: '/dashboard' } })
     await w.get('.btn-accept').trigger('click'); await flushPromises()
-    expect(assign).toHaveBeenCalledWith('/dashboard')
+    // Into the organization joined: the workspace the invitation chose, not the one the person was in before.
+    expect(assign).toHaveBeenCalledWith('/dashboard?ws=w2')
+  })
+
+  it('says "an admin" and "a member"', async () => {
+    const w = await render({ ...PENDING, role: 'admin', workspaces: [{ id: 'w1', name: 'Alpha' }] })
+    expect(w.text()).toContain('as an')
+    expect(w.get('[data-test="invite-workspaces"]').text()).toMatch(/as a\s+member/)
   })
 
   it('with no workspace, says to ask an owner or admin and stays on the page', async () => {
@@ -48,9 +55,9 @@ describe('InviteAccept and workspaces', () => {
 
   it('an organization admin opens every workspace, so is not told to ask', async () => {
     const w = await render({ ...PENDING, role: 'admin', workspaces: [] })
-    tenancy.acceptInvite.mockResolvedValue({ data: { organization: { name: 'Acme', role: 'admin', workspaces: [] }, next: '/dashboard' } })
+    tenancy.acceptInvite.mockResolvedValue({ data: { organization: { name: 'Acme', role: 'admin', workspaces: [{ id: 'w0', name: 'Default' }] }, next: '/dashboard' } })
     await w.get('.btn-accept').trigger('click'); await flushPromises()
     expect(w.find('[data-test="accepted-no-workspace"]').exists()).toBe(false)
-    expect(assign).toHaveBeenCalledWith('/dashboard')
+    expect(assign).toHaveBeenCalledWith('/dashboard?ws=w0')
   })
 })

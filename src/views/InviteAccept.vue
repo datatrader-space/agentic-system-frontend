@@ -45,11 +45,11 @@
         <h2>You're Invited!</h2>
         <p class="invite-detail">
           <strong>{{ invite.invited_by_username || 'Someone' }}</strong> has invited you to join
-          <strong>{{ invite.organization_name }}</strong> as a
+          <strong>{{ invite.organization_name }}</strong> as {{ article(invite.role) }}
           <span class="role-chip">{{ invite.role }}</span>.
         </p>
         <p v-if="invite.workspaces?.length" class="invite-detail" data-test="invite-workspaces">
-          You also join {{ invite.workspaces.map((w) => w.name).join(', ') }} as a
+          You also join {{ invite.workspaces.map((w) => w.name).join(', ') }} as {{ article(invite.workspace_role || 'member') }}
           <span class="role-chip">{{ invite.workspace_role || 'member' }}</span>.
         </p>
         <p v-if="invite.message" class="invite-message">"{{ invite.message }}"</p>
@@ -107,6 +107,16 @@ import { useRoute } from 'vue-router'
 import tenancyApi from '../services/tenancyApi'
 import { notify } from '@/composables/useNotify'
 import { confirm } from '@/composables/useConfirm'
+import { LINK_WORKSPACE_PARAM } from '@/composables/useWorkspace'
+
+// "an admin", "a member": the article for a role's name.
+const article = (role) => (/^[aeiou]/i.test(role || '') ? 'an' : 'a')
+// `path` (which may carry a query) with `?ws=<id>`: the link that opens it in that workspace.
+function withLinkWorkspace(path, id) {
+  const url = new URL(String(path), 'http://link.invalid')
+  url.searchParams.set(LINK_WORKSPACE_PARAM, String(id))
+  return `${url.pathname}${url.search}${url.hash}`
+}
 
 const route = useRoute()
 const token = computed(() => route.params.token)
@@ -157,9 +167,14 @@ async function loadInvite() {
 async function accept() {
   accepting.value = true
   try {
+    const invited = (invite.value?.workspaces || []).map((w) => String(w.id))
     const r = await tenancyApi.acceptInvite(token.value)
     acceptedOrg.value = r.data.organization
-    acceptedNext.value = r.data.next || '/dashboard'
+    // The person goes on INTO the organization they joined, as Slack and Linear do: the link names the workspace the
+    // invitation chose (else the first they can open), and the app switches to it (the server checks it again).
+    const open = acceptedOrg.value?.workspaces || []
+    const target = open.find((w) => invited.includes(String(w.id))) || open[0]
+    acceptedNext.value = target ? withLinkWorkspace(r.data.next || '/dashboard', target.id) : (r.data.next || '/dashboard')
     invite.value = null // hide the pending card
     // Someone given no workspace stays here to read that they must ask for one (ADM-1550); Continue still goes on.
     const org = acceptedOrg.value || {}
