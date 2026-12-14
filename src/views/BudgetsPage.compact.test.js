@@ -132,4 +132,25 @@ describe('compact budgets', () => {
     expect(monthly.get('[data-label="Status"]').text()).toBe('On track')
     expect(monthly.get('[data-label="Remaining"]').text()).toContain('$90.00')
   })
+
+  // With the server's today figures (ADM-1548) a daily-only budget shows what is left today and its status for today.
+  it('a daily-only budget shows "$X left today" and is judged on today', async () => {
+    const { w, store } = await render(false)
+    store.$patch({ scopes: [
+      { budget_id: OTHER_BUDGET, scope_type: 'workflow', name: 'Automius task lane - daily', monthly_limit_usd: null,
+        daily_limit_usd: 20, spent: 30, remaining: null, percent: null, over_limit: false, tracked: true,
+        spent_today: 17, remaining_today: 3, percent_today: 85, over_daily_limit: false },
+      { budget_id: BUDGET, scope_type: 'org', name: 'Over today', monthly_limit_usd: null,
+        daily_limit_usd: 10, spent: 12, remaining: null, percent: null, over_limit: false, tracked: true,
+        spent_today: 12, remaining_today: -2, percent_today: 120, over_daily_limit: true },
+    ] })
+    await flushPromises()
+    const rows = w.findAll('.budget-table tbody tr')
+    const lane = rows.find((r) => r.text().includes('Automius task lane - daily'))
+    expect(lane.get('[data-label="Remaining"]').text()).toContain('$3.00 left today')
+    expect(lane.get('[data-label="Status"]').text()).toBe('At risk')
+    const over = rows.find((r) => r.text().includes('Over today'))
+    expect(over.get('[data-label="Remaining"]').text()).toContain('$0.00 left today')
+    expect(over.get('[data-label="Status"]').text()).toBe('Over today')
+  })
 })

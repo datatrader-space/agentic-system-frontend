@@ -293,13 +293,17 @@ const SCOPE_ICON = { org: 'lucide:building', workspace: 'lucide:building-2', age
 const SCOPE_TONE = { org: 'violet', workspace: 'violet', agent: 'purple', workflow: 'teal', schedule: 'blue' }
 
 const budgetRows = computed(() => store.scopes.map((s) => {
-  const pct = s.percent
   const untracked = s.tracked === false   // spend can't be attributed for this scope (no usable signal)
-  // Remaining / Usage / percent are the server's MONTHLY figures. A budget with only a daily limit has none of them,
-  // and the summary carries no spend for today, so the row says it is capped daily and shows no guessed number.
+  // Remaining / Usage / percent are the server's MONTHLY figures. A budget with only a daily limit has none of them:
+  // it shows TODAY's figures instead (remaining_today / percent_today, the same sum the daily limit is enforced on,
+  // day in UTC). With no today figures from the server it says it is capped daily and shows no guessed number.
   const dailyOnly = s.monthly_limit_usd == null && s.daily_limit_usd != null
+  const today = dailyOnly && s.remaining_today != null
+  const pct = today ? s.percent_today : s.percent
   const statusTone = untracked ? 'slate' : (pct == null ? (dailyOnly ? 'slate' : 'green') : (pct >= 100 ? 'red' : (pct >= 80 ? 'amber' : 'green')))
-  const status = untracked ? 'Not tracked' : (pct == null ? (dailyOnly ? 'Daily cap' : 'No cap') : (pct >= 100 ? 'Over budget' : (pct >= 80 ? 'At risk' : 'On track')))
+  const status = untracked ? 'Not tracked'
+    : (pct == null ? (dailyOnly ? 'Daily cap' : 'No cap')
+      : (pct >= 100 ? (today ? 'Over today' : 'Over budget') : (pct >= 80 ? 'At risk' : 'On track')))
   const usd = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
   return {
     budget_id: s.budget_id,
@@ -307,7 +311,7 @@ const budgetRows = computed(() => store.scopes.map((s) => {
     name: s.name,
     monthly: usd(s.monthly_limit_usd),
     daily: usd(s.daily_limit_usd),
-    remaining: untracked ? '—' : usd(s.remaining),
+    remaining: untracked ? '—' : (today ? `${usd(Math.max(s.remaining_today, 0))} left today` : usd(s.remaining)),
     percent: untracked || pct == null ? '' : `${pct}%`,
     usage: `${untracked ? 0 : Math.min(pct || 0, 100)}%`,
     status, statusTone,
