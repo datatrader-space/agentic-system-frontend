@@ -261,6 +261,9 @@ export function useWorkflowDoc(graphId, {
     // ADM-1548: concurrency_key ('' = none) and per_key_limit (runs with the same key at once, default 1).
     settings: { process_in_order: false, confidential: false, keep_failed_runs: false, max_concurrent_runs: null, spend_cap_usd: null, concurrency_key: '', per_key_limit: 1 },
     folder: null, labels: [],
+    // ADM-1551: the server's range for the Concurrency limit, `{ default, max }` (an empty limit is the platform
+    // default, a value above max is refused); null until the workflow is loaded.
+    concurrencyLimits: null,
     // The retired steps this draft opened converted (ADM-1413 plan §5.4: [{ id, from }]); empty once it is saved.
     converted: [],
   })
@@ -347,6 +350,7 @@ export function useWorkflowDoc(graphId, {
     meta.settings = next
     if (g && 'folder' in g) meta.folder = g.folder ?? null
     if (g && Array.isArray(g.labels)) meta.labels = g.labels
+    if (g?.concurrency_limits) meta.concurrencyLimits = g.concurrency_limits
   }
 
   async function load() {

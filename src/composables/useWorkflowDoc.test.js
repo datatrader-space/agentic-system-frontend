@@ -191,6 +191,16 @@ describe('useWorkflowDoc', () => {
     expect(viewer.dirty.value).toBe(false)
   })
 
+  // ADM-1551: the server sends the Concurrency limit's range; the Settings panel shows it.
+  it('keeps the server\'s concurrency limit range from the load', async () => {
+    const api = makeApi({ getWorkflowGraphBundle: vi.fn().mockResolvedValue({ data: {
+      graph: { ...structuredClone(GRAPH), concurrency_limits: { default: 5, max: 50 } }, agents: [], all_graphs: [], scripts: [] } }) })
+    const { doc } = setup(api)
+    expect(doc.meta.concurrencyLimits).toBeNull()
+    await doc.load()
+    expect(doc.meta.concurrencyLimits).toEqual({ default: 5, max: 50 })
+  })
+
   it('a failed load says so and does not try other endpoints', async () => {
     const api = makeApi({ getWorkflowGraphBundle: vi.fn().mockRejectedValue(new Error('down')) })
     const { doc } = setup(api)

@@ -5,7 +5,8 @@
     Process in order          one run at a time; the next run waits for the one before it
     Keep data confidential    a run stores no step inputs or outputs, only statuses and errors
     Keep failed runs to retry a failed run is parked as "needs attention" with Retry
-    advanced: Concurrency limit (runs at the same time), Concurrency key and Runs per key (ADM-1548: runs with the same
+    advanced: Concurrency limit (runs at the same time; empty = the platform default, at most the server's max:
+              ADM-1551, `doc.meta.concurrencyLimits`), Concurrency key and Runs per key (ADM-1548: runs with the same
               key wait for each other, e.g. one run per Jira component), and Spend limit (USD per run)
 
   The values are the workflow's own (`process_in_order`, `confidential`, `keep_failed_runs`, `max_concurrent_runs`,
@@ -39,10 +40,10 @@
           <div class="wfs-field">
             <label class="wfs-label" :for="`${uid}-conc`">Concurrency limit</label>
             <NumberField
-              :id="`${uid}-conc`" label="Concurrency limit" :model-value="form.max_concurrent_runs" :min="1" :max="100" integer optional
-              placeholder="No limit" :describedby="`${uid}-conc-help`" @update:model-value="(v) => (form.max_concurrent_runs = v)"
+              :id="`${uid}-conc`" label="Concurrency limit" :model-value="form.max_concurrent_runs" :min="1" :max="limitMax" integer optional
+              :placeholder="defaultText" :describedby="`${uid}-conc-help`" @update:model-value="(v) => (form.max_concurrent_runs = v)"
             />
-            <p :id="`${uid}-conc-help`" class="wfs-help">{{ form.process_in_order ? 'Process in order runs one at a time, whatever this says.' : 'How many runs may go at the same time. Empty: no limit of its own.' }}</p>
+            <p :id="`${uid}-conc-help`" class="wfs-help">{{ concHelp }}</p>
           </div>
           <div class="wfs-field">
             <label class="wfs-label" :for="`${uid}-key`">Concurrency key</label>
@@ -56,7 +57,7 @@
           <div class="wfs-field">
             <label class="wfs-label" :for="`${uid}-perkey`">Runs per key</label>
             <NumberField
-              :id="`${uid}-perkey`" label="Runs per key" :model-value="form.per_key_limit" :min="1" :max="100" integer optional
+              :id="`${uid}-perkey`" label="Runs per key" :model-value="form.per_key_limit" :min="1" :max="limitMax" integer optional
               placeholder="1" :describedby="`${uid}-perkey-help`" @update:model-value="(v) => (form.per_key_limit = v)"
             />
             <p :id="`${uid}-perkey-help`" class="wfs-help">{{ String(form.concurrency_key || '').trim() ? 'How many runs with the same key may go at the same time.' : 'Used when a concurrency key is set.' }}</p>
@@ -127,12 +128,27 @@ const advanced = ref(false)
 const saving = ref(false)
 const form = reactive({})
 const keyChoices = computed(() => ((props.doc.nodes?.value || []).some((n) => n?.type === 'trigger.connector' && n.data?.provider === 'jira') ? [...JIRA_KEYS] : []))
-const saved = (s, k) => s[k] ?? DEFAULTS[k]
+// ADM-1551: the server's range for the Concurrency limit. An empty limit (stored as 0) is the platform default, not
+// "no limit"; the server refuses more than `max`, for runs per key too.
+const limits = computed(() => props.doc.meta?.concurrencyLimits || null)
+const limitMax = computed(() => limits.value?.max ?? null)
+const defaultText = computed(() => (limits.value ? `Platform default (${limits.value.default})` : 'Platform default'))
+const concHelp = computed(() => {
+  if (form.process_in_order) return 'Process in order runs one at a time, whatever this says.'
+  const l = limits.value
+  return l
+    ? `How many runs may go at the same time, up to ${l.max}. Empty: the platform default, ${l.default}.`
+    : 'How many runs may go at the same time. Empty: the platform default.'
+})
+// The concurrency limit's stored 0 is the empty box (the platform default).
+const saved = (s, k) => (k === 'max_concurrent_runs' ? (s[k] || null) : (s[k] ?? DEFAULTS[k]))
 function reset() {
   const s = props.doc.meta.settings || {}
   for (const k of SETTINGS_KEYS) form[k] = saved(s, k)
-  advanced.value = s.max_concurrent_runs != null || s.spend_cap_usd != null || !!String(s.concurrency_key || '').trim()
+  advanced.value = !!s.max_concurrent_runs || s.spend_cap_usd != null || !!String(s.concurrency_key || '').trim()
 }
+// What OK sends for a changed key: an emptied concurrency limit is 0 (the server's "platform default").
+const outgoing = (k) => (k === 'max_concurrent_runs' ? (form[k] ?? 0) : (form[k] ?? null))
 watch(() => props.open, (now) => { if (now) reset() }, { immediate: true })
 
 function close() { emit('update:open', false) }
@@ -141,7 +157,7 @@ async function ok() {
   const s = props.doc.meta.settings || {}
   if (form.per_key_limit == null) form.per_key_limit = DEFAULTS.per_key_limit   // an emptied box is the default, 1
   form.concurrency_key = String(form.concurrency_key ?? '').trim()
-  const changed = Object.fromEntries(SETTINGS_KEYS.filter((k) => (form[k] ?? null) !== (saved(s, k) ?? null)).map((k) => [k, form[k] ?? null]))
+  const changed = Object.fromEntries(SETTINGS_KEYS.filter((k) => (form[k] ?? null) !== (saved(s, k) ?? null)).map((k) => [k, outgoing(k)]))
   if (!Object.keys(changed).length) { close(); return }
   saving.value = true
   try {

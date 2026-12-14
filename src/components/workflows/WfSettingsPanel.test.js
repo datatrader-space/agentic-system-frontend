@@ -101,6 +101,45 @@ describe('WfSettingsPanel', () => {
     expect(doc.updateSettings).toHaveBeenCalledWith({ concurrency_key: '', per_key_limit: 1 })
   })
 
+  // ADM-1551: an empty limit is the platform default (stored as 0), and the server refuses more than its max.
+  it('the concurrency limit shows the platform default and the server\'s max, and refuses more', async () => {
+    const doc = fakeDoc({ max_concurrent_runs: 0 })
+    doc.meta.concurrencyLimits = { default: 5, max: 50 }
+    await mountPanel(doc)
+    expect(q('input[id$="-conc"]')).toBeNull() // a stored 0 is no limit of its own: advanced stays closed
+    q('.wfs-adv-sw input').click()
+    await flushPromises()
+    const conc = q('input[id$="-conc"]')
+    expect(conc.value).toBe('')
+    expect(conc.placeholder).toBe('Platform default (5)')
+    expect(q('[role="dialog"]').textContent).toContain('up to 50. Empty: the platform default, 5.')
+    expect(q('[role="dialog"]').textContent).not.toContain('No limit of its own')
+    conc.value = '51'
+    conc.dispatchEvent(new Event('input'))
+    const perKey = q('input[id$="-perkey"]')
+    perKey.value = '51'
+    perKey.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(qa('[role="alert"]').length).toBe(2)
+    button('OK').click()
+    await flushPromises()
+    expect(doc.updateSettings).not.toHaveBeenCalled() // nothing valid changed: closes without a request
+  })
+
+  it('emptying a set concurrency limit sends 0, the server\'s platform default', async () => {
+    const doc = fakeDoc({ max_concurrent_runs: 3 })
+    doc.meta.concurrencyLimits = { default: 5, max: 50 }
+    await mountPanel(doc)
+    const conc = q('input[id$="-conc"]')
+    expect(conc.value).toBe('3')
+    conc.value = ''
+    conc.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('OK').click()
+    await flushPromises()
+    expect(doc.updateSettings).toHaveBeenCalledWith({ max_concurrent_runs: 0 })
+  })
+
   it('a viewer sees the settings disabled and only Close', async () => {
     await mountPanel(fakeDoc(), { readOnly: true })
     expect(q('fieldset.wfs-set').disabled).toBe(true)
