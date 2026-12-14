@@ -10,7 +10,7 @@
               key wait for each other, e.g. one run per Jira component), and Spend limit (USD per run)
 
   The values are the workflow's own (`process_in_order`, `confidential`, `keep_failed_runs`, `max_concurrent_runs`,
-  `spend_cap_usd`, `concurrency_key` (a {{ }} template, '' = none), `per_key_limit` (>= 1, default 1)). OK sends only the changed ones (PATCH, useWorkflowDoc.updateSettings); Cancel drops them. They are
+  `spend_cap_usd` (0 = no limit, shown empty), `concurrency_key` (a {{ }} template, '' = none), `per_key_limit` (>= 1, default 1)). OK sends only the changed ones (PATCH, useWorkflowDoc.updateSettings); Cancel drops them. They are
   not part of the draft, so they need no Save of the workflow. A viewer or runner sees them, disabled.
 -->
 <template>
@@ -140,15 +140,17 @@ const concHelp = computed(() => {
     ? `How many runs may go at the same time, up to ${l.max}. Empty: the platform default, ${l.default}.`
     : 'How many runs may go at the same time. Empty: the platform default.'
 })
-// The concurrency limit's stored 0 is the empty box (the platform default).
-const saved = (s, k) => (k === 'max_concurrent_runs' ? (s[k] || null) : (s[k] ?? DEFAULTS[k]))
+// Keys whose stored 0 is the empty box: the concurrency limit (0 = the platform default) and the spend limit (0 = no
+// limit; the server sends it as a decimal string, "0.0000", so it is read as a number).
+const ZERO_IS_EMPTY = new Set(['max_concurrent_runs', 'spend_cap_usd'])
+const saved = (s, k) => (ZERO_IS_EMPTY.has(k) ? (Number(s[k]) || null) : (s[k] ?? DEFAULTS[k]))
 function reset() {
   const s = props.doc.meta.settings || {}
   for (const k of SETTINGS_KEYS) form[k] = saved(s, k)
-  advanced.value = !!s.max_concurrent_runs || s.spend_cap_usd != null || !!String(s.concurrency_key || '').trim()
+  advanced.value = !!saved(s, 'max_concurrent_runs') || !!saved(s, 'spend_cap_usd') || !!String(s.concurrency_key || '').trim()
 }
-// What OK sends for a changed key: an emptied concurrency limit is 0 (the server's "platform default").
-const outgoing = (k) => (k === 'max_concurrent_runs' ? (form[k] ?? 0) : (form[k] ?? null))
+// What OK sends for a changed key: an emptied concurrency or spend limit is 0 (the server refuses null for both).
+const outgoing = (k) => (ZERO_IS_EMPTY.has(k) ? (form[k] ?? 0) : (form[k] ?? null))
 watch(() => props.open, (now) => { if (now) reset() }, { immediate: true })
 
 function close() { emit('update:open', false) }

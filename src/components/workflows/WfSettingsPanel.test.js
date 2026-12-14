@@ -140,6 +140,24 @@ describe('WfSettingsPanel', () => {
     expect(doc.updateSettings).toHaveBeenCalledWith({ max_concurrent_runs: 0 })
   })
 
+  it('the server\'s "0.0000" spend limit is no limit: advanced stays closed', async () => {
+    await mountPanel(fakeDoc({ spend_cap_usd: '0.0000' }))
+    expect(q('input[id$="-cap"]')).toBeNull()
+  })
+
+  it('a set spend limit shows as a number; emptying it sends 0, never null', async () => {
+    const doc = fakeDoc({ spend_cap_usd: '2.5000' })
+    await mountPanel(doc)
+    const cap = q('input[id$="-cap"]')
+    expect(Number(cap.value)).toBe(2.5)
+    cap.value = ''
+    cap.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('OK').click()
+    await flushPromises()
+    expect(doc.updateSettings).toHaveBeenCalledWith({ spend_cap_usd: 0 })
+  })
+
   it('a viewer sees the settings disabled and only Close', async () => {
     await mountPanel(fakeDoc(), { readOnly: true })
     expect(q('fieldset.wfs-set').disabled).toBe(true)
