@@ -31,9 +31,11 @@ export const openModelsApi = {
     apiFetch(`${APP}/open-models/?${query({ q: cleanQuery(q), kind, cursor })}`, { timeoutMs: SLOW }),
   list: () => apiFetch(`${APP}/workspace/open-models/`, { timeoutMs: SLOW }),
   // What adding a model costs, as the person pays it: worked out on the server (open_model_charges.py), never here.
-  quote: repo => apiFetch(`${APP}/open-models/quote/?${query({ repo })}`, { timeoutMs: SLOW }),
+  // ``file``: the model file chosen when a sealed repository holds several (the quote's ``choices``; ADM-1566).
+  quote: (repo, file = '') => apiFetch(`${APP}/open-models/quote/?${query({ repo, ...(file ? { file } : {}) })}`, { timeoutMs: SLOW }),
   // ``place``: where the person chose to download it (machines | platform | runpod; open_models.PLACES): never chosen here.
-  add: (repo, place) => apiFetch(`${APP}/workspace/open-models/`, { method: 'POST', body: { repo, place }, timeoutMs: SLOW }),
+  add: (repo, place, file = '') => apiFetch(`${APP}/workspace/open-models/`,
+    { method: 'POST', body: { repo, place, ...(file ? { file } : {}) }, timeoutMs: SLOW }),
   // A full copy of a model kept for the person's own machines, on AADML's platform machine or RunPod, so RunPod can use it.
   copy: (id, place) => apiFetch(`${APP}/workspace/open-models/${enc(id)}/copy/`, { method: 'POST', body: { place }, timeoutMs: SLOW }),
   remove: id => apiFetch(`${APP}/workspace/open-models/${enc(id)}/remove/`, { method: 'POST', body: {}, timeoutMs: SLOW }),

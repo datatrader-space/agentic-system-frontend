@@ -357,7 +357,8 @@ describe('AdminReadyModels', () => {
     await flushPromises()
     expect(api.readyModelSearch).toHaveBeenCalledWith({ q: 'llama', kind: 'all' })
     const found = add.get('[data-test="rm-found"]').text()
-    expect(found).toContain('Non-commercial licence: no model price')
+    expect(found).toContain('Non-commercial licence')
+    expect(found).not.toContain('no model price')        // a licence is information only (ADM-1566)
     expect(found).toContain("Accept its terms on AADML's Hugging Face account first.")
     expect(found).toContain('no server for text-to-image models yet')
     expect(add.get('[data-test="rm-found-use-black-forest-labs/FLUX.1-dev"]').attributes('disabled')).toBeDefined()
@@ -384,15 +385,17 @@ describe('AdminReadyModels', () => {
     expect(api.readyModelCameraAdd.mock.calls[0][0].task).toBe('image-segmentation')
   })
 
-  it('prices a chat model per 1,000 tokens and never prices a non-commercial one', async () => {
-    const chat = qwen({ key: 'qwen3-small', kind: 'chat', price_unit: 'per 1,000 tokens', for_sale: true })
-    const own = qwen({ key: 'research-lm', kind: 'chat', price_unit: 'per 1,000 tokens', for_sale: false })
+  // ADM-1566 (owner, 2026-12-15): a non-commercial model is priced like any other; its licence restricts nothing.
+  it('prices a chat model per 1,000 tokens, a non-commercial one too', async () => {
+    const chat = qwen({ key: 'qwen3-small', kind: 'chat', price_unit: 'per 1,000 tokens' })
+    const own = qwen({ key: 'research-lm', kind: 'chat', price_unit: 'per 1,000 tokens', commercial: false })
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [chat, own], machines: fitted, kinds: allKinds } })
     await render()
     expect((await showModel('qwen3-small')).text()).toContain('Price per 1,000 tokens (USD)')
     const mine = (await showModel('research-lm'))
-    expect(mine.get('[data-test="rm-price"]').attributes('disabled')).toBeDefined()
-    expect(mine.get('[data-test="rm-price-now"]').text()).toContain('never for the model')
+    expect(mine.get('[data-test="rm-price"]').attributes('disabled')).toBeUndefined()
+    expect(mine.text()).toContain('Price per 1,000 tokens (USD)')
+    expect(mine.get('[data-test="rm-price-now"]').text()).not.toContain('never for the model')
   })
 
   it('searches as the admin types, after a short pause, and shows only the newest answer', async () => {
@@ -627,15 +630,56 @@ describe('AdminReadyModels', () => {
     expect(w.get('[data-test="rm-admin-tag"]').text()).toBe('Admin only')
   })
 
-  // Owner, 2026-11-30: a licence limits no one; a non-commercial model has no model price, only its GPU and resources.
-  it('shows a non-commercial model for everyone, with no model price and the Admin only switch free', async () => {
-    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ admin_only: false, for_sale: false })) })
+  // Owner, 2026-11-30 and ADM-1566: a licence limits no one; a non-commercial model is shown and priced like any other.
+  it('shows a non-commercial model for everyone, priced like any other, with the Admin only switch free', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ admin_only: false, commercial: false })) })
     await render()
     const box = w.get('[data-test="rm-admin-only"]')
     expect(box.element.checked).toBe(false)
     expect(box.attributes('disabled')).toBeUndefined()
     expect(w.get('[data-test="rm-admin-only-help"]').text()).toContain('Everyone may try it')
-    expect(w.text()).toContain('AADML charges only for the GPU and resources it uses, never for the model.')
+    expect(w.text()).not.toContain('never for the model')
+    expect(w.get('[data-test="rm-price"]').attributes('disabled')).toBeUndefined()
+  })
+
+  // ADM-1566: a sealed YOLO repository with several weight files: the admin chooses the file, and it is sent.
+  it('offers a sealed YOLO repository, asks which weights file, and sends the file', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam()], machines: fitted, kinds: allKinds } })
+    api.readyModelSearch.mockResolvedValue({ data: { results: [
+      { repo: 'acme/litter-yolo', name: 'litter-yolo', licence_name: 'AGPL 3.0', commercial: true, kind: 'detector',
+        kind_label: 'YOLO detector', addable: true, why_not: '',
+        sealed: { loader: 'ultralytics', file: '', choices: ['yolov8n.pt', 'yolov8s.pt'] } }] } })
+    api.readyModelCameraAdd.mockResolvedValue({ data: qwen({ key: 'litter-yolo', kind: 'detector' }) })
+    await render()
+    const add = w.get('[data-test="rm-add"]')
+    await add.get('[data-test="rm-search-q"]').setValue('litter')
+    await add.get('form.rm-search').trigger('submit')
+    await flushPromises()
+    expect(add.get('[data-test="rm-found-sealed"]').text()).toContain('YOLO detector: runs sealed on your own machine')
+    await add.get('[data-test="rm-found-use-acme/litter-yolo"]').trigger('click')
+    await flushPromises()
+    const file = add.get('[data-test="rm-add-file"]')
+    expect(file.findAll('option').map(o => o.element.value)).toEqual(['', 'yolov8n.pt', 'yolov8s.pt'])
+    await file.setValue('yolov8s.pt')
+    await add.get('form.rm-add-form').trigger('submit')
+    await flushPromises()
+    expect(api.readyModelCameraAdd.mock.calls[0][0].parts).toEqual([{ repo: 'acme/litter-yolo', file: 'yolov8s.pt' }])
+  })
+
+  it('shows the file choices the server answers with when no file was chosen, and clears them for another repository', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam()], machines: fitted, kinds: allKinds } })
+    api.readyModelCameraAdd.mockRejectedValueOnce({ response: { status: 400, data: {
+      error: 'This repository holds several .pt files: choose one.', field: 'file', choices: ['a.pt', 'b.pt'] } } })
+    await render()
+    const form = w.get('[data-test="rm-add"]')
+    await form.get('[data-test="rm-add-repo"]').setValue('acme/two-yolos')
+    await form.get('[data-test="rm-add-key"]').setValue('two-yolos')
+    await form.get('form.rm-add-form').trigger('submit')
+    await flushPromises()
+    expect(form.get('[data-test="rm-add-file"]').findAll('option').map(o => o.element.value)).toEqual(['', 'a.pt', 'b.pt'])
+    await form.get('[data-test="rm-add-repo"]').setValue('acme/other')
+    await flushPromises()
+    expect(form.find('[data-test="rm-add-file"]').exists()).toBe(false)
   })
 
   // ADM-1365 phase 2c: image and video generation models are added from the same form.
@@ -688,8 +732,8 @@ describe('AdminReadyModels', () => {
   })
 
   it('prices a generation model as the backend says: an image, or a second of video', async () => {
-    const image = qwen({ key: 'sdxl-turbo', kind: 'image_gen', kind_label: 'Image generation', price_unit: 'an image', for_sale: true })
-    const video = qwen({ key: 'wan-t2v', kind: 'video_gen', kind_label: 'Video generation', price_unit: 'a second of video', for_sale: true })
+    const image = qwen({ key: 'sdxl-turbo', kind: 'image_gen', kind_label: 'Image generation', price_unit: 'an image' })
+    const video = qwen({ key: 'wan-t2v', kind: 'video_gen', kind_label: 'Video generation', price_unit: 'a second of video' })
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [image, video], machines: fitted, kinds: allKinds } })
     await render()
     expect((await showModel('sdxl-turbo')).text()).toContain('Price an image (USD)')

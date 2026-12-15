@@ -86,7 +86,7 @@
                     <span v-else-if="fileState(row) === 'failed'" class="rm-row-note is-bad"><TriangleAlert :size="12" aria-hidden="true" />Its files could not be fetched</span>
                   </span>
                   <span class="rm-row-side">
-                    <span class="rm-row-price">{{ row.for_sale === false ? 'Not for sale' : row.price_text || 'No price yet' }}</span>
+                    <span class="rm-row-price">{{ row.price_text || 'No price yet' }}</span>
                     <span v-if="row.admin_only" class="rm-tag is-warn" data-test="rm-admin-tag">Admin only</span>
                   </span>
                   <ChevronRight :size="16" class="rm-row-go" aria-hidden="true" />
@@ -213,7 +213,7 @@
                   <div class="rm-money">
                     <span aria-hidden="true">$</span>
                     <input :id="`rm-price-${m.key}`" v-model.trim="pricePick[m.key]" inputmode="decimal" autocomplete="off"
-                           placeholder="Not for sale" :disabled="isBusy(m.key) || m.for_sale === false"
+                           placeholder="Not for sale" :disabled="isBusy(m.key)"
                            :aria-invalid="priceErrors[m.key] ? 'true' : 'false'"
                            :aria-describedby="`rm-price-help-${m.key}`" data-test="rm-price" />
                   </div>
@@ -223,8 +223,7 @@
                 </button>
               </form>
               <small :id="`rm-price-help-${m.key}`" class="rm-help" data-test="rm-price-now">
-                <template v-if="m.for_sale === false">Its licence does not allow commercial use: everyone may use it, and AADML charges only for the GPU and resources it uses, never for the model.</template>
-                <template v-else-if="m.usd_per_image == null">Not for sale. Every paid call is refused until a price is set.</template>
+                <template v-if="m.usd_per_image == null">Not for sale. Every paid call is refused until a price is set.</template>
                 <template v-else>Now {{ m.price_text || `$${m.usd_per_image} an image` }}. Empty it to stop selling.</template>
               </small>
               <em v-if="priceErrors[m.key]" class="rm-error" role="alert" data-test="rm-price-error">{{ priceErrors[m.key] }}</em>
@@ -273,7 +272,7 @@
         </div>
         <!-- The licence rules, said once. -->
         <ul class="rm-rules" aria-label="Licence rules">
-          <li><ShieldCheck :size="15" aria-hidden="true" /><span><strong>Licence that does not allow commercial use:</strong> everyone may use, train and release it. AADML never charges for the model, only for the GPU and resources it uses.</span></li>
+          <li><ShieldCheck :size="15" aria-hidden="true" /><span><strong>Licences are information:</strong> each model shows its licence and whether it allows commercial use. Every model can be added, priced, used and trained, whatever its licence.</span></li>
           <li><Lock :size="15" aria-hidden="true" /><span><strong>Gated model:</strong> accept its terms on AADML's Hugging Face account first; AADML fetches it with its own token.</span></li>
         </ul>
 
@@ -315,7 +314,8 @@
                   <span v-if="r.downloads">{{ r.downloads.toLocaleString() }} downloads</span>
                 </span>
                 <span class="rm-found-tags">
-                  <span v-if="r.commercial === false" class="rm-tag is-warn">Non-commercial licence: no model price</span>
+                  <span v-if="r.commercial === false" class="rm-tag is-warn">Non-commercial licence</span>
+                  <span v-if="r.sealed" class="rm-tag" data-test="rm-found-sealed">{{ r.kind_label }}: runs sealed on your own machine</span>
                   <span v-if="r.gated" class="rm-tag">Gated</span>
                   <span v-if="r.task" class="rm-tag is-plain">{{ r.task }}</span>
                 </span>
@@ -363,6 +363,12 @@
           <div class="rm-field"><label for="rm-add-revision">Commit (optional)</label>
             <input id="rm-add-revision" v-model.trim="addForm.revision" placeholder="The newest" autocomplete="off" spellcheck="false"
                    data-test="rm-add-revision" /></div>
+          <div v-if="fileChoices.length" class="rm-field"><label for="rm-add-file">Weights file</label>
+            <select id="rm-add-file" v-model="addForm.file" aria-describedby="rm-add-file-help" data-test="rm-add-file">
+              <option value="" disabled>Choose the file to run</option>
+              <option v-for="f in fileChoices" :key="f" :value="f">{{ f }}</option>
+            </select>
+            <small id="rm-add-file-help">The repository holds several weight files: choose the one to add.</small></div>
           <div v-if="TUNING[addForm.kind]" class="rm-field"><label for="rm-add-tuning">{{ TUNING[addForm.kind].label }}</label>
             <input id="rm-add-tuning" v-model.trim="addForm.tuning" inputmode="decimal"
                    :placeholder="TUNING[addForm.kind].hint" data-test="rm-add-tuning" />
@@ -474,8 +480,13 @@ const keepEl = ref(null)
 const panelEl = ref(null)
 const adding = ref(false)
 const addError = ref('')
-const addForm = reactive({ kind: 'detector', repo: '', key: '', name: '', gpu_gb: '', revision: '', tuning: '', task: '' })
+const addForm = reactive({ kind: 'detector', repo: '', key: '', name: '', gpu_gb: '', revision: '', tuning: '', task: '', file: '' })
 const touched = reactive({ repo: false })
+// A sealed repository holding several weight files: the files the admin chooses from (ADM-1566), from the search
+// card or from the server's answer when none was chosen.
+const fileChoices = ref([])
+let choicesFor = ''                     // the repository the choices are of: typing another one clears them
+watch(() => addForm.repo, (repo) => { if (repo !== choicesFor) { fileChoices.value = []; addForm.file = '' } })
 // The tasks each kind is served for are the SERVER's (camera_models.kinds: ``tasks``), never a list of this page's own
 // (owner, 2026-12-03: this page listed 4 photo tasks of 28 and no virtual try-on, so FASHN VTON could not be added).
 // These are only the words a task is shown with; a task the server adds later shows its own name.
@@ -574,7 +585,10 @@ function useFound(r) {
   const kind = TASK_KINDS[r.task] || r.kind || 'chat'
   const gpu = Number.isInteger(r.need_gb_run) && r.need_gb_run > 0 ? r.need_gb_run : null
   filledGpu.value = gpu
+  fileChoices.value = (r.sealed && r.sealed.choices) || []
+  choicesFor = r.repo
   Object.assign(addForm, { repo: r.repo, kind, name: r.name || name, gpu_gb: gpu == null ? '' : String(gpu),
+    file: (r.sealed && r.sealed.file) || '',
     key: name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40),
     task: tasksOf(kind).some(t => t.value === r.task) ? r.task : '' })
   listOpen.value = false
@@ -870,7 +884,8 @@ async function addCamera() {
   const mediaTasks = MEDIA_KINDS.includes(addForm.kind) ? tasksOf(addForm.kind) : null
   if (mediaTasks && !mediaTasks.some(t => t.value === addForm.task)) { addError.value = 'Choose what the model makes its result from.'; return }
   const body = { key: addForm.key, name: addForm.name || addForm.key, kind: addForm.kind, gpu_gb: gpu,
-    parts: [{ repo: addForm.repo, ...(addForm.revision ? { revision: addForm.revision } : {}) }],
+    parts: [{ repo: addForm.repo, ...(addForm.revision ? { revision: addForm.revision } : {}),
+      ...(addForm.file ? { file: addForm.file } : {}) }],
     ...(addForm.kind === 'photo' || mediaTasks || (addForm.kind === 'chat' && addForm.task) ? { task: addForm.task } : {}) }
   const tune = TUNING[addForm.kind]
   if (tune && addForm.tuning !== '') {
@@ -883,11 +898,14 @@ async function addCamera() {
     const { data } = await api.readyModelCameraAdd(body)
     if (disposed) return
     if (data && data.key) { takeModel(data); selectedKey.value = data.key }
-    Object.assign(addForm, { repo: '', key: '', name: '', gpu_gb: '', revision: '', tuning: '', task: '' })
-    touched.repo = false; filledGpu.value = null
+    Object.assign(addForm, { repo: '', key: '', name: '', gpu_gb: '', revision: '', tuning: '', task: '', file: '' })
+    touched.repo = false; filledGpu.value = null; fileChoices.value = []
     notify.success(`${data?.name || body.name} is added; AADML fetches its files now.`)
   } catch (e) {
-    if (!disposed) addError.value = words(e, 'The model could not be added.')
+    if (disposed) return
+    const choices = e?.response?.data?.choices
+    if (Array.isArray(choices) && choices.length) { fileChoices.value = choices; choicesFor = addForm.repo; focusField('rm-add-file') }
+    addError.value = words(e, 'The model could not be added.')
   } finally {
     adding.value = false
   }

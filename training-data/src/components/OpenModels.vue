@@ -93,23 +93,36 @@ onUnmounted(() => { alive = false; clearTimeout(timer); clearTimeout(pause); });
 const adding = ref(''); const cardError = ref({});
 const confirming = ref(null); const quote = ref(null); const quoting = ref(false); const quoteError = ref(''); const addError = ref('');
 const place = ref('');
+// A sealed repository holding several model files: the person chooses one, and the quote is read again for it (ADM-1566).
+const file = ref(''); const files = ref([]);
 const choices = computed(() => placeChoices(quote.value));
 const shownQuote = computed(() => quoteFor(quote.value, place.value));
 let quoted = 0;
 async function askAdd(row) {
-  confirming.value = row; quote.value = null; quoteError.value = ''; addError.value = ''; quoting.value = true; place.value = '';
+  confirming.value = row; file.value = ''; files.value = []; place.value = '';
+  await readQuote(row);
+}
+async function readQuote(row) {
+  quote.value = null; quoteError.value = ''; addError.value = ''; quoting.value = true;
   const mine = ++quoted;
-  try { const body = await openModelsApi.quote(row.repo); if (mine === quoted) quote.value = body; }
+  try {
+    const body = await openModelsApi.quote(row.repo, file.value);
+    if (mine !== quoted) return;
+    quote.value = body;
+    if (body?.choices?.length) files.value = body.choices;
+  }
   catch (e) { if (mine === quoted) quoteError.value = e.message; }
   finally { if (mine === quoted) quoting.value = false; }
 }
+function chooseFile() { if (confirming.value && file.value) readQuote(confirming.value); }
+const mustChoose = computed(() => !!quote.value?.choices?.length && !file.value);
 function cancelAdd() { if (adding.value) return; quoted++; confirming.value = null; quote.value = null; quoting.value = false; }
 async function add() {
   const row = confirming.value;
-  if (!row || !quote.value || !place.value) return;
+  if (!row || !quote.value || !place.value || mustChoose.value) return;
   adding.value = row.repo; addError.value = ''; cardError.value = { ...cardError.value, [row.repo]: '' };
   try {
-    const body = await openModelsApi.add(row.repo, place.value);
+    const body = await openModelsApi.add(row.repo, place.value, file.value);
     row.added = { id: body.model.id, state: body.model.state, state_label: body.model.state_label };
     said.value = `${row.name} was added. ${body.model.state === 'fetching' ? 'Its files are being fetched.' : stateBadge(body.model.state)[1]}.`;
     confirming.value = null; quote.value = null;
@@ -274,6 +287,14 @@ function searchNow() { clearTimeout(pause); search(); }
     <UiDialog :open="!!confirming" :title="confirming ? `Add ${confirming.name}?` : ''" @close="cancelAdd">
       <template v-if="confirming">
         <p class="dialog-description">Choose where it is downloaded. It is charged to your balance.</p>
+        <div v-if="files.length" class="field om-file">
+          <label for="om-file">Model file</label>
+          <select id="om-file" v-model="file" :disabled="quoting || !!adding" aria-describedby="om-file-help" data-test="om-file" @change="chooseFile">
+            <option value="" disabled>Choose the file to add</option>
+            <option v-for="f in files" :key="f" :value="f">{{ f }}</option>
+          </select>
+          <small id="om-file-help" class="muted">This model holds several files: choose the one to add.</small>
+        </div>
         <p v-if="quoting" class="muted" role="status"><span class="om-spinner" aria-hidden="true"></span> Reading what it costs…</p>
         <p v-else-if="quoteError" class="field-error" role="alert">{{ quoteError }}</p>
         <template v-else-if="quote">
@@ -294,7 +315,7 @@ function searchNow() { clearTimeout(pause); search(); }
         <p v-if="addError" class="field-error" role="alert">{{ addError }}</p>
         <div class="om-dialog-actions">
           <UiButton :disabled="!!adding" @click="cancelAdd">Cancel</UiButton>
-          <UiButton variant="primary" :disabled="!quote || quoting || !!adding || !place" :title="!place ? 'Choose where it is downloaded first.' : ''" @click="add"><span v-if="adding" class="om-spinner on-primary" aria-hidden="true"></span>{{ adding ? 'Adding…' : 'Add' }}</UiButton>
+          <UiButton variant="primary" :disabled="!quote || quoting || !!adding || !place || mustChoose" :title="mustChoose ? 'Choose the model file first.' : !place ? 'Choose where it is downloaded first.' : ''" @click="add"><span v-if="adding" class="om-spinner on-primary" aria-hidden="true"></span>{{ adding ? 'Adding…' : 'Add' }}</UiButton>
         </div>
       </template>
     </UiDialog>
@@ -391,6 +412,9 @@ function searchNow() { clearTimeout(pause); search(); }
 .om-empty p{margin:0;font-size:13px}
 .om-more{display:flex;justify-content:center;margin-top:20px}
 .om-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
+.om-file{display:grid;gap:4px;margin:12px 0 0}
+.om-file select{min-height:40px;padding:8px 10px;border:1px solid #d5dbe5;border-radius:9px;background:#fff;font-size:13px}
+.om-file select:focus-visible{outline:2px solid var(--aadml-primary);outline-offset:2px}
 .om-places{display:grid;gap:8px;margin:14px 0 0;padding:0;border:0;min-width:0}
 .om-places legend{font-size:13px;font-weight:600;color:#1d2a42;margin-bottom:6px;padding:0}
 .om-place{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border:1px solid #d5dbe5;border-radius:10px;background:#fff;cursor:pointer;min-height:44px}

@@ -29,6 +29,9 @@ test('the API helpers call the backend paths, with the query and the body the ba
     await openModelsApi.add('Qwen/Qwen2.5-0.5B-Instruct', 'machines');
     await openModelsApi.remove(U(12));
     await openModelsApi.copy(U(12), 'platform');
+    await openModelsApi.quote('acme/yolo');
+    await openModelsApi.quote('acme/yolo', 'weights/best.pt');
+    await openModelsApi.add('acme/yolo', 'machines', 'weights/best.pt');
   });
   assert.equal(seen[0].url, '/api/training-data/app/open-models/?q=small+qwen&kind=chat&cursor=abc%3D');
   assert.equal(seen[1].url, '/api/training-data/app/open-models/?kind=all');
@@ -40,6 +43,10 @@ test('the API helpers call the backend paths, with the query and the body the ba
   assert.deepEqual(JSON.parse(seen[5].init.body), { place: 'platform' });
   assert.equal(seen[4].url, `/api/training-data/app/workspace/open-models/${U(12)}/remove/`);
   assert.equal(seen[4].init.method, 'POST');
+  // ADM-1566: a sealed repository with several model files: the chosen file goes with the quote and the add.
+  assert.equal(seen[6].url, '/api/training-data/app/open-models/quote/?repo=acme%2Fyolo');
+  assert.equal(seen[7].url, '/api/training-data/app/open-models/quote/?repo=acme%2Fyolo&file=weights%2Fbest.pt');
+  assert.deepEqual(JSON.parse(seen[8].init.body), { repo: 'acme/yolo', place: 'machines', file: 'weights/best.pt' });
   for (const call of seen) {
     assert.equal(call.init.credentials, 'same-origin');
     assert.equal(call.init.redirect, 'error');
@@ -109,6 +116,14 @@ test('the next page adds to the shown results, each model once, and nothing is c
   assert.equal(resultsSaid(0, false), 'No model matches. Try other words, or switch between Photo and Chat.');
   assert.equal(resultsSaid(1, false), '1 model shown.');
   assert.equal(resultsSaid(100, true), '100 models shown; more can be loaded.');
+});
+
+test('the Add dialog asks which model file when a sealed repository holds several, and Add waits for it (ADM-1566)', () => {
+  const component = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
+  assert.match(component, /data-test="om-file"/);
+  assert.match(component, /openModelsApi\.quote\(row\.repo, file\.value\)/);
+  assert.match(component, /openModelsApi\.add\(row\.repo, place\.value, file\.value\)/);
+  assert.match(component, /:disabled="!quote \|\| quoting \|\| !!adding \|\| !place \|\| mustChoose"/);
 });
 
 test('the page shows the Hub\'s words as text only and is mounted on the Models page', () => {
@@ -212,7 +227,7 @@ test('an added model says its storage a day and whether it is paid', () => {
 test('Add opens the app\'s own dialog with the backend\'s numbers, and the workspace list shows the storage', () => {
   const component = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
   assert.match(component, /@click="askAdd\(row\)"/, 'Add on a card opens the dialog, it does not add');
-  assert.match(component, /openModelsApi\.quote\(row\.repo\)/);
+  assert.match(component, /openModelsApi\.quote\(row\.repo, file\.value\)/);
   assert.match(component, /<UiDialog :open="!!confirming"/);
   assert.match(component, /v-for="line in quoteLines\(shownQuote\)"/);        // the chosen place's price (phase 2b)
   assert.match(component, />Cancel</);
@@ -253,8 +268,8 @@ test("the places are the backend's, each with its price or why not, and the chos
 
 test('the Add dialog waits for a place and sends it; Make a copy offers the two full-copy places', () => {
   const vue = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
-  assert.match(vue, /openModelsApi\.add\(row\.repo, place\.value\)/);
-  assert.match(vue, /:disabled="!quote \|\| quoting \|\| !!adding \|\| !place"/);
+  assert.match(vue, /openModelsApi\.add\(row\.repo, place\.value, file\.value\)/);
+  assert.match(vue, /:disabled="!quote \|\| quoting \|\| !!adding \|\| !place/);
   assert.match(vue, /place\.value = '';/);                         // nothing picked when the dialog opens
   assert.match(vue, /placeChoices\(copyQuote\.value, \{ only: \['platform', 'runpod'\] \}\)/);
 });
