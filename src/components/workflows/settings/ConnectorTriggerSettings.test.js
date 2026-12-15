@@ -15,6 +15,10 @@ const APPS = [
   ] },
   { key: 'connector.highlevel', events: [{ event_type: 'ContactCreate', label: 'Contact created', description: '', provider: 'highlevel' }] },
   { key: 'builtin.web', events: [] },
+  { key: 'remote.lin', events: [
+    { event_type: 'Issue', label: 'Issues', provider: 'linear', actions: ['create', 'update', 'remove'] },
+    { event_type: 'Comment', label: 'Comments', provider: 'linear', actions: ['create', 'update', 'remove'] },
+  ] },
   { key: 'connector.jira', events: [
     { event_type: 'jira:issue_created', label: 'Issue created', provider: 'jira' },
     { event_type: 'comment_created', label: 'Comment created', provider: 'jira' },
@@ -24,8 +28,8 @@ const APPS = [
 let wrapper
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = '' })
 
-function mountTrigger(data, { triggers = [{ node_id: 'gh', kind: 'connector', connector_path: '/api/workflow-graph-hooks/connector/abc/' }], apps = APPS } = {}) {
-  const ctx = editorHarness({ nodeId: 'gh', nodes: [{ id: 'gh', type: 'trigger.connector', data }], triggers, render: () => h(ConnectorTriggerSettings) })
+function mountTrigger(data, { triggers = [{ node_id: 'gh', kind: 'connector', connector_path: '/api/workflow-graph-hooks/connector/abc/' }], apps = APPS, vars = {} } = {}) {
+  const ctx = editorHarness({ nodeId: 'gh', nodes: [{ id: 'gh', type: 'trigger.connector', data }], triggers, vars, render: () => h(ConnectorTriggerSettings) })
   ctx.catalog.apps = shallowRef(apps)
   wrapper = mount(ctx.Host, { attachTo: document.body })
   return ctx
@@ -83,5 +87,23 @@ describe('ConnectorTriggerSettings', () => {
     expect(wrapper.findAll('.jt-sum').map((s) => s.text())).toEqual(['Issues1', 'Comments1'])
     expect(wrapper.text()).toContain('Inbound address')
     expect(wrapper.find('.gt-steps').exists()).toBe(false)
+  })
+
+  // ADM-1553: Linear signs with ITS secret, kept as a secret variable: the picker of secret variables and the steps to
+  // add the webhook in Linear, never AADML's reveal/rotate secret field; the filters are the registry's fields.
+  it('for Linear, the secret is a secret variable picked here, and the Linear steps show the address', async () => {
+    const ctx = mountTrigger({ provider: 'linear', event_types: ['Issue'] }, { vars: { linear_secret: { secret: true }, plain: {} } })
+    expect(wrapper.find('select[id$="-event_type"]').exists()).toBe(false)
+    expect(wrapper.find('input[id$="-secret_var"]').exists()).toBe(false)
+    expect(wrapper.find('input[id$="-teams"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Webhook in Linear')
+    expect(wrapper.text()).toContain('Issue')
+    expect(wrapper.text()).not.toContain('Inbound address')
+    expect(wrapper.text()).not.toContain('Register this address with the provider')
+    const secret = wrapper.get('.csf select')
+    expect(secret.findAll('option').map((o) => o.text())).toEqual(['No secret chosen', 'linear_secret'])
+    await secret.setValue('linear_secret')
+    ctx.save()
+    expect(ctx.doc.nodes.value[0].data.secret_var).toBe('linear_secret')
   })
 })

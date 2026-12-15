@@ -9,13 +9,16 @@
   - For GitHub (ADM-1548), GithubTriggerSettings draws the GitHub keys (the events, grouped with a search, the actions,
     the repository and the webhook on GitHub: AADML adds it, or the person does with the numbered steps) in place of
     the registry's fields for them; the inbound address and the signing secret stay shown.
+  - For Linear (ADM-1553), the schema form draws the Linear filters (types, actions, teams, labels, states, the comment
+    command, one run per issue) and LinearTriggerSettings the signing secret (Linear's own, kept as a secret variable:
+    there is no AADML secret to reveal) and the steps to add the webhook in Linear with this trigger's address.
   - For Jira (ADM-1520), JiraTriggerSettings draws the Jira keys (the events, grouped and ticked, the filters, the
     comment command, the Needs Info resume and the webhook at Jira) in place of the registry's fields for them; the
     inbound address and the signing secret stay shown for an admin webhook.
 -->
 <template>
   <div class="ct">
-    <SchemaForm :fields="fields" :exclude="isJiraProvider ? JIRA_KEYS : (isGithub ? GITHUB_KEYS : [])">
+    <SchemaForm :fields="fields" :exclude="isJiraProvider ? JIRA_KEYS : (isGithub ? GITHUB_KEYS : (isLinear ? LINEAR_KEYS : []))">
       <template #field-event_type="{ id }">
         <template v-if="events.length">
           <select
@@ -46,10 +49,13 @@
       v-else-if="isGithub" :events="events" :catalog-loading="!!editor.catalog?.loading?.value" :path="path"
       :address-note="addressNote"
     />
-    <InboundUrl :path="path" label="Inbound address" method="POST" v-bind="addressNote" />
-    <TriggerSecretField :path="path" />
+    <LinearTriggerSettings v-else-if="isLinear" :path="path" :address-note="addressNote" />
+    <template v-if="!isLinear">
+      <InboundUrl :path="path" label="Inbound address" method="POST" v-bind="addressNote" />
+      <TriggerSecretField :path="path" />
+    </template>
 
-    <p v-if="!isJiraProvider && !isGithub" class="ct-help">
+    <p v-if="!isJiraProvider && !isGithub && !isLinear" class="ct-help">
       Register this address with the provider and give it the signing secret. The event type is read from
       <code translate="no">X-GitHub-Event</code> or <code translate="no">X-Event-Type</code>.
     </p>
@@ -63,6 +69,7 @@ import InboundUrl from './InboundUrl.vue'
 import TriggerSecretField from './TriggerSecretField.vue'
 import JiraTriggerSettings from './JiraTriggerSettings.vue'
 import GithubTriggerSettings from './GithubTriggerSettings.vue'
+import LinearTriggerSettings from './LinearTriggerSettings.vue'
 import { isJira } from '../automius'
 import { GITHUB_KEYS, isGithub as isGithubProvider } from '../githubTrigger'
 import { useNodeEditor } from './nodeEditor'
@@ -77,6 +84,9 @@ const provider = computed(() => String(data.value.provider || '').trim().toLower
 const eventType = computed(() => data.value.event_type || '')
 const isGithub = computed(() => isGithubProvider(provider.value))
 const isJiraProvider = computed(() => isJira(provider.value))
+// ADM-1553: Linear signs with its own secret, kept as a secret variable; the schema form draws its filters.
+const isLinear = computed(() => provider.value === 'linear')
+const LINEAR_KEYS = ['event_type', 'secret_var']
 
 
 // Every event of this provider in the apps catalog, once per event type, in the catalog's order.

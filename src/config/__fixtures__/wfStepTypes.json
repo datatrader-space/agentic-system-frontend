@@ -570,7 +570,7 @@
      "key": "provider",
      "type": "string",
      "title": "Provider",
-     "placeholder": "github / highlevel"
+     "placeholder": "github / jira / linear"
     },
     {
      "key": "connection",
@@ -764,10 +764,104 @@
      "showIf": {
       "provider": "jira"
      },
-     "help": "On: an event for a Jira task that already has an unfinished run of this workflow starts nothing (the trigger history says which run). Events made by this workflow's own Jira connection never start a run."
+     "help": "On: an event for a Jira task that already has an unfinished run of this workflow starts nothing (the trigger history says which run). An event caused by this workflow's own Jira change (its comment, transition or edit) never starts a run; your own changes in Jira do, even with the same Jira account."
+    },
+    {
+     "key": "event_types",
+     "type": "string",
+     "list": true,
+     "optionsKey": "connectorEvents",
+     "allowNew": false,
+     "title": "Linear types",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "The data types the Linear webhook sends (Issue, Comment ...). Tick the same ones in Linear. Empty: every type it sends."
+    },
+    {
+     "key": "actions",
+     "type": "string",
+     "list": true,
+     "title": "Actions (optional)",
+     "placeholder": "create, update",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "create, update or remove. Empty: every action."
+    },
+    {
+     "key": "teams",
+     "type": "string",
+     "list": true,
+     "title": "Teams",
+     "placeholder": "ENG",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "Team keys, ids or names. Empty: every team."
+    },
+    {
+     "key": "labels",
+     "type": "string",
+     "list": true,
+     "title": "Labels (any of)",
+     "placeholder": "automius",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "Issue events only (a comment delivery does not carry them)."
+    },
+    {
+     "key": "states",
+     "type": "string",
+     "list": true,
+     "title": "States",
+     "placeholder": "Todo",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "Issue events only."
+    },
+    {
+     "key": "command_prefix",
+     "type": "string",
+     "title": "Comment command",
+     "placeholder": "@automius",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "A comment starting with it gives {{trigger.command}} (the next word) and {{trigger.command_text}} (the rest)."
+    },
+    {
+     "key": "commands_only",
+     "type": "boolean",
+     "title": "Only comments with the command",
+     "showIf": {
+      "provider": "linear"
+     }
+    },
+    {
+     "key": "one_run_per_issue",
+     "type": "boolean",
+     "title": "One run per issue at a time",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "On: an event for an issue that already has an unfinished run of this workflow starts nothing."
+    },
+    {
+     "key": "secret_var",
+     "type": "string",
+     "mono": true,
+     "title": "Linear signing secret (secret variable)",
+     "placeholder": "linear_signing_secret",
+     "showIf": {
+      "provider": "linear"
+     },
+     "help": "Linear shows a signing secret for each webhook. Save it as a secret variable of this workflow and name it here. Without it every delivery is refused."
     }
    ],
-   "hint": "GitHub: choose the events and the repository, and save: AADML adds the webhook to the repository with your GitHub sign-in (or choose I add it myself: the repository's Settings, Webhooks, Add webhook; Payload URL = the address; Content type = application/json; Secret = the signing secret; the same events). Other providers (HighLevel, for example): save the workflow to get this trigger's address and signing secret, then add a webhook in the provider's own settings. The step starts only on its own events.",
+   "hint": "Linear: save the workflow to get this trigger's address; in Linear open Settings, API, Webhooks, New webhook, paste the address, tick the same data types, save, and keep Linear's signing secret as a secret variable chosen here. GitHub: choose the events and the repository, and save: AADML adds the webhook to the repository with your GitHub sign-in (or choose I add it myself: the repository's Settings, Webhooks, Add webhook; Payload URL = the address; Content type = application/json; Secret = the signing secret; the same events). Other providers (HighLevel, for example): save the workflow to get this trigger's address and signing secret, then add a webhook in the provider's own settings. The step starts only on its own events.",
    "output_sample": null,
    "outputs": {
     "text": {
@@ -776,7 +870,7 @@
     },
     "trigger": {
      "kind": "object",
-     "description": "the connector's event. GitHub: GitHub's own payload as sent, e.g. action, repository, sender, pull_request {number, merged, head, base, ...}, issue, comment, ref, commits, workflow_run. Jira: event, issue {key, id, summary, status, project, issue_type, labels, fields}, comment {id, body, author}, changelog [{field, from, to}], user, sprint, version, project, worklog, attachment, issue_link, command, command_text, resumed, timestamp, raw"
+     "description": "the connector's event. GitHub: GitHub's own payload as sent, e.g. action, repository, sender, pull_request {number, merged, head, base, ...}, issue, comment, ref, commits, workflow_run. Jira: event, issue {key, id, summary, status, project, issue_type, labels, fields}, comment {id, body, author}, changelog [{field, from, to}], user, sprint, version, project, worklog, attachment, issue_link, command, command_text, resumed, timestamp, raw. Linear: type, action, actor, issue {key, id, number, title, description, status, team, labels, priority, assignee, url}, comment {id, body, author, url}, updated_from, data, command, command_text, ticket {source, key, title, description, labels, status, url, author, project, comment, command}, raw"
     }
    },
    "inputs": {},
