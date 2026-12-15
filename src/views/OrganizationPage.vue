@@ -25,12 +25,11 @@
       <div v-else-if="loading && !loaded" class="state-banner">Loading organization…</div>
 
       <section v-if="!compact || compactTab === 'overview'" class="metric-grid">
-        <article v-for="metric in (compact ? metrics.filter(m => !m.placeholder) : metrics)" :key="metric.label" class="metric-card" :class="{ placeholder: metric.placeholder }">
+        <article v-for="metric in metrics" :key="metric.label" class="metric-card">
           <span :class="['metric-icon', metric.tone]"><Icon :icon="metric.icon" /></span>
           <div>
             <p>{{ metric.label }}</p>
             <strong>{{ metric.value }}</strong>
-            <small v-if="metric.placeholder" class="muted">Coming soon</small>
           </div>
         </article>
       </section>
@@ -107,35 +106,6 @@
               <tr v-if="!members.length"><td colspan="3" class="empty-cell">No members yet.</td></tr>
             </tbody>
           </table>
-        </article>
-      </section>
-
-      <section v-if="!compact || compactTab === 'more'" class="card-grid">
-        <article class="panel coming-soon">
-          <header class="panel-head"><h2>Approval Queue</h2></header>
-          <div class="placeholder-body">
-            <Icon icon="lucide:clock-3" />
-            <p>Approval workflows are coming soon.</p>
-            <small>Sensitive-action requests will appear here for review.</small>
-          </div>
-        </article>
-
-        <article class="panel coming-soon">
-          <header class="panel-head"><h2>Credentials Vault (Org Level)</h2></header>
-          <div class="placeholder-body">
-            <Icon icon="lucide:key-round" />
-            <p>Org-level credential management is coming soon.</p>
-            <small>Shared credentials and rotation status will live here.</small>
-          </div>
-        </article>
-
-        <article class="panel coming-soon">
-          <header class="panel-head"><h2>Tools &amp; Capabilities Policy</h2></header>
-          <div class="placeholder-body">
-            <Icon icon="lucide:shield-check" />
-            <p>Org-wide tool policies are coming soon.</p>
-            <small>Per-agent permissions are configured in the agent editor today.</small>
-          </div>
         </article>
       </section>
 
@@ -617,10 +587,8 @@ onMounted(() => { if (!props.compact) loadGuardrails() })
 
 const organizationModules = [
   { label: 'Workspaces', to: '/dashboard/organization/workspaces', icon: 'lucide:building-2' },
-  { label: 'Cloud Resources', to: '/dashboard/organization/cloud-resources', icon: 'lucide:cloud' },
   { label: 'Sandboxes', to: '/dashboard/organization/sandboxes', icon: 'lucide:box' },
   { label: 'Budgets & Finance', to: '/dashboard/organization/budgets-finance', icon: 'lucide:wallet' },
-  { label: 'Procurement', to: '/dashboard/organization/procurement', icon: 'lucide:shopping-cart' },
   { label: 'Usage & Insights', to: '/dashboard/organization/usage-insights', icon: 'lucide:chart-line' },
   { label: 'Guardrails', to: '/dashboard/organization/guardrails', icon: 'lucide:shield-check' },
   { label: 'Activity', to: '/dashboard/organization/activity', icon: 'lucide:activity' },
@@ -681,7 +649,6 @@ button, select { font: inherit; }
 .metric-icon.violet { background: var(--vm-surface-soft); }
 .metric-icon.money { background: var(--vm-amber-soft); color: var(--vm-link); }
 .top-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; margin-bottom: 12px; }
-.card-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .bottom-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
 .panel { padding: 16px; overflow: hidden; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -771,7 +738,7 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
 }
 @media (max-width: 1100px) {
   .metric-grid { grid-template-columns: repeat(3, 1fr); }
-  .top-grid, .card-grid, .bottom-grid { grid-template-columns: 1fr; }
+  .top-grid, .bottom-grid { grid-template-columns: 1fr; }
   .billing-layout { grid-template-columns: 1fr; }
   .budget-summary, .mini-spend-list, .billing-cycle { border-right: 0; padding-right: 0; }
   .org-rail { grid-template-columns: 1fr; }
@@ -886,13 +853,11 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
 }
 
 .organization-page .top-grid,
-.organization-page .card-grid,
 .organization-page .bottom-grid {
   gap: 12px;
 }
 
-.organization-page .top-grid,
-.organization-page .card-grid {
+.organization-page .top-grid {
   margin-bottom: 12px;
 }
 
@@ -1120,9 +1085,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
 }
 
-.organization-page .card-grid {
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr) minmax(0, .92fr);
-}
 
 .organization-page .bottom-grid {
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -1133,9 +1095,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   min-height: 220px;
 }
 
-.organization-page .card-grid .panel {
-  min-height: 190px;
-}
 
 .organization-page .billing-panel,
 .organization-page .guardrail-panel {
@@ -1254,7 +1213,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   }
 
   .organization-page .top-grid,
-  .organization-page .card-grid,
   .organization-page .bottom-grid,
   .organization-page .billing-layout {
     grid-template-columns: 1fr;
@@ -1272,9 +1230,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   grid-template-columns: minmax(530px, 1.05fr) minmax(500px, 1fr);
 }
 
-.organization-page .card-grid {
-  grid-template-columns: minmax(390px, 1.08fr) minmax(330px, .92fr) minmax(330px, .92fr);
-}
 
 .organization-page .panel {
   overflow: hidden;
@@ -1409,13 +1364,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   margin-right: 6px;
 }
 
-.organization-page .card-grid .panel:not(.approval-panel) td:first-child {
-  white-space: normal;
-}
-
-.organization-page .card-grid .panel:not(.approval-panel) td {
-  white-space: nowrap;
-}
 
 .organization-page .billing-layout {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.15fr) minmax(120px, .7fr);
@@ -1434,9 +1382,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
     grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
   }
 
-  .organization-page .card-grid {
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr) minmax(0, .92fr);
-  }
 }
 
 @media (max-width: 1320px) {
@@ -1444,8 +1389,7 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
     grid-template-columns: 1fr;
   }
 
-  .organization-page .top-grid,
-  .organization-page .card-grid {
+  .organization-page .top-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1489,37 +1433,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   color: var(--vm-ink-faint);
   font-weight: 550;
   padding: 18px 0 !important;
-}
-.organization-page .metric-card.placeholder {
-  opacity: 0.72;
-}
-.organization-page .metric-card.placeholder strong {
-  color: var(--vm-ink-faint);
-}
-.organization-page .coming-soon .placeholder-body {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 4px;
-  padding: 24px 12px;
-  color: var(--vm-ink-faint);
-}
-.organization-page .coming-soon .placeholder-body svg {
-  width: 24px;
-  height: 24px;
-  color: var(--vm-ink-faint);
-  margin-bottom: 4px;
-}
-.organization-page .coming-soon .placeholder-body p {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--vm-ink-soft);
-}
-.organization-page .coming-soon .placeholder-body small {
-  font-size: 10.5px;
-  color: var(--vm-ink-faint);
-  font-weight: 500;
-  max-width: 220px;
 }
 .organization-page .billing-cycle p.muted {
   margin-bottom: 10px;
@@ -1660,11 +1573,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
 .organization-page .head-actions { flex-wrap: wrap; justify-content: flex-end; }
 .organization-page .metric-grid { grid-template-columns: repeat(6, minmax(126px, 1fr)); }
 .organization-page .metric-card { min-height: 82px; }
-.organization-page .metric-card.placeholder { opacity: 1; }
-.organization-page .metric-card.placeholder .metric-icon { opacity: .82; }
-.organization-page .metric-card.placeholder p,
-.organization-page .metric-card.placeholder strong,
-.organization-page .metric-card.placeholder small { color: var(--vm-ink-faint) !important; }
 .organization-page .top-grid { grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); }
 .organization-page .workspace-panel,
 .organization-page .members-panel { min-height: 194px; }
@@ -1696,9 +1604,6 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
 .organization-page .members-panel td:nth-child(2) { min-width: 92px; }
 .organization-page .members-panel th:nth-child(3),
 .organization-page .members-panel td:nth-child(3) { min-width: 74px; }
-.organization-page .card-grid .panel { min-height: 134px; }
-.organization-page .coming-soon .placeholder-body { min-height: 76px; padding: 16px 12px 12px; }
-.organization-page .coming-soon .placeholder-body svg { width: 20px; height: 20px; }
 .organization-page .bottom-grid { grid-template-columns: minmax(0, 1.45fr) minmax(340px, .95fr); }
 .organization-page .billing-panel,
 .organization-page .guardrail-panel { min-height: 144px; }
@@ -1902,13 +1807,7 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   min-width: 0 !important;
 }
 
-.organization-page .card-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-}
 
-.organization-page .card-grid .panel {
-  min-height: 126px !important;
-}
 
 .organization-page .bottom-grid {
   grid-template-columns: minmax(0, 1.43fr) minmax(0, .96fr) !important;
@@ -1928,15 +1827,14 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   }
 
   .organization-page .top-grid,
-  .organization-page .bottom-grid,
-  .organization-page .card-grid {
+  .organization-page .bottom-grid {
     grid-template-columns: 1fr !important;
   }
 }
 
 .organization-page.organization-compact{display:block;min-height:0;padding:14px 0 0;background:transparent}.organization-compact .org-main{max-width:none}.organization-compact .page-head{display:block;margin-bottom:14px}.organization-compact .page-head h1{font-size:14px;line-height:1.5}.organization-compact .page-head p{font-size:11px;margin-top:4px;line-height:1.5}.organization-compact .head-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.organization-compact .head-actions button,.organization-compact .head-actions a{min-height:30px;height:auto;font-size:11px;padding:7px 10px}.organization-compact .status-pill{display:none}.organization-compact .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;margin:16px 0}.organization-compact .metric-card{padding:12px;min-height:0;border-radius:8px;box-shadow:none}.organization-compact .metric-card strong{font-size:21px}.organization-compact .metric-icon{width:30px;height:30px}
 .compact-org-tabs{display:flex;gap:16px;overflow:auto;border-bottom:1px solid var(--vm-line-2);margin-bottom:16px}.compact-org-tabs button{flex-shrink:0;border:0;border-bottom:2px solid transparent;padding:9px 0;background:none;color:var(--vm-ink-faint);font-size:12px;cursor:pointer}.compact-org-tabs button.active{color:var(--vm-ink);border-bottom-color:#2563eb}.compact-org-manage{font-size:12px;margin:0 0 14px;color:var(--vm-link)}.compact-org-manage a{display:inline-flex;align-items:center;gap:5px}.compact-org-manage svg{width:13px;height:13px}
-.organization-compact .top-grid,.organization-compact .bottom-grid,.organization-compact .card-grid{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:12px;margin:0}.organization-compact .panel,.organization-compact .rail-card{padding:14px;border-radius:9px;box-shadow:none;min-width:0}.organization-compact h2{font-size:13px}.organization-compact .panel-head{gap:10px;flex-wrap:wrap}.organization-compact .panel-head a{font-size:11px}.organization-compact .billing-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:16px}.organization-compact .budget-summary strong{font-size:23px}.organization-compact .billing-cycle{padding:12px 0;border:0}.organization-compact .org-rail{display:grid;grid-template-columns:1fr;position:static;gap:12px;margin-top:12px;width:auto}.organization-compact table,.organization-compact tbody{display:block!important;width:100%!important;min-width:0!important}.organization-compact thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.organization-compact tbody{display:grid!important;gap:10px}.organization-compact tbody tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--vm-line-2);border-radius:8px;padding:12px}.organization-compact table td{display:flex!important;flex-direction:column;align-items:flex-start!important;min-width:0!important;width:auto!important;padding:0!important;border:0!important;white-space:normal!important;font-size:12px!important;gap:4px;overflow-wrap:anywhere}.organization-compact td[data-label]::before{content:attr(data-label);font-size:10px;color:var(--vm-ink-faint)}.organization-compact td[colspan]{grid-column:1/-1}.organization-compact .table-cell-inline{max-width:100%;gap:7px}.organization-compact .table-cell-inline>span:last-child{min-width:0;overflow-wrap:anywhere}.organization-compact .members-panel td:first-child{grid-column:1/-1}.organization-compact .members-panel td:first-child>span{margin:0}.organization-compact .activity-list li{display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;font-size:12px}.organization-compact .activity-list li em{grid-column:2;font-size:10px}.organization-compact .placeholder-body{padding:16px 0;min-height:0}.organization-compact .placeholder-body p{font-size:12px}
+.organization-compact .top-grid,.organization-compact .bottom-grid{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:12px;margin:0}.organization-compact .panel,.organization-compact .rail-card{padding:14px;border-radius:9px;box-shadow:none;min-width:0}.organization-compact h2{font-size:13px}.organization-compact .panel-head{gap:10px;flex-wrap:wrap}.organization-compact .panel-head a{font-size:11px}.organization-compact .billing-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:16px}.organization-compact .budget-summary strong{font-size:23px}.organization-compact .billing-cycle{padding:12px 0;border:0}.organization-compact .org-rail{display:grid;grid-template-columns:1fr;position:static;gap:12px;margin-top:12px;width:auto}.organization-compact table,.organization-compact tbody{display:block!important;width:100%!important;min-width:0!important}.organization-compact thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.organization-compact tbody{display:grid!important;gap:10px}.organization-compact tbody tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--vm-line-2);border-radius:8px;padding:12px}.organization-compact table td{display:flex!important;flex-direction:column;align-items:flex-start!important;min-width:0!important;width:auto!important;padding:0!important;border:0!important;white-space:normal!important;font-size:12px!important;gap:4px;overflow-wrap:anywhere}.organization-compact td[data-label]::before{content:attr(data-label);font-size:10px;color:var(--vm-ink-faint)}.organization-compact td[colspan]{grid-column:1/-1}.organization-compact .table-cell-inline{max-width:100%;gap:7px}.organization-compact .table-cell-inline>span:last-child{min-width:0;overflow-wrap:anywhere}.organization-compact .members-panel td:first-child{grid-column:1/-1}.organization-compact .members-panel td:first-child>span{margin:0}.organization-compact .activity-list li{display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;font-size:12px}.organization-compact .activity-list li em{grid-column:2;font-size:10px}
 
 /* ADM-1534: a workspace's name opens its detail on the organization page. */
 .ws-name-link { color: inherit; text-decoration: none; }

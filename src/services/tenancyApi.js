@@ -39,6 +39,10 @@ export default {
     // ── Org Dashboard aggregates ───────────────────────────────────────────────
     getOrgOverview: (orgSlug) => tenancyApi.get(`/orgs/${orgSlug}/overview/`),
     getOrgActivity: (orgSlug, params = {}) => tenancyApi.get(`/orgs/${orgSlug}/activity/`, { params }),
+    // ADM-1560: the organization's sandboxes, for its owners and admins.
+    getOrgSandboxes: (orgSlug, params = {}) => tenancyApi.get(`/orgs/${orgSlug}/sandboxes/`, { params }),
+    stopOrgSandbox: (orgSlug, leaseId) =>
+        tenancyApi.post(`/orgs/${orgSlug}/sandboxes/${encodeURIComponent(leaseId)}/terminate/`),
 
     // ── Org Members ────────────────────────────────────────────────────────────
     getOrgMembers: (orgSlug) => tenancyApi.get(`/orgs/${orgSlug}/members/`),

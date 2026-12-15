@@ -279,6 +279,8 @@ const router = createRouter({
         { path: 'organization', name: 'dashboard-organization', component: OrganizationPage },
         // ADM-1557: the empty Policies & Controls tab became Guardrails.
         { path: 'organization/policies-controls', redirect: '/dashboard/organization/guardrails' },
+        // ADM-1560: Cloud Resources and Procurement were placeholders with no feature behind them.
+        { path: 'organization/:gone(cloud-resources|procurement)', redirect: '/dashboard/organization' },
         { path: 'organization/:module', name: 'dashboard-organization-module', component: OrganizationModulePage },
         // ADM-1534: one workspace of the active organization, inside the organization page (tabs in :wsTab).
         { path: 'organization/:module(workspaces)/:wsId/:wsTab?', name: 'dashboard-organization-workspace', component: OrganizationModulePage },

@@ -32,17 +32,16 @@ async function render(module) {
 }
 afterEach(() => { wrapper?.unmount(); vi.clearAllMocks() })
 
-describe('organization modules with no backend yet', () => {
-  it.each(['cloud-resources', 'sandboxes', 'procurement'])('%s shows an honest empty state, no invented rows', async (module) => {
-    const w = await render(module)
-    expect(w.get('.placeholder-card h2').text()).toBe('No data yet')
-    expect(w.get('.placeholder-card p').text().length).toBeGreaterThan(20)
-    expect(w.findAll('.metric-card')).toHaveLength(0)
-    expect(w.findAll('table')).toHaveLength(0)
-    expect(w.text()).not.toMatch(/\$\d|\b20\d\d\b|Ali Tahir|Rida Khan|1-8 of 32/)
-    expect(tenancy.getOrgOverview).not.toHaveBeenCalled()
-    expect(api.getBudgetsSummary).not.toHaveBeenCalled()
-    expect(w.find('.module-actions button.primary').exists()).toBe(false)   // no button that does nothing
+describe('organization modules', () => {
+  // ADM-1560: Cloud Resources and Procurement had no feature behind them and are gone; Sandboxes is live.
+  it('offers no tab without a feature behind it', async () => {
+    tenancy.getOrgOverview.mockResolvedValue({ data: { workspaces: [], metrics: {} } })
+    const w = await render('workspaces')
+    const tabs = w.findAll('.module-tabs a').map((a) => a.text())
+    expect(tabs).not.toContain('Cloud Resources')
+    expect(tabs).not.toContain('Procurement')
+    expect(tabs).toContain('Sandboxes')
+    expect(w.find('.placeholder-card').exists()).toBe(false)
   })
 
   it('the header action shows only where it leads somewhere (Budgets)', async () => {

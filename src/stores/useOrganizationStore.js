@@ -1,8 +1,7 @@
 // Pinia store — Organization dashboard (/dashboard/organization + sub-modules).
 // Resolves the current org, then loads the aggregate overview bundle from
-// /api/v2/orgs/<slug>/overview/. All numbers are REAL (server-aggregated) — the
-// modules with no backend (cloud/sandboxes/procurement) render placeholders, and
-// the overview cards with no source yet are flagged `placeholder: true`.
+// /api/v2/orgs/<slug>/overview/. All numbers are REAL (server-aggregated); a card or tab with no
+// backend is not shown (ADM-1560 removed the last placeholders).
 import { defineStore } from 'pinia'
 import tenancyApi from '../services/tenancyApi'
 import api from '../services/api'
@@ -31,7 +30,7 @@ export const useOrganizationStore = defineStore('organization', {
     // The organization's spend and budgets: its owners, admins and billing role only (ADM-1418, Billing's
     // can_read_org; the server sends a member no org spend and refuses the budget APIs with 403).
     canSeeSpend: (s) => SPEND_ROLES.includes(s.org?.role),
-    // Headline metric cards. Cards with no backend yet are flagged placeholder.
+    // Headline metric cards, all from the overview.
     metricCards: (s) => {
       const m = s.metrics || {}
       const spend = m.monthly_spend_usd
@@ -39,8 +38,6 @@ export const useOrganizationStore = defineStore('organization', {
         { label: 'Workspaces', value: String(m.workspaces ?? 0), tone: 'blue', icon: 'lucide:layout-grid' },
         { label: 'Members', value: String(m.members ?? 0), tone: 'violet', icon: 'lucide:users' },
         { label: 'Agents', value: String(m.agents ?? 0), tone: 'indigo', icon: 'lucide:network' },
-        { label: 'Organization Credentials', value: '—', tone: 'blue', icon: 'lucide:key-round', placeholder: true },
-        { label: 'Pending Approvals', value: '—', tone: 'indigo', icon: 'lucide:clock-3', placeholder: true },
         ...(SPEND_ROLES.includes(s.org?.role) ? [{
           label: 'Monthly Spend',
           value: spend == null ? '$0.00' : `$${Number(spend).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,

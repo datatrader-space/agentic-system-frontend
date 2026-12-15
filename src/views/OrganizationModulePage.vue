@@ -14,7 +14,7 @@
           <Icon icon="lucide:arrow-left" />
           Overview
         </RouterLink>
-        <button v-if="!wsDetailId" class="ghost" @click="exportActivity"><Icon icon="lucide:download" /> Export</button>
+        <button v-if="active.key === 'activity'" class="ghost" data-test="activity-export" @click="exportActivity"><Icon icon="lucide:download" /> Export</button>
         <button v-if="actionRoute" class="primary" @click="onAction"><Icon :icon="active.actionIcon" /> {{ active.action }}</button>
       </div>
     </header>
@@ -80,9 +80,6 @@
       <article class="panel">
         <div class="table-tools">
           <div class="search"><Icon icon="lucide:search" /><input v-model="wsSearch" placeholder="Search workspaces..." /></div>
-          <select><option>All Status</option></select>
-          <select><option>All Owners</option></select>
-          <button class="icon-btn"><Icon icon="lucide:layout-grid" /></button>
         </div>
         <div class="data-table">
           <table>
@@ -112,48 +109,64 @@
       </article>
     </section>
 
-    <section v-else-if="active.empty" class="placeholder-wrap">
-      <article class="placeholder-card">
-        <Icon :icon="active.icon" />
-        <h2>No data yet</h2>
-        <p>{{ active.empty }}</p>
+    <!-- ADM-1560: the organization's sandboxes, for its owners and admins (the server refuses everyone else). -->
+    <section v-else-if="active.key === 'sandboxes'" class="content-grid single" data-test="org-sandboxes">
+      <p v-if="sbRefused" class="module-notice" role="status" data-test="sandboxes-refused">
+        The organization's sandboxes are for its owners and admins. Your own sandboxes are on
+        <RouterLink to="/dashboard/billing">Billing</RouterLink>.
+      </p>
+      <article v-else class="panel">
+        <div class="table-tools">
+          <div class="search"><Icon icon="lucide:search" /><input v-model="sbSearch" placeholder="Search sandboxes..." data-test="sandboxes-search" /></div>
+        </div>
+        <p v-if="sbError" class="muted-note" role="status">{{ sbError }}</p>
+        <div class="data-table sandboxes-table">
+          <table>
+            <thead>
+              <tr><th>Owner</th><th>Workspace</th><th>Purpose</th><th>Status</th><th>Uptime</th><th>Cost (est.)</th><th>Started</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="sb in filteredSandboxes" :key="sb.lease_id" data-test="sandbox-row">
+                <td>{{ sb.owner || '—' }}</td>
+                <td>{{ sb.workspace ? sb.workspace.name : '—' }}</td>
+                <td>{{ sb.purpose }}</td>
+                <td><span class="status" :class="sb.live ? 'running' : 'stopped'">{{ titleCase(sb.state_label || '') }}</span></td>
+                <td>{{ uptime(sb.seconds_consumed) }}</td>
+                <td>{{ sb.cost == null ? '—' : usd(sb.cost) }}</td>
+                <td>{{ fmtTime(sb.created_at) }}</td>
+                <td>
+                  <button v-if="sb.live" class="ghost small" :disabled="sbStopping === sb.lease_id" data-test="sandbox-stop" @click="stopSandbox(sb)">
+                    {{ sbStopping === sb.lease_id ? 'Stopping…' : 'Stop' }}
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="!filteredSandboxes.length">
+                <td colspan="8" class="empty-row">{{ loading ? 'Loading…' : (sbSearch ? 'No sandbox matches.' : 'No sandboxes in the last 30 days.') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </article>
     </section>
 
     <section v-else-if="active.key === 'budgets-finance'" class="content-grid finance">
-      <nav class="sub-tabs finance-tabs" aria-label="Budget finance views">
-        <button class="active">Overview</button>
-        <button>Budgets</button>
-        <button>Transactions</button>
-        <button>Invoices</button>
-        <button>Cost Reports</button>
-      </nav>
       <article class="panel wide trend-panel">
-        <header class="panel-head"><h2>Spend Trend</h2><span class="muted-note">Last 30 days</span></header>
-        <div v-if="trend" class="finance-trend-body">
+        <header class="panel-head"><h2>Spend Trend</h2><span class="muted-note">This month, per day</span></header>
+        <div v-if="trend" class="finance-trend-body" data-test="finance-trend">
           <svg viewBox="0 0 620 230" aria-hidden="true">
             <path class="gridline" d="M58 36H560M58 76H560M58 116H560M58 156H560M58 196H560" />
             <path class="axis-line" d="M58 28V196H560" />
-            <text x="5" y="40">$40K</text>
-            <text x="5" y="80">$30K</text>
-            <text x="5" y="120">$20K</text>
-            <text x="5" y="160">$10K</text>
-            <text x="10" y="200">$0K</text>
-            <text x="58" y="222">Apr 21</text>
-            <text x="154" y="222">Apr 26</text>
-            <text x="250" y="222">May 1</text>
-            <text x="346" y="222">May 6</text>
-            <text x="442" y="222">May 11</text>
-            <text x="524" y="222">May 16</text>
+            <text v-for="t in trend.yTicks" :key="'y' + t.y" x="5" :y="t.y + 4">{{ t.label }}</text>
+            <text v-for="t in trend.xTicks" :key="'x' + t.x" :x="t.x" y="222">{{ t.label }}</text>
             <path class="trend-area" :d="trend.financeArea" />
             <path class="trend-line finance-actual" :d="trend.financeLine" />
-            <path class="trend-line finance-forecast" :d="trend.financeForecast" />
-            <path class="trend-line finance-budget" d="M58 36H560" />
           </svg>
           <ul class="finance-trend-legend">
-            <li><i class="actual" />Actual <b>{{ trend.actualLabel }}</b></li>
-            <li><i class="forecast" />Forecast <b>{{ trend.forecastLabel }}</b></li>
-            <li><i class="budget" />Budget <b>{{ trend.budgetLabel }}</b></li>
+            <li data-test="finance-spent"><i class="actual" />Spent this month <b>{{ trend.actualLabel }}</b></li>
+            <li data-test="finance-projected" title="Spent so far divided by the days gone, times the days in the month">
+              <i class="none" />Projected month end <b>{{ trend.forecastLabel }}</b>
+            </li>
+            <li data-test="finance-budget"><i class="none" />Monthly budget <b>{{ trend.budgetLabel }}</b></li>
           </ul>
         </div>
         <p v-else class="muted-note">No spend recorded this month.</p>
@@ -195,7 +208,7 @@
         </div>
       </article>
       <article class="panel">
-        <h2>Cost Optimization Opportunities</h2>
+        <h2>Top agents by cost (this month)</h2>
         <ul class="opportunity-list">
           <li v-for="item in opportunities" :key="item.name"><Icon icon="lucide:circle-dollar-sign" />{{ item.name }} <b>{{ item.value }}</b></li>
         </ul>
@@ -205,10 +218,7 @@
     <section v-else class="content-grid single">
       <article class="panel">
         <div class="table-tools">
-          <div class="search"><Icon icon="lucide:search" /><input :placeholder="`Search ${active.short.toLowerCase()}...`" /></div>
-          <select><option>All Types</option></select>
-          <select><option>All Workspaces</option></select>
-          <select><option>All Users</option></select>
+          <div class="search"><Icon icon="lucide:search" /><input v-model="tableSearch" :placeholder="`Search ${active.short.toLowerCase()}...`" data-test="table-search" @keyup.enter="searchActivity" /></div>
         </div>
         <DataTable :columns="active.columns" :rows="active.rows" />
         <div v-if="active.key === 'activity' && activityTotal > 0" class="pager">
@@ -320,7 +330,7 @@
 
 <script setup>
 import { watchOwnRouteParam } from '@/composables/useOwnRouteParam'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { lazyComponent } from '../utils/lazyComponent'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
@@ -342,8 +352,7 @@ const route = useRoute()
 const router = useRouter()
 const orgStore = useOrganizationStore()
 
-// Modules connected to a backend fill their metrics and tables from it (loadModule).
-// The others have no backend yet: they show `empty`, never made-up numbers.
+// Every module is connected to a backend and fills its metrics and tables from it (loadModule).
 const modules = [
   {
     key: 'workspaces',
@@ -355,24 +364,11 @@ const modules = [
     actionIcon: 'lucide:plus',
   },
   {
-    key: 'cloud-resources',
-    short: 'Cloud Resources',
-    title: 'Cloud Resources',
-    copy: 'All cloud resources provisioned across the organization.',
-    icon: 'lucide:cloud',
-    action: 'Request Resources',
-    actionIcon: 'lucide:plus',
-    empty: 'Cloud resources your workspaces provision will be listed here, with their type, region and monthly cost.',
-  },
-  {
     key: 'sandboxes',
     short: 'Sandboxes',
-    title: 'Sandboxes (Daytona)',
-    copy: 'Manage Daytona sandboxes across the organization.',
+    title: 'Sandboxes',
+    copy: "Every sandbox started in your organization's workspaces: who started it, what it is for, and what it costs.",
     icon: 'lucide:box',
-    action: 'New Sandbox',
-    actionIcon: 'lucide:plus',
-    empty: 'Sandboxes started in your organization will be listed here, with their owner, status, uptime and cost.',
   },
   {
     key: 'budgets-finance',
@@ -382,16 +378,6 @@ const modules = [
     icon: 'lucide:wallet',
     action: 'Manage Budgets',
     actionIcon: 'lucide:settings',
-  },
-  {
-    key: 'procurement',
-    short: 'Procurement',
-    title: 'Procurement',
-    copy: 'Manage cloud procurement requests and approvals.',
-    icon: 'lucide:shopping-cart',
-    action: 'New Request',
-    actionIcon: 'lucide:plus',
-    empty: 'Requests for cloud resources will be listed here, with who asked, the estimated cost and whether they were approved.',
   },
   {
     key: 'usage-insights',
@@ -633,51 +619,108 @@ async function removeWsMember(m) {
   }
 }
 
-// Build an SVG line + area path (viewBox 0..760 x 0..220) from the live by_day series.
+// The organization's monthly limit (null = no cap), from the budgets summary.
+const monthlyLimit = ref(null)
+const usdShort = (v) => (v >= 1000 ? '$' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'K' : '$' + (v < 10 ? v.toFixed(2) : Math.round(v)))
+const dayLabel = (iso) => {
+  const d = new Date(iso + 'T00:00:00')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+// The spend charts, drawn from the live by_day series only: their axes, totals and projection are the data's.
 const trend = computed(() => {
   const pts = byDay.value
   if (!pts.length) return null
   const costs = pts.map((p) => Number(p.cost || 0))
-  const max = Math.max(1, ...costs)
+  const max = Math.max(...costs, 0) || 1
+  // Usage & Insights (viewBox 0..760 x 0..220).
   const stepX = pts.length > 1 ? 760 / (pts.length - 1) : 760
-  const coords = costs.map((c, i) => {
-    const x = Math.round(i * stepX)
-    const y = Math.round(210 - (c / max) * 190)
-    return [x, y]
-  })
-  const line = coords.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')
-  const area = `${line} L760 220 L0 220Z`
-  const financeMax = Math.max(40000, max * 1.2)
-  const financeStepX = pts.length > 1 ? 462 / (pts.length - 1) : 462
-  const financeCoords = costs.map((c, i) => {
-    const x = Math.round(58 + i * financeStepX)
-    const y = Math.round(196 - (c / financeMax) * 160)
-    return [x, y]
-  })
-  const financeLine = financeCoords.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')
+  const coords = costs.map((c, i) => [Math.round(i * stepX), Math.round(210 - (c / max) * 190)])
+  const line = coords.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ')
+  const area = line + ' L760 220 L0 220Z'
+  // Budgets & Finance (plot 58..560 x 36..196).
+  const financeStepX = pts.length > 1 ? 502 / (pts.length - 1) : 502
+  const financeCoords = costs.map((c, i) => [Math.round(58 + i * financeStepX), Math.round(196 - (c / max) * 160)])
+  const financeLine = financeCoords.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ')
   const last = financeCoords[financeCoords.length - 1]
-  const prev = financeCoords[Math.max(0, financeCoords.length - 2)]
-  const slope = last && prev ? last[1] - prev[1] : 0
-  const forecastY = Math.max(36, Math.min(196, Math.round((last?.[1] || 116) + slope * .55)))
-  const financeForecast = last ? `M${last[0]} ${last[1]} L560 ${forecastY}` : ''
-  const financeArea = `${financeLine} L${last?.[0] || 520} 196 L58 196Z`
-  const actual = costs[costs.length - 1] || 0
-  const forecast = Math.max(actual, actual * 1.58)
-  const budget = Math.max(120000, forecast)
+  const financeArea = financeLine + ' L' + last[0] + ' 196 L58 196Z'
+  const yTicks = [1, 0.75, 0.5, 0.25, 0].map((f) => ({ y: Math.round(196 - f * 160), label: usdShort(max * f) }))
+  const every = Math.max(1, Math.ceil(pts.length / 6))
+  const xTicks = pts.map((p, i) => ({ i, p })).filter(({ i }) => i % every === 0)
+    .map(({ i, p }) => ({ x: financeCoords[i][0], label: dayLabel(p.date) }))
+  // Spent so far this month, and where the current daily rate takes it by the month's end.
+  const spent = costs.reduce((t, c) => t + c, 0)
+  const now = new Date()
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const projected = (spent / Math.max(1, now.getDate())) * daysInMonth
   return {
     line,
     area,
     financeLine,
     financeArea,
-    financeForecast,
-    actualLabel: usd(actual),
-    forecastLabel: usd(forecast),
-    budgetLabel: usd(budget),
+    yTicks,
+    xTicks,
+    actualLabel: usd(spent),
+    forecastLabel: usd(projected),
+    budgetLabel: monthlyLimit.value == null ? 'No cap' : usd(monthlyLimit.value),
   }
 })
 
+// ADM-1560: the Activity table's search, done by the server over every page (the feed is paged there).
+const tableSearch = ref('')
+let tableSearchTimer = null
+function searchActivity() {
+  clearTimeout(tableSearchTimer)
+  activityPage.value = 1
+  loadModule()
+}
+watch(tableSearch, () => {
+  if (activeStatic.value.key !== 'activity') return
+  clearTimeout(tableSearchTimer)
+  tableSearchTimer = setTimeout(searchActivity, 350)
+})
+
+// ADM-1560: the organization's sandboxes.
+const sandboxes = ref([])
+const sbSearch = ref('')
+const sbRefused = ref(false)
+const sbError = ref('')
+const sbStopping = ref('')
+const filteredSandboxes = computed(() => {
+  const q = sbSearch.value.trim().toLowerCase()
+  if (!q) return sandboxes.value
+  return sandboxes.value.filter((sb) => [sb.owner, sb.workspace?.name, sb.purpose, sb.state_label]
+    .some((v) => String(v || '').toLowerCase().includes(q)))
+})
+function uptime(seconds) {
+  const s = Number(seconds || 0)
+  if (s < 60) return `${Math.round(s)}s`
+  if (s < 3600) return `${Math.round(s / 60)} min`
+  const h = Math.floor(s / 3600)
+  return h < 48 ? `${h} h ${Math.round((s % 3600) / 60)} min` : `${Math.floor(h / 24)} d ${h % 24} h`
+}
+async function stopSandbox(sb) {
+  const ok = await confirm({
+    title: 'Stop sandbox?',
+    message: `Stop the sandbox ${sb.owner ? `${sb.owner} started` : 'started'} for "${sb.purpose}"? Work in it that was not saved is lost.`,
+    confirmText: 'Stop',
+    danger: true,
+  })
+  if (!ok) return
+  sbStopping.value = sb.lease_id
+  try {
+    await tenancyApi.stopOrgSandbox(panelSlug.value, sb.lease_id)
+    notify.success('Sandbox stopped')
+    await loadModule()
+  } catch (e) {
+    notify.error(e?.response?.data?.detail || "The sandbox couldn't be stopped.")
+  } finally {
+    sbStopping.value = ''
+  }
+}
+
 // Modules connected to a backend.
-const LIVE_KEYS = ['workspaces', 'activity', 'budgets-finance', 'usage-insights']
+const LIVE_KEYS = ['workspaces', 'sandboxes', 'activity', 'budgets-finance', 'usage-insights']
 
 // The view the template renders: what the backend returned, empty until it has.
 const active = computed(() => ({
@@ -692,6 +735,8 @@ setBreadcrumbLabel(() => detailWs.value?.name || active.value?.title || active.v
 
 function resetLive() {
   spendRefused.value = false
+  sbRefused.value = false
+  sbError.value = ''
   liveMetrics.value = null
   liveColumns.value = null
   liveRows.value = null
@@ -700,6 +745,7 @@ function resetLive() {
   serviceCosts.value = []
   opportunities.value = []
   byDay.value = []
+  monthlyLimit.value = null
   donutTotal.value = '—'
 }
 
@@ -757,15 +803,31 @@ async function loadModule() {
         ...(SPEND_ROLES.includes(data.organization?.role)
           ? [{ label: 'Monthly Spend', value: usd(m.monthly_spend_usd), change: '', tone: '' }] : []),
       ]
+    } else if (key === 'sandboxes') {
+      try {
+        const { data } = await tenancyApi.getOrgSandboxes(slug, { days: 30 })
+        sandboxes.value = data.leases || []
+        const t = data.totals || {}
+        liveMetrics.value = [
+          { label: 'Sandboxes (30 days)', value: String(t.sandboxes ?? sandboxes.value.length), change: '', tone: '' },
+          { label: 'Running now', value: String(t.live ?? 0), change: '', tone: 'good' },
+          { label: 'Cost (est.)', value: t.cost == null ? '—' : usd(t.cost), change: '', tone: '' },
+        ]
+      } catch (e) {
+        sandboxes.value = []
+        if (e?.response?.status === 403) sbRefused.value = true
+        else sbError.value = "The sandboxes couldn't be loaded. Reload the page to try again."
+      }
     } else if (key === 'activity') {
-      const { data } = await tenancyApi.getOrgActivity(slug, { days: 30, page: activityPage.value, page_size: 50 })
+      const q = tableSearch.value.trim()
+      const { data } = await tenancyApi.getOrgActivity(slug, { days: 30, page: activityPage.value, page_size: 50, ...(q ? { q } : {}) })
       const events = data.events || []
       activityTotalPages.value = data.total_pages || 1
       activityTotal.value = data.total ?? events.length
       liveColumns.value = ['Time', 'User', 'Event', 'Workspace', 'Outcome']
       liveRows.value = events.map((e) => [
         fmtTime(e.created_at), e.username || 'System',
-        (e.action || '').replace(/_/g, ' '), e.workspace ? `#${e.workspace}` : '—', titleCase(e.outcome || ''),
+        (e.action || '').replace(/_/g, ' '), e.workspace_name || '—', titleCase(e.outcome || ''),
       ])
       liveSecondary.value = {
         title: 'Top Users (30 days)',
@@ -784,6 +846,7 @@ async function loadModule() {
       const byAgent = data.by_agent || {}
       const scopes = data.scopes || []
       byDay.value = data.by_day || []
+      monthlyLimit.value = m.monthly_limit ?? null
       donutTotal.value = usd(m.current_spend)
       // Spend by scope → the "owners" bar list.
       const scopeMax = Math.max(1, ...scopes.map((s) => Number(s.spent || 0)))
@@ -830,7 +893,7 @@ onMounted(() => {
   if (!orgStore.loaded) orgStore.load()   // populates org name for the breadcrumb
   loadModule()
 })
-watchOwnRouteParam('module', () => { activityPage.value = 1; loadModule() })   // never on the way out (F-M1)
+watchOwnRouteParam('module', () => { activityPage.value = 1; tableSearch.value = ''; sbSearch.value = ''; loadModule() })   // never on the way out (F-M1)
 
 async function changeActivityPage(delta) {
   const next = activityPage.value + delta
@@ -869,7 +932,7 @@ export default {
         const cols = this.columns || []
         const rows = this.rows || []
         const head = h('thead', [
-          h('tr', [...cols.map((c) => h('th', String(c))), h('th')]),
+          h('tr', cols.map((c) => h('th', String(c)))),
         ])
         const body = h('tbody',
           rows.length
@@ -884,10 +947,9 @@ export default {
                         : s,
                     ])
                   }),
-                  h('td', [h('button', { class: 'more' }, '...')]),
                 ])
               )
-            : [h('tr', [h('td', { class: 'empty-row', colspan: cols.length + 1 }, 'No data yet.')])]
+            : [h('tr', [h('td', { class: 'empty-row', colspan: cols.length || 1 }, 'No data yet.')])]
         )
         return h('div', { class: 'data-table' }, [h('table', [head, body])])
       },
@@ -1379,53 +1441,6 @@ select {
 }
 
 /* ── Live-data helpers ────────────────────────────────────────────────────── */
-.placeholder-wrap {
-  display: grid;
-  place-items: center;
-  min-height: 360px;
-}
-.placeholder-card {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 8px;
-  max-width: 460px;
-  padding: 40px 28px;
-  border: 1px solid var(--vm-line-2);
-  border-radius: 14px;
-  background: var(--vm-surface);
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
-}
-.placeholder-card svg {
-  width: 34px;
-  height: 34px;
-  color: var(--vm-ink-faint);
-}
-.placeholder-card h2 {
-  font-size: 17px;
-  font-weight: 750;
-  color: var(--vm-ink);
-}
-.placeholder-card p {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--vm-ink-faint);
-}
-.placeholder-card .ghost {
-  margin-top: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--vm-line-2);
-  border-radius: 8px;
-  background: var(--vm-surface);
-  color: var(--vm-ink);
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-}
 .muted-note {
   color: var(--vm-ink-faint);
   font-size: 11px;
@@ -1690,11 +1705,18 @@ select {
   font-weight: 850 !important;
 }
 
-:deep(.data-table th:last-child),
-:deep(.data-table td:last-child) {
+/* Only the Workspaces table ends in a 3-dots menu column; every other table's last column is data. */
+.org-module-page--workspaces :deep(.data-table th:last-child),
+.org-module-page--workspaces :deep(.data-table td:last-child) {
   width: 38px;
   padding-right: 8px !important;
   text-align: center;
+}
+
+.sandboxes-table th:last-child,
+.sandboxes-table td:last-child {
+  width: 84px;
+  text-align: right;
 }
 
 .org-module-page--workspaces :deep(.data-table th:nth-child(1)),
@@ -1820,41 +1842,6 @@ select {
   }
 }
 
-/* Sub-tabs (Budgets & Finance) */
-.sub-tabs {
-  grid-column: 1 / -1;
-  height: 40px;
-  display: flex;
-  align-items: flex-end;
-  gap: 44px;
-  border-bottom: 1px solid var(--vm-line-2);
-  margin-bottom: 0;
-}
-
-.sub-tabs button {
-  height: 40px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--vm-ink);
-  padding: 0 0 10px;
-  font-size: 11px;
-  font-weight: 850;
-  cursor: pointer;
-}
-
-.sub-tabs button.active {
-  color: var(--vm-link);
-  border-bottom-color: #3156e9;
-}
-
-@media (max-width: 1200px) {
-  .sub-tabs {
-    overflow-x: auto;
-    gap: 28px;
-  }
-}
-
 /* Budgets & Finance screen-39 variant */
 .org-module-page--budgets-finance .metric-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -1874,11 +1861,6 @@ select {
 .org-module-page--budgets-finance .content-grid.finance {
   grid-template-columns: minmax(0, 1fr) minmax(300px, .58fr) !important;
   gap: 14px !important;
-}
-
-.org-module-page--budgets-finance .finance-tabs {
-  grid-column: 1 / -1;
-  margin-bottom: 0;
 }
 
 .org-module-page--budgets-finance .trend-panel {
@@ -1941,19 +1923,6 @@ select {
   stroke-width: 3.4;
 }
 
-.org-module-page--budgets-finance .trend-line.finance-forecast {
-  stroke: #3156e9;
-  stroke-width: 2.2;
-  stroke-dasharray: 5 5;
-  opacity: .75;
-}
-
-.org-module-page--budgets-finance .trend-line.finance-budget {
-  stroke: #16b981;
-  stroke-width: 0;
-  opacity: 0;
-}
-
 .org-module-page--budgets-finance .finance-trend-legend {
   display: grid;
   gap: 18px;
@@ -1980,12 +1949,9 @@ select {
   background: #3156e9;
 }
 
-.org-module-page--budgets-finance .finance-trend-legend i.forecast {
-  background: #7c6ff6;
-}
-
-.org-module-page--budgets-finance .finance-trend-legend i.budget {
-  background: #16b981;
+/* A legend row with no line of its own (the projection, the limit) keeps the column but shows no swatch. */
+.org-module-page--budgets-finance .finance-trend-legend i.none {
+  background: transparent;
 }
 
 .org-module-page--budgets-finance .finance-trend-legend b {

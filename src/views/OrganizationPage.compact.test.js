@@ -35,8 +35,12 @@ describe('compact organization settings', () => {
     expect(w.findAll('.members-panel tbody tr')).toHaveLength(8)
     expect(w.get('.compact-org-manage a').attributes('href')).toBe('/dashboard/organization/members')   // ADM-1534
     await tab(w, 'More').trigger('click')
-    expect(w.findAll('.module-list a')).toHaveLength(10)   // + Members, Settings (ADM-1534)
-    expect(w.text()).toContain('coming soon')
+    // ADM-1560: Cloud Resources and Procurement are gone (no feature behind them), and so are the "coming soon" panels.
+    const modules = w.findAll('.module-list a').map((a) => a.attributes('href'))
+    expect(modules).toHaveLength(8)
+    expect(modules).not.toContain('/dashboard/organization/cloud-resources')
+    expect(modules).not.toContain('/dashboard/organization/procurement')
+    expect(w.text().toLowerCase()).not.toContain('coming soon')
     expect(api.inviteOrgMember).not.toHaveBeenCalled()
     expect(api.createWorkspace).not.toHaveBeenCalled()
   })
