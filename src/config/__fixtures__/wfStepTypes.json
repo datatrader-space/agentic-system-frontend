@@ -758,6 +758,44 @@
      "help": "AADML adds, changes and removes the webhook itself; your GitHub sign-in must be an admin of the repository. I add it myself: the repository's Settings, Webhooks, with this trigger's address, content type application/json, its signing secret and the same events."
     },
     {
+     "key": "labels",
+     "type": "string",
+     "list": true,
+     "title": "Labels (any of)",
+     "placeholder": "automius",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "Issues and pull requests only. On labeled, the label just added must be one of these; on any other action the issue must carry one."
+    },
+    {
+     "key": "command_prefix",
+     "type": "string",
+     "title": "Comment command",
+     "placeholder": "@automius",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "An issue_comment starting with it gives {{trigger.command}} (the next word) and {{trigger.command_text}} (the rest)."
+    },
+    {
+     "key": "commands_only",
+     "type": "boolean",
+     "title": "Only comments with the command",
+     "showIf": {
+      "provider": "github"
+     }
+    },
+    {
+     "key": "one_run_per_issue",
+     "type": "boolean",
+     "title": "One run per issue at a time",
+     "showIf": {
+      "provider": "github"
+     },
+     "help": "On: an issues or issue_comment event for an issue that already has an unfinished run of this workflow starts nothing (the trigger history says which run)."
+    },
+    {
      "key": "one_run_per_issue",
      "type": "boolean",
      "title": "One run per issue at a time",
@@ -1115,7 +1153,9 @@
       "prompt": "",
       "code_workspace": null,
       "pull_request": false,
-      "branch": ""
+      "branch": "",
+      "pull_request_title": "",
+      "pull_request_body": ""
      },
      "outputs": {
       "text": {
@@ -1144,7 +1184,15 @@
       },
       "pull_request": {
        "kind": "object",
-       "description": "with \"Open a pull request\": {url, branch, base, existing}"
+       "description": "with \"Open a pull request\": {url, branch, base, existing, number, draft}"
+      },
+      "pull_request_number": {
+       "kind": "number",
+       "description": "with \"Open a pull request\": the pull request's number"
+      },
+      "pull_request_draft": {
+       "kind": "boolean",
+       "description": "with \"Open a pull request\": whether it is a draft"
       },
       "branch": {
        "kind": "text",
@@ -1153,6 +1201,10 @@
       "commit": {
        "kind": "text",
        "description": "with \"Open a pull request\": the commit"
+      },
+      "pushed": {
+       "kind": "boolean",
+       "description": "with \"Work on an existing branch\": whether this round pushed a commit to it"
       }
      }
     },

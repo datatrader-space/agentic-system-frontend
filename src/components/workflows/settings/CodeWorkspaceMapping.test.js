@@ -71,6 +71,15 @@ describe('Coding agent step: the project per run', () => {
     expect(wrapper.text()).toContain('Write a {{ }} value, or choose One project.')
   })
 
+  it('ADM-1553: the pull request description is saved as written, a {{ }} template included', async () => {
+    const ctx = await mountCoding({ code_workspace: SHOP, pull_request: 'draft' })
+    const field = wrapper.get('input[placeholder="Closes #{{trigger.ticket.number}}"]')
+    expect(wrapper.text()).toContain('Pull request description')
+    await field.setValue('Closes #{{trigger.ticket.number}}')
+    ctx.save()
+    expect(saved(ctx).pull_request_body).toBe('Closes #{{trigger.ticket.number}}')
+  })
+
   it('Start a preview saves { command, port, cwd } and checks the port', async () => {
     const ctx = await mountCoding({ code_workspace: SHOP })
     const sw = wrapper.findAll('input[role="switch"]').find((i) => i.element.closest('label').textContent.includes('Start a preview'))

@@ -2,7 +2,8 @@
   The Coding agent step's own fields (ADM-1471 part B): the Let's Code project it works in (the Code workspace field of
   ADM-1466, required here), and whether the step opens a pull request after the agent's change, on which new branch.
   Data, exactly: { code_workspace: <project id>, pull_request: true | false | 'draft', branch: '<name or {{ }} template>' | '',
-  pull_request_title: '<text or {{ }} template>' | '' (empty: the prompt's first line), existing_branch: true | false
+  pull_request_title: '<text or {{ }} template>' | '' (empty: the prompt's first line),
+  pull_request_body: '<text or {{ }} template>' | '' (ADM-1553: put at the top of the description), existing_branch: true | false
   (absent = false), code_access: 'full' | 'read_only' (ADM-1548, absent = full) }. The server commits,
   pushes and opens the pull request with the project's own Source control rules, as the person.
   ADM-1548: 'draft' opens a draft pull request that a later step marks ready. existing_branch checks out the branch
@@ -59,6 +60,17 @@
           :id="`${uid}-prt`" label="Pull request title" placeholder="{{trigger.issue.key}}: {{trigger.issue.summary}}"
           :describedby="`${uid}-prt-help`" :disabled="editor.readOnly.value"
           v-bind="editor.bindCustom('Pull request title', () => data.pull_request_title, (v) => editor.set('pull_request_title', v))"
+        />
+      </FieldShell>
+      <FieldShell
+        :id="`${uid}-prb`" title="Pull request description"
+        help="Put at the top of the description. Closes #{{trigger.ticket.number}} closes the GitHub issue when the pull request is merged."
+        :errors="bodyErrors"
+      >
+        <WfVarField
+          :id="`${uid}-prb`" label="Pull request description" placeholder="Closes #{{trigger.ticket.number}}"
+          :describedby="`${uid}-prb-help`" :disabled="editor.readOnly.value"
+          v-bind="editor.bindCustom('Pull request description', () => data.pull_request_body, (v) => editor.set('pull_request_body', v))"
         />
       </FieldShell>
     </template>
@@ -194,6 +206,7 @@ function toggleExisting(on) {
   editor.patch(on ? { existing_branch: true, pull_request: false } : { existing_branch: false })
 }
 const titleErrors = computed(() => (editor.issuesAt?.('data.pull_request_title') || []).map((i) => i.message))
+const bodyErrors = computed(() => (editor.issuesAt?.('data.pull_request_body') || []).map((i) => i.message))
 const branchErrors = computed(() => {
   const found = (editor.issuesAt?.('data.branch') || []).map((i) => i.message)
   const b = String(data.value.branch || '').trim()
