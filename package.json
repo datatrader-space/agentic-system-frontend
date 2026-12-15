@@ -15,9 +15,9 @@
     "bundle:baseline": "vite build && node scripts/check-bundle-size.mjs --write-baseline scripts/bundle-baseline.json"
   },
   "dependencies": {
-    "@aadml/chat-core": "npm:@sajid-the-backend-engineer/aadml-chat-core@1.2.1",
-    "@aadml/chat-ui": "npm:@sajid-the-backend-engineer/aadml-chat-ui@1.2.1",
-    "@aadml/protocol": "npm:@sajid-the-backend-engineer/aadml-protocol@1.2.1",
+    "@aadml/chat-core": "npm:@sajid-the-backend-engineer/aadml-chat-core@1.3.0",
+    "@aadml/chat-ui": "npm:@sajid-the-backend-engineer/aadml-chat-ui@1.3.0",
+    "@aadml/protocol": "npm:@sajid-the-backend-engineer/aadml-protocol@1.3.0",
     "@dagrejs/dagre": "3.1.3",
     "@fontsource-variable/inter": "5.3.0",
     "@iconify/vue": "^5.0.1",

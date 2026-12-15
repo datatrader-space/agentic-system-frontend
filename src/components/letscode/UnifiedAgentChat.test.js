@@ -48,6 +48,8 @@ const chat = reactive({
   setTurnMode: vi.fn(function (m) { chat.turnMode = m }),
   addAttachments: vi.fn(function (files) { chat.pendingAttachments.push(...Array.from(files).map((f) => ({ name: f.name, file: f }))) }),
   removeAttachment: vi.fn(function (i) { chat.pendingAttachments.splice(i, 1) }),
+  nextSuggestion: null, cacheExpiresAt: null,
+  dismissNextSuggestion: vi.fn(function () { chat.nextSuggestion = null }),
 })
 vi.mock('@/stores/useChatStore', () => ({ useChatStore: () => chat }))
 vi.mock('@/services/api', () => ({
@@ -95,6 +97,7 @@ async function mountChat(opts = {}) {
 beforeAll(async () => { await import('./UnifiedAgentChat.vue') }, 120000)
 
 beforeEach(() => {
+  chat.nextSuggestion = null; chat.isBusy = false
   chat.messages = []; chat.repoId = 0; chat.selectedAgentId = PREVIOUS_AGENT; chat.surfaceHandler = null; chat.pendingAttachments = []
   vi.clearAllMocks()
 })
@@ -1250,6 +1253,35 @@ describe('UnifiedAgentChat offline', () => {
     expect(w.get('[data-test="uac-conn"]').text()).toBe('Reconnecting')
     expect(w.find('[data-test="uac-reconnect"]').exists()).toBe(true)
     chat.connectionLost = false
+    w.unmount()
+  })
+})
+
+describe('UnifiedAgentChat: the suggested next message (ADM-1565)', () => {
+  it("shows the chat's suggestion in the empty box, and Tab puts it in the box", async () => {
+    const w = await mountChat()
+    chat.conversationId = CHAT_5
+    chat.nextSuggestion = { conversationId: CHAT_5, messageId: MSG_9, text: 'Now add the tests' }
+    await flushPromises()
+    expect(w.find('[data-test="composer-suggestion"]').text()).toContain('Now add the tests')
+    await w.find('textarea').trigger('keydown', { key: 'Tab' })
+    await flushPromises()
+    expect(w.find('textarea').element.value).toBe('Now add the tests')
+    expect(chat.dismissNextSuggestion).toHaveBeenCalled()
+    expect(w.find('[data-test="composer-suggestion"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it("never shows another chat's suggestion, or one while a reply is being written", async () => {
+    const w = await mountChat()
+    chat.conversationId = CHAT_5
+    chat.nextSuggestion = { conversationId: CHAT_6, messageId: MSG_9, text: 'From the other chat' }
+    await flushPromises()
+    expect(w.find('[data-test="composer-suggestion"]').exists()).toBe(false)
+    chat.nextSuggestion = { conversationId: CHAT_5, messageId: MSG_9, text: 'Now add the tests' }
+    chat.isBusy = true
+    await flushPromises()
+    expect(w.find('[data-test="composer-suggestion"]').exists()).toBe(false)
     w.unmount()
   })
 })

@@ -267,7 +267,8 @@
         <Composer ref="composerEl" class="uac-cp" :text="input" mode="default" :running="chat.isBusy"
                   :disabled-reason="crsReady ? null : t('chat.preparing')" :placeholder-text="t('chat.placeholder')"
                   :commands="slashList" :mention-items="mentionSuggestions" :has-content="chat.pendingAttachments.length > 0"
-                  raw-files
+                  raw-files :suggestion="nextSuggestionText"
+                  @accept-suggestion="chat.dismissNextSuggestion()" @dismiss-suggestion="chat.dismissNextSuggestion()"
                   @update:text="onText" @send="onComposerSend" @stop="chat.stop()" @mention-query="onMentionQuery"
                   @pick-files="pickFiles" @files="(f) => chat.addAttachments(f)">
           <template #above>
@@ -302,6 +303,8 @@
           </template>
           <template #status>
             <ContextUsageRing />
+            <!-- The prompt cache's minutes left (ADM-1565): the web chat's own clock, from the same store. -->
+            <CacheClock :expires-at="chat.cacheExpiresAt" />
           </template>
         </Composer>
       </div>
@@ -345,6 +348,7 @@ import { confirm } from '@/composables/useConfirm'
 import { usePermission } from '@/composables/usePermission'
 import { useChatStore } from '@/stores/useChatStore'
 import ContextUsageRing from '@/components/chat/ContextUsageRing.vue'
+import CacheClock from '@/components/chat/CacheClock.vue'
 import { CODING_CHAT_TABS, createCodingChatTabs } from '@/stores/useCodingChatTabs'
 import { Transcript, Composer } from '@aadml/chat-ui'
 import '@aadml/chat-ui/style.css'
@@ -842,6 +846,15 @@ function onComposerSend(req) {
   for (const m of req?.mentions || []) if (m?.value && !picked.includes(m.value)) picked.push(m.value)
   send(text)
 }
+
+// The suggested next message (ADM-1565), the same one the web chat shows: only for the chat on screen and while no
+// reply is being written. chat-ui's Composer shows it only while the box is empty; Tab puts it in the box.
+const nextSuggestionText = computed(() => {
+  const s = chat.nextSuggestion
+  if (!s || !s.text || chat.isBusy) return null
+  if (chat.conversationId == null || String(s.conversationId) !== String(chat.conversationId)) return null
+  return s.text
+})
 
 // The editor's "Ask the Coding Agent about this": shown above the box until sent or removed.
 const selection = ref(null)

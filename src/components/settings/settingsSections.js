@@ -4,7 +4,7 @@ import { Settings, Brain, Gauge, Box, CreditCard, ShieldCheck, Bell, SlidersHori
 
 // One catalog for the full settings page and its compact modal. Components retain their existing API and permissions.
 export const SETTINGS_SECTIONS = [
-  { key: 'general', label: 'General', group: 'Preferences', icon: Settings, search: 'appearance theme account name email profile training data tour', component: lazyComponent(() => import('./GeneralSettings.vue')) },
+  { key: 'general', label: 'General', group: 'Preferences', icon: Settings, search: 'appearance theme account name email profile chat suggest next message training data tour', component: lazyComponent(() => import('./GeneralSettings.vue')) },
   { key: 'notifications', label: 'Notifications', group: 'Preferences', icon: Bell, search: 'email alerts updates approvals', component: lazyComponent(() => import('./NotificationSettings.vue')) },
   { key: 'organization', label: 'Organization', group: 'Workspace', icon: Building2, search: 'organization workspace team members invitations roles access policies activity', fullPage: '/dashboard/organization', modalProps: { compact: true }, component: lazyComponent(() => import('../../views/OrganizationPage.vue')) },
   { key: 'connectors', label: 'Connectors', group: 'Workspace', icon: Plug, search: 'tools services mcp oauth credentials connected apps skills', modalProps: { compact: true }, component: lazyComponent(() => import('../../views/ConnectorsPage.vue')) },

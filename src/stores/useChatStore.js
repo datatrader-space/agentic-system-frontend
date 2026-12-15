@@ -211,6 +211,16 @@ export function normalizeContextUsage(raw) {
   }
 }
 
+/**
+ * When the open conversation's prompt cache runs out (ADM-1565): the `cache_expires_at` of a `context_usage` frame or of
+ * the conversation's saved measurement, as an ISO string. null = not known (a provider whose cache lifetime is not
+ * known, or no reply yet): the composer shows no clock.
+ */
+export function normalizeCacheExpiry(raw) {
+  if (typeof raw !== 'string' || !raw) return null
+  return Number.isFinite(Date.parse(raw)) ? raw : null
+}
+
 // The Workflow Builder panel's context (ADM-1522): an object, or a function read when a message is SENT, so the
 // canvas as it is at that moment (unsaved changes included), the selected step and the run in the console go with it,
 // and nothing is serialised while the person edits.
@@ -272,6 +282,13 @@ export const useChatStore = defineStore('chat', {
     // percent, compactAt }` from the run's `context_usage` frames, and from the conversation when it opens (its last
     // measurement). null = not measured yet (a new chat, or a model whose window is unknown): the ring is not shown.
     contextUsage: null,
+    // WHEN THE PROMPT CACHE OF THE OPEN CONVERSATION RUNS OUT (ADM-1565), ISO, from the same `context_usage` frame and
+    // saved measurement: the clock beside the ring. null = not known, no clock.
+    cacheExpiresAt: null,
+    // THE SUGGESTED NEXT MESSAGE (ADM-1565, Claude Code's prompt suggestion): `{ conversationId, messageId, text }` from
+    // the server's `next_message_suggestion` frame after a turn ended, shown faint in the EMPTY composer; Tab puts it in
+    // the box. Dropped when the person types, sends, switches chat, or an error arrives. Never sent by itself.
+    nextSuggestion: null,
     // The person's own "Compact now" of the open chat (the ring's menu): status '' | 'running' | 'done' | 'failed', and
     // the words the server answered (a refusal or a failure) or the row's own line when it is done.
     compaction: { status: '', message: '' },
@@ -741,6 +758,7 @@ export const useChatStore = defineStore('chat', {
       this.turnMode = this.newChatRepoId ? 'work' : 'chat'
       this.planReturnMode = this.turnMode
       this.contextUsage = null
+      this.cacheExpiresAt = null
       this.compaction = { status: '', message: '' }
       this.error = ''
       this.messagesHasMore = false
@@ -965,6 +983,7 @@ export const useChatStore = defineStore('chat', {
         this.turnMode = TURN_MODES.includes(data.turn_mode) ? data.turn_mode : 'chat'
         this.planReturnMode = data.repository ? 'work' : 'chat'
         this.contextUsage = normalizeContextUsage(data.context_usage)
+        this.cacheExpiresAt = normalizeCacheExpiry(data.context_usage && data.context_usage.cache_expires_at)
         this.compaction = { status: '', message: '' }
         this.messages = this._foldSteers(pickArray(data.messages).map((m) => this._mapServerMessage(m, id)))
         // Message windowing: the server returns the most recent page (see ChatConversationSerializer)
@@ -1175,6 +1194,8 @@ export const useChatStore = defineStore('chat', {
       const content = voiceNote ? '' : (text || '').trim()
       const atts = voiceNote ? [voiceNote] : (planAnswer ? [] : this.pendingAttachments.slice())
       if (!content && atts.length === 0) return false
+      // Sending anything drops the suggested next message (ADM-1565); the next turn's end may bring a new one.
+      this.nextSuggestion = null
       // A question or approval card is open: words typed in the chat box are the answer to it, as in Claude Code
       // (ADM-1535, live 2026-12-14: with a question card open, Enter in the Studio box did nothing and the words sat
       // there). Files go on as a message of their own.
@@ -1684,10 +1705,17 @@ export const useChatStore = defineStore('chat', {
       this._connect()
     },
 
+    // The person typed in the box (or put the suggestion in it): the faint suggestion goes away (ADM-1565).
+    dismissNextSuggestion() {
+      this.nextSuggestion = null
+    },
+
     // Clear the per-turn UI/streaming state WITHOUT touching the socket (used when switching
     // conversations — the socket is shared and must stay alive).
     _clearTurnState() {
       this._stopDeafWatchdog()
+      // A suggestion belongs to the chat it was made for: a switch or a new chat drops it (ADM-1565).
+      this.nextSuggestion = null
       // A turn was in flight and this view is walking away from it (conversation switch, chat closed).
       // The backend run SURVIVES — so the timeline must stop claiming to be live without claiming to
       // have finished. Conversation 1432 is what the old behaviour looked like: "Done · 12 steps" over
@@ -2095,6 +2123,8 @@ export const useChatStore = defineStore('chat', {
     },
 
     _beginAssistant() {
+      // A new turn started: the suggestion made after the last one is no longer the next message (ADM-1565).
+      this.nextSuggestion = null
       this._heardDeltasLive = false   // a new turn has streamed nothing to this page yet
       this._recovering = false   // fresh turn must never inherit a stale "reconnecting" state
       this._stopProgressPolling()   // nor a poll left over from a previous turn's resume
@@ -2959,6 +2989,24 @@ export const useChatStore = defineStore('chat', {
               String(msg.conversation_id) !== String(this.conversationId)) break
           const usage = normalizeContextUsage(msg)
           if (usage) this.contextUsage = usage
+          // The cache clock (ADM-1565): only a frame that says when the cache runs out changes it; null = not known.
+          if (Object.prototype.hasOwnProperty.call(msg, 'cache_expires_at')) {
+            this.cacheExpiresAt = normalizeCacheExpiry(msg.cache_expires_at)
+          }
+          break
+        }
+        case 'next_message_suggestion': {
+          // The person's likely next message, made after a turn ended (ADM-1565). Only for the chat on screen (the frame
+          // must name it), and only while no newer turn runs or waits on a card; a suggestion for an older answer than
+          // the last one shown is stale.
+          const text = typeof msg.text === 'string' ? msg.text.trim() : ''
+          if (!text || msg.conversation_id == null || this.conversationId == null ||
+              String(msg.conversation_id) !== String(this.conversationId)) break
+          if (this.isStreaming || this.awaitingApproval || _hasLiveCard(this.hitlRequests)) break
+          const last = this.messages.filter((x) => x.role === 'assistant').slice(-1)[0]
+          if (msg.message_id != null && last && last.serverId != null &&
+              String(last.serverId) !== String(msg.message_id)) break
+          this.nextSuggestion = { conversationId: msg.conversation_id, messageId: msg.message_id ?? null, text }
           break
         }
         case 'run_compacted': {
@@ -3169,6 +3217,8 @@ export const useChatStore = defineStore('chat', {
           // Benign control-message rejections (e.g. "Unknown message type: ...")
           // must not fail the turn — the actual chat_message still streams/saves.
           if (/unknown message type/i.test(em)) break
+          // A turn that failed has no suggested next message (ADM-1565).
+          this.nextSuggestion = null
           // `retryable: false` means the server knows retrying cannot succeed (a model the account
           // cannot reach, rejected credentials). Carried onto the message so the bubble can withhold
           // the Retry button rather than inviting a re-run that fails identically.

@@ -199,6 +199,26 @@ describe('CodeRemote session', () => {
     w.unmount()
   })
 
+  it('the composer carries the Remote Control tag, "(offline)" while the PC is offline (ADM-1565)', async () => {
+    const { w, sock } = await openSession()
+    expect(w.get('[data-test="remote-control-tag"]').text()).toBe('Remote Control')
+    sock.receive(devicesFrame({ online: false }))
+    await flushPromises()
+    expect(w.get('[data-test="remote-control-tag"]').text()).toBe('Remote Control (offline)')
+    sock.receive(devicesFrame())
+    await flushPromises()
+    expect(w.get('[data-test="remote-control-tag"]').text()).toBe('Remote Control')
+    w.unmount()
+  })
+
+  it('the Remote Control tag says offline while the page has lost its link to the PCs (ADM-1565)', async () => {
+    const { w, sock } = await openSession()
+    sock.drop(1006)
+    await flushPromises()
+    expect(w.get('[data-test="remote-control-tag"]').text()).toBe('Remote Control (offline)')
+    w.unmount()
+  })
+
   it('a PC that went offline keeps the chat read-only and says so', async () => {
     const { w, sock } = await openSession(WAITING)
     sock.receive(devicesFrame({ online: false }))

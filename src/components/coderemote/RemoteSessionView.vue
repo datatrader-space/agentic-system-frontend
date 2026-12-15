@@ -77,7 +77,17 @@
                 :context-used="chat && chat.context ? chat.context.used : null" :context-limit="chat && chat.context ? chat.context.limit : null"
                 :models="pickerModels" :model="currentModel" :models-error="modelsError" :can-set-effort="false"
                 :commands="REMOTE_MENU_COMMANDS"
-                @update:text="draft = $event" @send="onSend" @stop="stop" @set-mode="setMode" @set-model="setModel" @cancel-queued="cancelQueued" @edit-queued="editQueued" />
+                @update:text="draft = $event" @send="onSend" @stop="stop" @set-mode="setMode" @set-model="setModel" @cancel-queued="cancelQueued" @edit-queued="editQueued">
+        <!-- Every chat here is an AADML Code session driven by Remote Control (ADM-1565): the composer says so, as Claude
+             Code does, and says "offline" while the link to the PC is down (this page not connected, or the PC offline). -->
+        <template #above>
+          <div class="rsv-rc-row">
+            <span class="rsv-pill rsv-rc" :class="remoteLinkDown ? 'pill-offline' : 'pill-working'"
+                  :title="remoteLinkDown ? 'Remote Control: the link to your PC is down right now' : 'Remote Control: this chat runs on your PC'"
+                  data-test="remote-control-tag"><Radio :size="12" aria-hidden="true" />{{ remoteLinkDown ? 'Remote Control (offline)' : 'Remote Control' }}</span>
+          </div>
+        </template>
+      </Composer>
     </div>
 
     <!-- /bug, /feedback and /export: run here on aadml.com, never sent to the PC (ADM-1433). -->
@@ -88,7 +98,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, provide, reactive, ref, watch } from 'vue'
-import { ArrowLeft, CircleAlert, Folder, LoaderCircle, Monitor, RefreshCw, Square, WifiOff } from 'lucide-vue-next'
+import { ArrowLeft, CircleAlert, Folder, LoaderCircle, Monitor, Radio, RefreshCw, Square, WifiOff } from 'lucide-vue-next'
 import { CHAT_UI_OPTIONS, Composer, Transcript, openableUrl } from '@aadml/chat-ui'
 import { joinDraft } from '@aadml/chat-core'
 import '@aadml/chat-ui/style.css'
@@ -122,6 +132,8 @@ const hasChat = computed(() => !!(chat.value && chat.value.entries.length))
 const offline = computed(() => !!device.value && (!device.value.online || (row.value && row.value.state === 'offline')))
 const connected = computed(() => props.remote.status.value === 'open')
 const ready = computed(() => !!(s.value && s.value.status === 'ready'))
+/** The Remote Control link is down: this page is not connected to the relay, or the chat's PC is unknown or offline. */
+const remoteLinkDown = computed(() => !connected.value || !device.value || offline.value)
 const canAct = computed(() => connected.value && !offline.value && ready.value)
 const loading = computed(() => !hasChat.value && (!props.remote.loaded.value || !!(s.value && s.value.status === 'loading')))
 const running = computed(() => !!(chat.value && chat.value.turn === 'running'))
@@ -230,6 +242,8 @@ defineExpose({ focus: () => composerEl.value?.focus() })
 .rsv-meta-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsv-model { color: var(--vm-ink-faint); }
 .rsv-pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font: 600 12px/1.5 var(--vm-font-sans); }
+.rsv-rc-row { display: flex; padding: 6px 10px 0; }
+.rsv-rc { gap: 4px; }
 .pill-working { background: var(--vm-blue-soft); color: var(--vm-link); }
 .pill-needs_input { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
 .pill-idle { background: var(--vm-surface-soft); color: var(--vm-ink-soft); }

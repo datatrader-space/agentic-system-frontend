@@ -45,6 +45,20 @@
     </div>
 
     <div class="card">
+      <h3 class="card-title">Chat</h3>
+      <p class="card-sub">How the message box helps you write.</p>
+      <label class="row toggle">
+        <div>
+          <div class="row-label">Suggest my next message</div>
+          <div class="row-hint">After a reply, a short suggestion of what you might send next appears in the empty message box. Press Tab to put it in the box; it is never sent by itself. Making it costs a small amount per reply.</div>
+        </div>
+        <input type="checkbox" class="switch" data-test="suggest-next-message" :checked="suggestNext" :disabled="suggestBusy"
+               @change="setSuggestNext($event.target.checked)" />
+      </label>
+      <span v-if="suggestError" class="field-err" role="alert">{{ suggestError }}</span>
+    </div>
+
+    <div class="card">
       <h3 class="card-title">Model training</h3>
       <p class="card-sub">Whether your data may be used to train AI models.</p>
       <label class="row toggle">
@@ -115,6 +129,28 @@ const saveName = async () => {
   }
   saving.value = false
 }
+// "Suggest my next message" (ADM-1565): on unless the person turned it off, kept on their account.
+const suggestNext = ref(currentUser.value?.suggest_next_message !== false)
+const suggestBusy = ref(false)
+const suggestError = ref('')
+watch(() => currentUser.value?.suggest_next_message, (value) => { if (!suggestBusy.value) suggestNext.value = value !== false })
+const setSuggestNext = async (on) => {
+  if (suggestBusy.value) return
+  const before = suggestNext.value
+  suggestNext.value = on
+  suggestBusy.value = true
+  suggestError.value = ''
+  try {
+    const user = (await api.updateMyPreferences({ suggest_next_message: on })).data?.user
+    if (user && currentUser.value) currentUser.value = { ...currentUser.value, ...user }
+    if (user && typeof user.suggest_next_message === 'boolean') suggestNext.value = user.suggest_next_message
+  } catch (err) {
+    suggestNext.value = before
+    suggestError.value = err?.response?.data?.error || 'The setting could not be saved. Try again.'
+  }
+  suggestBusy.value = false
+}
+
 // setTheme applies + persists the choice; isDark drives the active highlight.
 const { isDark, setTheme } = useTheme()
 

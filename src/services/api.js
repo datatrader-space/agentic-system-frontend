@@ -932,6 +932,8 @@ export default {
   getCurrentUser: () => api.get('/auth/me'),
   // Change one's own name (Settings -> General).
   updateMyName: (name) => api.patch('/auth/me', { name }),
+  // The person's own chat preferences on their account (ADM-1565): `{ suggest_next_message: bool }`. Answers `{ user }`.
+  updateMyPreferences: (data) => api.patch('/auth/me', data),
   // "Use my data for model training" (Training app, LLM-POC 42): off until the person turns it on.
   getTrainingUse: () => api.get('/training-data/app/training-use/'),
   setTrainingUse: (allowed) => api.post('/training-data/app/training-use/', { allowed }),

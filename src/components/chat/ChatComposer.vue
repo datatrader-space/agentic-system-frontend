@@ -26,14 +26,23 @@
           v-model="draft"
           class="composer-input"
           rows="1"
-          :placeholder="placeholder"
+          :placeholder="suggestion ? '' : placeholder"
           aria-label="Message your agent"
+          :aria-describedby="suggestion ? suggestId : undefined"
           @input="autoGrow"
           @keydown="onKeydown"
           @paste="onPaste"
           @focus="focused = true"
           @blur="focused = false"
         ></textarea>
+        <!-- The suggested next message (ADM-1565, as Claude Code): faint in the EMPTY box after a reply, with a Tab hint.
+             Tab puts it in the box (it is never sent by itself); typing anything drops it. Drawn over the box, so a
+             click still reaches the textarea; a screen reader hears it through aria-describedby. -->
+        <div v-if="suggestion" class="composer-ghost" aria-hidden="true" data-test="composer-suggestion">
+          <span class="composer-ghost-text">{{ suggestion }}</span>
+          <kbd class="composer-ghost-kbd">Tab</kbd>
+        </div>
+        <span v-if="suggestion" :id="suggestId" class="sr-only">Suggested message: {{ suggestion }}. Press Tab to put it in the box.</span>
         <!-- Mic: records a voice note (VOICE_NOTES_PLAN.md); off and explains why when the agent has no
              transcription model. -->
         <VoiceNoteMic :agent-id="agentId" data-test="composer-mic" @voice-note="(n) => emit('voice-note', n)" />
@@ -209,6 +218,7 @@
 
         <div class="composer-send">
         <ContextUsageRing />
+        <CacheClock :expires-at="chat.cacheExpiresAt" />
         <!-- While the agent runs: empty input → Stop; typed input → Send (queues as mid-run steering). -->
         <button v-if="streaming && !draft.trim()" type="button" class="action-btn stop" title="Stop generating"
                 aria-label="Stop generating" @click="$emit('stop')">
@@ -227,12 +237,13 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import AgentModePicker from '../agent/AgentModePicker.vue'
 import AgentModelPicker from '../agent/AgentModelPicker.vue'
 import AgentSwitcher from './AgentSwitcher.vue'
 import TurnModeSwitch from './TurnModeSwitch.vue'
 import ContextUsageRing from './ContextUsageRing.vue'
+import CacheClock from './CacheClock.vue'
 import AddDocumentUrl from '../knowledge/AddDocumentUrl.vue'
 import VoiceNoteMic from './VoiceNoteMic.vue'
 import { notify } from '../../composables/useNotify'
@@ -467,7 +478,36 @@ const onSubmit = () => {
   reset()
 }
 
+// The suggested next message of the chat on screen (ADM-1565): only while the box is empty and no reply is being written.
+const suggestId = `composer-sugg-${Math.random().toString(36).slice(2, 8)}`
+const suggestion = computed(() => {
+  const s = chat.nextSuggestion
+  if (!s || !s.text || props.streaming || draft.value !== '') return ''
+  if (chat.conversationId == null || String(s.conversationId) !== String(chat.conversationId)) return ''
+  return s.text
+})
+// Typing anything (or text put in the box another way) drops it, as Claude Code does.
+watch(draft, (value) => { if (value !== '' && chat.nextSuggestion) chat.dismissNextSuggestion() })
+const acceptSuggestion = () => {
+  const text = suggestion.value
+  if (!text) return false
+  draft.value = text
+  chat.dismissNextSuggestion()
+  nextTick(() => {
+    autoGrow()
+    const el = inputEl.value
+    if (el) el.setSelectionRange(text.length, text.length)
+  })
+  return true
+}
+
 const onKeydown = (e) => {
+  // Tab with a suggestion showing puts it in the box (no send); without one, Tab moves the focus as always.
+  if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && suggestion.value) {
+    e.preventDefault()
+    acceptSuggestion()
+    return
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     onSubmit()
@@ -501,7 +541,19 @@ const onKeydown = (e) => {
   border-color: var(--vm-sky);
   box-shadow: 0 0 0 4px rgba(14, 165, 233, .16);
 }
-.composer-top { display: flex; align-items: flex-start; gap: 6px; }
+.composer-top { position: relative; display: flex; align-items: flex-start; gap: 6px; }
+/* The suggested next message: drawn where the text would be (the textarea's own padding and line height), faint, and
+   never in the way of a click. Room is left on the right for the mic. */
+.composer-ghost {
+  position: absolute; top: 0; left: 0; right: 40px; padding: 6px 2px; pointer-events: none;
+  font-size: 0.9375rem; line-height: 1.5; color: var(--vm-ink-faint);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.composer-ghost-kbd {
+  display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--vm-line-2); border-radius: 5px;
+  background: var(--vm-surface-soft); color: var(--vm-ink-faint); font: 600 0.6875rem/1.5 var(--vm-font-sans, inherit);
+  vertical-align: 1px;
+}
 .composer-input {
   flex: 1;
   min-width: 0;
@@ -735,6 +787,7 @@ const onKeydown = (e) => {
   .composer { padding: 8px 10px; border-radius: 16px; }
   /* Below 16px, iOS Safari zooms the page when the textarea takes focus. */
   .composer-input { font-size: 16px; padding: 5px 2px; max-height: 40vh; }
+  .composer-ghost { font-size: 16px; padding: 5px 2px; }
   .composer-bar { gap: 6px; }
   /* WRAP, never scroll: every pill here owns a popover (agent, mode, "+", research depth), and a
      scrolling row clips them — that would trade one off-screen pill for an unreachable menu. */
