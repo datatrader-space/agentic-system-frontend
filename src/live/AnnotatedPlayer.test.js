@@ -112,6 +112,105 @@ describe('AnnotatedPlayer, a video file', () => {
   })
 })
 
+describe('AnnotatedPlayer, a file whose answers are still being made (live 2026-12-15)', () => {
+  it('starts by itself only when its source says autoplay', async () => {
+    const quiet = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline: fileTimeline() } })
+    await settle()
+    expect(quiet.find('video').element.play).not.toHaveBeenCalled()
+    quiet.unmount()
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip', autoplay: true }, timeline: fileTimeline() } })
+    await settle()
+    expect(w.find('video').element.play).toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('waits at its newest answer, says so, and plays on once enough more is answered', async () => {
+    const timeline = new BoxTimeline({ keepSeconds: Infinity })
+    for (let i = 0; i <= 4; i += 1) timeline.add({ type: 'frame', wall: i * 0.5, frame: i, objects: [] })   // answered to 2 s
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip', autoplay: true }, timeline, waiting: true, revision: 1 } })
+    await settle()
+    const video = w.find('video').element
+    video.pause.mockClear(); video.play.mockClear()
+    video.currentTime = 2.6                                     // played past 2 s + 0.3 s
+    await w.find('video').trigger('timeupdate')
+    w.find('video').element.dispatchEvent(new Event('playing'))
+    await settle()
+    expect(video.pause).toHaveBeenCalled()
+    expect(w.get('[data-test="ap-hold"]').text()).toContain('waits for its results')
+    expect(w.get('[data-test="ap-play"]').attributes('aria-label')).toBe('Pause')
+    // One more second answered: not yet (it waits for 2 s ahead of the picture).
+    timeline.add({ type: 'frame', wall: 3.5, frame: 7, objects: [] })
+    await w.setProps({ revision: 2 })
+    expect(video.play).not.toHaveBeenCalled()
+    timeline.add({ type: 'frame', wall: 4.8, frame: 9, objects: [] })
+    await w.setProps({ revision: 3 })
+    await settle()
+    expect(video.play).toHaveBeenCalled()
+    expect(w.find('[data-test="ap-hold"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('plays on when the answers end, and never waits when it is not told to', async () => {
+    const timeline = new BoxTimeline({ keepSeconds: Infinity })
+    timeline.add({ type: 'frame', wall: 0, frame: 0, objects: [] })
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip', autoplay: true }, timeline, waiting: true } })
+    await settle()
+    const video = w.find('video').element
+    video.currentTime = 1
+    w.find('video').element.dispatchEvent(new Event('playing'))
+    await settle()
+    expect(w.find('[data-test="ap-hold"]').exists()).toBe(true)
+    video.play.mockClear()
+    await w.setProps({ waiting: false })
+    await settle()
+    expect(video.play).toHaveBeenCalled()
+    expect(w.find('[data-test="ap-hold"]').exists()).toBe(false)
+    // Not waiting: it plays past its answers (an ended test with frames left unanswered).
+    video.pause.mockClear()
+    video.currentTime = 5
+    w.find('video').element.dispatchEvent(new Event('playing'))
+    await settle()
+    expect(video.pause).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('the person pressing pause while it waits keeps it paused', async () => {
+    const timeline = new BoxTimeline({ keepSeconds: Infinity })
+    timeline.add({ type: 'frame', wall: 0, frame: 0, objects: [] })
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip', autoplay: true }, timeline, waiting: true, revision: 1 } })
+    await settle()
+    const video = w.find('video').element
+    video.currentTime = 1
+    video.dispatchEvent(new Event('playing'))
+    await settle()
+    await w.get('[data-test="ap-play"]').trigger('click')
+    expect(w.get('[data-test="ap-play"]').attributes('aria-label')).toBe('Play')
+    video.play.mockClear()
+    timeline.add({ type: 'frame', wall: 9, frame: 18, objects: [] })
+    await w.setProps({ revision: 2 })
+    expect(video.play).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('shows no answer (boxes, frame) for a moment further than 1.5 s from the newest one', async () => {
+    const timeline = new BoxTimeline({ keepSeconds: Infinity })
+    timeline.add({ type: 'frame', wall: 0, frame: 0, objects: [{ class: 'car', track: 1, score: 0.9, box: [0.1, 0.1, 0.3, 0.3] }] })
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline } })
+    const video = w.find('video').element
+    video.currentTime = 1
+    await w.find('video').trigger('timeupdate')
+    await settle()
+    expect(w.emitted('frame').at(-1)[0].frame).toBe(0)
+    video.currentTime = 4
+    drawn.length = 0
+    await w.find('video').trigger('timeupdate')
+    await settle()
+    expect(w.emitted('frame').at(-1)[0]).toBe(null)
+    expect(drawn.some((c) => c[0] === 'fillText' && String(c[1]).startsWith('car'))).toBe(false)
+    w.unmount()
+  })
+})
+
 describe('AnnotatedPlayer, a photo and the webcam', () => {
   it('draws the newest answer on a photo, with no frame controls', async () => {
     const timeline = new BoxTimeline({ keepSeconds: Infinity })

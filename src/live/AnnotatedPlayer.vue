@@ -17,8 +17,11 @@
 // the answered frame shown now (``frame``), so the JSON under it follows the picture.
 //
 // Keyboard: the picture is focusable; Space or K plays and pauses, the arrows step one analysed frame (Shift: ten),
-// Home and End go to the first and last. The video never plays by itself for a file; under prefers-reduced-motion the
-// boxes are not moved between answers (each answer's boxes are drawn where they were found).
+// Home and End go to the first and last. A file plays by itself (muted) only when its source says ``autoplay``; under
+// prefers-reduced-motion the boxes are not moved between answers (each answer's boxes are drawn where they were found).
+// A file whose answers are still being made (``waiting``: a test or a whole-video analysis that runs) never plays past
+// its newest answer: the video waits there, saying so, and plays on by itself once HOLD_RESUME_S more of it is answered
+// (live 2026-12-15: the video ran ahead of a slower analysis and its boxes vanished).
 // The parent restarts a lost live connection (``lost``) by giving a new ``source`` object.
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import { whepOpen, webrtcSupported } from './whep.js';
@@ -34,6 +37,7 @@ const props = defineProps({
   boxes: { type: Boolean, default: true },        // the overlay is drawn
   controls: { type: Boolean, default: true },     // the bar under the picture
   aspect: { type: String, default: '16 / 9' },
+  waiting: { type: Boolean, default: false },     // a file's answers are still being made: it waits for them
 });
 const emit = defineEmits(['state', 'mode', 'frame', 'lost', 'time']);
 
@@ -41,11 +45,15 @@ const WHEP_FIRST_MS = 10000;    // WebRTC gets this long to show its first pictu
 const WHEP_FRAME_POLL_MS = 250; // how often the WebRTC receiver is asked whether a frame was decoded yet
 const MAX_HOLD_MS = 2000;       // the most a live video is held back so the boxes sit on the objects
 const NO_FRAME_STEP = 1 / 30;   // a file's step when it has no answers and no rate
+const FILE_MATCH_S = 1.5;       // a file's answer is the one of the frame on screen when within this many seconds
+const HOLD_AHEAD_S = 0.3;       // a file that waits for its answers stops this far past the newest one
+const HOLD_RESUME_S = 2;        // ... and plays on once this many seconds more are answered (or the answers end)
 
 const video = ref(null); const canvas = ref(null); const picture = ref(null);
 // idle | connecting | playing | paused | failed
 const state = ref('idle'); const mode = ref(''); const time = ref(0); const duration = ref(0);
 const shown = ref(null);        // the answered frame shown now
+const holding = ref(false);     // a file waits for its answers (``waiting``): paused by the player, not the person
 const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 watch(state, v => emit('state', v));
 watch(mode, v => emit('mode', v));
@@ -82,9 +90,11 @@ async function load() {
   const el = video.value;
   if (!el) return;
   if (src.kind === 'file') {
-    state.value = 'paused';
+    state.value = 'paused'; holding.value = false;
     el.src = src.url;
     el.load?.();
+    // Muted (the element is), so a browser lets it start without a click.
+    if (src.autoplay) el.play?.()?.catch?.(() => { /* the controls can start it */ });
     scheduleDraw();
     return;
   }
@@ -172,6 +182,26 @@ function onPlaying() {
   scheduleDraw();
 }
 function onPause() { if (state.value === 'playing') state.value = 'paused'; scheduleDraw(); }
+
+// A file that waits for its answers: where they reach now (seconds), 0 before the first.
+function answeredTo() { return props.timeline?.newest?.()?.wall ?? 0; }
+// Played past its newest answer while they are still made: the video waits there.
+function holdIfAhead() {
+  if (kind.value !== 'file' || !props.waiting || state.value !== 'playing' || !video.value) return false;
+  if ((video.value.currentTime || 0) <= answeredTo() + HOLD_AHEAD_S) return false;
+  holding.value = true;
+  video.value.pause?.();
+  return true;
+}
+// Enough more is answered (or the answers ended): it plays on.
+function resumeIfReady() {
+  if (!holding.value || !video.value) return;
+  const at = video.value.currentTime || 0;
+  const end = duration.value || Number.POSITIVE_INFINITY;
+  if (props.waiting && answeredTo() < Math.min(at + HOLD_RESUME_S, end - HOLD_AHEAD_S)) return;
+  holding.value = false;
+  video.value.play?.()?.catch?.(() => { /* the person can press Play */ });
+}
 function onTime() { time.value = video.value?.currentTime || 0; emit('time', time.value); if (state.value !== 'playing') scheduleDraw(); }
 function onMeta() { duration.value = Number.isFinite(video.value?.duration) ? video.value.duration : 0; scheduleDraw(); }
 
@@ -215,16 +245,27 @@ function objectsNow() {
   const at = momentShown();
   if (reduced || kind.value === 'file') {
     // A file shows the answer of the frame on screen exactly; reduced motion draws each answer where it was found.
-    const f = t.frameAt(at);
-    if (!f || (kind.value !== 'file' && Math.abs(at - f.wall) > 8)) return [];
-    if (kind.value === 'file' && Math.abs(at - f.wall) > 1.5) return [];
-    return t.objectsOf(f);
+    const f = matchedFrame(at);
+    return f ? t.objectsOf(f) : [];
   }
   return t.boxesAt(at);
 }
 
+// The answered frame of the moment ``at``: a file's only when it is the frame on screen (within FILE_MATCH_S), so the
+// summary and the JSON under the picture never show a newer answer than the picture (live 2026-12-15).
+function matchedFrame(at) {
+  const t = props.timeline;
+  if (!t) return null;
+  const f = t.frameAt(at);
+  if (!f) return null;
+  if (kind.value === 'file') return Math.abs(at - f.wall) > FILE_MATCH_S ? null : f;
+  if (reduced && Math.abs(at - f.wall) > 8) return null;
+  return f;
+}
+
 function drawNow() {
   drawHandle = null;
+  if (holdIfAhead()) { scheduleDraw(); return; }
   const board = canvas.value;
   const host = kind.value === 'photo' ? picture.value : video.value;
   if (!board || !host) return;
@@ -238,7 +279,7 @@ function drawNow() {
   const context = board.getContext?.('2d');
   if (context) drawBoxes(context, objectsNow(), pictureRect(width, height, natW, natH), ratio);
   const t = props.timeline;
-  const frame = t ? (kind.value === 'photo' ? t.newest() : t.frameAt(momentShown())) : null;
+  const frame = t ? (kind.value === 'photo' ? t.newest() : kind.value === 'file' ? matchedFrame(momentShown()) : t.frameAt(momentShown())) : null;
   if (frame !== shown.value) { shown.value = frame; emit('frame', frame); }
   behindMs.value = t && (kind.value === 'live' || kind.value === 'webcam') ? Math.round(t.behind(kind.value === 'live' ? videoDelay : 0) * 1000) : 0;
   if (state.value === 'playing' && isVideo.value) scheduleDraw();
@@ -258,10 +299,12 @@ function cancelDraw() {
 
 // ── controls ──
 function play() { if (isVideo.value) video.value?.play()?.catch?.(() => { /* the person can press Play again */ }); }
-function pause() { if (isVideo.value) video.value?.pause(); }
-function toggle() { if (state.value === 'playing') pause(); else play(); }
+function pause() { holding.value = false; if (isVideo.value) video.value?.pause(); }
+// While it waits for its answers the button pauses (the person's pause: it no longer plays on by itself).
+function toggle() { if (state.value === 'playing' || holding.value) pause(); else play(); }
 function seek(t) {
   if (!seekable.value || !video.value) return;
+  holding.value = false;
   const end = duration.value || Number.POSITIVE_INFINITY;
   video.value.currentTime = Math.max(0, Math.min(end, Number(t) || 0));
   time.value = video.value.currentTime;
@@ -312,14 +355,16 @@ const frameNumber = computed(() => {
 });
 const clock = (t) => { const s = Math.max(0, Number(t) || 0); const m = Math.floor(s / 60); const r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
 const behindText = computed(() => (behindMs.value > 300 ? `Boxes ${(behindMs.value / 1000).toFixed(1)} s behind the video` : ''));
+const holdText = computed(() => (holding.value ? `Analysing: the video waits for its results (answered to ${clock(answeredTo())})` : ''));
 const modeText = computed(() => (kind.value === 'live' && state.value === 'playing' ? (mode.value === 'webrtc' ? 'Live' : 'Live, a few seconds behind') : ''));
 
 watch(() => props.source, () => { load(); }, { immediate: false });
-watch(() => [props.revision, props.boxes], () => { scheduleDraw(); });
+watch(() => [props.revision, props.boxes], () => { resumeIfReady(); scheduleDraw(); });
+watch(() => props.waiting, (on) => { if (!on) resumeIfReady(); });
 onMounted(() => { load(); window.addEventListener('resize', scheduleDraw); });
 onBeforeUnmount(() => { window.removeEventListener('resize', scheduleDraw); cancelDraw(); stopMedia(); });
 
-defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, frameNumber, momentShown, reload: load });
+defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, frameNumber, momentShown, holding, reload: load });
 </script>
 
 <template>
@@ -337,12 +382,13 @@ defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, fr
       <canvas ref="canvas" class="ap-boxes" aria-hidden="true"></canvas>
       <span v-if="modeText" class="ap-mode" :class="{ 'is-rtc': mode === 'webrtc' }" data-test="ap-mode">{{ modeText }}</span>
       <span v-if="behindText" class="ap-behind" role="status">{{ behindText }}</span>
+      <span v-if="holdText" class="ap-behind ap-hold" role="status" data-test="ap-hold">{{ holdText }}</span>
       <slot name="overlay"></slot>
     </div>
 
     <div v-if="controls && source && isVideo" class="ap-bar" role="group" aria-label="Player controls">
-      <button type="button" class="ap-btn" :aria-label="state === 'playing' ? 'Pause' : 'Play'" data-test="ap-play" @click="toggle">
-        <svg v-if="state === 'playing'" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      <button type="button" class="ap-btn" :aria-label="state === 'playing' || holding ? 'Pause' : 'Play'" data-test="ap-play" @click="toggle">
+        <svg v-if="state === 'playing' || holding" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
       </button>
       <template v-if="seekable">
@@ -373,6 +419,7 @@ defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, fr
 .ap-mode{position:absolute;top:10px;left:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;font-weight:600;line-height:1.4;pointer-events:none}
 .ap-mode.is-rtc{background:#b42318e6;color:#fff}
 .ap-behind{position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;line-height:1.4}
+.ap-hold{left:10px;right:auto;top:auto;bottom:10px;max-width:calc(100% - 20px)}
 .ap-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:0 0 10px 10px;background:#111a2b;color:#e6ebf3}
 .ap-btn{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0 6px;border:1px solid #e6ebf333;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:background-color .15s}
 .ap-btn svg{width:16px;height:16px;fill:currentColor}

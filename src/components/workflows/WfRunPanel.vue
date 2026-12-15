@@ -219,7 +219,7 @@
         </div>
 
         <AnnotatedPlayer
-          ref="player" :source="media" :token="liveToken" :timeline="timeline" :revision="revision" :fps="source === 'video' ? rate : 0"
+          ref="player" :source="media" :token="liveToken" :timeline="timeline" :revision="revision" :fps="source === 'video' ? rate : 0" :waiting="source === 'video' && busy"
           :boxes="!shownPicture" :label="playerLabel" @frame="(f) => { shown = f }" @lost="liveLost"
         >
           <template #overlay>
@@ -310,6 +310,12 @@
 
         <WfJsonView :frame="shown" :title-of="titleOf" :name="doc.name?.value || 'workflow'" />
 
+        <!-- The report of the test's frames (ADM-1490): live while they arrive, final at the end. -->
+        <WfRunReport
+          v-if="source !== 'photo'" :timeline="timeline" :revision="revision" :nodes="nodes" :title-of="titleOf" :running="busy"
+          :video-url="media?.kind === 'file' ? media.url : ''" :name="doc.name?.value || 'workflow'" @seek="showMoment"
+        />
+
         <!-- Whole-video analyses (ADM-1556): they run on after the page closes; here when the person comes back. -->
         <section v-if="source === 'video' && analyses.rows.length" class="wrp-bg" aria-labelledby="wrp-bg-h" data-test="wrp-analyses">
           <h3 id="wrp-bg-h" class="wrp-draw__title">Whole-video analyses</h3>
@@ -347,6 +353,7 @@ import { BoxTimeline } from '@/live/liveBoxes.js'
 import { liveAnswer } from '@/live/whep.js'
 import FrameShapeEditor from './settings/FrameShapeEditor.vue'
 import WfJsonView from './WfJsonView.vue'
+import WfRunReport from './WfRunReport.vue'
 import { nodeTitle } from './wfNodeData'
 import { openTestSocket } from './runTestSocket'
 import { withLinkWorkspace } from '@/services/activeWorkspace'
@@ -597,12 +604,26 @@ async function openAnalysis(a) {
     if (mine !== run) return
     const row = library.rows.find((v) => v.attachment_id === data?.test?.attachment_id)
     const url = row ? libraryPath(row.url) : ''
-    if (url) media.value = { kind: 'file', url }
+    // It starts by itself (muted); while it still runs, the video waits for its results (AnnotatedPlayer ``waiting``).
+    if (url) media.value = { kind: 'file', url, autoplay: true }
     take(data)
     if (showEnded(data?.test)) return
     busy.value = true
     listen(mine, a.id)
   } catch (e) { if (mine === run) fail(e) }
+}
+// A whole-video analysis watched here: its stored frames read again, so the report holds every frame so far (the socket
+// carries only the new ones; a frame already here is replaced, never doubled).
+async function rereadAnalysis() {
+  const id = test.value?.id
+  if (!props.open || !busy.value || !test.value?.whole || !id) return
+  const mine = run
+  try { const { data } = await props.api.getWorkflowPreviewTest(props.graphId, id); if (mine === run && busy.value) take(data) } catch { /* read again on the next tick */ }
+}
+// The report's "Seen at": the video shows that moment, paused.
+function showMoment(at) {
+  player.value?.pause?.()
+  player.value?.seek?.(at)
 }
 async function stopAnalysis(a) {
   try { await props.api.stopWorkflowPreviewTest(props.graphId, a.id) } catch (e) { fail(e) }
@@ -825,7 +846,8 @@ async function startTest(mine, graph, given) {
       // The file on this computer plays from here; a file of the Asset Library from its address on this site.
       if (file.value) objectUrl = URL.createObjectURL(file.value)
       const url = objectUrl || libraryPath(libraryFile.value.url)
-      if (url) media.value = { kind: 'file', url }
+      // The video starts by itself with the test (muted) and waits for its results where it runs ahead of them.
+      if (url) media.value = { kind: 'file', url, autoplay: true }
     }
     const { data } = source.value === 'video'
       ? await props.api.previewWorkflowVideo(props.graphId, { ...opts, attachmentId: libraryFile.value.attachment_id, whole: whole.value, confirmTotal })
@@ -1224,6 +1246,7 @@ onMounted(() => {
   // The whole-video analyses' progress, every 15 seconds while one runs and the panel is open.
   analysesTimer = setInterval(() => {
     if (props.open && source.value === 'video' && analyses.rows.some(analysisRunning)) loadAnalyses()
+    rereadAnalysis()
   }, 15000)
   if (props.open) onOpen()
 })
