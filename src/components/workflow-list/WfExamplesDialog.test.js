@@ -8,7 +8,8 @@ import { nextTick } from 'vue'
 import source from './WfExamplesDialog.vue?raw'
 import gallerySource from './WfExamplesGallery.vue?raw'
 
-const api = vi.hoisted(() => ({ getWorkflowExamples: vi.fn(), getWorkflowExample: vi.fn(), copyWorkflowExample: vi.fn() }))
+const api = vi.hoisted(() => ({ getWorkflowExamples: vi.fn(), getWorkflowExample: vi.fn(), copyWorkflowExample: vi.fn(),
+  listProjects: vi.fn() }))
 const registry = vi.hoisted(() => ({ loadStepRegistry: vi.fn(() => Promise.resolve(true)) }))
 vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('../../config/wfStepRegistry', () => registry)
@@ -178,7 +179,7 @@ describe('WfExamplesDialog — Use this example', () => {
     await tick()
     btn('Use this example').click()
     await tick()
-    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area')
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area', {})
     expect(w.emitted('copied')).toHaveLength(1)
   })
 
@@ -189,5 +190,84 @@ describe('WfExamplesDialog — Use this example', () => {
       expect(s).not.toMatch(/window\.(alert|confirm|prompt)|<dialog/)
       expect(s.toLowerCase()).not.toContain('notice')
     }
+  })
+})
+
+// ADM-1553 G4: an example that asks setup values is set up before the copy.
+const JIRA = { key: 'jira-ticket-to-pull-request', name: 'Ticket to pull request: Jira', description: 'Label a Jira task.',
+  group: 'Engineering', requires: { jira_project: 'Your project key.' },
+  setup: [
+    { need: 'jira_project', kind: 'text', label: 'Jira project key', help: 'Your project key.', placeholder: 'ENG', default: '' },
+    { need: 'jira_label', kind: 'text', label: 'Jira label', help: 'The label.', placeholder: 'automius', default: 'automius' },
+    { need: 'code_project', kind: 'code_project', label: "Let's Code project", help: 'The project.' },
+  ],
+  workflows: [{ role: 'workflow', name: 'Ticket to pull request: Jira task lane', description: '', steps: ['Jira'], node_count: 1 }] }
+const PROJECTS = [
+  { repo_id: 'p-shop', name: 'shop', github_url: 'https://github.com/octo/shop', clone_ready: true },
+  { repo_id: 'p-local', name: 'local', github_url: '', clone_ready: true },
+]
+
+describe('WfExamplesDialog — Set up an example', () => {
+  beforeEach(() => {
+    api.getWorkflowExamples.mockResolvedValue({ data: { examples: [...CATALOG, JIRA] } })
+    api.getWorkflowExample.mockResolvedValue({ data: { example: { ...JIRA, workflows: [{ ...JIRA.workflows[0], graph: { nodes: [], edges: [] }, to_set: [] }] } } })
+    api.listProjects.mockResolvedValue({ data: { projects: PROJECTS } })
+  })
+  const field = (id) => dialog().querySelector(`#wfx-set-${id}`)
+  const set = async (id, value) => {
+    const el = field(id)
+    el.value = value
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'))
+    await nextTick()
+  }
+
+  it('asks the values first: a project picker of my projects (one without GitHub cannot be chosen) and the texts', async () => {
+    mountDialog()
+    await tick()
+    expect(btn('Use the example Ticket to pull request: Jira')).toBeUndefined()
+    btn('Set up the example Ticket to pull request: Jira').click()
+    await tick()
+    expect(api.listProjects).toHaveBeenCalled()
+    expect(field('jira_label').value).toBe('automius')                   // the example's default
+    const options = [...field('code_project').querySelectorAll('option')].map((o) => [o.textContent.trim(), o.disabled])
+    expect(options).toEqual([['Choose a project', false], ['shop (octo/shop)', false], ['local (no GitHub repository)', true]])
+    expect(dialog().querySelector('label[for="wfx-set-jira_project"]').textContent).toBe('Jira project key')
+    expect(btn('Make drafts')).toBeTruthy()
+  })
+
+  it('with every value filled it sets up and turns on, and says so in the copied event', async () => {
+    api.copyWorkflowExample.mockResolvedValueOnce({ data: { workflows: [{ id: 'l1', name: 'Lane', role: 'workflow' }],
+      published: true, publish_errors: [] } })
+    const w = mountDialog()
+    await tick()
+    btn('Set up the example Ticket to pull request: Jira').click()
+    await tick()
+    await set('jira_project', ' ENG ')
+    await set('code_project', 'p-shop')
+    btn('Set up and turn on').click()
+    await tick()
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('jira-ticket-to-pull-request',
+      { jira_project: 'ENG', jira_label: 'automius', code_project: 'p-shop' })
+    const [payload] = w.emitted('copied')[0]
+    expect(payload.published).toBe(true)
+    expect(payload.workflows.map((x) => x.id)).toEqual(['l1'])
+  })
+
+  it('a value the server refuses is shown under its field, focused, and nothing is emitted', async () => {
+    api.copyWorkflowExample.mockRejectedValueOnce({ response: { status: 400, data: {
+      code: 'setup_invalid', field: 'jira_project', error: 'A Jira project key is 2 to 10 capital letters.' } } })
+    const w = mountDialog()
+    await tick()
+    btn('Set up the example Ticket to pull request: Jira').click()
+    await tick()
+    await set('jira_project', 'not a key')
+    btn('Make drafts').click()
+    await tick()
+    const err = dialog().querySelector('#wfx-set-jira_project-err')
+    expect(err.textContent).toContain('2 to 10 capital letters')
+    expect(field('jira_project').getAttribute('aria-invalid')).toBe('true')
+    expect(field('jira_project').getAttribute('aria-describedby')).toContain('wfx-set-jira_project-err')
+    expect(document.activeElement).toBe(field('jira_project'))
+    expect(w.emitted('copied')).toBeUndefined()
   })
 })

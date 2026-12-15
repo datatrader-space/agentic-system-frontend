@@ -1679,7 +1679,9 @@ export default {
   // graphs, and its copy as drafts in the ACTIVE workspace (X-Workspace-ID): 201 { workflows: [rows], requires }.
   getWorkflowExamples: () => api.get('/workflow-graphs/examples/'),
   getWorkflowExample: (key) => api.get(`/workflow-graphs/examples/${encodeURIComponent(key)}/`),
-  copyWorkflowExample: (key) => api.post(`/workflow-graphs/examples/${encodeURIComponent(key)}/copy/`, {}),
+  // ADM-1553 G4: `values` are the example's setup fields by `need`; with every one set, the server also turns the set on.
+  copyWorkflowExample: (key, values) => api.post(`/workflow-graphs/examples/${encodeURIComponent(key)}/copy/`,
+    values && Object.keys(values).length ? { values } : {}),
   // Camera workflows (ADM-1448): what the camera steps' windows pick from, read from the Training Data API of the
   // page's ACTIVE workspace (the X-Workspace-ID header; the builder refuses to read them for a workflow of another
   // workspace). The workspace's cameras ({ sources: [{ id, name, thumbnail, ... }] }: `thumbnail` is the newest still,

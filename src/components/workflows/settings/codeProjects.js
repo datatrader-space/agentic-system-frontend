@@ -15,10 +15,15 @@ export function loadCodeProjects({ force = false } = {}) {
   return loadList(projectsBy, activeWorkspaceKey(), () => api.listProjects(), (d) => d?.projects, 'projects', force)
 }
 
-/** The picker's projects: { id, name, ready }; `ready` is false while the project's repository is being prepared. */
+const GITHUB = /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/
+
+/**
+ * The picker's projects: { id, name, ready, repository }; `ready` is false while the project's repository is being
+ * prepared; `repository` is its GitHub owner/name, '' when it was not cloned from GitHub.
+ */
 export function projectOptions(list) {
   return (list || [])
     .filter((p) => p && p.repo_id !== undefined && p.repo_id !== null)
-    .map((p) => ({ id: String(p.repo_id), name: String(p.name || 'Untitled project')
-, ready: p.clone_ready === true }))
+    .map((p) => ({ id: String(p.repo_id), name: String(p.name || 'Untitled project'), ready: p.clone_ready === true,
+      repository: (GITHUB.exec(String(p.github_url || '').trim()) || [])[1] || '' }))
 }

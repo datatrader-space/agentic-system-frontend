@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   EXAMPLE_GROUPS, copiedMessage, copyErrorText, filterExamples, frameFirst, groupExamples, openCopiedExample, orderedNodes, previewSteps, requiresList, roleLabel,
+  setupComplete, setupErrorField, setupFields, setupPayload, setupProjectChoice, setupStart,
   stepsSentence, toSetRows,
 } from './workflowExamples'
 // The workflows made are named by their UUIDs (ADM-1452).
@@ -161,5 +162,42 @@ describe('openCopiedExample', () => {
     const router = { push: vi.fn() }
     openCopiedExample({ example: {}, workflows: [] }, { router, notify: { success: vi.fn() } })
     expect(router.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('setup (ADM-1553 G4)', () => {
+  const fields = setupFields({ setup: [
+    { need: 'jira_project', kind: 'text', label: 'Key', default: '' },
+    { need: 'jira_label', kind: 'text', label: 'Label', default: 'automius' },
+    { need: 'code_project', kind: 'code_project', label: 'Project' },
+    { kind: 'text', label: 'no need' },
+  ] })
+  it('reads the fields, starts from their defaults, sends only the filled ones trimmed', () => {
+    expect(fields.map((f) => f.need)).toEqual(['jira_project', 'jira_label', 'code_project'])
+    expect(setupFields({})).toEqual([])
+    const values = setupStart(fields)
+    expect(values).toEqual({ jira_project: '', jira_label: 'automius', code_project: '' })
+    expect(setupComplete(fields, values)).toBe(false)
+    expect(setupPayload(fields, { ...values, jira_project: ' ENG ' })).toEqual({ jira_project: 'ENG', jira_label: 'automius' })
+    expect(setupComplete(fields, { ...values, jira_project: 'ENG', code_project: 'p1' })).toBe(true)
+    expect(setupComplete([], {})).toBe(false)
+  })
+  it('names a project with its GitHub repository, and one without cannot be chosen', () => {
+    expect(setupProjectChoice({ id: 'p', name: 'shop', repository: 'octo/shop' })).toEqual({ id: 'p', label: 'shop (octo/shop)', disabled: false })
+    expect(setupProjectChoice({ id: 'q', name: 'local', repository: '' }).disabled).toBe(true)
+  })
+  it('finds the refused field of a setup_invalid answer only', () => {
+    expect(setupErrorField({ response: { data: { code: 'setup_invalid', field: 'jira_label' } } })).toBe('jira_label')
+    expect(setupErrorField({ response: { data: { code: 'forbidden_role', field: 'x' } } })).toBe('')
+  })
+  it('says a set was turned on, or why it stayed drafts', () => {
+    const rows = [{ id: '1', name: 'Lane' }, { id: '2', name: 'Fix' }]
+    expect(copiedMessage({ name: 'Jira' }, rows, { published: true })).toBe('Set up from the example “Jira” and turned on: “Lane”, “Fix”.')
+    expect(copiedMessage({ name: 'Jira' }, rows, { publishErrors: [{ message: 'Connect Jira.' }] }))
+      .toBe('Made “Lane”, “Fix” from the example “Jira” as drafts: they could not be turned on. Connect Jira.')
+    const notify = { success: vi.fn(), warning: vi.fn() }
+    openCopiedExample({ example: {}, workflows: rows, publishErrors: ['No.'] }, { router: { push: vi.fn() }, notify })
+    expect(notify.warning).toHaveBeenCalled()
+    expect(notify.success).not.toHaveBeenCalled()
   })
 })

@@ -7,6 +7,10 @@
      the frame workflow first (each row's `role`): the host opens it and says where the other is.
      `query` narrows the examples by every word (name, description, group, workflow names, steps); the preview's
      example is emitted as update:preview (null for the gallery), so a host can title itself.
+     ADM-1553 G4: an example that asks `setup` values (a ticket example: the Jira project, the label, the Let's Code
+     project) is set up first: "Set up" opens its preview with the form; with every field filled the copy also turns
+     the workflows on ("Set up and turn on"), otherwise it makes drafts with what was given. The server checks every
+     value; a refused one is shown under its field.
      Logic: workflowExamples.js. -->
 <template>
   <div class="wfx">
@@ -19,6 +23,34 @@
         <Icon icon="lucide:arrow-left" aria-hidden="true" /> All examples
       </button>
       <p v-if="preview.description" class="wfx-soft">{{ preview.description }}</p>
+      <form v-if="fields.length" class="wfx-wf wfx-setup" aria-labelledby="wfx-setup-title" novalidate
+        @submit.prevent="useExample(preview)">
+        <h3 id="wfx-setup-title" class="wfx-wf__name">Set it up</h3>
+        <div v-for="f in fields" :key="f.need" class="wfx-field">
+          <label :for="`wfx-set-${f.need}`" class="wfx-field__label">{{ f.label }}</label>
+          <select v-if="f.kind === 'code_project'" :id="`wfx-set-${f.need}`" v-model="values[f.need]" class="wfx-in"
+            :aria-invalid="fieldErrors[f.need] ? 'true' : 'false'"
+            :aria-describedby="`wfx-set-${f.need}-help${fieldErrors[f.need] ? ` wfx-set-${f.need}-err` : ''}`">
+            <option value="">{{ projects.loading ? 'Loading your projects…' : 'Choose a project' }}</option>
+            <option v-for="p in projectChoices" :key="p.id" :value="p.id" :disabled="p.disabled">{{ p.label }}</option>
+          </select>
+          <input v-else :id="`wfx-set-${f.need}`" v-model="values[f.need]" class="wfx-in" type="text"
+            :name="f.need" autocomplete="off" spellcheck="false" :placeholder="f.placeholder ? `e.g. ${f.placeholder}…` : ''"
+            :aria-invalid="fieldErrors[f.need] ? 'true' : 'false'"
+            :aria-describedby="`wfx-set-${f.need}-help${fieldErrors[f.need] ? ` wfx-set-${f.need}-err` : ''}`">
+          <p :id="`wfx-set-${f.need}-help`" class="wfx-soft wfx-field__help">{{ f.help }}</p>
+          <p v-if="f.kind === 'code_project' && Array.isArray(projects.items) && !projects.items.length" class="wfx-field__err" role="status">
+            You have no Let's Code project in this workspace. Clone your GitHub repository in Let's Code first.
+          </p>
+          <p v-if="f.kind === 'code_project' && projects.error" class="wfx-field__err" role="alert">
+            {{ projects.error }} <button type="button" class="wfx-link" @click="loadCodeProjects({ force: true })">Try again</button>
+          </p>
+          <p v-if="fieldErrors[f.need]" :id="`wfx-set-${f.need}-err`" class="wfx-field__err" role="alert">{{ fieldErrors[f.need] }}</p>
+        </div>
+        <p class="wfx-soft">{{ complete
+          ? 'Every field is set: the workflows are made and turned on.'
+          : 'Leave a field empty to make drafts you finish in the builder.' }}</p>
+      </form>
       <p v-if="detailLoading" class="wfx-state">Loading the example…</p>
       <div v-else-if="detailError" class="wfx-state" role="alert">
         <p>{{ detailError }}</p>
@@ -58,7 +90,7 @@
       <div class="wfx-preview__foot">
         <button type="button" class="wfx-btn" @click="closePreview">Back</button>
         <button type="button" class="wfx-btn wfx-btn--primary" :disabled="isBusy" @click="useExample(preview)">
-          {{ copyingKey === preview.key ? 'Copying…' : 'Use this example' }}
+          {{ previewAction }}
         </button>
       </div>
     </div>
@@ -104,7 +136,11 @@
               <button type="button" class="wfx-btn" :aria-label="`Preview ${ex.name}`" @click="openPreview(ex)">
                 <Icon icon="lucide:eye" aria-hidden="true" /> Preview
               </button>
-              <button type="button" class="wfx-btn wfx-btn--primary" :disabled="isBusy" :aria-label="`Use the example ${ex.name}`"
+              <button v-if="setupFields(ex).length" type="button" class="wfx-btn wfx-btn--primary" :disabled="isBusy"
+                :aria-label="`Set up the example ${ex.name}`" @click="openPreview(ex)">
+                Set up…
+              </button>
+              <button v-else type="button" class="wfx-btn wfx-btn--primary" :disabled="isBusy" :aria-label="`Use the example ${ex.name}`"
                 @click="useExample(ex)">
                 {{ copyingKey === ex.key ? 'Copying…' : 'Use this example' }}
               </button>
@@ -117,14 +153,16 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import api from '../../services/api'
 import { loadStepRegistry } from '../../config/wfStepRegistry'
 import { wfDef, wfIcon } from '../../config/wfNodeDefinitions'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
+import { codeProjectsState, loadCodeProjects, projectOptions } from '../workflows/settings/codeProjects'
 import {
-  copyErrorText, filterExamples, frameFirst, groupExamples, loadErrorText, previewSteps, requiresList, roleLabel, toSetRows,
+  copyErrorText, filterExamples, frameFirst, groupExamples, loadErrorText, previewSteps, requiresList, roleLabel,
+  setupComplete, setupErrorField, setupFields, setupPayload, setupProjectChoice, setupStart, toSetRows,
 } from './workflowExamples'
 
 const props = defineProps({
@@ -150,6 +188,26 @@ const registryTick = ref(0)        // bumped once the step registry is read, so 
 const copyingKey = ref('')
 const copyError = ref('')
 const isBusy = computed(() => !!copyingKey.value || props.busy)
+
+// The setup form of the previewed example (ADM-1553 G4).
+const fields = computed(() => setupFields(preview.value))
+const values = reactive({})
+const fieldErrors = reactive({})
+const complete = computed(() => setupComplete(fields.value, values))
+const projects = computed(() => codeProjectsState())
+const projectChoices = computed(() => projectOptions(projects.value.items).map(setupProjectChoice))
+const previewAction = computed(() => {
+  if (copyingKey.value === preview.value?.key) return fields.value.length ? 'Setting up…' : 'Copying…'
+  if (!fields.value.length) return 'Use this example'
+  return complete.value ? 'Set up and turn on' : 'Make drafts'
+})
+function resetSetup(ex) {
+  for (const k of Object.keys(values)) delete values[k]
+  for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
+  const asked = setupFields(ex)
+  Object.assign(values, setupStart(asked))
+  if (asked.some((f) => f.kind === 'code_project')) loadCodeProjects({ force: true }).catch(() => {})
+}
 
 const liveText = computed(() => {
   if (copyingKey.value) return 'Copying the example…'
@@ -209,6 +267,7 @@ async function loadDetail(ex) {
 const backLink = ref(null)
 function openPreview(ex) {
   copyError.value = ''
+  resetSetup(ex)
   preview.value = ex
   emit('update:preview', ex)
   loadDetail(ex)
@@ -227,16 +286,25 @@ async function useExample(ex) {
   if (isBusy.value || !ex?.key) return
   copyingKey.value = ex.key
   copyError.value = ''
+  for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
+  const asked = preview.value?.key === ex.key ? fields.value : []
   try {
-    const { data } = await api.copyWorkflowExample(ex.key)
+    const { data } = await api.copyWorkflowExample(ex.key, setupPayload(asked, values))
     const workflows = frameFirst(data?.workflows)
     if (!workflows.length) {
       copyError.value = 'The server made no workflow from this example.'
       return
     }
-    emit('copied', { example: ex, workflows, requires: data?.requires || ex.requires || {} })
+    emit('copied', { example: ex, workflows, requires: data?.requires || ex.requires || {},
+      published: data?.published === true, publishErrors: Array.isArray(data?.publish_errors) ? data.publish_errors : [] })
   } catch (e) {
-    copyError.value = copyErrorText(e)
+    const field = setupErrorField(e)
+    if (field && asked.some((f) => f.need === field)) {
+      fieldErrors[field] = copyErrorText(e)
+      nextTick(() => document.getElementById(`wfx-set-${field}`)?.focus())
+    } else {
+      copyError.value = copyErrorText(e)
+    }
   } finally {
     copyingKey.value = ''
   }
@@ -292,6 +360,18 @@ async function useExample(ex) {
 .wfx-pv-step::before { content: counter(wfx-step); min-width: 14px; font-size: 11px; font-weight: 700; color: var(--vm-ink-faint); font-variant-numeric: tabular-nums; }
 .wfx-pv-step__icon { flex-shrink: 0; width: 14px; height: 14px; color: var(--vm-link); }
 .wfx-pv-step__label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wfx-setup { display: flex; flex-direction: column; gap: 10px; }
+.wfx-setup .wfx-wf__name { margin: 0; }
+.wfx-field { display: flex; flex-direction: column; gap: 4px; }
+.wfx-field__label { font-size: 12px; font-weight: 700; color: var(--vm-ink); }
+.wfx-field__help { margin: 0; }
+.wfx-field__err { margin: 0; font-size: 12px; font-weight: 600; color: var(--vm-red-ink); }
+.wfx-in {
+  height: 36px; padding: 0 10px; border: 1px solid var(--vm-line-2); border-radius: 8px;
+  background: var(--vm-surface); color: var(--vm-ink); font-size: 13px;
+}
+.wfx-in:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 1px; }
+.wfx-in[aria-invalid='true'] { border-color: var(--vm-red-ink); }
 .wfx-toset { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--vm-ink); }
 .wfx-chip { flex-shrink: 0; font-size: 10px; font-weight: 600; border-radius: 6px; padding: 3px 7px; }
 .wfx-chip--wait { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
@@ -314,7 +394,7 @@ async function useExample(ex) {
 }
 .wfx-link:hover { background: var(--vm-primary-soft); }
 @media (hover: none), (pointer: coarse) {
-  .wfx-btn, .wfx-link { min-height: 44px; height: auto; }
+  .wfx-btn, .wfx-link, .wfx-in { min-height: 44px; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wfx-btn { transition: none; }

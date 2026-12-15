@@ -4,6 +4,8 @@
 //                steps: [labels in layout order], node_count}]}]}
 // and one example (GET /api/workflow-graphs/examples/<key>/) adds each workflow's `graph` {nodes, edges} and
 // `to_set` [{node, field, need}]: the fields left empty on purpose, which the person sets after the copy.
+// ADM-1553 G4: an example may also ask `setup` [{need, kind: 'code_project' | 'text', label, help, placeholder?,
+// default?}] BEFORE the copy; the server checks each value, fills it in, and with every one set turns the set on.
 import { serverSentence } from '../../utils/workflowAccess'
 
 // The groups in the order the server's examples module names them; a group it adds later is shown after these.
@@ -117,11 +119,19 @@ export function frameFirst(workflows) {
   return at > 0 ? [rows[at], ...rows.slice(0, at), ...rows.slice(at + 1)] : rows
 }
 
-/** The notification after a copy: how many workflows were made, their names, and where the second one is. */
-export function copiedMessage(example, workflows) {
+/**
+ * The notification after a copy: how many workflows were made, their names, and where the second one is. A set the
+ * server turned on (`published`) says so; one it could not turn on says why, and that they are drafts.
+ */
+export function copiedMessage(example, workflows, { published = false, publishErrors = [] } = {}) {
   const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
   const from = example?.name ? ` from the example “${example.name}”` : ''
   if (!rows.length) return ''
+  const names = rows.map((w) => `“${w.name}”`).join(', ')
+  if (published) return `Set up${from} and turned on: ${names}.`
+  const why = (Array.isArray(publishErrors) ? publishErrors : [])
+    .map((x) => (typeof x === 'string' ? x : x?.message || x?.error || '')).filter((x) => x && x.trim())
+  if (why.length) return `Made ${names}${from} as drafts: they could not be turned on. ${why.join(' ')}`
   if (rows.length === 1) return `Made 1 workflow${from}: “${rows[0].name}”. Set what it asks for, then publish it.`
   const others = rows.slice(1).map((w) => `“${w.name}”`).join(', ')
   return `Made ${rows.length} workflows${from}: “${rows[0].name}” is open now, and ${others} is in your Workflows list. `
@@ -132,11 +142,55 @@ export function copiedMessage(example, workflows) {
  * After a copy (the gallery's copied event): the notification naming every workflow made, then the first one (the
  * frame workflow) opens in the builder. Both hosts of the gallery call this, so they say and do the same.
  */
-export function openCopiedExample({ example, workflows }, { router, notify }) {
+export function openCopiedExample({ example, workflows, published = false, publishErrors = [] }, { router, notify }) {
   const rows = Array.isArray(workflows) ? workflows.filter((w) => w && w.id != null) : []
   if (!rows.length) return
-  notify.success(copiedMessage(example, rows), rows.length > 1 ? { timeout: 10000 } : undefined)
+  const text = copiedMessage(example, rows, { published, publishErrors })
+  const opts = rows.length > 1 ? { timeout: 10000 } : undefined
+  if (!published && publishErrors?.length && notify.warning) notify.warning(text, opts)
+  else notify.success(text, opts)
   router.push(`/dashboard/workflow-builder/${rows[0].id}`)
+}
+
+/** The example's setup fields (what is asked before the copy), [] when it asks nothing. */
+export function setupFields(example) {
+  const rows = Array.isArray(example?.setup) ? example.setup : []
+  return rows.filter((f) => f && typeof f.need === 'string' && f.need && typeof f.label === 'string')
+}
+
+/** The form's first values: each field's default, else empty. */
+export function setupStart(fields) {
+  return Object.fromEntries(fields.map((f) => [f.need, typeof f.default === 'string' ? f.default : '']))
+}
+
+/** What is sent: the fields with a value, trimmed (an empty one is not sent: the server leaves that field open). */
+export function setupPayload(fields, values) {
+  const out = {}
+  for (const f of fields) {
+    const v = typeof values?.[f.need] === 'string' ? values[f.need].trim() : ''
+    if (v) out[f.need] = v
+  }
+  return out
+}
+
+/** Every field has a value: the copy also turns the workflows on. */
+export const setupComplete = (fields, values) => fields.length > 0
+  && fields.every((f) => typeof values?.[f.need] === 'string' && values[f.need].trim() !== '')
+
+/**
+ * A Let's Code project as the setup form offers it (codeProjects.projectOptions' rows): named with its GitHub
+ * repository, the one the workflows will watch; one with no GitHub repository cannot be chosen (the server refuses it).
+ */
+export const setupProjectChoice = (p) => ({
+  id: p.id,
+  label: p.repository ? `${p.name} (${p.repository})` : `${p.name} (no GitHub repository)`,
+  disabled: !p.repository,
+})
+
+/** The field a refused setup value names (`setup_invalid`), else ''. */
+export const setupErrorField = (e) => {
+  const d = e?.response?.data || {}
+  return d.code === 'setup_invalid' && typeof d.field === 'string' ? d.field : ''
 }
 
 /** A copy that failed, in the server's words where they fit. */
