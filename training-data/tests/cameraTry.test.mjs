@@ -24,6 +24,11 @@ test('the heading says what each kind does, never "walls, windows and doors"', (
     assert.doesNotMatch(words, /walls/);
   }
   assert.match(cameraWhat('detector', 'X'), /box around each/);
+  // A YOLOE or YOLO-World model finds what you name, never "the objects it knows".
+  const named = cameraWhat('detector', 'YOLOE-26 L', { prompted: true });
+  assert.match(named, /^YOLOE-26 L finds the objects you name in your photo \(for example fish\)/);
+  assert.match(named, /outline/);
+  assert.doesNotMatch(named, /it knows/);
   assert.match(cameraWhat('sounds', 'X'), /sounds/);
 });
 

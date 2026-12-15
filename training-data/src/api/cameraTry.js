@@ -24,11 +24,14 @@ export function cameraKind(row) {
 }
 
 // What the model does with a try, in one sentence, for the panel's heading (ADM-1445: a detector's said "marks walls,
-// windows and doors in your photo").
-export function cameraWhat(kind, name) {
+// windows and doors in your photo"). A detector told what to find in words (YOLOE, YOLO-World: ``prompted``) finds what
+// you name, with each one's outline when the model gives one (a segment model).
+export function cameraWhat(kind, name, { prompted = false } = {}) {
   const who = name || 'This model';
   return {
-    detector: `${who} finds the objects it knows in your photo and draws a box around each.`,
+    detector: prompted
+      ? `${who} finds the objects you name in your photo (for example fish) and draws a box around each, with its outline when the model gives one.`
+      : `${who} finds the objects it knows in your photo and draws a box around each.`,
     faces: `${who} finds each face in your photo and draws a box around it.`,
     pose: `${who} finds each person in your photo and marks the points of their body.`,
     vision: `${who} answers your question about a photo.`,
