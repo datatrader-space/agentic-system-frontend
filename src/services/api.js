@@ -1630,16 +1630,23 @@ export default {
   setWorkflowPreviewSessionRate: (id, session, fps) => api.post(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/rate/`, { fps }),
   closeWorkflowPreviewSession: (id, session) => api.delete(`/workflow-graphs/${id}/preview/sessions/${encodeURIComponent(session)}/`),
   getWorkflowPreviewCameras: (id) => api.get(`/workflow-graphs/${id}/preview/cameras/`, { noCache: true }),
-  previewWorkflowVideo: (id, { file, graph, inputs, fps, frameSize, listenConsent }) => {
-    const form = new FormData()
-    form.append('file', file)
-    if (graph) form.append('graph', JSON.stringify(graph))
-    if (inputs) form.append('inputs', JSON.stringify(inputs))
-    if (fps) form.append('fps', String(fps))
-    if (frameSize) form.append('frame_size', String(frameSize))
-    if (listenConsent) form.append('listen_consent', 'true')
-    return api.post(`/workflow-graphs/${id}/preview/video/`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
-  },
+  // A test of a video of the person's Asset Library, read in place on the server (ADM-1556): its first 60 seconds, or
+  // with `whole` all of it in the background at the confirmed price (`confirmTotal`, the quote's total_usd).
+  previewWorkflowVideo: (id, { attachmentId, graph, inputs, fps, frameSize, listenConsent, whole, confirmTotal }) => api.post(`/workflow-graphs/${id}/preview/video/`, {
+    attachment_id: attachmentId, graph, inputs, ...(fps ? { fps } : {}), ...(frameSize ? { frame_size: frameSize } : {}),
+    ...(listenConsent ? { listen_consent: true } : {}), ...(whole ? { whole: true, confirm_total: confirmTotal } : {}),
+  }),
+  // Large uploads into the Asset Library, in parts straight to the bucket (ADM-1556; src/services/libraryUploads.js).
+  listLibraryUploads: () => api.get('/library/uploads/', { noCache: true }),
+  startLibraryUpload: (body) => api.post('/library/uploads/', body),
+  getLibraryUpload: (upload) => api.get(`/library/uploads/${encodeURIComponent(upload)}/`, { noCache: true }),
+  libraryUploadLinks: (upload, numbers) => api.post(`/library/uploads/${encodeURIComponent(upload)}/links/`, { numbers }),
+  completeLibraryUpload: (upload) => api.post(`/library/uploads/${encodeURIComponent(upload)}/complete/`),
+  cancelLibraryUpload: (upload) => api.delete(`/library/uploads/${encodeURIComponent(upload)}/`),
+  listLibraryVideos: (params) => api.get('/library/', { params: { origin: 'aadml', type: 'video', source: 'uploaded', ...params }, noCache: true }),
+  quoteWorkflowVideo: (id, { attachmentId, graph, fps }) => api.post(`/workflow-graphs/${id}/preview/video/quote/`, { attachment_id: attachmentId, graph, ...(fps ? { fps } : {}) }),
+  // The person's whole-video analyses of this workflow, which run on after the page closes (ADM-1556).
+  listWorkflowPreviewTests: (id) => api.get(`/workflow-graphs/${id}/preview/tests/`, { noCache: true }),
   previewWorkflowStream: (id, { source, graph, inputs, fps, frameSize, listenConsent }) => api.post(`/workflow-graphs/${id}/preview/stream/`, {
     source, graph, inputs, ...(fps ? { fps } : {}), ...(frameSize ? { frame_size: frameSize } : {}), ...(listenConsent ? { listen_consent: true } : {}),
   }),

@@ -58,15 +58,52 @@
       </div>
 
       <form class="wrp-form" novalidate @submit.prevent="start">
-        <div v-if="source === 'photo' || source === 'video'" class="wfb-field">
-          <label class="wfb-field__label" for="wrp-file">{{ source === 'photo' ? 'Photo' : 'Video' }}</label>
+        <div v-if="source === 'photo'" class="wfb-field">
+          <label class="wfb-field__label" for="wrp-file">Photo</label>
           <input
             id="wrp-file" :key="source" class="wfb-input wfb-file" type="file" name="file" :disabled="busy || !canRun"
-            :accept="source === 'photo' ? PHOTO_TYPES.join(',') : [...VIDEO_TYPES, '.mp4,.webm,.mov'].join(',')"
-            aria-describedby="wrp-file-help" data-test="wrp-file" @change="pickFile"
+            :accept="PHOTO_TYPES.join(',')" aria-describedby="wrp-file-help" data-test="wrp-file" @change="pickFile"
           >
-          <p id="wrp-file-help" class="wfb-field__help">{{ source === 'photo' ? 'A JPEG, PNG or WebP photo up to 2 MB, answered at once.' : 'An MP4, WebM or MOV video up to 100 MB; its first 60 seconds are tested.' }}</p>
+          <p id="wrp-file-help" class="wfb-field__help">A JPEG, PNG or WebP photo up to 2 MB, answered at once.</p>
         </div>
+
+        <!-- A video (ADM-1556): from this computer, uploaded into the Asset Library first (in parts, up to 20 GB, and
+             it survives a refresh), or one already in the Asset Library. The server reads it from storage. -->
+        <template v-else-if="source === 'video'">
+          <div class="wrp-modes" role="radiogroup" aria-label="Video from">
+            <button
+              v-for="w in VIDEO_FROM" :key="w.id" type="button" role="radio" class="wrp-mode" :aria-checked="videoFrom === w.id ? 'true' : 'false'"
+              :disabled="busy" :data-test="`wrp-from-${w.id}`" @click="setVideoFrom(w.id)"
+            ><Icon :icon="w.icon" aria-hidden="true" />{{ w.label }}</button>
+          </div>
+          <div v-if="videoFrom === 'computer'" class="wfb-field">
+            <label class="wfb-field__label" for="wrp-file">Video</label>
+            <input
+              id="wrp-file" class="wfb-input wfb-file" type="file" name="file" :disabled="busy || !canRun"
+              :accept="VIDEO_ACCEPT" aria-describedby="wrp-file-help" data-test="wrp-file" @change="pickFile"
+            >
+            <p id="wrp-file-help" class="wfb-field__help">An MP4, WebM or MOV video up to 20 GB. It is saved to your Asset Library as it uploads; you can test it when it has arrived.</p>
+            <UploadQueue :kinds="['video']" />
+          </div>
+          <div v-else class="wfb-field">
+            <label class="wfb-field__label" for="wrp-library-q">Video of your Asset Library</label>
+            <input id="wrp-library-q" v-model="libraryQ" class="wfb-input" type="search" placeholder="Search by name…" autocomplete="off" :disabled="busy">
+            <p v-if="library.error" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ library.error }}</span></p>
+            <p v-else-if="library.loaded && !library.rows.length" class="wfb-console__empty">{{ libraryQ ? 'No video of your Asset Library has that name.' : 'Your Asset Library has no uploaded video yet. Upload one from this computer.' }}</p>
+            <ul v-else class="wrp-lib" role="listbox" aria-label="Videos of your Asset Library" data-test="wrp-library">
+              <li
+                v-for="v in library.rows" :key="v.attachment_id" role="option" class="wrp-lib__row" :aria-selected="libraryFile?.attachment_id === v.attachment_id ? 'true' : 'false'"
+                tabindex="0" @click="chooseLibrary(v)" @keydown.enter.prevent="chooseLibrary(v)" @keydown.space.prevent="chooseLibrary(v)"
+              ><Icon icon="lucide:film" aria-hidden="true" /><span class="wrp-lib__name" :title="v.title">{{ v.title }}</span><small>{{ formatBytes(v.size_bytes) }}</small></li>
+            </ul>
+            <button v-if="library.more" type="button" class="wfb-btn is-small" :disabled="library.loading" @click="loadLibrary(true)">{{ library.loading ? 'Loading…' : 'Show more' }}</button>
+          </div>
+          <fieldset class="wrp-rates" :disabled="busy || !canRun">
+            <legend class="wfb-field__label">How much of it</legend>
+            <label class="wrp-check"><input v-model="whole" type="radio" name="whole" :value="false" data-test="wrp-minute"><span>The first 60 seconds, as a test you watch here</span></label>
+            <label class="wrp-check"><input v-model="whole" type="radio" name="whole" :value="true" data-test="wrp-whole"><span>The whole video, in the background: it keeps running after you close this page. You see its price before it starts.</span></label>
+          </fieldset>
+        </template>
 
         <template v-else-if="source === 'webcam'">
           <p v-if="!webcamSupported" class="wfb-field__error" role="alert"><Icon icon="lucide:circle-alert" aria-hidden="true" /><span>This browser cannot open a camera here. Use a recent Chrome, Edge, Firefox or Safari over HTTPS.</span></p>
@@ -273,6 +310,22 @@
 
         <WfJsonView :frame="shown" :title-of="titleOf" :name="doc.name?.value || 'workflow'" />
 
+        <!-- Whole-video analyses (ADM-1556): they run on after the page closes; here when the person comes back. -->
+        <section v-if="source === 'video' && analyses.rows.length" class="wrp-bg" aria-labelledby="wrp-bg-h" data-test="wrp-analyses">
+          <h3 id="wrp-bg-h" class="wrp-draw__title">Whole-video analyses</h3>
+          <ul class="wrp-bg__list">
+            <li v-for="a in analyses.rows" :key="a.id" class="wrp-bg__row">
+              <div class="wrp-bg__main">
+                <strong :title="a.source">{{ a.source }}</strong>
+                <small>{{ analysisText(a) }}</small>
+                <div v-if="a.state === 'queued' || a.state === 'running'" class="wrp-bg__bar" role="progressbar" :aria-label="`${a.source} analysed`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="analysisPercent(a)"><span :style="{ width: `${analysisPercent(a)}%` }" /></div>
+              </div>
+              <button type="button" class="wfb-btn is-small" :disabled="busy" @click="openAnalysis(a)">Show results</button>
+              <button v-if="a.state === 'queued' || a.state === 'running'" type="button" class="wfb-btn is-small" @click="stopAnalysis(a)">Stop</button>
+            </li>
+          </ul>
+        </section>
+
         <div v-if="test && test.annotated_video" class="wrp-video">
           <button v-if="!videoUrl" type="button" class="wfb-btn is-small" :disabled="videoLoading" @click="loadVideo"><Icon icon="lucide:film" aria-hidden="true" />{{ videoLoading ? 'Opening…' : 'Watch the drawn video' }}</button>
           <video v-else :src="videoUrl" controls playsinline class="wrp-video__player" aria-label="The drawn video of the test" />
@@ -297,9 +350,12 @@ import WfJsonView from './WfJsonView.vue'
 import { nodeTitle } from './wfNodeData'
 import { openTestSocket } from './runTestSocket'
 import { withLinkWorkspace } from '@/services/activeWorkspace'
+import UploadQueue from '@/components/library/UploadQueue.vue'
+import { VIDEO_ACCEPT, addFiles, formatBytes, onUploaded } from '@/services/libraryUploads'
+import { confirm as confirmDialog } from '@/composables/useConfirm'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 import {
-  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, RATE_WINDOW_MS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, VIDEO_TYPES, costText,
+  LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, RATE_WINDOW_MS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, costText,
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameStepStates, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
@@ -405,6 +461,7 @@ function setSource(id) {
   problem.value = null
   rate.value = defaultRate.value
   file.value = null
+  libraryFile.value = null
   videoShort.value = null
   if (!busy.value) clearResults()
 }
@@ -435,8 +492,123 @@ function pickFile(e) {
   if (f && k.problem) { file.value = null; problem.value = { text: k.problem, step: '' }; return }
   if (f && k.kind !== source.value) { file.value = null; problem.value = { text: source.value === 'photo' ? 'Choose a photo here, or pick Video for a video.' : 'Choose a video here, or pick Photo for a photo.', step: '' }; return }
   file.value = f
-  if (k.kind === 'video') readVideoShort(f)
+  if (k.kind === 'video') {
+    readVideoShort(f)
+    startUpload(f)
+    if (e?.target) e.target.value = ''
+  }
 }
+
+// ── a video: from this computer (uploaded into the Asset Library) or of the Asset Library (ADM-1556) ──
+const VIDEO_FROM = [{ id: 'computer', label: 'From this computer', icon: 'lucide:upload' }, { id: 'library', label: 'From the Asset Library', icon: 'lucide:images' }]
+const videoFrom = ref('computer')
+const whole = ref(false)
+// The Asset Library file the test reads: { attachment_id, title, url, size_bytes }.
+const libraryFile = shallowRef(null)
+let uploadKey = -1
+async function startUpload(f) {
+  libraryFile.value = null
+  const [item] = await addFiles([f])
+  uploadKey = item ? item.key : -1
+  if (item?.state === 'failed') problem.value = { text: item.error, step: '' }
+}
+// The upload of this panel arrived (or one picked again after a refresh, while no video is chosen): it is the video.
+const stopUploads = onUploaded((item) => {
+  if (!item.file_row || item.kind !== 'video') return
+  if (item.key !== uploadKey && libraryFile.value) return
+  libraryFile.value = item.file_row
+  said.value = `${item.name} is in your Asset Library. You can start the test.`
+})
+function setVideoFrom(id) {
+  if (busy.value || videoFrom.value === id) return
+  videoFrom.value = id
+  libraryFile.value = null
+  file.value = null
+  readVideoShort(null)
+  problem.value = null
+  if (id === 'library' && !library.loaded) loadLibrary()
+}
+const library = reactive({ rows: [], page: 0, more: false, loading: false, loaded: false, error: '' })
+const libraryQ = ref('')
+let libraryAsk = 0
+async function loadLibrary(more = false) {
+  if (library.loading && more) return
+  const mine = ++libraryAsk
+  library.loading = true; library.error = ''
+  const page = more ? library.page + 1 : 1
+  try {
+    const { data } = await props.api.listLibraryVideos({ page, q: libraryQ.value.trim() })
+    if (mine !== libraryAsk) return
+    const rows = Array.isArray(data?.items) ? data.items : []
+    library.rows = more ? [...library.rows, ...rows] : rows
+    library.page = page; library.more = !!data?.has_more; library.loaded = true
+  } catch (e) { if (mine === libraryAsk) library.error = previewError(e).text } finally { if (mine === libraryAsk) library.loading = false }
+}
+let libraryTimer = null
+watch(libraryQ, () => { clearTimeout(libraryTimer); libraryTimer = setTimeout(() => loadLibrary(), 300) })
+function chooseLibrary(v) {
+  if (busy.value) return
+  libraryFile.value = v
+  file.value = null
+  readVideoShort(null)
+  problem.value = null
+}
+// A Library file's address on this site (the sign-in cookie goes with it): its path only, and only under /media/.
+function libraryPath(url) {
+  try { const p = new URL(url, window.location.origin); return /^\/media\//.test(p.pathname) ? `${p.pathname}${p.search}` : '' } catch { return '' }
+}
+
+// The whole video: its price is asked and confirmed before it starts. The confirmed total, or null when not confirmed.
+async function confirmWhole(graph) {
+  const { data } = await props.api.quoteWorkflowVideo(props.graphId, { attachmentId: libraryFile.value.attachment_id, graph, fps: rate.value })
+  const seconds = Math.round(Number(data.seconds) || 0)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.round((seconds % 3600) / 60)
+  const length = hours ? `${hours} h ${minutes} min` : `${Math.max(1, minutes)} min`
+  const ok = await confirmDialog({
+    title: 'Analyse the whole video?',
+    message: `${libraryFile.value.title} is ${length} long: about ${Math.ceil(Number(data.frames) || 0).toLocaleString()} frames at ${data.fps} a second. It costs up to $${data.total_usd}, charged as the frames are answered. It keeps running after you close this page; its results stay under Whole-video analyses.`,
+    confirmText: `Start for up to $${data.total_usd}`,
+    cancelText: 'Not now',
+  })
+  return ok ? data.total_usd : null
+}
+
+// The person's whole-video analyses of this workflow: they run on after the page closes.
+const analyses = reactive({ rows: [] })
+async function loadAnalyses() {
+  try { const { data } = await props.api.listWorkflowPreviewTests(props.graphId); analyses.rows = Array.isArray(data?.tests) ? data.tests : [] } catch { /* shown again on the next load */ }
+}
+function analysisRunning(a) { return a.state === 'queued' || a.state === 'running' }
+function analysisPercent(a) { return a.max_frames ? Math.min(100, Math.floor((Number(a.frames || 0) / a.max_frames) * 100)) : 0 }
+function analysisText(a) {
+  const of = `${Number(a.frames || 0).toLocaleString()} of ${Number(a.max_frames || 0).toLocaleString()} frames`
+  const spent = Number.isFinite(Number(a.cost_usd)) ? `, $${Number(a.cost_usd).toFixed(2)} so far` : ''
+  if (analysisRunning(a)) return `Running: ${of}${spent}.`
+  return `${endedText({ state: a.state, ended_because: a.ended_because, error: a.error })} ${of}${spent}.`
+}
+async function openAnalysis(a) {
+  if (busy.value) return
+  clearResults()
+  problem.value = null
+  const mine = ++run
+  try {
+    const { data } = await props.api.getWorkflowPreviewTest(props.graphId, a.id)
+    if (mine !== run) return
+    const row = library.rows.find((v) => v.attachment_id === data?.test?.attachment_id)
+    const url = row ? libraryPath(row.url) : ''
+    if (url) media.value = { kind: 'file', url }
+    take(data)
+    if (showEnded(data?.test)) return
+    busy.value = true
+    listen(mine, a.id)
+  } catch (e) { if (mine === run) fail(e) }
+}
+async function stopAnalysis(a) {
+  try { await props.api.stopWorkflowPreviewTest(props.graphId, a.id) } catch (e) { fail(e) }
+  loadAnalyses()
+}
+let analysesTimer = null
 
 // ── the cameras of the workspace ──
 const cameras = reactive({ rows: [], loading: false, loaded: false, error: '' })
@@ -592,7 +764,8 @@ const stateText = computed(() => {
 const startLabel = computed(() => (source.value === 'photo' ? 'Test the photo' : source.value === 'webcam' ? 'Start webcam test' : 'Start test'))
 const canStart = computed(() => {
   if (!props.canRun || busy.value) return false
-  if (source.value === 'photo' || source.value === 'video') return !!file.value
+  if (source.value === 'photo') return !!file.value
+  if (source.value === 'video') return !!libraryFile.value
   if (source.value === 'webcam') return webcamSupported
   return !!cameraId.value
 })
@@ -640,16 +813,25 @@ async function testPhoto(mine, graph, given) {
 async function startTest(mine, graph, given) {
   busy.value = true
   answeredAt.value = []
-  if (source.value === 'video') {
-    objectUrl = URL.createObjectURL(file.value)
-    media.value = { kind: 'file', url: objectUrl }
-  }
   try {
     const opts = { graph, inputs: given, fps: rate.value, frameSize: frameSize.value, listenConsent: listens.value && listenConsent.value }
+    let confirmTotal = null
+    if (source.value === 'video' && whole.value) {
+      confirmTotal = await confirmWhole(graph)
+      if (mine !== run) return
+      if (confirmTotal == null) { busy.value = false; return }
+    }
+    if (source.value === 'video') {
+      // The file on this computer plays from here; a file of the Asset Library from its address on this site.
+      if (file.value) objectUrl = URL.createObjectURL(file.value)
+      const url = objectUrl || libraryPath(libraryFile.value.url)
+      if (url) media.value = { kind: 'file', url }
+    }
     const { data } = source.value === 'video'
-      ? await props.api.previewWorkflowVideo(props.graphId, { ...opts, file: file.value })
+      ? await props.api.previewWorkflowVideo(props.graphId, { ...opts, attachmentId: libraryFile.value.attachment_id, whole: whole.value, confirmTotal })
       : await props.api.previewWorkflowStream(props.graphId, { ...opts, source: cameraId.value })
-    if (mine !== run) { if (data?.test?.id) props.api.stopWorkflowPreviewTest(props.graphId, data.test.id).catch(() => {}); return }
+    if (mine !== run) { if (data?.test?.id && !data.test.whole) props.api.stopWorkflowPreviewTest(props.graphId, data.test.id).catch(() => {}); return }
+    if (data?.test?.whole) loadAnalyses()
     take(data)
     endsAt.value = data?.test?.ends_at || ''
     if (showEnded(data?.test)) return
@@ -1014,7 +1196,7 @@ function addExamples(stepId, examples) {
 function close() { emit('update:open', false) }
 watch(() => props.open, (isOpen) => {
   if (isOpen) { onOpen(); return }
-  if (busy.value) stop({ quiet: true })
+  leaveTest()
   closePaused()
 })
 watch(source, (s) => { if (props.open) onSource(s) })
@@ -1025,18 +1207,31 @@ function onSource(s) {
 }
 function onOpen() {
   onSource(source.value)
+  loadAnalyses()
   if (!frameCost.value) loadCost()
   if (!photoProject.loaded) loadPhotoProject()
 }
-function onLeave() { if (busy.value) stop({ quiet: true }) }
+function onLeave() { leaveTest() }
+// The page or the panel closes: a test ends, but a whole-video analysis runs on (ADM-1556): only its socket closes.
+function leaveTest() {
+  if (!busy.value) return
+  if (test.value?.whole) finish({ keepMedia: true }); else stop({ quiet: true })
+}
 onMounted(() => {
   window.addEventListener('pagehide', onLeave)
   ticker = setInterval(() => { now.value = Date.now() }, 1000)
+  // The whole-video analyses' progress, every 15 seconds while one runs and the panel is open.
+  analysesTimer = setInterval(() => {
+    if (props.open && source.value === 'video' && analyses.rows.some(analysisRunning)) loadAnalyses()
+  }, 15000)
   if (props.open) onOpen()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onLeave)
   clearInterval(ticker)
+  clearInterval(analysesTimer)
+  clearTimeout(libraryTimer)
+  stopUploads()
   onLeave()
   finish()
   closePaused()
@@ -1119,10 +1314,28 @@ defineExpose({ start, stop, setSource })
 .wrp-project { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
 .wrp-project__pick { flex-basis: 100%; }
 .wrp-video__player { width: 100%; border-radius: 8px; background: #0f172a; }
+.wrp-mode:focus-visible, .wrp-lib__row:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
+.wrp-lib { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--wf-line-2); border-radius: 8px; background: var(--wf-surface); }
+.wrp-lib__row {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  font-size: 12.5px; color: var(--wf-ink);
+}
+.wrp-lib__row:hover { background: var(--wf-hover); }
+.wrp-lib__row[aria-selected='true'] { background: var(--wf-accent-soft); color: var(--wf-accent-ink); font-weight: 600; }
+.wrp-lib__row small { margin-left: auto; color: var(--wf-ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wrp-lib__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrp-bg { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--wf-line-2); border-radius: 10px; background: var(--wf-surface); }
+.wrp-bg__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wrp-bg__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.wrp-bg__main { display: grid; gap: 3px; flex: 1 1 200px; min-width: 0; font-size: 12.5px; }
+.wrp-bg__main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wrp-bg__main small { color: var(--wf-ink-soft); font-variant-numeric: tabular-nums; }
+.wrp-bg__bar { height: 4px; border-radius: 2px; background: var(--wf-line-2); overflow: hidden; }
+.wrp-bg__bar span { display: block; height: 100%; background: var(--wf-accent); transition: width .3s; }
 @media (pointer: coarse) {
   .wrp .wfb-btn, .wrp .wfb-input, .wrp .wfb-icon-btn, .wrp-source, .wrp-mode, .wrp-draw-btn { min-height: 44px; }
   .wrp .wfb-icon-btn { min-width: 44px; }
   .wrp-grip { width: 16px; left: -8px; }
 }
-@media (prefers-reduced-motion: reduce) { .wrp .wf-spin { animation: none; } .wrp-source, .wrp-rate, .wrp-draw-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .wrp .wf-spin { animation: none; } .wrp-source, .wrp-rate, .wrp-draw-btn, .wrp-bg__bar span { transition: none; } }
 </style>

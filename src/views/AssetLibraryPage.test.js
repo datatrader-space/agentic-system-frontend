@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-vi.mock('../services/api', () => ({ default: { get: vi.fn() } }))
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), startLibraryUpload: vi.fn(), listLibraryUploads: vi.fn(async () => ({ data: { uploads: [] } })) } }))
 
 import api from '../services/api'
 import AssetLibraryPage from './AssetLibraryPage.vue'
@@ -31,6 +31,23 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(() => wrapper?.unmount())
 
 describe('AssetLibraryPage', () => {
+  it('uploads from the page: the files picked go in the queue, a refused one with the reason (ADM-1556)', async () => {
+    await mountPage([photo])
+    api.startLibraryUpload.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { error: 'A video is at most 20 GB.' } } }))
+    const input = wrapper.get('[data-test="library-upload"] input[type="file"]')
+    expect(input.attributes('multiple')).toBeDefined()
+    expect(input.attributes('accept')).toContain('.mp4')
+    const big = new File(['x'], 'huge.mp4', { type: 'video/mp4' })
+    Object.defineProperty(input.element, 'files', { value: [big] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(api.startLibraryUpload).toHaveBeenCalledWith(expect.objectContaining({ name: 'huge.mp4', mime_type: 'video/mp4' }))
+    const row = wrapper.get('[data-test="upload-item"]')
+    expect(row.text()).toContain('huge.mp4')
+    expect(row.text()).toContain('A video is at most 20 GB.')
+    expect(row.text()).toContain('Not uploaded')
+  })
+
   it('asks the one Library for AADML files only, 15 at a time', async () => {
     await mountPage([photo])
     expect(api.get).toHaveBeenCalledWith('/library/', expect.objectContaining({ params: expect.objectContaining({ origin: 'aadml', type: 'all', source: 'all', page: 1, limit: 15 }) }))

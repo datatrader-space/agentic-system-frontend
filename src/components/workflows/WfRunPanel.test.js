@@ -38,6 +38,24 @@ vi.mock('@/live/AnnotatedPlayer.vue', () => ({
     },
   }),
 }))
+// A video is uploaded into the Asset Library first (ADM-1556): here it arrives at once, as the library row it becomes.
+const uploads = { listeners: new Set(), key: 0 }
+vi.mock('@/services/libraryUploads', () => ({
+  VIDEO_ACCEPT: 'video/mp4,.mp4',
+  formatBytes: (n) => `${n} B`,
+  onUploaded: (fn) => { uploads.listeners.add(fn); return () => uploads.listeners.delete(fn) },
+  addFiles: vi.fn(async (files) => {
+    const item = { key: ++uploads.key, name: files[0].name, kind: 'video', state: 'waiting', file_row: null }
+    Promise.resolve().then(() => {
+      Object.assign(item, { state: 'done', file_row: { attachment_id: 'att-up', title: files[0].name, url: '/media/library/up.mp4', size_bytes: 1 } })
+      for (const fn of uploads.listeners) fn(item)
+    })
+    return [item]
+  }),
+}))
+vi.mock('@/components/library/UploadQueue.vue', () => ({ default: defineComponent({ name: 'UploadQueue', props: ['kinds'], setup: () => () => h('div', { class: 'stub-queue' }) }) }))
+const asked = { answer: true, last: null }
+vi.mock('@/composables/useConfirm', () => ({ confirm: vi.fn(async (o) => { asked.last = o; return asked.answer }) }))
 import WfRunPanel from './WfRunPanel.vue'
 import BoxDrawer from '@/live/BoxDrawer.vue'
 import { captureJpeg } from '@/utils/webcamDevices'
@@ -72,6 +90,9 @@ function makeApi(over = {}) {
     getCameraLive: vi.fn(async () => ({ data: { playlist: '/live/srcabc/index.m3u8', whep: null, token: 'view', expires_in: 300, ready: true } })),
     getWorkflowPreviewFrame: vi.fn(async () => ({ data: new Blob(['jpg']), headers: { 'x-frame-wall': '1765280000.4' } })),
     drawOnWorkflowPreview: vi.fn(async () => ({ data: { said: 'Objects like ball are found from the next frame.', find: { step: 'like', examples: [{ image: { kind: 'image', id: 'new' }, name: 'ball' }] } } })),
+    listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [] } })),
+    listLibraryVideos: vi.fn(async () => ({ data: { items: [{ attachment_id: 'att-lib', title: 'traffic.mp4', url: 'https://aadml.com/media/library/w/r/traffic.mp4', size_bytes: 9 * 1024 ** 3 }], has_more: false } })),
+    quoteWorkflowVideo: vi.fn(async () => ({ data: { seconds: 7200.4, fps: 2, frames: 14400.8, video_fps: 25, price_per_frame: '0.0001', total_usd: '1.45' } })),
     ...over,
   }
 }
@@ -86,10 +107,12 @@ async function pickFile(w, file) {
   const input = w.get('[data-test="wrp-file"]')
   Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
   await input.trigger('change')
+  await flushPromises()
 }
 
 beforeEach(() => {
   sockets.length = 0
+  asked.answer = true; asked.last = null
   fileSide.short = null
   localStorage.clear()
   globalThis.URL.createObjectURL = vi.fn(() => 'blob:local')
@@ -410,6 +433,84 @@ describe('WfRunPanel', () => {
     await flushPromises()
     expect(sockets[0].closed).toBe(true)
     expect(api.stopWorkflowPreviewTest).toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('a video from this computer is uploaded into the Asset Library first, and the test reads that library file', async () => {
+    const api = makeApi()
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    expect(w.get('[data-test="wrp-start"]').attributes('disabled')).toBeDefined()
+    await pickFile(w, new File(['x'], 'match.mp4', { type: 'video/mp4' }))
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.previewWorkflowVideo).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ attachmentId: 'att-up', whole: false, confirmTotal: null }))
+    expect(api.quoteWorkflowVideo).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('the whole of an Asset Library video: its price confirmed first, and it runs on when the panel closes', async () => {
+    const api = makeApi({
+      previewWorkflowVideo: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'queued', whole: true }, frames: [], cost_usd: 0 } })),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await w.get('[data-test="wrp-from-library"]').trigger('click')
+    await flushPromises()
+    expect(api.listLibraryVideos).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+    await w.get('[data-test="wrp-library"] [role="option"]').trigger('click')
+    await w.get('[data-test="wrp-whole"]').setValue(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.quoteWorkflowVideo).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ attachmentId: 'att-lib' }))
+    expect(asked.last.message).toContain('2 h 0 min')
+    expect(asked.last.confirmText).toBe('Start for up to $1.45')
+    expect(api.previewWorkflowVideo).toHaveBeenCalledWith(GRAPH, expect.objectContaining({ attachmentId: 'att-lib', whole: true, confirmTotal: '1.45' }))
+    expect(w.get('.stub-player').attributes('data-kind')).toBe('file')
+    expect(api.listWorkflowPreviewTests).toHaveBeenCalledTimes(2)
+    await w.setProps({ open: false })
+    await flushPromises()
+    expect(sockets[0].closed).toBe(true)
+    expect(api.stopWorkflowPreviewTest).not.toHaveBeenCalled()
+    w.unmount()
+    expect(api.stopWorkflowPreviewTest).not.toHaveBeenCalled()
+  })
+
+  it('a whole video whose price is not confirmed does not start', async () => {
+    asked.answer = false
+    const api = makeApi()
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await w.get('[data-test="wrp-from-library"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="wrp-library"] [role="option"]').trigger('click')
+    await w.get('[data-test="wrp-whole"]').setValue(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.quoteWorkflowVideo).toHaveBeenCalled()
+    expect(api.previewWorkflowVideo).not.toHaveBeenCalled()
+    expect(w.get('[data-test="wrp-start"]').attributes('disabled')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('lists the whole-video analyses that ran on, with their progress, and stops one', async () => {
+    const api = makeApi({
+      listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'running', frames: 3600, max_frames: 14400, whole: true, cost_usd: '0.36' }] } })),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await flushPromises()
+    const box = w.get('[data-test="wrp-analyses"]')
+    expect(box.text()).toContain('traffic.mp4')
+    expect(box.text()).toContain('Running: 3,600 of 14,400 frames, $0.36 so far.')
+    expect(box.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('25')
+    await box.findAll('button').find((b) => b.text() === 'Stop').trigger('click')
+    await flushPromises()
+    expect(api.stopWorkflowPreviewTest).toHaveBeenCalledWith(GRAPH, TEST)
     w.unmount()
   })
 

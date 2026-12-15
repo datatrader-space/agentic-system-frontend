@@ -21,7 +21,8 @@ export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime']
 export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov']
 // The server's limits (contract §1): it checks again and says why.
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024
-export const VIDEO_MAX_BYTES = 100 * 1024 * 1024
+// A video goes to the Asset Library first, in parts straight to storage (ADM-1556): up to 20 GB.
+export const VIDEO_MAX_BYTES = 20 * 1024 * 1024 * 1024
 // A video's rates, and a live camera's or the webcam's (5 pre-selected, never forced, ADM-843 O4; at most 10 minutes,
 // O1): the server's lists (GET preview/cameras/: video_fps, fps), these only when it sent none (src/live/streamChoices.js,
 // ADM-1531). The picture size the models look at is chosen the same way (frame_sizes).
@@ -43,7 +44,7 @@ export function fileKind(file) {
   }
   if (type.startsWith('video/') || VIDEO_EXTENSIONS.includes(ext)) {
     if (!VIDEO_EXTENSIONS.includes(ext) && !VIDEO_TYPES.includes(type)) return { kind: '', problem: 'Choose an MP4, WebM or MOV video.' }
-    return file.size > VIDEO_MAX_BYTES ? { kind: '', problem: 'A test video is at most 100 MB. Choose a shorter one.' } : { kind: 'video', problem: '' }
+    return file.size > VIDEO_MAX_BYTES ? { kind: '', problem: 'A video is at most 20 GB. Choose a smaller one.' } : { kind: 'video', problem: '' }
   }
   return { kind: '', problem: 'Choose a JPEG, PNG or WebP photo, or an MP4, WebM or MOV video.' }
 }

@@ -6,9 +6,18 @@
     <header class="page-head">
       <div>
         <h1>Asset Library</h1>
-        <p>Photos, videos, sounds and documents from your chats: what you uploaded and what your agents made.</p>
+        <p>Photos, videos, sounds and documents: what you uploaded here or in your chats, and what your agents made.</p>
       </div>
+      <!-- ADM-1556: uploads go up in parts straight to storage: videos up to 20 GB, and they survive a refresh. -->
+      <label class="btn btn-primary upload-btn" data-test="library-upload">
+        <Icon icon="lucide:upload" aria-hidden="true" />Upload
+        <input type="file" multiple :accept="ACCEPT" class="upload-input" aria-label="Upload files to your Asset Library"
+               @change="pickUploads" />
+      </label>
     </header>
+    <p class="upload-help">Videos up to 20 GB (MP4, MOV, WebM), photos up to 50 MB, sounds up to 2 GB and PDFs up to 500 MB.
+      You can keep working while they upload; an upload stopped by a refresh goes on when you choose the file again.</p>
+    <UploadQueue />
 
     <div class="toolbar">
       <div class="type-tabs" role="tablist" aria-label="What to show">
@@ -35,7 +44,7 @@
     <section v-else-if="!items.length" class="empty">
       <Icon icon="lucide:images" class="empty-icon" />
       <h2>{{ q ? 'Nothing matches that name' : 'Nothing here yet' }}</h2>
-      <p>Files you upload in a chat, and images and files your agents make, appear here.</p>
+      <p>Upload a file above, or start a chat: files you upload there, and images and files your agents make, appear here.</p>
       <router-link class="btn" to="/dashboard/chat/new"><Icon icon="lucide:message-square-plus" /> Start a chat</router-link>
     </section>
     <template v-else>
@@ -113,6 +122,8 @@ import { Icon } from '@iconify/vue'
 import api from '../services/api'
 import LoadError from '../components/common/LoadError.vue'
 import { useRequestScope } from '../composables/useRequestScope'
+import UploadQueue from '../components/library/UploadQueue.vue'
+import { ACCEPT, addFiles, onUploaded } from '../services/libraryUploads'
 
 const TYPES = [
   { value: 'all', label: 'Everything' }, { value: 'image', label: 'Images' }, { value: 'video', label: 'Videos' },
@@ -189,6 +200,15 @@ function measure(e) {
 }
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
+// Uploads (ADM-1556): each file that arrives shows at the top of page 1.
+function pickUploads(e) {
+  const files = Array.from(e.target.files || [])
+  e.target.value = ''
+  if (files.length) addFiles(files)
+}
+const stopListening = onUploaded(() => { if (page.value === 1) load(1) })
+onBeforeUnmount(stopListening)
+
 // A Library file's address on this site: the Library answers absolute addresses; the path alone is asked from
 // this page's origin so the sign-in cookie goes with it.
 function path(url) {
@@ -217,6 +237,12 @@ function meta(it) {
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
 .page-head h1 { margin: 0 0 4px; color: var(--vm-ink); font-size: 20px; font-weight: 850; }
 .page-head p { margin: 0; max-width: 640px; color: var(--vm-ink-faint); font-size: 12.5px; line-height: 1.5; }
+.upload-btn { position: relative; flex-shrink: 0; }
+.btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+.btn-primary:focus-within { outline: 3px solid #2563eb; outline-offset: 2px; }
+.upload-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.upload-help { margin: -8px 0 14px; max-width: 760px; color: var(--vm-ink-faint); font-size: 12px; line-height: 1.5; }
 
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
 .type-tabs { display: flex; gap: 4px; flex: 1; min-width: 260px; overflow-x: auto; }
