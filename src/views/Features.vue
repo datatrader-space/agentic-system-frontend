@@ -11,7 +11,7 @@
           One platform. Every capability an agent needs.
         </h1>
         <p v-reveal class="mx-auto mt-5 max-w-2xl text-lg text-vm-ink-soft">
-          From a browser-based coding agent to webhook automation and multi-tenant governance — accurate to what ships today, with beta work clearly marked.
+          From a coding agent in your browser, VS Code and terminal to workflows, video, training data and team governance. Everything listed here ships today.
         </p>
       </div>
     </section>
@@ -42,8 +42,8 @@
     <section class="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
       <div class="flex flex-col items-center justify-between gap-6 rounded-2xl border border-vm-line bg-vm-surface p-10 text-center shadow-m sm:flex-row sm:text-left" v-reveal>
         <div>
-          <h2 class="font-display text-2xl font-extrabold text-vm-ink">See it on your own repo</h2>
-          <p class="mt-2 text-vm-ink-soft">Start free, bring your own model keys, and self-host in minutes.</p>
+          <h2 class="font-display text-2xl font-extrabold text-vm-ink">See it on your own work</h2>
+          <p class="mt-2 text-vm-ink-soft">Start with $1 of free credit after you verify your email. No API keys and no subscription: pay only for what you use.</p>
         </div>
         <div class="flex shrink-0 gap-3">
           <router-link to="/login" class="cta-primary">Get started</router-link>
@@ -62,62 +62,81 @@ import { useMeta } from '../composables/useMeta'
 
 useMeta({
   title: 'Features — AADML',
-  description: 'Explore AADML: the Let’s Code Aadml IDE, 1,800+ tools, code intelligence, knowledge & RAG, webhook/cron automation, multi-tenant governance, and full cost observability.',
+  description: 'Explore AADML: Let’s Code and AADML Code, the Super Agent, tools and connectors, Workflow Builder, Video Studio, Training Data, knowledge & RAG, and organization-wide governance and billing.',
 })
 
 const groups = [
   {
-    title: 'Core agent engine',
+    title: 'Agents',
     icon: 'lucide:cpu',
     items: [
-      { icon: 'lucide:repeat', title: 'ReAct agent runtime', desc: 'Multi-step reasoning with streaming tool calls over WebSocket, with full event replay on reconnect.', status: 'Shipped' },
-      { icon: 'lucide:user-check', title: 'Human-in-the-loop', desc: 'Agents request approval for risky tools, ask to clarify when unsure, and pause for your decision.', status: 'Shipped' },
-      { icon: 'lucide:bot', title: 'Autonomous runner', desc: 'Background execution for signals and schedules with planning, working memory, and budget guardrails.', status: 'Shipped' },
+      { icon: 'lucide:repeat', title: 'Agent runtime', desc: 'Your agent’s own model answers, calls tools or proposes a plan in one step, streaming live, and picks up where it left off if you reconnect.', status: 'Shipped' },
+      { icon: 'lucide:sparkles', title: 'Super Agent', desc: 'One agent that holds every tool and connector you have set up, without assigning anything to it.', status: 'Shipped' },
+      { icon: 'lucide:bot', title: 'Agent editor & built-in agents', desc: 'Build your own agents with a model, instructions, tools, skills and knowledge, or start from the built-in agents library.', status: 'Shipped' },
+      { icon: 'lucide:users', title: 'Subagents', desc: 'An agent can hand part of a task to another agent, message it, and use what comes back.', status: 'Shipped' },
+      { icon: 'lucide:user-check', title: 'Approvals', desc: 'Risky actions wait for your OK. Ask-me rules and guardrails are set per agent and per organization.', status: 'Shipped' },
+      { icon: 'lucide:brain', title: 'Memory', desc: 'Agents remember what matters across chats. You can see and edit what they remember in Settings → Memory.', status: 'Shipped' },
     ],
   },
   {
-    title: 'Code intelligence & Let’s Code',
+    title: 'Let’s Code & AADML Code',
     icon: 'lucide:code-2',
     items: [
-      { icon: 'lucide:panel-left', title: 'Let’s Code IDE', desc: 'Clone a GitHub repo, browse files, and chat with an agent that proposes diffs you review and export as a PR.', status: 'Shipped' },
-      { icon: 'lucide:git-compare', title: 'Reviewable diffs', desc: 'Per-file and per-hunk accept/revert against a clone — focused verify runs before anything ships.', status: 'Shipped' },
-      { icon: 'lucide:network', title: 'Graph-aware retrieval', desc: 'Symbol and call-graph indexing (CRS) grounds edits in callers, callees, imports, and related tests.', status: 'Beta' },
+      { icon: 'lucide:panel-left', title: 'Let’s Code', desc: 'Open a GitHub repo in its own cloud sandbox. The agent edits files, runs commands and tests, and serves a live preview of your app.', status: 'Shipped' },
+      { icon: 'lucide:git-compare', title: 'Source control review', desc: 'See every file the agent changed, discard what you don’t want, then commit, push or open a pull request. Checkpoints let you roll back.', status: 'Shipped' },
+      { icon: 'lucide:shield-alert', title: 'Permission cards', desc: 'Risky commands and protected files like .env ask you first. Secret values stay hidden from the model unless you allow them.', status: 'Shipped' },
+      { icon: 'lucide:terminal', title: 'AADML Code', desc: 'The same coding agent as a VS Code extension and a command-line tool. It works on your own computer, signed in with your AADML account.', status: 'Shipped' },
     ],
   },
   {
-    title: 'Knowledge & RAG',
-    icon: 'lucide:book-open',
-    items: [
-      { icon: 'lucide:file-text', title: 'Document knowledge', desc: 'Upload PDFs, text, and markdown — chunked and embedded for per-agent semantic retrieval.', status: 'Shipped' },
-      { icon: 'lucide:globe', title: 'Website crawler', desc: 'Index sites via sitemap or crawl, grouped as one source with live progress.', status: 'Shipped' },
-      { icon: 'lucide:brain', title: 'Self-learning (Dream)', desc: 'Agents distil knowledge cards from their own history and inject them into future runs.', status: 'Shipped' },
-    ],
-  },
-  {
-    title: 'Tools & integrations',
+    title: 'Tools & connectors',
     icon: 'lucide:wrench',
     items: [
-      { icon: 'lucide:boxes', title: '1,800+ tools', desc: 'Builtin + MCP + OpenAPI/Postman services, lazily loaded and authorized per agent.', status: 'Shipped' },
-      { icon: 'lucide:search', title: 'Semantic tool discovery', desc: 'Agents find the right tool via embedding search instead of a bloated prompt.', status: 'Shipped' },
-      { icon: 'lucide:plug', title: 'MCP servers', desc: 'Connect stdio/HTTP/SSE MCP servers with credential injection and circuit breakers.', status: 'Shipped' },
+      { icon: 'lucide:boxes', title: 'Tools for every job', desc: 'Built-in tools, service APIs and MCP servers, each one allowed or refused per agent and per run.', status: 'Shipped' },
+      { icon: 'lucide:search', title: 'Tools on demand', desc: 'An agent sees its tools by name and loads one with ToolSearch only when it needs it, ranked by name and meaning.', status: 'Shipped' },
+      { icon: 'lucide:plug', title: 'Connectors', desc: 'Services, MCP servers, skills and an encrypted credential vault in one place. Sign in once to GitHub, Google, Notion and more.', status: 'Shipped' },
+      { icon: 'lucide:globe', title: 'Browser', desc: 'Agents browse and act on websites in a sandboxed browser, with a live view you can watch.', status: 'Shipped' },
+      { icon: 'lucide:server', title: 'Sandboxes & your own machine', desc: 'Code runs in isolated cloud sandboxes or on your own computer through the workspace bridge, never on AADML’s servers.', status: 'Shipped' },
+      { icon: 'lucide:cable', title: 'AADML as an MCP server', desc: 'Connect Claude or any MCP client with OAuth and drive your agents, workflows and sandboxes from there.', status: 'Shipped' },
     ],
   },
   {
-    title: 'Automation',
+    title: 'Workflows & automation',
     icon: 'lucide:zap',
     items: [
-      { icon: 'lucide:webhook', title: 'Signals (webhooks)', desc: 'External systems fire agents with idempotency, HMAC auth, retries, and a dead-letter queue.', status: 'Shipped' },
-      { icon: 'lucide:calendar-clock', title: 'Schedules (cron)', desc: 'Run agents periodically with per-schedule budgets, max runs, and auto-pause on failure.', status: 'Shipped' },
-      { icon: 'lucide:workflow', title: 'Workflow builder', desc: 'Compose multi-step automations on a node canvas with retries, approvals, and sub-workflows.', status: 'Beta' },
+      { icon: 'lucide:workflow', title: 'Workflow Builder', desc: 'Build automations on a visual canvas: triggers, agents, tools, conditions, approval steps and sub-workflows, with run history and versions.', status: 'Shipped' },
+      { icon: 'lucide:calendar-clock', title: 'Schedules', desc: 'Run agents and workflows on a schedule, with budgets, run limits and auto-pause on failure.', status: 'Shipped' },
+      { icon: 'lucide:webhook', title: 'Webhooks', desc: 'Outside systems start agents and workflows with signed requests, retries and duplicate protection.', status: 'Shipped' },
     ],
   },
   {
-    title: 'Security, governance & cost',
+    title: 'Knowledge, video & training data',
+    icon: 'lucide:book-open',
+    items: [
+      { icon: 'lucide:file-text', title: 'Knowledge & RAG', desc: 'Upload documents and crawl websites; agents answer from them with semantic and keyword search.', status: 'Shipped' },
+      { icon: 'lucide:images', title: 'Asset Library', desc: 'Every file your chats and agents create, in one place.', status: 'Shipped' },
+      { icon: 'lucide:clapperboard', title: 'Video Studio', desc: 'Make images, video, voice and music, plan storyboards, edit on a timeline and build ad variations, with a price quote before you spend.', status: 'Shipped' },
+      { icon: 'lucide:scan-line', title: 'Training Data', desc: 'Label images and data with auto-labeling and click-to-segment, then train and evaluate your own models.', status: 'Shipped' },
+    ],
+  },
+  {
+    title: 'Integrations',
+    icon: 'lucide:share-2',
+    items: [
+      { icon: 'lucide:message-square', title: 'Chat widget & public links', desc: 'Embed an agent on your website or share a public chat link anyone can use.', status: 'Shipped' },
+      { icon: 'lucide:code', title: 'API & webhooks', desc: 'Call your agents from your own code with an API key, or start them from a webhook.', status: 'Shipped' },
+      { icon: 'lucide:link', title: 'Shared conversations', desc: 'Share a read-only link to a chat with anyone.', status: 'Shipped' },
+    ],
+  },
+  {
+    title: 'Teams, security & billing',
     icon: 'lucide:shield-check',
     items: [
-      { icon: 'lucide:building-2', title: 'Multi-tenancy', desc: 'Organizations, workspaces, teams, and RBAC with workspace-scoped resources and audit trails.', status: 'Shipped' },
-      { icon: 'lucide:key-round', title: 'Encrypted credentials', desc: 'Fernet-encrypted vaults and OAuth connections — secrets are never exposed to agents or logs.', status: 'Shipped' },
-      { icon: 'lucide:bar-chart-3', title: 'Cost observability', desc: 'Every LLM call is logged with tokens, latency, and frozen cost — per user, agent, and source.', status: 'Shipped' },
+      { icon: 'lucide:building-2', title: 'Organizations & workspaces', desc: 'Organizations, workspaces and roles. Everything follows your active workspace, and nothing crosses between workspaces.', status: 'Shipped' },
+      { icon: 'lucide:key-round', title: 'Encrypted credentials', desc: 'Encrypted vault and OAuth sign-ins. Secrets are never shown to agents or written to logs.', status: 'Shipped' },
+      { icon: 'lucide:lock', title: 'Single sign-on', desc: 'Sign in with your company’s identity provider through OIDC or SAML 2.0.', status: 'Shipped' },
+      { icon: 'lucide:wallet', title: 'One balance per organization', desc: 'A prepaid, pay-as-you-go balance shared by the organization, with spending limits per workspace and per member.', status: 'Shipped' },
+      { icon: 'lucide:bar-chart-3', title: 'Usage & activity', desc: 'See every run, its tool calls and its cost, per person, agent and workspace.', status: 'Shipped' },
     ],
   },
 ]

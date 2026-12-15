@@ -48,7 +48,7 @@
           <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
             <UrlRow label="WebSocket Chat URL" :value="wsChatUrl" cid="ws" :copied="copied" @copy="copy" />
             <div>
-              <label class="block text-xs font-medium text-gray-500 mb-1">Access Key <span class="text-gray-400">(backend only)</span></label>
+              <label class="block text-xs font-medium text-gray-500 mb-1">Agent key <span class="text-gray-400">(backend only)</span></label>
               <div class="flex gap-2">
                 <code class="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-mono truncate">{{ apiKey }}</code>
                 <button v-if="hasKey" @click="copy(apiKey, 'key')" class="px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 text-sm">{{ copied === 'key' ? '✓' : '📋' }}</button>
@@ -65,7 +65,7 @@
           <p class="text-sm text-gray-700">Provide a token on the handshake — <b>query param</b> <code class="kbd">?token=&lt;TOKEN&gt;</code> or header <code class="kbd">Authorization: Bearer &lt;TOKEN&gt;</code>. The connection is locked to this one agent.</p>
           <div class="mt-3 bg-violet-50 border border-violet-200 rounded-xl p-4">
             <div class="font-medium text-violet-900 text-sm mb-1">🔐 Browser apps: use a short-lived chat token</div>
-            <p class="text-sm text-violet-800/90">Never ship the access key to a browser. Your <b>backend</b> mints a short-lived token from the key and hands it to the browser, which connects with it like any other token.</p>
+            <p class="text-sm text-violet-800/90">Never ship the agent key to a browser. Your <b>backend</b> mints a short-lived token from the key and hands it to the browser, which connects with it like any other token.</p>
             <UrlRow class="mt-2" label="Mint endpoint (server-side)" :value="`POST ${chatTokenUrl}`" cid="ctok" :copied="copied" @copy="copy" />
             <CodeBlock :code="chatTokenExample" :id="'ctokex'" :copied="copied" @copy="copy" />
           </div>
@@ -105,6 +105,7 @@
         <section>
           <h2 class="text-lg font-semibold text-gray-900 mb-1">🔗 Push an event via Webhook</h2>
           <p class="text-sm text-gray-600">Fire-and-forget for backend events — no live user waiting. Returns <code class="kbd">202</code> + a <code class="kbd">result_url</code> you poll for the reply &amp; usage.</p>
+          <p class="text-sm text-gray-600 mt-1">Runs and spend go to this agent's workspace and its organization's balance.</p>
           <p class="text-sm text-gray-600 mt-1">Building a back-and-forth chat instead of one-off events? Add a stable <code class="kbd">flow_key</code> (below) so the agent keeps context — or use <b>WebSocket</b>, which is built for chat.</p>
         </section>
 
@@ -113,7 +114,7 @@
           <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
             <UrlRow label="Webhook URL (POST)" :value="webhookUrl" cid="wh" :copied="copied" @copy="copy" />
             <div>
-              <label class="block text-xs font-medium text-gray-500 mb-1">API Key</label>
+              <label class="block text-xs font-medium text-gray-500 mb-1">Agent key <span class="text-gray-400">(backend only)</span></label>
               <div class="flex gap-2">
                 <code class="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-mono truncate">{{ apiKey }}</code>
                 <button v-if="hasKey" @click="copy(apiKey, 'key')" class="px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 text-sm">{{ copied === 'key' ? '✓' : '📋' }}</button>
@@ -128,8 +129,8 @@
         <section>
           <h2 class="text-base font-semibold text-gray-900 mb-2">Authentication</h2>
           <ul class="text-sm text-gray-700 space-y-1 list-disc pl-5">
-            <li>Header <code class="kbd">Authorization: Bearer &lt;API_KEY&gt;</code>, <b>or</b></li>
-            <li>HMAC <code class="kbd">X-Signature: sha256=&lt;hex&gt;</code> with <code class="kbd">X-Signature-Timestamp: &lt;unix seconds&gt;</code>. The HMAC-SHA256 covers <code class="kbd">&lt;timestamp&gt;.&lt;raw body&gt;</code>; a timestamp more than 5 minutes old, or a repeated signature, is refused (set the HMAC secret in Webhook → Advanced, above).</li>
+            <li>Header <code class="kbd">Authorization: Bearer &lt;AGENT_KEY&gt;</code>, <b>or</b></li>
+            <li>HMAC <code class="kbd">X-Signature: sha256=&lt;hex&gt;</code> with <code class="kbd">X-Signature-Timestamp: &lt;unix seconds&gt;</code>. The HMAC-SHA256 covers <code class="kbd">&lt;timestamp&gt;.&lt;raw body&gt;</code>; a timestamp more than 5 minutes old, or a repeated signature, is refused (set the HMAC secret in Webhook → Advanced &amp; monitoring, above).</li>
           </ul>
         </section>
 
@@ -189,10 +190,17 @@
               <li>Public chat runs with guardrails (rate-limited, destructive tools blocked) and only serves the <b>published</b> snapshot.</li>
               <li>Appearance (name, greeting, color, launcher, proactive message) is set in Public Widget, above.</li>
               <li>Regenerating the link revokes the old one immediately.</li>
+              <li>Only the websites you allow can show the widget (Allowed websites, in Public Widget above).</li>
             </ul>
           </section>
         </template>
       </template>
+
+      <section class="border-t border-gray-200 pt-6">
+        <h2 class="text-base font-semibold text-gray-900 mb-1">Use AADML from an MCP client</h2>
+        <p class="text-sm text-gray-600">Connect an outside AI client to AADML's MCP server and drive your agents, runs and approvals from there.</p>
+        <button class="mt-2 text-sm text-indigo-600 hover:text-indigo-800 font-medium" @click="router.push('/dashboard/integrations?tab=mcp')">Set up the MCP server &rarr;</button>
+      </section>
 
     </div>
 
@@ -229,7 +237,7 @@ const canManage = computed(() => !!agent.value && agent.value.is_owner !== false
 const agentName = computed(() => agent.value?.name || 'this agent')
 // Integrations › <agent name>
 setBreadcrumbLabel(() => agent.value?.name)
-const apiKey = computed(() => agent.value?.signal_api_key || '<YOUR_API_KEY>')
+const apiKey = computed(() => agent.value?.signal_api_key || '<YOUR_AGENT_KEY>')
 const hasKey = computed(() => !!agent.value?.signal_api_key)
 // The token outlives a switched-off widget (only `is_public` flips), so the switch decides.
 const shareToken = computed(() => (agent.value?.is_public ? agent.value.public_share_token || '' : ''))
@@ -261,8 +269,8 @@ const embedCode = computed(() => shareToken.value
 const pyWs = computed(() => `# pip install websocket-client
 import json, websocket
 
-API_KEY = "${apiKey.value}"
-WS_URL  = "${wsChatUrl.value}?token=" + API_KEY
+AGENT_KEY = "${apiKey.value}"
+WS_URL    = "${wsChatUrl.value}?token=" + AGENT_KEY
 
 ws = websocket.create_connection(WS_URL)
 conversation_id = None
@@ -291,7 +299,7 @@ ws.close()`)
 
 const jsWs = computed(() => `// browser: WebSocket is built-in. For a browser app, fetch a short-lived
 // token from YOUR backend first (see Authentication), then connect with it.
-const TOKEN = "<CHAT_TOKEN_OR_API_KEY>";
+const TOKEN = "<CHAT_TOKEN_OR_AGENT_KEY>";
 const ws = new WebSocket("${wsChatUrl.value}?token=" + encodeURIComponent(TOKEN));
 let conversationId = null;
 
@@ -304,7 +312,7 @@ ws.onmessage = (e) => {
   else if (evt.type === "error") console.error(evt);
 };`)
 
-const chatTokenExample = computed(() => `# Your backend (holds the API key) mints a short-lived token:
+const chatTokenExample = computed(() => `# Your backend (holds the agent key) mints a short-lived token:
 curl -X POST "${chatTokenUrl.value}" \\
   -H "Authorization: Bearer ${apiKey.value}"
 # -> { "token": "…", "expires_in": 300 }   then hand "token" to the browser`)

@@ -105,7 +105,7 @@
 
           <div class="help-card">
             <div class="help-top"><Icon icon="lucide:help-circle" class="h-5 w-5 text-violet" /> Need help?</div>
-            <p>Join our community for real-time support and product updates.</p>
+            <p>Can't find what you need? Signed-in users can open a support ticket.</p>
             <a href="/contact" class="help-link">Contact us <Icon icon="lucide:arrow-right" class="h-4 w-4" /></a>
           </div>
         </div>
@@ -141,16 +141,16 @@ setBreadcrumbLabel(() => currentPage.value?.title)
 
 useMeta({
   title: computed(() => currentPage.value ? `${currentPage.value.title} — AADML Docs` : 'Documentation — AADML'),
-  description: computed(() => currentPage.value?.excerpt || 'AADML platform documentation — agents, tools, signals, MCP, knowledge, and more.'),
+  description: computed(() => currentPage.value?.excerpt || 'AADML documentation: agents, Let’s Code and AADML Code, workflows, connectors and MCP, knowledge, billing and more.'),
 })
 
 const quickStartCards = [
-  { slug: 'getting-started', icon: '🚀', title: 'Getting Started', desc: 'Set up your first agent in 5 minutes' },
-  { slug: 'tools', icon: '🛠️', title: 'Tools', desc: '1,800+ tools across builtin, MCP, and services' },
-  { slug: 'signals', icon: '⚡', title: 'Signals & Schedules', desc: 'Automate agents with cron, webhooks, events' },
-  { slug: 'mcp', icon: '🔌', title: 'MCP Integration', desc: 'Connect external Model Context Protocol servers' },
-  { slug: 'knowledge', icon: '🧠', title: 'Knowledge & Dream', desc: 'Agent memory, knowledge cards, dream cycles' },
-  { slug: 'api-reference', icon: '📡', title: 'API Reference', desc: 'REST API endpoints and authentication' },
+  { slug: 'getting-started', icon: '🚀', title: 'Getting Started', desc: 'What AADML is and your first agent' },
+  { slug: 'aadml-code', icon: '💻', title: 'AADML Code', desc: 'The coding agent in VS Code and the terminal' },
+  { slug: 'tools', icon: '🛠️', title: 'Tools', desc: 'Built-in tools, service APIs and MCP servers' },
+  { slug: 'workflows', icon: '⚡', title: 'Workflows & Schedules', desc: 'Automate with the Workflow Builder, schedules and webhooks' },
+  { slug: 'mcp', icon: '🔌', title: 'Connectors & MCP', desc: 'Connect MCP servers, or use AADML from Claude and other MCP clients' },
+  { slug: 'api-reference', icon: '📡', title: 'API Reference', desc: 'Agent webhooks, WebSocket chat and authentication' },
 ]
 
 // Flatten the CMS tree (top-level + children) then group by category for the sidebar.

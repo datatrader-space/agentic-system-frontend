@@ -35,14 +35,14 @@ describe('IntegrationGuide', () => {
     it(`generates the first key on the ${tab} tab and shows it at once`, async () => {
       api.rotateSignalApiKey.mockResolvedValue({ data: { api_key: 'sk-signal-new' } })
       const w = await open({ id: AGENT, name: 'A', is_owner: true, signal_api_key: null, signal_enabled: true }, tab)
-      expect(w.text()).toContain('<YOUR_API_KEY>')
+      expect(w.text()).toContain('<YOUR_AGENT_KEY>')
 
       await button(w, 'Generate key').trigger('click')
       await flushPromises()
 
       expect(api.rotateSignalApiKey).toHaveBeenCalledWith(AGENT)
       expect(w.text()).toContain('sk-signal-new')
-      expect(w.text()).not.toContain('<YOUR_API_KEY>')        // the code samples carry it too
+      expect(w.text()).not.toContain('<YOUR_AGENT_KEY>')        // the code samples carry it too
       expect(button(w, 'Generate key')).toBeUndefined()       // an existing key is never regenerated from here
     })
   }

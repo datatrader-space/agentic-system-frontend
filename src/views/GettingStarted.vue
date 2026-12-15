@@ -9,7 +9,7 @@
           <p>Let's get you up and running in a few simple steps so you can start building and automating with confidence.</p>
           <div class="welcome-actions">
             <button class="primary" @click="goTo(continueRoute)">Continue setup</button>
-            <button class="secondary" @click="goTo('/dashboard/help-center/tutorials')">Watch 2-min overview</button>
+            <button class="secondary" @click="goTo('/dashboard/help-center/tutorials')">Browse tutorials</button>
           </div>
         </div>
         <div class="welcome-art" aria-hidden="true">
@@ -55,20 +55,20 @@
         <footer class="checklist-footer">
           <div>
             <strong>Need help getting started?</strong>
-            <p>Check out our quick start guide or watch a full walkthrough.</p>
+            <p>Read the documentation or follow a step-by-step tutorial.</p>
           </div>
-          <button @click="goTo('/dashboard/help-center/documentation')"><Icon icon="lucide:sparkles" /> Quick start guide</button>
-          <button @click="goTo('/dashboard/help-center/tutorials')"><Icon icon="lucide:play-circle" /> Watch full walkthrough</button>
+          <button @click="goTo('/dashboard/help-center/documentation')"><Icon icon="lucide:sparkles" /> Documentation</button>
+          <button @click="goTo('/dashboard/help-center/tutorials')"><Icon icon="lucide:list-checks" /> Browse tutorials</button>
         </footer>
       </section>
 
-      <section class="templates-card">
+      <section v-if="templates.length" class="templates-card">
         <header class="section-head compact">
           <div>
             <h2>Starter templates</h2>
             <p>Launch faster with prebuilt agents and workflows.</p>
           </div>
-          <button @click="goTo('/dashboard/agents/new')">View all templates <Icon icon="lucide:arrow-right" /></button>
+          <button @click="goTo('/dashboard/built-in-agents')">View all templates <Icon icon="lucide:arrow-right" /></button>
         </header>
         <div class="template-grid">
           <article v-for="template in templates" :key="template.title" class="template-card">
@@ -93,14 +93,13 @@
           <button @click="goTo('/dashboard/help-center/documentation')">View all guides <Icon icon="lucide:arrow-right" /></button>
         </header>
         <div class="guide-grid">
-          <article v-for="guide in guides" :key="guide.title" class="guide-card">
+          <button v-for="guide in guides" :key="guide.title" type="button" class="guide-card" @click="goTo(guide.route)">
             <span :class="guide.tone"><Icon :icon="guide.icon" /></span>
             <div>
               <h3>{{ guide.title }}</h3>
               <p>{{ guide.copy }}</p>
-              <small><Icon icon="lucide:clock-3" /> {{ guide.time }}</small>
             </div>
-          </article>
+          </button>
         </div>
       </section>
     </section>
@@ -139,33 +138,24 @@
       <section class="rail-card">
         <h2>Need help?</h2>
         <p>We're here to help you succeed.</p>
-        <button v-for="help in helpLinks" :key="help.title" class="rail-row" @click="goTo(help.route)">
-          <span><Icon :icon="help.icon" /></span>
+        <button class="rail-row" @click="openAssistant()">
+          <span><Icon icon="lucide:message-circle" /></span>
           <span>
-            <strong>{{ help.title }}</strong>
-            <small>{{ help.copy }}</small>
+            <strong>Ask the Help Assistant</strong>
+            <small>Ask a question about AADML</small>
           </span>
-          <Icon icon="lucide:external-link" />
+          <Icon icon="lucide:chevron-right" />
+        </button>
+        <button class="rail-row" @click="goTo('/dashboard/help-center/support')">
+          <span><Icon icon="lucide:life-buoy" /></span>
+          <span>
+            <strong>Open a support ticket</strong>
+            <small>Tell our team what you need</small>
+          </span>
+          <Icon icon="lucide:chevron-right" />
         </button>
       </section>
-
-      <section class="rail-card team-card">
-        <div class="team-head">
-          <span class="avatar">H</span>
-          <div>
-            <h2>Talk to our team</h2>
-            <p>Book a call with a solutions expert.</p>
-          </div>
-        </div>
-        <button class="schedule">Schedule a call</button>
-        <div class="contact-row"><Icon icon="lucide:mail" /><span>Email us<br><b>support@Aadml.com</b></span></div>
-        <div class="contact-row"><Icon icon="lucide:clock-3" /><span>Response time<br><b>Typically within 1 business day</b></span></div>
-      </section>
     </aside>
-
-    <button class="chat-fab" aria-label="Open support chat">
-      <Icon icon="lucide:message-circle" />
-    </button>
   </main>
 </template>
 
@@ -174,19 +164,23 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import api from '../services/api'
+import { useHelpAssistant } from '../composables/useHelpAssistant'
 
 const router = useRouter()
+const { openAssistant } = useHelpAssistant()
 const firstName = ref('there')
 
 // Step metadata — title/copy/icon/route per onboarding key. State (completed/
 // progress/idle) is derived from the live /onboarding/status/ payload, never hardcoded.
 const STEP_META = [
-  { key: 'agent', number: 1, title: 'Create your first agent', copy: "Define your agent's purpose, instructions, and tools.", icon: 'lucide:bot', route: '/dashboard/agents/new' },
-  { key: 'connector', number: 3, title: 'Add a connector', copy: 'Connect your tools and data sources so your agent can take action.', icon: 'lucide:link-2', route: '/dashboard/connectors' },
-  { key: 'first_run', number: 4, title: 'Run your first task', copy: 'Test your agent with a simple task and see results in the Activity log.', icon: 'lucide:clipboard', route: '/dashboard/chat/new' },
-  { key: 'workflow', number: 5, title: 'Build a workflow', copy: 'Automate multi-step processes with triggers, conditions, and actions.', icon: 'lucide:workflow', route: '/dashboard/workflow-builder' },
-  { key: 'budget', number: 6, title: 'Configure a budget', copy: 'Set spending limits and alerts to keep usage predictable.', icon: 'lucide:wallet', route: '/dashboard/budgets' },
-  { key: 'guardrails', number: 7, title: 'Review guardrails & security', copy: 'Set data handling, content filters, and permissions to stay in control.', icon: 'lucide:shield', route: '/dashboard/organization' },
+  { key: 'workspace', number: 1, title: 'Choose your workspace', copy: 'Pick your organization and workspace in the sidebar switcher. What you build and run belongs to that workspace.', icon: 'lucide:building-2', route: '/dashboard/organization/workspaces' },
+  { key: 'billing', number: 2, title: 'Top up your balance', copy: "Add money to your organization's balance to pay for models, media and jobs.", icon: 'lucide:credit-card', route: '/dashboard/billing' },
+  { key: 'agent', number: 3, title: 'Create your first agent', copy: "Define your agent's purpose, instructions, and tools.", icon: 'lucide:bot', route: '/dashboard/agents/new' },
+  { key: 'connector', number: 4, title: 'Add a connector', copy: 'Connect your tools and data sources so your agent can take action.', icon: 'lucide:link-2', route: '/dashboard/connectors' },
+  { key: 'first_run', number: 5, title: 'Run your first task', copy: 'Give your agent a simple task and see the result in the chat.', icon: 'lucide:clipboard', route: '/dashboard/chat/new' },
+  { key: 'workflow', number: 6, title: 'Build a workflow', copy: 'Automate multi-step processes with triggers, conditions, and actions.', icon: 'lucide:workflow', route: '/dashboard/workflow-builder' },
+  { key: 'budget', number: 7, title: 'Configure a budget', copy: 'Set spending limits and alerts to keep usage predictable.', icon: 'lucide:wallet', route: '/dashboard/budgets' },
+  { key: 'guardrails', number: 8, title: 'Review guardrails & security', copy: 'Set data handling, content filters, and permissions to stay in control.', icon: 'lucide:shield', route: '/dashboard/org-guardrails' },
 ]
 const LABELS = { completed: 'Completed', progress: 'In progress', idle: 'Not started' }
 
@@ -216,13 +210,8 @@ const continueRoute = computed(() => {
   return next ? next.route : '/dashboard/help-center'
 })
 
-const templates = ref([
-  { title: 'Research Assistant', copy: 'Find, summarize, and cite information from the web.', icon: 'lucide:search', tone: 'violet' },
-  { title: 'Customer Support Agent', copy: 'Answer FAQs and handle customer inquiries.', icon: 'lucide:headphones', tone: 'teal' },
-  { title: 'Data Analyst', copy: 'Analyze data, create charts, and surface insights.', icon: 'lucide:bar-chart-3', tone: 'blue' },
-  { title: 'Content Writer', copy: 'Draft blog posts, product copy, and more.', icon: 'lucide:pencil', tone: 'purple' },
-  { title: 'Lead Enrichment', copy: 'Find and enrich leads from multiple sources.', icon: 'lucide:briefcase-business', tone: 'green' },
-])
+// Only real templates from the API are shown; the section hides when there are none.
+const templates = ref([])
 const TONES = ['violet', 'teal', 'blue', 'purple', 'green']
 const TPL_ICONS = ['lucide:search', 'lucide:headphones', 'lucide:bar-chart-3', 'lucide:pencil', 'lucide:briefcase-business']
 
@@ -270,27 +259,26 @@ onMounted(async () => {
         tone: TONES[i % TONES.length],
       }))
     }
-  } catch (e) { /* keep static template cards as a graceful fallback */ }
+  } catch (e) { /* no templates: the section stays hidden */ }
 })
 
+// Each card opens its help article or tutorial (slugs seeded by the backend's helpcenter seed commands),
+// or the product page itself when there is no article for it.
 const guides = [
-  { title: 'Top up your balance', copy: 'Add money and see what each run costs.', time: '2 min', icon: 'lucide:credit-card', tone: 'blue' },
-  { title: 'Create and test an agent', copy: 'Build, configure, and try your agent.', time: '5 min', icon: 'lucide:bot', tone: 'blue' },
-  { title: 'Add your first connector', copy: 'Connect tools and data sources.', time: '4 min', icon: 'lucide:link-2', tone: 'blue' },
-  { title: 'Build a simple workflow', copy: 'Automate a task from start to finish.', time: '6 min', icon: 'lucide:workflow', tone: 'blue' },
-  { title: 'Set budgets and alerts', copy: 'Control spend and get notified.', time: '3 min', icon: 'lucide:bell-ring', tone: 'purple' },
+  { title: 'Create and test an agent', copy: 'Build, configure, and try your agent.', icon: 'lucide:bot', tone: 'blue', route: '/dashboard/help-center/article/create-your-first-agent' },
+  { title: 'Add your first connector', copy: 'Connect tools and data sources.', icon: 'lucide:link-2', tone: 'blue', route: '/dashboard/help-center/tutorials/connect-your-tools' },
+  { title: 'Build a simple workflow', copy: 'Automate a task from start to finish.', icon: 'lucide:workflow', tone: 'blue', route: '/dashboard/help-center/article/build-a-workflow' },
+  { title: 'Set budgets and limits', copy: 'Control spend for workspaces and members.', icon: 'lucide:bell-ring', tone: 'purple', route: '/dashboard/help-center/article/budgets-and-limits' },
+  { title: 'Organizations and workspaces', copy: 'How your organization, workspaces and roles fit together.', icon: 'lucide:building-2', tone: 'teal', route: '/dashboard/help-center/article/organizations-and-workspaces' },
+  { title: 'Try the Super Agent', copy: 'One agent that can reach every tool and connector you have.', icon: 'lucide:sparkles', tone: 'violet', route: '/dashboard/super-agent' },
+  { title: "Open Let's Code", copy: 'Work on a code project with the coding agent in your browser.', icon: 'lucide:code-2', tone: 'green', route: '/dashboard/lets-code' },
+  { title: 'AADML Code', copy: 'The coding agent in VS Code and the terminal.', icon: 'lucide:terminal', tone: 'green', route: '/docs/aadml-code' },
 ]
 
 const resources = [
   { title: 'Documentation', copy: 'Browse guides and references', icon: 'lucide:file-text', route: '/dashboard/help-center/documentation' },
-  { title: 'Tutorials', copy: 'Watch step-by-step videos', icon: 'lucide:play-circle', route: '/dashboard/help-center/tutorials' },
+  { title: 'Tutorials', copy: 'Step-by-step tutorials', icon: 'lucide:list-checks', route: '/dashboard/help-center/tutorials' },
   { title: 'Guided tours', copy: 'Interactive product walkthroughs', icon: 'lucide:circle-dot', route: '/dashboard/help-center/guided-tours' },
-]
-
-const helpLinks = [
-  { title: 'Contact support', copy: 'Get help from our team', icon: 'lucide:user-round', route: '/dashboard/help-center/support' },
-  { title: 'Join community', copy: 'Ask questions and share ideas', icon: 'lucide:users-round', route: '/dashboard/help-center' },
-  { title: 'Status page', copy: 'Check system status and updates', icon: 'lucide:activity', route: '/dashboard/help-center' },
 ]
 </script>
 
@@ -348,8 +336,7 @@ const helpLinks = [
 
 .welcome-copy p,
 .section-head p,
-.rail-card > p,
-.team-head p {
+.rail-card > p {
   max-width: 520px;
   margin: 10px 0 0;
   color: var(--vm-ink-faint);
@@ -368,8 +355,7 @@ const helpLinks = [
 .checklist-footer button,
 .templates-card header button,
 .guided-card header button,
-.rail-card > button,
-.schedule {
+.rail-card > button {
   display: inline-flex;
   height: 36px;
   align-items: center;
@@ -680,6 +666,21 @@ const helpLinks = [
   padding: 10px;
 }
 
+.guide-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.guide-card {
+  background: var(--vm-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guide-card:hover {
+  border-color: var(--vm-link);
+}
+
 .template-card {
   align-content: start;
   min-height: 118px;
@@ -743,21 +744,6 @@ const helpLinks = [
   color: var(--vm-link);
   font-size: 11px;
   font-weight: 850;
-}
-
-.guide-card small {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 11px;
-  color: var(--vm-ink-faint);
-  font-size: 10.5px;
-  font-weight: 750;
-}
-
-.guide-card small svg {
-  width: 12px;
-  height: 12px;
 }
 
 .started-rail {
@@ -876,8 +862,7 @@ const helpLinks = [
   margin-top: 18px;
 }
 
-.progress-card > button,
-.schedule {
+.progress-card > button {
   width: 100%;
   margin-top: 14px;
   border: 1px solid var(--vm-line-2);
@@ -932,71 +917,6 @@ const helpLinks = [
   height: 14px;
   justify-self: end;
   color: var(--vm-ink-faint);
-}
-
-.team-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #c084fc, #60a5fa);
-  color: #fff;
-  font-weight: 850;
-}
-
-.team-head h2 {
-  margin: 0;
-}
-
-.team-head p {
-  margin-top: 4px;
-}
-
-.contact-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 18px;
-  color: var(--vm-ink-faint);
-  font-size: 11.5px;
-}
-
-.contact-row svg {
-  width: 16px;
-  height: 16px;
-  color: var(--vm-ink-faint);
-}
-
-.contact-row b {
-  color: var(--vm-ink-faint);
-  font-weight: 750;
-}
-
-.chat-fab {
-  position: fixed;
-  right: 30px;
-  bottom: 28px;
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #fff;
-  box-shadow: 0 18px 35px rgba(37, 99, 235, .28);
-}
-
-.chat-fab svg {
-  width: 25px;
-  height: 25px;
 }
 
 @media (max-width: 1280px) {

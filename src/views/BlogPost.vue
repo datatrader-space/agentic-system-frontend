@@ -1,6 +1,11 @@
 <template>
   <PublicLayout>
-    <article class="mx-auto max-w-3xl px-4 pb-10 pt-10 sm:px-6 lg:px-8">
+    <section v-if="notFound" class="mx-auto max-w-3xl px-4 py-24 text-center sm:px-6 lg:px-8">
+      <h1 class="font-display text-3xl font-extrabold text-vm-ink">Article not found</h1>
+      <p class="mt-3 text-vm-ink-soft">This article does not exist or is no longer published.</p>
+      <router-link to="/blog" class="mt-6 inline-flex rounded-xl border border-vm-line px-5 py-2.5 font-semibold text-vm-ink">Back to the blog</router-link>
+    </section>
+    <article v-else class="mx-auto max-w-3xl px-4 pb-10 pt-10 sm:px-6 lg:px-8">
       <!-- Header -->
       <header class="mt-6 text-center">
         <div class="flex items-center justify-center gap-3 text-sm">
@@ -65,8 +70,8 @@
     <!-- CTA -->
     <section class="mx-auto max-w-5xl px-4 pb-24 sm:px-6 lg:px-8">
       <div class="cta-box">
-        <h2 class="font-display text-3xl font-extrabold text-white">Ready to transform your workflow?</h2>
-        <p class="mx-auto mt-3 max-w-lg text-blue-100">Join the developers using AI agents to ship faster.</p>
+        <h2 class="font-display text-3xl font-extrabold text-white">Ready to try it on your own work?</h2>
+        <p class="mx-auto mt-3 max-w-lg text-blue-100">Start with $1 of free credit after you verify your email. No API keys, no subscription.</p>
         <router-link to="/login" class="mt-7 inline-flex rounded-xl bg-white px-7 py-3 font-bold text-violet transition-opacity hover:opacity-90">Get started free</router-link>
       </div>
     </section>
@@ -78,7 +83,6 @@ import { watchOwnRouteParam } from '@/composables/useOwnRouteParam'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
-import { blogPosts as allPosts } from '../data/blogPosts'
 import PublicLayout from '../components/public/PublicLayout.vue'
 import { useMeta } from '../composables/useMeta'
 import api from '../services/api'
@@ -87,6 +91,7 @@ import { setBreadcrumbLabel } from '@/composables/useBreadcrumbs'
 
 const route = useRoute()
 const loading = ref(false)
+const notFound = ref(false)
 const post = ref({ slug: '', title: 'Loading…', author: '', date: '', readTime: 5, category: '', tags: [], content: '' })
 const relatedPosts = ref([])
 
@@ -126,16 +131,16 @@ function readLabel(p) {
 
 async function loadPost() {
   const slug = route.params.slug
-  const fallback = allPosts.find(p => p.slug === slug)
-  if (fallback) post.value = fallback
-  relatedPosts.value = allPosts.filter(p => p.slug !== slug).slice(0, 3)
+  notFound.value = false
+  relatedPosts.value = []
   window.scrollTo({ top: 0, behavior: 'smooth' })
 
-  // Prefer live CMS content when available
   try {
-    loading.value = !fallback
+    loading.value = true
     const { data } = await api.get(`/content/pages/${slug}/`)
-    if (data.page) {
+    if (!data.page || (data.page.page_type && data.page.page_type !== 'blog')) {
+      notFound.value = true
+    } else {
       const p = data.page
       post.value = {
         slug: p.slug,
@@ -143,19 +148,38 @@ async function loadPost() {
         excerpt: p.excerpt,
         author: p.author || 'AADML Team',
         category: p.category || 'Article',
-        date: p.published_at ? new Date(p.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : (fallback?.date || ''),
+        date: formatDate(p.published_at, 'long'),
         published_at: p.published_at,
         readTime: p.read_time_minutes || 5,
-        tags: p.tags || fallback?.tags || [],
+        tags: p.tags || [],
         content_html: p.content_html,
         hero_gradient: p.hero_gradient,
         og_image_url: p.og_image_url,
       }
     }
-  } catch (e) {
-    console.debug('BlogPost: using static fallback', e.message)
+  } catch {
+    notFound.value = true
   } finally {
     loading.value = false
+  }
+  if (!notFound.value) loadRelated(slug)
+}
+
+function formatDate(iso, month) {
+  return iso ? new Date(iso).toLocaleDateString('en-US', { month, day: 'numeric', year: 'numeric' }) : ''
+}
+
+// Other published posts from the CMS; the page reads fine without them.
+async function loadRelated(slug) {
+  try {
+    const { data } = await api.get('/content/pages/', { params: { type: 'blog', published: 'true' } })
+    relatedPosts.value = (data.pages || [])
+      .filter(p => p.slug !== slug)
+      .slice(0, 3)
+      .map(p => ({ slug: p.slug, title: p.title, category: p.category, date: formatDate(p.published_at, 'short'),
+        hero_gradient: p.hero_gradient, og_image_url: p.og_image_url }))
+  } catch {
+    relatedPosts.value = []
   }
 }
 

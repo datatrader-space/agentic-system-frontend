@@ -16,6 +16,15 @@
         </div>
       </header>
 
+      <section class="auth-notes" aria-label="How requests are authenticated">
+        <h2>How requests are authenticated</h2>
+        <ul>
+          <li><strong>Inside the app:</strong> requests use your signed-in session (cookie and CSRF token) and an <code>X-Workspace-ID</code> header. A workspace you cannot open is refused with <code>403 workspace_access_denied</code>.</li>
+          <li><strong>Agent channels</strong> (the webhook, chat tokens and the WebSocket chat): use the agent's key and run in the agent's workspace.</li>
+          <li><strong>Outside AI clients</strong> connect to the MCP server at <code>/api/mcp/</code> with OAuth.</li>
+        </ul>
+      </section>
+
       <div v-if="loading" class="empty">Loading reference…</div>
       <div v-else-if="!filteredGroups.length" class="empty">
         <Icon icon="lucide:plug" />
@@ -154,6 +163,10 @@ onMounted(async () => {
 .pdesc { color: var(--vm-ink-faint); }
 pre { margin: 0; background: #0f172a; color: #e2e8f0; border-radius: 9px; padding: 14px 16px; overflow: auto; font-size: 12px; line-height: 1.6; }
 .status-code { display: inline-block; margin-right: 6px; border-radius: 6px; background: var(--vm-surface-soft); padding: 3px 9px; font-size: 11.5px; font-weight: 800; color: var(--vm-ink-soft); }
+.auth-notes { margin: 0 0 24px; border: 1px solid var(--vm-line-2); border-radius: 10px; background: var(--vm-surface); padding: 14px 18px; }
+.auth-notes h2 { margin: 0 0 8px; color: var(--vm-ink); font-size: 14px; font-weight: 850; }
+.auth-notes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--vm-ink-soft); font-size: 12.5px; line-height: 1.55; }
+.auth-notes code { font-size: 11.5px; background: var(--vm-surface-soft); padding: 1px 5px; border-radius: 4px; }
 .empty { display: grid; place-items: center; gap: 10px; padding: 50px 0; color: var(--vm-ink-faint); font-size: 13px; }
 .empty svg { width: 32px; height: 32px; color: #cbd5e1; }
 @media (max-width: 680px) {

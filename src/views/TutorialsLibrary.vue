@@ -6,9 +6,9 @@
           <h1>Tutorials</h1>
           <p>Learn how to build, connect, and automate with Aadml.</p>
         </div>
-        <button class="demo-btn" @click="popularTutorials[0] && openTutorial(popularTutorials[0])">
-          <Icon icon="lucide:play" />
-          Watch demo
+        <button v-if="popularTutorials.length" class="demo-btn" @click="openTutorial(popularTutorials[0])">
+          <Icon icon="lucide:list-checks" />
+          Start a tutorial
         </button>
       </header>
 
@@ -16,7 +16,6 @@
         <div class="tutorial-search">
           <Icon icon="lucide:search" />
           <input v-model="query" type="search" placeholder="Search tutorials, topics, or skills..." />
-          <kbd>Ctrl K</kbd>
         </div>
         <div class="filter-row">
           <select v-model="difficulty">
@@ -26,15 +25,12 @@
             <option>Advanced</option>
           </select>
           <span class="divider" />
-          <button class="level-pill beginner"><i /> Beginner</button>
-          <button class="level-pill intermediate"><i /> Intermediate</button>
-          <button class="level-pill advanced"><i /> Advanced</button>
+          <button v-for="lvl in LEVELS" :key="lvl" :class="['level-pill', lvl.toLowerCase(), { active: difficulty === lvl }]"
+                  :aria-pressed="difficulty === lvl" @click="toggleLevel(lvl)"><i /> {{ lvl }}</button>
           <span class="spacer" />
           <select v-model="area">
             <option>All Areas</option>
-            <option>Agents</option>
-            <option>Connectors</option>
-            <option>Workflows</option>
+            <option v-for="a in areaOptions" :key="a">{{ a }}</option>
           </select>
           <select v-model="sort">
             <option>Sort: Popular</option>
@@ -44,13 +40,18 @@
         </div>
       </section>
 
-      <section class="content-panel">
+      <section v-if="!tutorials.length" class="content-panel empty-panel">
+        <Icon icon="lucide:list-checks" />
+        <p>{{ loaded ? 'No tutorials are published yet.' : 'Loading tutorials…' }}</p>
+        <RouterLink to="/dashboard/help-center/documentation">Browse the documentation</RouterLink>
+      </section>
+
+      <section v-else class="content-panel">
         <div class="section-row">
           <div>
             <h2>Featured Series</h2>
-            <p>Step-by-step series to help you master Aadml.</p>
+            <p>Step-by-step series to help you master AADML.</p>
           </div>
-          <button>View all series</button>
         </div>
         <div class="featured-grid">
           <article v-for="series in featuredSeries" :key="series.title" class="series-card" @click="openTutorial(series)">
@@ -70,21 +71,19 @@
               <div class="progress"><i :style="{ width: series.progress }" /></div>
             </div>
           </article>
-          <button class="carousel next" aria-label="Next featured series"><Icon icon="lucide:chevron-right" /></button>
         </div>
 
         <div class="section-row tutorials-title">
           <div>
             <h2>Popular Tutorials</h2>
-            <p>Browse our most watched tutorials.</p>
+            <p>Browse the tutorials.</p>
           </div>
-          <button>View all tutorials</button>
         </div>
         <div class="popular-grid">
           <article v-for="tutorial in popularTutorials" :key="tutorial.title" class="tutorial-card" @click="openTutorial(tutorial)">
             <div :class="['thumb', tutorial.tone]">
               <span class="play"><Icon icon="lucide:play" /></span>
-              <span class="duration">{{ tutorial.duration }}</span>
+              <span v-if="tutorial.duration" class="duration">{{ tutorial.duration }}</span>
               <div class="thumb-line a" />
               <div class="thumb-line b" />
               <div class="thumb-box" />
@@ -95,7 +94,6 @@
               <strong :class="tutorial.level.toLowerCase()">{{ tutorial.level }}</strong>
             </div>
           </article>
-          <button class="carousel popular-next" aria-label="Next tutorials"><Icon icon="lucide:chevron-right" /></button>
         </div>
 
         <div class="section-row paths-title">
@@ -103,7 +101,7 @@
             <h2>Learning Paths</h2>
             <p>Follow structured paths to build real skills.</p>
           </div>
-          <button>View all paths</button>
+          <RouterLink to="/dashboard/help-center/learning-paths" class="section-link">View all paths</RouterLink>
         </div>
         <div class="path-grid">
           <article v-for="path in learningPaths" :key="path.title" class="path-card" @click="openTutorial(path)">
@@ -124,9 +122,9 @@
     </section>
 
     <aside class="tutorials-rail">
-      <section class="rail-card">
+      <section v-if="continueLearning.length" class="rail-card">
         <h2>Continue learning</h2>
-        <article v-for="item in continueLearning" :key="item.title" class="learning-row">
+        <article v-for="item in continueLearning" :key="item.slug" class="learning-row clickable" @click="openTutorial(item)">
           <div :class="['mini-art', item.tone]">
             <Icon :icon="item.icon" />
           </div>
@@ -141,7 +139,7 @@
       <section class="rail-card">
         <h2>Recommended paths</h2>
         <p>Follow these paths based on your goals.</p>
-        <button v-for="path in recommendedPaths" :key="path.title" class="recommend-row">
+        <button v-for="path in recommendedPaths" :key="path.slug" class="recommend-row" @click="openTutorial(path)">
           <span :class="path.tone"><Icon :icon="path.icon" /></span>
           <span>
             <strong>{{ path.title }}</strong>
@@ -162,16 +160,11 @@
         </RouterLink>
       </section>
     </aside>
-
-    <button class="chat-fab" aria-label="Open support chat" @click="goTo('/dashboard/chat/new')">
-      <Icon icon="lucide:message-circle" />
-    </button>
   </main>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import 'virtual:icon-subset-logos' // the bundled logos this file names, before its first render
 import { isSafeUrl as _isSafeUrl } from '@/utils/safeMarkdown'
 // Server and agent data can carry a `javascript:` URL; only http(s), mailto, tel and relative links are
 // followed (security audit, frontend finding A12).
@@ -186,6 +179,13 @@ const area = ref('All Areas')
 const sort = ref('Sort: Popular')
 
 const tutorials = ref([])  // live helpcenter Tutorial rows (with per-user progress)
+const loaded = ref(false)
+
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced']
+// A level pill filters by that level; pressing the active one clears it.
+function toggleLevel(lvl) { difficulty.value = difficulty.value === lvl ? 'All Difficulty' : lvl }
+// The area filter lists the categories the published tutorials actually use.
+const areaOptions = computed(() => [...new Set(tutorials.value.map(t => t.category_name).filter(Boolean))].sort())
 
 const POP_TONES = ['screen', 'violet', 'pale', 'metrics', 'checks']
 const SERIES_TONES = ['mint', 'violet', 'blue', 'teal']
@@ -216,9 +216,8 @@ const filteredTutorials = computed(() => {
 })
 
 const popularTutorials = computed(() => {
-  if (!tutorials.value.length) return staticPopular
   return filteredTutorials.value.slice(0, 6).map((t, i) => ({
-    title: t.title, copy: t.summary || '', duration: `${t.estimated_minutes} min`,
+    title: t.title, copy: t.summary || '', duration: t.estimated_minutes ? `${t.estimated_minutes} min` : '',
     level: titleCase(t.difficulty) || 'Beginner', tone: POP_TONES[i % POP_TONES.length],
     slug: t.slug, video_url: t.video_url,
   }))
@@ -249,7 +248,6 @@ const seriesGroups = computed(() => {
 })
 
 const featuredSeries = computed(() => {
-  if (!tutorials.value.length) return staticFeatured
   return seriesGroups.value.slice(0, 4).map(g => ({
     title: g.title, copy: g.copy, lessons: `${g.count} Lesson${g.count === 1 ? '' : 's'}`,
     level: g.level, progress: g.progress, tone: g.tone, icon: g.icon,
@@ -258,7 +256,6 @@ const featuredSeries = computed(() => {
 })
 
 const learningPaths = computed(() => {
-  if (!tutorials.value.length) return staticPaths
   return seriesGroups.value.slice(0, 3).map(g => ({
     title: g.title, copy: g.copy, lessons: String(g.count),
     level: g.level, progress: g.progress, tone: g.tone, icon: g.icon,
@@ -266,50 +263,38 @@ const learningPaths = computed(() => {
   }))
 })
 
-function goTo(route) { if (route) router.push(route) }
-
 onMounted(async () => {
   try {
     const { data } = await api.getTutorials()
     tutorials.value = data?.tutorials || []
-  } catch (e) { /* keep static fallback content */ }
+  } catch (e) { /* no tutorials: the page shows its empty state */ }
+  loaded.value = true
 })
 
-const staticFeatured = [
-  { title: 'Build Your First Agent', copy: 'Create, configure, and test your first AI agent from start to finish.', lessons: '6 Lessons', level: 'Beginner', progress: '60%', tone: 'mint', icon: 'lucide:bot' },
-  { title: 'Connect Your Tools', copy: 'Connect your favorite tools and bring your data into Aadml.', lessons: '5 Lessons', level: 'Beginner', progress: '40%', tone: 'violet', icon: 'logos:slack-icon' },
-  { title: 'Automate With Workflows', copy: 'Design powerful workflows and automate repetitive tasks.', lessons: '7 Lessons', level: 'Intermediate', progress: '25%', tone: 'blue', icon: 'lucide:workflow' },
-  { title: 'Manage Budgets & Guardrails', copy: 'Control costs, set limits, and keep your agents safe and reliable.', lessons: '4 Lessons', level: 'Intermediate', progress: '0%', tone: 'teal', icon: 'lucide:shield-check' },
-]
+// Tutorials you started and have not finished, from your real progress.
+const continueLearning = computed(() => tutorials.value
+  .filter(t => t.progress_status === 'in_progress')
+  .slice(0, 3)
+  .map((t, i) => {
+    const total = t.steps_count || 0
+    const doneSteps = (t.completed_steps || []).length
+    return {
+      title: t.title, slug: t.slug, video_url: t.video_url,
+      completed: total ? `${doneSteps} of ${total} steps completed` : 'In progress',
+      progress: total ? `${Math.round((doneSteps / total) * 100)}%` : '0%',
+      tone: SERIES_TONES[i % SERIES_TONES.length], icon: t.icon || SERIES_ICONS[i % SERIES_ICONS.length],
+    }
+  }))
 
-const staticPopular = [
-  { title: 'Create your first Agent', copy: 'Learn how to create, configure, and test your first agent.', duration: '8:45', level: 'Beginner', tone: 'screen' },
-  { title: 'Connect Slack and Notion', copy: 'Send messages, read pages, and sync data with ease.', duration: '6:12', level: 'Beginner', tone: 'violet' },
-  { title: 'Build a multi-step workflow', copy: 'Create a workflow with conditions, loops, and actions.', duration: '12:30', level: 'Intermediate', tone: 'pale' },
-  { title: 'Monitor usage and costs', copy: 'Track usage, set budgets, and get usage alerts.', duration: '7:18', level: 'Intermediate', tone: 'metrics' },
-  { title: 'Set guardrails & permissions', copy: 'Keep your agents safe with guardrails and role-based access.', duration: '9:05', level: 'Advanced', tone: 'checks' },
-]
-
-const staticPaths = [
-  { title: 'Agent Builder Essentials', copy: 'Go from zero to your first working agent.', lessons: '6', level: 'Beginner', progress: '60%', tone: 'teal', icon: 'lucide:bot' },
-  { title: 'Workflow Automation', copy: 'Design and automate end-to-end processes.', lessons: '7', level: 'Intermediate', progress: '25%', tone: 'violet', icon: 'lucide:workflow' },
-  { title: 'Enterprise Ready', copy: 'Secure, scale, and govern your agents.', lessons: '8', level: 'Advanced', progress: '10%', tone: 'blue', icon: 'lucide:shield' },
-]
-
-const continueLearning = [
-  { title: 'Build Your First Agent', completed: '3 of 6 lessons completed', progress: '60%', tone: 'mint', icon: 'lucide:bot' },
-  { title: 'Connect Your Tools', completed: '2 of 5 lessons completed', progress: '40%', tone: 'violet', icon: 'lucide:link-2' },
-  { title: 'Automate With Workflows', completed: '1 of 7 lessons completed', progress: '25%', tone: 'blue', icon: 'lucide:workflow' },
-]
-
+// Each opens its tutorial (slugs seeded by the backend's seed_tutorials command).
 const recommendedPaths = [
-  { title: 'Build your first agent', copy: 'Start here', tone: 'blue', icon: 'lucide:bot' },
-  { title: 'Connect your tools', copy: 'Integrate your data', tone: 'violet', icon: 'lucide:link-2' },
-  { title: 'Automate with workflows', copy: 'Save time and scale', tone: 'blue', icon: 'lucide:workflow' },
-  { title: 'Manage budgets & guardrails', copy: 'Control costs & security', tone: 'teal', icon: 'lucide:shield-check' },
+  { title: 'Build your first agent', copy: 'Start here', tone: 'blue', icon: 'lucide:bot', slug: 'build-your-first-agent' },
+  { title: 'Connect your tools', copy: 'Integrate your data', tone: 'violet', icon: 'lucide:link-2', slug: 'connect-your-tools' },
+  { title: 'Build a multi-step workflow', copy: 'Save time and scale', tone: 'blue', icon: 'lucide:workflow', slug: 'build-a-workflow' },
+  { title: 'Monitor usage and costs', copy: 'Keep spend predictable', tone: 'teal', icon: 'lucide:shield-check', slug: 'monitor-usage-and-costs' },
 ]
 
-const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build a small project', 'Join the community']
+const tips = ['Start with beginner tutorials', "Try it in a Let's Code project", 'Build a small project']
 </script>
 
 <style scoped>
@@ -419,16 +404,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   color: var(--vm-ink-faint);
 }
 
-.tutorial-search kbd {
-  border: 1px solid var(--vm-line-2);
-  border-radius: 6px;
-  background: var(--vm-surface-soft);
-  padding: 3px 8px;
-  color: var(--vm-ink-faint);
-  font-size: 11px;
-  font-weight: 850;
-}
-
 .filter-row {
   display: flex;
   align-items: center;
@@ -475,6 +450,13 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   border-radius: 999px;
 }
 
+.level-pill { cursor: pointer; }
+.level-pill.active {
+  border-color: #2563eb;
+  color: var(--vm-link);
+  box-shadow: 0 0 0 1px #2563eb inset;
+}
+
 .level-pill.beginner i,
 .path-meta .beginner i { background: #10b981; }
 .level-pill.intermediate i,
@@ -501,14 +483,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   margin: 0;
   color: var(--vm-ink);
   font-size: 15px;
-  font-weight: 850;
-}
-
-.section-row button {
-  border: 0;
-  background: transparent;
-  color: var(--vm-link);
-  font-size: 12px;
   font-weight: 850;
 }
 
@@ -672,26 +646,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   background: #2563eb;
 }
 
-.carousel {
-  position: absolute;
-  right: -17px;
-  top: 46px;
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid var(--vm-line-2);
-  border-radius: 999px;
-  background: var(--vm-surface-soft);
-  color: var(--vm-ink-soft);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .08);
-}
-
-.carousel svg {
-  width: 18px;
-  height: 18px;
-}
-
 .tutorials-title,
 .paths-title {
   margin-top: 24px;
@@ -719,10 +673,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   height: 48px;
   border-radius: 8px;
   background: rgba(255, 255, 255, .62);
-}
-
-.popular-next {
-  top: 40px;
 }
 
 .path-grid {
@@ -782,6 +732,41 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
 .path-meta b {
   margin-left: auto;
   color: var(--vm-ink-soft);
+}
+
+.section-link {
+  color: var(--vm-link);
+  font-size: 12px;
+  font-weight: 850;
+  text-decoration: none;
+}
+
+.learning-row.clickable { cursor: pointer; }
+
+.empty-panel {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 18px;
+  color: var(--vm-ink-faint);
+  text-align: center;
+}
+
+.empty-panel svg {
+  width: 28px;
+  height: 28px;
+}
+
+.empty-panel p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.empty-panel a {
+  color: var(--vm-link);
+  font-size: 12px;
+  font-weight: 850;
 }
 
 .tutorials-rail {
@@ -914,26 +899,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   color: var(--vm-link);
 }
 
-.chat-fab {
-  position: fixed;
-  right: 30px;
-  bottom: 28px;
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #fff;
-  box-shadow: 0 18px 35px rgba(37, 99, 235, .28);
-}
-
-.chat-fab svg {
-  width: 25px;
-  height: 25px;
-}
-
 @media (max-width: 1340px) {
   .tutorials-page {
     grid-template-columns: 1fr;
@@ -973,9 +938,6 @@ const tips = ['Start with beginner tutorials', 'Practice in the sandbox', 'Build
   .path-grid,
   .tutorials-rail {
     grid-template-columns: 1fr;
-  }
-  .tutorial-search kbd {
-    display: none;
   }
 }
 </style>

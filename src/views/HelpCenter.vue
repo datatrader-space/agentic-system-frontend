@@ -6,7 +6,7 @@
           <h1>How can we help you today?</h1>
           <p>Find answers, learn best practices, and get the most out of Aadml.</p>
         </div>
-        <button class="whats-new" @click="goTo('/docs')">
+        <button class="whats-new" @click="goTo('/dashboard/help-center/documentation?changelog=1')">
           <Icon icon="lucide:sparkles" />
           What's new
         </button>
@@ -24,7 +24,6 @@
             @blur="searchFocused = false"
             @keyup.enter="onEnter"
             @keydown.esc="searchFocused = false" />
-          <kbd>Ctrl K</kbd>
         </div>
 
         <div v-if="showResults" class="search-dropdown" @mousedown.prevent>
@@ -104,6 +103,20 @@
         </div>
       </section>
 
+      <section class="help-section library-section">
+        <h2>Explore AADML</h2>
+        <div class="library-grid">
+          <RouterLink v-for="item in productAreas" :key="item.title" :to="item.to" class="library-card">
+            <span :class="['topic-icon', item.tone]"><Icon :icon="item.icon" /></span>
+            <div>
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.copy }}</p>
+            </div>
+            <Icon icon="lucide:arrow-right" />
+          </RouterLink>
+        </div>
+      </section>
+
       <section class="help-section">
         <div class="section-title-row">
           <h2>Browse help topics</h2>
@@ -120,7 +133,7 @@
         </div>
       </section>
 
-      <section class="help-section">
+      <section v-if="tutorials.length" class="help-section">
         <div class="section-title-row">
           <h2>Featured tutorials</h2>
           <RouterLink to="/dashboard/help-center/tutorials">View all tutorials</RouterLink>
@@ -129,7 +142,7 @@
           <article v-for="tutorial in tutorials" :key="tutorial.title" class="tutorial-card" @click="openTutorial(tutorial)">
             <div :class="['tutorial-art', tutorial.tone]">
               <span class="play"><Icon icon="lucide:play" /></span>
-              <span class="duration">{{ tutorial.duration }}</span>
+              <span v-if="tutorial.duration" class="duration">{{ tutorial.duration }}</span>
               <div class="art-line a" />
               <div class="art-line b" />
               <div class="art-node one" />
@@ -151,8 +164,8 @@
           <RouterLink to="/dashboard/help-center/docs">View all guides</RouterLink>
         </div>
         <div class="guide-list">
-          <button v-for="guide in guides" :key="guide" @click="searchFor(guide)">
-            {{ guide }}
+          <button v-for="guide in guides" :key="guide.slug" @click="goTo(`/dashboard/help-center/article/${guide.slug}`)">
+            {{ guide.title }}
             <Icon icon="lucide:chevron-right" />
           </button>
         </div>
@@ -311,7 +324,7 @@ function onEnter() { executeSearch() }
 // Live onboarding checklist (derived) — see GET /onboarding/status/.
 const done = ref({})
 const HUB_STEPS = [
-  { key: 'workspace', label: 'Create your workspace' },
+  { key: 'workspace', label: 'Choose your workspace' },
   { key: 'billing', label: 'Top up your balance' },
   { key: 'agent', label: 'Create your first agent' },
   { key: 'workflow', label: 'Build your first workflow' },
@@ -352,13 +365,13 @@ async function loadTutorials() {
       tutorials.value = rows.slice(0, 4).map((t, i) => ({
         title: t.title,
         copy: t.summary || '',
-        duration: `${t.estimated_minutes} min`,
+        duration: t.estimated_minutes ? `${t.estimated_minutes} min` : '',
         level: (t.difficulty || 'beginner').replace(/^\w/, c => c.toUpperCase()),
         tone: TUT_TONES[i % TUT_TONES.length],
         slug: t.slug,
       }))
     }
-  } catch (e) { /* keep static featured tutorials */ }
+  } catch (e) { /* no tutorials: the section stays hidden */ }
 }
 // Dynamic topic cards from the Help Knowledge graph (fallback: static `topics`).
 async function loadTopics() {
@@ -380,17 +393,17 @@ async function loadTopics() {
   } catch (e) { /* keep static topics */ }
 }
 
-const TOPIC_ICONS = ['lucide:bot', 'lucide:workflow', 'lucide:link-2', 'lucide:book-open', 'lucide:credit-card', 'lucide:shield', 'lucide:wrench']
+const TOPIC_ICONS = ['lucide:bot', 'lucide:workflow', 'lucide:link-2', 'lucide:book-open', 'lucide:credit-card', 'lucide:building-2', 'lucide:tags']
 const TOPIC_TONES = ['blue', 'violet', 'teal', 'coral']
 const topicLink = (title) => `/dashboard/help-center/topics?area=${encodeURIComponent(title)}`
+// Fallback cards until the live topics load: only areas the Help Center articles use.
 const topics = ref([
   { title: 'Agents', copy: 'Create and manage agents', icon: 'lucide:bot', tone: 'blue', to: topicLink('Agents') },
   { title: 'Workflows', copy: 'Build automation flows', icon: 'lucide:workflow', tone: 'violet', to: topicLink('Workflows') },
-  { title: 'Connectors', copy: 'Integrate your tools', icon: 'lucide:link-2', tone: 'blue', to: topicLink('Integrations') },
-  { title: 'Tools', copy: 'Use and configure tools', icon: 'lucide:wrench', tone: 'violet', to: topicLink('Tools') },
-  { title: 'Scheduling', copy: 'Automate and schedule runs', icon: 'lucide:calendar-days', tone: 'teal', to: topicLink('Scheduling') },
-  { title: 'Billing', copy: 'Manage plans and usage', icon: 'lucide:credit-card', tone: 'teal', to: topicLink('Billing') },
-  { title: 'Security', copy: 'Permissions and data privacy', icon: 'lucide:shield', tone: 'blue', to: topicLink('Security') },
+  { title: 'Integrations', copy: 'Connect your apps and services', icon: 'lucide:link-2', tone: 'blue', to: topicLink('Integrations') },
+  { title: 'Knowledge Base', copy: 'Give agents your documents', icon: 'lucide:book-open', tone: 'teal', to: topicLink('Knowledge Base') },
+  { title: 'Billing', copy: 'Balance, usage and spend limits', icon: 'lucide:credit-card', tone: 'teal', to: topicLink('Billing') },
+  { title: 'Organization', copy: 'Workspaces, members and roles', icon: 'lucide:building-2', tone: 'blue', to: topicLink('Organization') },
 ])
 
 // Show only the first 6 topic cards on the hub; the rest live on the dedicated
@@ -401,46 +414,49 @@ const helpLibrary = [
   { title: 'Getting Started', copy: 'Onboarding checklist and first-agent setup.', icon: 'lucide:rocket', tone: 'blue', to: '/dashboard/help-center/get-started' },
   { title: 'Learning Paths', copy: 'Guided, ordered tracks from zero to confident.', icon: 'lucide:graduation-cap', tone: 'blue', to: '/dashboard/help-center/learning-paths' },
   { title: 'Documentation', copy: 'Browse concepts, references, and guides.', icon: 'lucide:file-text', tone: 'violet', to: '/dashboard/help-center/documentation' },
-  { title: 'Tutorials', copy: 'Step-by-step learning paths and videos.', icon: 'lucide:play-circle', tone: 'teal', to: '/dashboard/help-center/tutorials' },
+  { title: 'Tutorials', copy: 'Step-by-step tutorials.', icon: 'lucide:play-circle', tone: 'teal', to: '/dashboard/help-center/tutorials' },
   { title: 'Guided Tours', copy: 'Interactive walkthroughs for key workflows.', icon: 'lucide:route', tone: 'coral', to: '/dashboard/help-center/guided-tours' },
 ]
 
-const TUT_TONES = ['blue', 'mint', 'violet', 'purple']
-const staticTutorials = [
-  { title: 'Build your first agent', copy: 'Learn how to create, configure, and test your first agent.', duration: '8:45', level: 'Beginner', tone: 'blue' },
-  { title: 'Connect your tools', copy: 'Connect external services and data sources.', duration: '6:12', level: 'Beginner', tone: 'mint' },
-  { title: 'Build a workflow', copy: 'Create multi-step automations with triggers and conditions.', duration: '7:30', level: 'Intermediate', tone: 'violet' },
-  { title: 'Schedule and automate', copy: 'Run your agents on a schedule and monitor results.', duration: '5:15', level: 'Intermediate', tone: 'purple' },
+// The product's main areas, each opening its own page (routes checked against src/main.js).
+const productAreas = [
+  { title: "Let's Code", copy: 'The coding agent on your code projects, also in VS Code and the terminal.', icon: 'lucide:code-2', tone: 'teal', to: '/dashboard/lets-code' },
+  { title: 'Super Agent', copy: 'One agent that can reach every tool and connector you have.', icon: 'lucide:sparkles', tone: 'violet', to: '/dashboard/super-agent' },
+  { title: 'Video Studio', copy: 'Plan, generate and edit videos.', icon: 'lucide:clapperboard', tone: 'coral', to: '/dashboard/video-studio' },
+  { title: 'Integrations & MCP', copy: 'Use agents from other apps; connect outside AI clients to the MCP server.', icon: 'lucide:plug', tone: 'blue', to: '/dashboard/integrations' },
 ]
-const tutorials = ref(staticTutorials)
+
+const TUT_TONES = ['blue', 'mint', 'violet', 'purple']
+// Only real tutorials from the API; the section hides when there are none.
+const tutorials = ref([])
 function openTutorial(t) {
   if (t.slug) router.push(`/dashboard/help-center/tutorials/${t.slug}`)
   else router.push('/dashboard/help-center/tutorials')
 }
 
+// Each how-to opens its Help Center article (slugs seeded by the backend's helpcenter seed commands).
 const guides = [
-  'Create and publish an agent',
-  'Connect credentials securely',
-  'Set approval rules for tools',
-  'Monitor failed runs',
+  { title: 'Create and publish an agent', slug: 'create-your-first-agent' },
+  { title: 'Build a workflow', slug: 'build-a-workflow' },
+  { title: 'Add a knowledge base', slug: 'upload-knowledge-base' },
+  { title: 'Invite people to your organization', slug: 'invite-team-members' },
+  { title: 'Set budgets and spend limits', slug: 'budgets-and-limits' },
 ]
 
 // `key` maps each step to its onboarding-status flag (GET /onboarding/status/ → done{}),
 // so completed steps are hidden. Keys match HUB_STEPS.
 const recommended = [
-  { key: 'billing', title: 'Top up your balance', copy: 'Your balance pays for AI models, media, search and training. A Gmail account gets $1 once its email is verified.', action: 'Open Billing', icon: 'lucide:credit-card', route: '/dashboard/billing' },
+  { key: 'billing', title: 'Top up your balance', copy: 'Your balance pays for AI models, media, search and training. You get a small starting credit after you verify your email.', action: 'Open Billing', icon: 'lucide:credit-card', route: '/dashboard/billing' },
   { key: 'agent', title: 'Create your first agent', copy: 'Build an agent and give it instructions to get started.', action: 'Create agent', icon: 'lucide:rocket', route: '/dashboard/agents/new' },
   { key: 'workflow', title: 'Build your first workflow', copy: 'Automate a process using steps, tools, and conditions.', action: 'Create workflow', icon: 'lucide:scan-line', route: '/dashboard/workflow-builder' },
-  { key: 'first_run', title: 'Run your first agent', copy: 'Test your agent and view results in the Activity log.', action: 'Run now', icon: 'lucide:circle-play', route: '/dashboard/chat/new' },
+  { key: 'first_run', title: 'Run your first agent', copy: 'Give your agent a task and see the result in the chat.', action: 'Run now', icon: 'lucide:circle-play', route: '/dashboard/chat/new' },
 ]
 // Show ONLY steps not yet completed (reacts to the live onboarding status).
 const recommendedSteps = computed(() => recommended.filter(s => !done.value[s.key]))
 
 const support = [
   { title: 'Open docs', copy: 'Visit documentation hub', icon: 'lucide:book-open', tone: 'blue', to: '/dashboard/help-center/documentation' },
-  { title: 'Contact support', copy: 'Chat with our team', icon: 'lucide:message-circle', tone: 'violet', to: '/dashboard/help-center/support' },
-  { title: 'Submit a ticket', copy: 'We typically reply in 24h', icon: 'lucide:clipboard-list', tone: 'teal', to: '/dashboard/help-center/support?new=1' },
-  { title: 'Book onboarding', copy: 'Schedule a 1:1 session', icon: 'lucide:calendar-check', tone: 'coral', to: '/dashboard/help-center/guided-tours' },
+  { title: 'Open a support ticket', copy: 'Tell our team what you need', icon: 'lucide:clipboard-list', tone: 'teal', to: '/dashboard/help-center/support?new=1' },
 ]
 </script>
 
@@ -537,16 +553,6 @@ const support = [
 
 .help-search input::placeholder {
   color: var(--vm-ink-faint);
-}
-
-.help-search kbd {
-  border: 1px solid var(--vm-line-2);
-  border-radius: 6px;
-  background: var(--vm-surface-soft);
-  padding: 3px 8px;
-  color: var(--vm-ink-faint);
-  font-size: 11px;
-  font-weight: 800;
 }
 
 /* Live search dropdown */
@@ -1318,9 +1324,6 @@ const support = [
   .guide-list,
   .help-rail {
     grid-template-columns: 1fr;
-  }
-  .help-search kbd {
-    display: none;
   }
 }
 </style>

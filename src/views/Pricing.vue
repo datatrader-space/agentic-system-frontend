@@ -9,7 +9,7 @@
         </h1>
         <p v-reveal class="mx-auto mt-4 max-w-xl text-lg text-vm-ink-soft">
           No plans, no subscriptions. Top up your balance and use every part of AADML: agents, chat, Video Studio and
-          model training. Every account starts with ${{ startingCredit }} of credit.
+          model training. Every new account gets ${{ startingCredit }} of credit after you verify your email.
         </p>
       </div>
     </section>
@@ -114,19 +114,22 @@ const steps = [
 
 const covers = [
   'Agents and chat on the best AI models, with no API keys to manage',
+  'Let’s Code and AADML Code in VS Code and the terminal',
   'Video Studio: images, video, voice and music',
   'Model training, evaluation and model merges',
   'Web search, browsing and sandboxes',
   'Schedules, webhooks and workflows that run on their own',
   'A notification when your balance runs low, so nothing stops by surprise',
+  'One balance for the whole organization, with limits per workspace and per member',
 ]
 
-const enterprise = ['On-premise deployment', 'Dedicated support & SLA', 'Custom integrations', 'SSO & advanced RBAC']
+const enterprise = ['Single sign-on with OIDC or SAML 2.0', 'Roles, guardrails and approval rules for the whole organization', 'Spending limits per workspace and per member', 'Dedicated support & custom integrations']
 
 const faqs = ref([
   { question: 'Is there a subscription?', answer: 'No. There are no plans and nothing renews. You top up when you want, and your balance is used only when you use AADML.' },
   { question: 'What happens when my balance reaches $0?', answer: 'Anything that costs money (chats, agents, schedules, video and training jobs) pauses until you top up. Nothing is charged beyond your balance on purpose, and a stopped run can be resumed after the top-up.' },
   { question: 'Do I need my own AI provider keys?', answer: 'No. AADML runs on its own platform AI providers, and the usage is charged to your balance.' },
+  { question: 'Who pays when my team uses AADML?', answer: 'Your organization has one balance. Spending is tracked per workspace and per person, and owners can set a limit on each.' },
   { question: 'Does my balance expire?', answer: 'No. What you top up stays on your balance until you use it.' },
   { question: 'Where do I see what I paid for?', answer: 'Billing shows your balance, every top-up with its Stripe receipt, and every charge with what it was for.' },
 ])

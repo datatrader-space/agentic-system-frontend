@@ -1,10 +1,11 @@
 <template>
+  <PublicLayout>
   <div class="how-it-works-page">
     <!-- Header -->
     <div class="page-header">
       <div class="header-bg"></div>
       <h1 class="gradient-text">How It Works</h1>
-      <p>Four steps to deploy autonomous AI agents.</p>
+      <p>From your first chat to agents that run on their own.</p>
     </div>
 
     <!-- Interactive Timeline -->
@@ -37,11 +38,11 @@
         <div class="split-layout">
           <div class="sim-text">
             <h2>Watch AI Agents in Action</h2>
-            <p>See how the system analyzes context, generates code, and tests solutions in real-time.</p>
+            <p>Every run shows its steps live: the tools it called, what they returned and what it cost.</p>
             <ul class="check-list">
-              <li>Agents autonomously choose tools</li>
-              <li>Budget caps and auto-pause guardrails</li>
-              <li>Full audit trail on every action</li>
+              <li>Agents see their tools by name and load what they need</li>
+              <li>Budget limits, approvals for risky steps, auto-pause on failure</li>
+              <li>Every run, tool call and cost recorded in Activity</li>
             </ul>
           </div>
           
@@ -56,28 +57,28 @@
             <div class="term-body">
               <div class="log-line">
                 <span class="timestamp">[09:00:01]</span>
-                <span class="log-info">SIGNAL</span>
-                <span>Schedule "Bot Monitor" triggered (cron)</span>
+                <span class="log-info">SCHEDULE</span>
+                <span>Workflow "Daily site check" started</span>
               </div>
               <div class="log-line">
                 <span class="timestamp">[09:00:02]</span>
                 <span class="log-info">TOOL</span>
-                <span>SSH_EXEC → prod-server: docker ps</span>
+                <span>FETCH_PAGE → https://example.com/status</span>
               </div>
               <div class="log-line">
                 <span class="timestamp">[09:00:05]</span>
                 <span class="log-success">SUCCESS</span>
-                <span>3 containers healthy, 0 errors</span>
+                <span>Status page OK, 0 incidents</span>
               </div>
               <div class="log-line">
                 <span class="timestamp">[09:00:06]</span>
                 <span class="log-info">TOOL</span>
-                <span>MANAGE_KNOWLEDGE → create "Health OK"</span>
+                <span>SEND_EMAIL → ops@example.com "Site healthy"</span>
               </div>
               <div class="log-line typing">
                 <span class="timestamp">[09:00:08]</span>
                 <span class="log-process">TOOL</span>
-                <span>REPORT_RESULTS → saving report_</span>
+                <span>Run finished · $0.004</span>
                 <span class="cursor">|</span>
               </div>
             </div>
@@ -101,22 +102,22 @@
           <div class="tech-pill">
             <span class="pill-icon">🛠️</span>
             <div class="pill-text">
-              <strong>140+ Tools</strong>
-              <span>SSH, Web, Media, Cloud, Knowledge</span>
+              <strong>Tools & connectors</strong>
+              <span>Built-in tools, service APIs and MCP servers</span>
             </div>
           </div>
           <div class="tech-pill">
             <span class="pill-icon">🔌</span>
             <div class="pill-text">
-              <strong>MCP Protocol</strong>
-              <span>Unlimited external tool servers</span>
+              <strong>MCP both ways</strong>
+              <span>Connect any MCP server, or drive AADML from Claude and other MCP clients</span>
             </div>
           </div>
           <div class="tech-pill">
             <span class="pill-icon">🔒</span>
             <div class="pill-text">
-              <strong>Self-Hosted</strong>
-              <span>Docker, RBAC, encrypted vaults</span>
+              <strong>Safe by design</strong>
+              <span>Code runs in sandboxes or on your own machine, roles and an encrypted vault</span>
             </div>
           </div>
         </div>
@@ -128,44 +129,46 @@
       <div class="container">
         <div class="cta-box">
           <h2>Ready to Deploy Your First Agent?</h2>
-          <p>Self-host AADML in minutes with Docker, or get started on our cloud.</p>
+          <p>Start in minutes with $1 of free credit after you verify your email. No API keys needed.</p>
           <router-link to="/login" class="btn-primary">
-            Start Free Trial
+            Get started free
           </router-link>
         </div>
       </div>
     </div>
   </div>
+  </PublicLayout>
 </template>
 
 <script setup>
 import { ref } from 'vue'
+import PublicLayout from '../components/public/PublicLayout.vue'
 import { useMeta } from '../composables/useMeta'
 
 useMeta({
   title: 'How It Works — AADML',
-  description: 'Four steps to deploy autonomous AI agents: configure, equip with tools, automate with signals, and monitor results.',
+  description: 'How AADML works: create an agent, give it tools and connectors, automate with schedules, webhooks and workflows, and review every run.',
 })
 
 const steps = ref([
   {
-    title: 'Configure Your Agent',
-    description: 'Create an agent, pick a model (from OpenAI, Anthropic, Google and more), write a system prompt, and set budget guardrails.',
+    title: 'Create an agent',
+    description: 'Start with the Super Agent, pick a built-in agent, or build your own: choose a model from OpenAI, Anthropic, Google and more, write its instructions and set its budget.',
     icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>'
   },
   {
-    title: 'Equip with Tools',
-    description: 'Assign from 140+ built-in tools (SSH, web search, media, cloud) or connect MCP servers for unlimited external capabilities.',
+    title: 'Give it tools',
+    description: 'Choose its tools, add skills and knowledge, and connect your accounts and MCP servers in Connectors. Code runs in a sandbox or on your own machine.',
     icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>'
   },
   {
-    title: 'Automate with Signals',
-    description: 'Set up cron schedules, webhook triggers, or manual chat. Agents execute autonomously with budget caps and auto-pause guardrails.',
+    title: 'Chat, code or automate',
+    description: 'Chat with it, code with it in Let’s Code or AADML Code, or run it on a schedule, from a webhook or as a step in a Workflow Builder flow, with budget caps and approval steps.',
     icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>'
   },
   {
-    title: 'Monitor & Learn',
-    description: 'Review execution logs, cost analytics, and knowledge cards. Agents get smarter over time through the Dream consolidation pipeline.',
+    title: 'Review & approve',
+    description: 'See every run in Activity and its cost in Usage, approve anything waiting on you, and review code changes in Source control before they ship.',
     icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>'
   }
 ])

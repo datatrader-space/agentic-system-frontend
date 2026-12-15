@@ -1,16 +1,18 @@
 <template>
+  <PublicLayout>
   <div class="about-page">
     <div class="page-header">
       <h1>About Us</h1>
-      <p>Building the future of AI-powered development</p>
+      <p>Building the agent platform for coding and knowledge work</p>
     </div>
 
     <div class="about-container">
       <section class="mission-section">
         <h2>Our Mission</h2>
         <p class="lead">
-          We believe developers should spend their time solving creative problems, not fighting with boilerplate code and repetitive tasks. 
-          Our mission is to empower every developer, team, and organization with intelligent AI agents that augment human creativity and accelerate innovation.
+          We believe people should spend their time on the work that matters, not on repetitive tasks.
+          Our mission is to give every person, team and organization AI agents they can trust: agents that code, research,
+          make media and run workflows, with every change reviewable and every cent accounted for.
         </p>
       </section>
 
@@ -18,16 +20,17 @@
         <div class="story-content">
           <h2>Our Story</h2>
           <p>
-            Founded in 2024 by a team of developers frustrated with the slow pace of traditional development workflows, 
-            we set out to build a platform that would fundamentally change how software is created.
+            We started AADML with a simple question: what would it take for a team to hand real work to an AI agent and
+            trust the result?
           </p>
           <p>
-            After experiencing firsthand the power of AI language models for code generation, we realized the missing piece 
-            wasn't just better models—it was intelligent orchestration, tool integration, and deep codebase understanding.
+            After experiencing firsthand the power of AI language models for code generation, we realized the missing piece
+            wasn't just better models. It was safe execution, the right tools at the right moment, human approval for
+            risky steps, and honest cost control.
           </p>
           <p>
-            Today, we're proud to serve developers, businesses, enterprises, and agencies worldwide, helping them ship 
-            features faster, reduce technical debt, and focus on what matters: building amazing products.
+            Today AADML brings chat, coding (on the web, in VS Code and in the terminal), workflows, video, training data
+            and knowledge into one platform, with one prepaid balance per organization.
           </p>
         </div>
         <div class="story-image">
@@ -44,13 +47,13 @@
         <div class="values-grid">
           <div class="value-card">
             <div class="value-icon">🎯</div>
-            <h3>Developer-First</h3>
-            <p>Every decision we make starts with asking: "Will this make developers' lives better?"</p>
+            <h3>People in control</h3>
+            <p>Agents ask before risky steps, and every change waits for your review.</p>
           </div>
           <div class="value-card">
             <div class="value-icon">🔓</div>
             <h3>Open & Transparent</h3>
-            <p>We believe in open source, transparent pricing, and honest communication with our users.</p>
+            <p>Pay-as-you-go pricing with no subscription, and honest reporting of what each run did and cost.</p>
           </div>
           <div class="value-card">
             <div class="value-icon">⚡</div>
@@ -59,38 +62,8 @@
           </div>
           <div class="value-card">
             <div class="value-icon">🤝</div>
-            <h3>Community</h3>
-            <p>We're building more than software—we're building a community of developers shaping the future of coding.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="team-section">
-        <h2>Leadership Team</h2>
-        <div class="team-grid">
-          <div class="team-member">
-            <div class="member-avatar">SC</div>
-            <h3>Sarah Chen</h3>
-            <p class="role">Co-Founder & CEO</p>
-            <p class="bio">Former engineering lead at Google, passionate about democratizing AI for developers.</p>
-          </div>
-          <div class="team-member">
-            <div class="member-avatar">MP</div>
-            <h3>Michael Park</h3>
-            <p class="role">Co-Founder & CTO</p>
-            <p class="bio">AI researcher with a background in compiler design and distributed systems.</p>
-          </div>
-          <div class="team-member">
-            <div class="member-avatar">AR</div>
-            <h3>Aisha Rahman</h3>
-            <p class="role">VP of Engineering</p>
-            <p class="bio">Infrastructure expert who scaled platforms at Netflix and Stripe.</p>
-          </div>
-          <div class="team-member">
-            <div class="member-avatar">DL</div>
-            <h3>David Lee</h3>
-            <p class="role">Head of Product</p>
-            <p class="bio">Product leader focused on developer experience and enterprise adoption.</p>
+            <h3>Secure by default</h3>
+            <p>Your code runs in sandboxes or on your own machine, and nothing crosses between workspaces.</p>
           </div>
         </div>
       </section>
@@ -98,27 +71,27 @@
       <section class="stats-section">
         <div class="stats-grid">
           <div class="stat">
-            <div class="stat-number">10k+</div>
-            <div class="stat-label">Active Developers</div>
+            <div class="stat-number">0</div>
+            <div class="stat-label">API keys to manage</div>
           </div>
           <div class="stat">
-            <div class="stat-number">500+</div>
-            <div class="stat-label">Enterprise Customers</div>
+            <div class="stat-number">6</div>
+            <div class="stat-label">Model makers</div>
           </div>
           <div class="stat">
-            <div class="stat-number">1M+</div>
-            <div class="stat-label">AI Sessions Per Month</div>
+            <div class="stat-number">3</div>
+            <div class="stat-label">Ways to code: web, VS Code, CLI</div>
           </div>
           <div class="stat">
-            <div class="stat-number">50+</div>
-            <div class="stat-label">Countries Worldwide</div>
+            <div class="stat-number">1</div>
+            <div class="stat-label">Balance per organization</div>
           </div>
         </div>
       </section>
 
       <section class="cta-section">
         <h2>Join Us on This Journey</h2>
-        <p>Whether you're a developer, team lead, or enterprise decision-maker, we'd love to have you as part of our community.</p>
+        <p>Whether you're a developer, a team lead or running a whole organization, start with $1 of free credit and see what your agents can do.</p>
         <div class="cta-buttons">
           <router-link to="/login" class="btn btn-primary">Get Started Free</router-link>
           <router-link to="/contact" class="btn btn-secondary">Contact Us</router-link>
@@ -126,10 +99,17 @@
       </section>
     </div>
   </div>
+  </PublicLayout>
 </template>
 
 <script setup>
-// No reactive data needed for this static page
+import PublicLayout from '../components/public/PublicLayout.vue'
+import { useMeta } from '../composables/useMeta'
+
+useMeta({
+  title: 'About — AADML',
+  description: 'AADML is one platform for AI agents that code, research, make media and run workflows, with every change reviewable and one balance per organization.',
+})
 </script>
 
 <style scoped>
@@ -262,49 +242,6 @@ h2 {
   line-height: 1.6;
 }
 
-.team-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 3rem;
-}
-
-.team-member {
-  text-align: center;
-}
-
-.member-avatar {
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  font-size: 2rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 1.5rem;
-}
-
-.team-member h3 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--vm-ink);
-  margin-bottom: 0.5rem;
-}
-
-.role {
-  color: var(--vm-link);
-  font-weight: 600;
-  margin-bottom: 1rem;
-}
-
-.bio {
-  color: var(--vm-ink-faint);
-  line-height: 1.6;
-  font-size: 0.875rem;
-}
-
 .stats-section {
   background: white;
   padding: 4rem 2rem;
@@ -391,19 +328,19 @@ h2 {
   .page-header h1 {
     font-size: 2rem;
   }
-  
+
   .story-section {
     grid-template-columns: 1fr;
   }
-  
+
   .story-content h2 {
     text-align: center;
   }
-  
+
   h2 {
     font-size: 2rem;
   }
-  
+
   .lead {
     font-size: 1.125rem;
   }

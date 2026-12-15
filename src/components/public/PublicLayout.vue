@@ -93,7 +93,7 @@
               <span class="font-display text-base font-extrabold text-vm-ink">AADML</span>
             </div>
             <p class="mt-4 max-w-xs text-sm leading-relaxed text-vm-ink-soft">
-              The Aadml OS for coding and knowledge work — code-aware, context-aware, and cost-aware automation. Self-hostable and built for teams.
+              The Aadml OS for coding and knowledge work: agents, workflows, video and training data in one place, with one balance per organization.
             </p>
           </div>
           <div v-for="col in footerCols" :key="col.title">
@@ -138,6 +138,7 @@ const year = new Date().getFullYear()
 const navLinks = [
   { to: '/', label: 'Home', exact: true },
   { to: '/features', label: 'Features' },
+  { to: '/how-it-works', label: 'How it works' },
   { to: '/docs', label: 'Docs' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/blog', label: 'Blog' },
@@ -150,6 +151,7 @@ const footerCols = [
       { label: 'Features', to: '/features' },
       { label: 'Pricing', to: '/pricing' },
       { label: 'How it works', to: '/how-it-works' },
+      { label: 'AADML Code', to: '/docs/aadml-code' },
       { label: 'Docs', to: '/docs' },
     ],
   },
@@ -166,7 +168,7 @@ const footerCols = [
     title: 'Get started',
     links: [
       { label: 'Sign in', to: '/login' },
-      { label: 'Create account', to: '/login' },
+      { label: 'Create account', to: '/signup' },
       { label: 'API reference', to: '/docs/api-reference' },
     ],
   },

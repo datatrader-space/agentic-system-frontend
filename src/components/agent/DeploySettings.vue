@@ -55,7 +55,7 @@
                 </div>
 
                 <div>
-                  <label class="di-label">Access key <span class="di-label-hint">backend only — never ship to a browser</span></label>
+                  <label class="di-label">Agent key <span class="di-label-hint">backend only — never ship to a browser</span></label>
                   <div class="di-field">
                     <code>{{ agent.signal_api_key ? (showApiKey ? agent.signal_api_key : '••••••••••••••••••••') : 'Not generated yet' }}</code>
                     <button v-if="agent.signal_api_key" class="di-iconbtn" :title="showApiKey ? 'Hide' : 'Show'" @click="showApiKey = !showApiKey"><Icon :icon="showApiKey ? 'lucide:eye-off' : 'lucide:eye'" :width="15" /></button>
@@ -106,7 +106,7 @@
 
                 <!-- One key serves both channels; with Live Chat off its card (and key row) is hidden. -->
                 <div v-if="!wsOn">
-                  <label class="di-label">API key</label>
+                  <label class="di-label">Agent key</label>
                   <div class="di-field">
                     <code>{{ agent.signal_api_key ? (showApiKey ? agent.signal_api_key : '••••••••••••••••••••') : 'Not generated yet' }}</code>
                     <button v-if="agent.signal_api_key" class="di-iconbtn" :title="showApiKey ? 'Hide' : 'Show'" @click="showApiKey = !showApiKey"><Icon :icon="showApiKey ? 'lucide:eye-off' : 'lucide:eye'" :width="15" /></button>

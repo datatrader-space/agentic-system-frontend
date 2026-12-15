@@ -128,13 +128,13 @@
           <Icon icon="lucide:chevron-right" />
         </RouterLink>
         <RouterLink to="/dashboard/help-center/tutorials" class="rail-row">
-          <span class="violet"><Icon icon="lucide:play-circle" /></span>
-          <span><strong>Tutorials</strong><small>Step-by-step videos</small></span>
+          <span class="violet"><Icon icon="lucide:list-checks" /></span>
+          <span><strong>Tutorials</strong><small>Step-by-step tutorials</small></span>
           <Icon icon="lucide:chevron-right" />
         </RouterLink>
-        <button class="rail-row" @click="goTo('/dashboard/chat/new')">
+        <button class="rail-row" @click="openAssistant()">
           <span class="teal"><Icon icon="lucide:sparkles" /></span>
-          <span><strong>Ask the AI assistant</strong><small>Instant answers</small></span>
+          <span><strong>Ask the Help Assistant</strong><small>Instant answers</small></span>
           <Icon icon="lucide:chevron-right" />
         </button>
       </section>
@@ -156,8 +156,10 @@ import { ref, computed, onMounted, inject } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import api from '../services/api'
+import { useHelpAssistant } from '../composables/useHelpAssistant'
 
 const router = useRouter()
+const { openAssistant } = useHelpAssistant()
 const notify = inject('notify', (m) => console.log(m))
 
 const view = ref('list')            // list | new | detail
@@ -186,7 +188,6 @@ const filteredTickets = computed(() => {
   return tickets.value.filter(t => t.status === statusFilter.value)
 })
 
-function goTo(r) { if (r) router.push(r) }
 function formatDate(d) {
   try { return new Date(d).toLocaleString() } catch { return '' }
 }

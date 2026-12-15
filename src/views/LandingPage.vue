@@ -8,14 +8,14 @@
         <div v-reveal>
           <span class="inline-flex items-center gap-2 rounded-full border border-vm-line bg-vm-surface px-3.5 py-1.5 text-xs font-semibold text-vm-ink-soft shadow-s">
             <span class="vm-orb is-live"></span>
-            Now shipping — Let’s Code Aadml IDE
+            Now shipping — AADML Code for VS Code and the terminal
           </span>
           <h1 class="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-vm-ink sm:text-5xl lg:text-6xl">
             The Aadml OS for
             <span class="vm-grad-text">coding & knowledge work</span>
           </h1>
           <p class="mt-6 max-w-xl text-lg leading-relaxed text-vm-ink-soft">
-            One platform where agents read your code, edit with reviewable diffs, run and verify, retrieve from your knowledge, and automate on a schedule — code-aware, context-aware, and cost-aware. Self-hostable and built for teams.
+            One platform where agents write and run code in a safe sandbox, answer from your documents, make videos, and run your workflows on a schedule. You review every change before it ships. Built for teams, with one balance for the whole organization.
           </p>
           <div class="mt-8 flex flex-wrap gap-3">
             <router-link to="/login" class="hero-btn-primary">
@@ -28,7 +28,7 @@
           </div>
           <p class="mt-7 flex items-center gap-2 text-sm text-vm-ink-faint">
             <Icon icon="lucide:shield-check" class="h-5 w-5 text-teal" />
-            Edits land as reviewable diffs — accept hunk-by-hunk, never silent writes.
+            Every change waits in Source control for you to commit or discard. Risky commands ask you first.
           </p>
         </div>
 
@@ -42,7 +42,7 @@
               <span class="dot" style="background:#ff5f56"></span>
               <span class="dot" style="background:#ffbd2e"></span>
               <span class="dot" style="background:#27c93f"></span>
-              <span class="terminal-file">agent · vividmind-v2</span>
+              <span class="terminal-file">agent · my-app</span>
             </div>
             <div class="terminal-body">
               <div v-for="(line, i) in shownLines" :key="i" class="code-line">
@@ -53,9 +53,9 @@
           </div>
           <div class="pointer-events-none absolute -bottom-6 -right-4 hidden rounded-2xl border border-vm-line bg-vm-surface px-4 py-3 shadow-l sm:block" v-reveal>
             <div class="flex items-center gap-2 text-sm font-semibold text-vm-ink">
-              <Icon icon="lucide:git-pull-request" class="h-4 w-4 text-violet" /> PR opened · 3 files
+              <Icon icon="lucide:git-pull-request" class="h-4 w-4 text-violet" /> Pull request opened · 3 files
             </div>
-            <div class="mt-0.5 text-xs text-vm-ink-faint">+128 −42 · verified ✓</div>
+            <div class="mt-0.5 text-xs text-vm-ink-faint">+128 −42 · tests pass ✓</div>
           </div>
         </div>
       </div>
@@ -78,7 +78,7 @@
     <section class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
       <div class="mx-auto max-w-2xl text-center" v-reveal>
         <h2 class="font-display text-3xl font-extrabold tracking-tight text-vm-ink sm:text-4xl">Everything an agent needs to ship work</h2>
-        <p class="mt-4 text-lg text-vm-ink-soft">A complete, self-hostable platform — not a wrapper. Reason, retrieve, edit, run, and automate in one place.</p>
+        <p class="mt-4 text-lg text-vm-ink-soft">A complete platform, not a wrapper. Reason, retrieve, code, run and automate in one place.</p>
       </div>
 
       <div class="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -132,7 +132,7 @@
     <section class="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
       <div class="cta-box" v-reveal>
         <h2 class="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Ready to deploy your first agent?</h2>
-        <p class="mx-auto mt-4 max-w-xl text-lg text-blue-100">Self-host with Docker in minutes, or start on the cloud. Bring your own model keys.</p>
+        <p class="mx-auto mt-4 max-w-xl text-lg text-blue-100">Start in minutes with $1 of free credit after you verify your email. No API keys to manage: you pay only for what you use.</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
           <router-link to="/login" class="cta-btn-light">Start building now</router-link>
           <router-link to="/pricing" class="cta-btn-outline">View pricing</router-link>
@@ -151,15 +151,15 @@ import { useMeta } from '../composables/useMeta'
 
 useMeta({
   title: 'AADML — The Aadml OS for coding & knowledge work',
-  description: 'Build, deploy, and manage AI agents that read your code, propose reviewable diffs, run and verify, retrieve from your knowledge, and automate on a schedule. 1,800+ tools, every major model provider, self-hostable.',
+  description: 'Build and run AI agents that code in a safe sandbox, answer from your knowledge, make videos and automate workflows. Models from six leading labs, pay as you go.',
   jsonLd: {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'AADML',
     applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Web, Docker',
+    operatingSystem: 'Web, VS Code, Windows, macOS, Linux',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    description: 'The Aadml OS for coding and knowledge work — code-aware, context-aware, cost-aware automation.',
+    description: 'The Aadml OS for coding and knowledge work: agents, workflows, video and training data in one place.',
   },
 })
 
@@ -167,37 +167,39 @@ useMeta({
 const providers = ['OpenAI', 'Anthropic', 'Google', 'xAI', 'Meta', 'Mistral']
 
 const features = [
-  { icon: 'lucide:code-2', title: 'Let’s Code Aadml IDE', desc: 'Clone a repo in the browser. The agent reads, edits, and proposes reviewable diffs you accept hunk-by-hunk — then exports a GitHub PR. No silent writes.' },
-  { icon: 'lucide:wrench', title: '1,800+ tools', desc: 'Builtin tools, any MCP server, and any OpenAPI/Postman service — lazily loaded and authorized per agent, so the model never drowns in a giant prompt.' },
-  { icon: 'lucide:git-branch', title: 'Code intelligence', desc: 'Symbol- and graph-aware retrieval grounds every change in how your codebase actually fits together — callers, callees, imports, and related tests.', badge: 'Beta' },
-  { icon: 'lucide:book-open', title: 'Knowledge & RAG', desc: 'Ground agents in your uploaded docs and crawled websites with hybrid semantic + keyword search, per agent.' },
-  { icon: 'lucide:zap', title: 'Automation', desc: 'Fire agents from webhooks (signals) or cron (schedules) with budget caps, retries, dead-letter recovery, and human-in-the-loop approval.' },
-  { icon: 'lucide:building-2', title: 'Multi-tenant & cost-metered', desc: 'Orgs, workspaces, RBAC, encrypted credential vaults, and per-token cost accounting baked in from day one — not bolted on.' },
+  { icon: 'lucide:code-2', title: 'Let’s Code & AADML Code', desc: 'Open a GitHub repo in its own cloud sandbox, or work in VS Code and your terminal. The agent edits files, runs tests and previews your app; you review each change in Source control and commit, push or open a pull request.' },
+  { icon: 'lucide:sparkles', title: 'Super Agent', desc: 'One agent that holds every tool and connector you have set up. Ask it anything and it picks the right tool.' },
+  { icon: 'lucide:wrench', title: 'Tools & connectors', desc: 'Built-in tools, service APIs and any MCP server. Each agent sees its tools by name and loads one only when it needs it, so prompts stay small and fast.' },
+  { icon: 'lucide:workflow', title: 'Workflow Builder', desc: 'Put triggers, agents, tools, conditions and approval steps on a canvas. Run on a schedule or a webhook, and see every run.' },
+  { icon: 'lucide:book-open', title: 'Knowledge & RAG', desc: 'Ground agents in your uploaded documents and crawled websites with semantic and keyword search.' },
+  { icon: 'lucide:clapperboard', title: 'Video Studio', desc: 'Make images, video, voice and music, plan storyboards and build ads, paid from the same balance.' },
+  { icon: 'lucide:scan-line', title: 'Training Data', desc: 'Label images and data with auto-labeling and click-to-segment, then train and evaluate your own models.' },
+  { icon: 'lucide:building-2', title: 'Teams, safety & billing', desc: 'Organizations, workspaces, roles and an encrypted credential vault. Code runs in sandboxes or on your own machine, never on our servers. One prepaid balance per organization, with limits per workspace and per member.' },
 ]
 
 const steps = [
-  { title: 'Ask or assign', desc: 'Start a conversation or trigger an agent from a webhook or schedule. It retrieves the right context first.' },
-  { title: 'Edit & verify', desc: 'The agent proposes minimal diffs against a clone, runs focused checks, and asks when it’s unsure.' },
-  { title: 'Review & ship', desc: 'You review per-file and per-hunk, accept what’s right, and export a pull request — guardrails intact.' },
+  { title: 'Ask or assign', desc: 'Ask in chat, or start an agent from a webhook, a schedule or a workflow. It answers, uses tools, or proposes a plan.' },
+  { title: 'Edit & verify', desc: 'The agent edits files in your project’s sandbox, runs tests and a live preview, and asks before anything risky.' },
+  { title: 'Review & ship', desc: 'Review each change in Source control, then discard, commit, push or open a pull request.' },
 ]
 
 const stats = [
-  { value: '1,800+', label: 'Tools' },
   { value: '6', label: 'Model makers' },
-  { value: '100+', label: 'Models' },
-  { value: '24/7', label: 'Autonomous' },
+  { value: '3', label: 'Ways to code: web, VS Code, CLI' },
+  { value: '24/7', label: 'Schedules & webhooks' },
+  { value: '1', label: 'Balance per organization' },
 ]
 
 /* ── Animated terminal ── */
 const sequence = [
   '<span class="c-gray">// agent: implement the change</span>',
-  '<span class="c-violet">search_code</span>(<span class="c-str">"checkout limit enforcement"</span>)',
-  '<span class="c-gray">// 3 results · ranked by graph proximity</span>',
-  '<span class="c-violet">propose_diff</span>({ files: <span class="c-num">3</span> })',
-  '<span class="c-gray">// running focused verify…</span>',
-  '<span class="c-ok">✓ py_compile ok · 4 related tests pass</span>',
-  '<span class="c-violet">export_pr</span>({ base: <span class="c-str">"main"</span> })',
-  '<span class="c-ok">✓ PR opened · awaiting review</span>',
+  '<span class="c-violet">CODE_GREP</span>(<span class="c-str">"checkout limit"</span>)',
+  '<span class="c-gray">// 3 matches</span>',
+  '<span class="c-violet">CODE_PATCH_FILE</span>(<span class="c-str">"src/checkout.py"</span>)',
+  '<span class="c-violet">CODE_RUN_TESTS</span>()',
+  '<span class="c-ok">✓ 4 tests pass</span>',
+  '<span class="c-violet">CODE_OPEN_PULL_REQUEST</span>({ base: <span class="c-str">"main"</span> })',
+  '<span class="c-ok">✓ Pull request opened · awaiting review</span>',
 ]
 const shownLines = ref([])
 const typing = ref(true)

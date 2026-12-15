@@ -122,6 +122,8 @@ const AREA_ICONS = {
   'Account Settings': 'lucide:user',
   'Tools': 'lucide:wrench',
   'General': 'lucide:file-text',
+  'Organization': 'lucide:building-2',
+  'Training Data': 'lucide:tags',
 }
 const TONES = ['blue', 'violet', 'teal', 'orange', 'rose', 'green']
 function areaIcon(name) { return AREA_ICONS[name] || 'lucide:folder' }

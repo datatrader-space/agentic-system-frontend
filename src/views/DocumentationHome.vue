@@ -15,7 +15,6 @@
       <div class="docs-search">
         <Icon icon="lucide:search" />
         <input v-model="query" type="search" placeholder="Search docs, guides, API, and more..." />
-        <kbd>Ctrl K</kbd>
       </div>
 
       <nav class="doc-tabs" aria-label="Documentation categories">
@@ -44,6 +43,19 @@
         </RouterLink>
       </div>
 
+      <section id="product-areas" class="product-areas">
+        <h2>Explore AADML</h2>
+        <div class="category-grid">
+          <article v-for="area in productAreas" :key="area.title" class="category-card clickable" @click="goTo(area.route)">
+            <span :class="['category-icon', area.tone]"><Icon :icon="area.icon" /></span>
+            <div>
+              <h2>{{ area.title }}</h2>
+              <p>{{ area.copy }}</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
       <!-- One doc system: all Help Center articles, filtered by the selected category/search -->
       <section v-if="showArticleSection" id="area-articles" class="area-articles">
         <div class="section-row">
@@ -71,10 +83,10 @@
         <article class="quickstart-card">
           <div class="quickstart-copy">
             <span>Quickstart</span>
-            <h2>Build your first agent in 5 minutes</h2>
-            <p>Follow this step-by-step guide to create, test, and run your first agent using Aadml.</p>
-            <button @click="goTo('/dashboard/help-center/get-started')">
-              Start quickstart
+            <h2>Build your first agent</h2>
+            <p>Follow this step-by-step guide to create, test, and run your first agent in AADML.</p>
+            <button @click="goTo('/dashboard/help-center/article/create-your-first-agent')">
+              Read the guide
               <Icon icon="lucide:arrow-right" />
             </button>
           </div>
@@ -90,9 +102,10 @@
 
         <article id="api-reference" class="api-card">
           <h2>API reference</h2>
-          <p>Integrate with Aadml using our REST API.</p>
+          <p>The endpoints you can call, and how each one is authenticated.</p>
           <!-- Display-only preview rows (full, interactive list lives on the API reference page). -->
-          <div class="api-list">
+          <div v-if="!endpoints.length" class="area-state">{{ loading ? 'Loading…' : 'No endpoints are listed yet.' }}</div>
+          <div v-else class="api-list">
             <div v-for="endpoint in endpoints" :key="endpoint.title" class="api-row">
               <span class="doc-file"><Icon icon="lucide:file-text" /></span>
               <span>
@@ -110,40 +123,33 @@
       </section>
 
       <section class="bottom-grid">
-        <article id="sdks-cli" class="panel sdk-panel">
-          <h2>SDKs & CLI</h2>
-          <p>Build faster with our official SDKs and CLI.</p>
+        <article id="code-and-connect" class="panel sdk-panel">
+          <h2>Code and connect</h2>
+          <p>Work on code with the coding agent, or reach AADML from another AI client.</p>
           <div class="sdk-list">
-            <div v-for="sdk in sdks" :key="sdk.title" class="sdk-row">
+            <button v-for="sdk in codeSurfaces" :key="sdk.title" class="sdk-row" @click="goTo(sdk.route)">
               <span :class="['sdk-icon', sdk.tone]"><Icon :icon="sdk.icon" /></span>
               <span>
                 <strong>{{ sdk.title }}</strong>
                 <small>{{ sdk.copy }}</small>
               </span>
-              <em>v2.1.0</em>
-            </div>
+              <Icon icon="lucide:chevron-right" />
+            </button>
           </div>
-          <button class="link-btn" @click="scrollToId('sdks-cli')">
-            View all SDKs & CLI
-            <Icon icon="lucide:arrow-right" />
-          </button>
         </article>
 
         <article id="code-examples" class="panel code-panel">
           <div class="section-row">
             <div>
-              <h2>Code examples</h2>
-              <p>Copy, paste, and start building.</p>
+              <h2>Run an agent from a webhook</h2>
+              <p>Send a message to an agent with its agent key. The call returns 202 with a <code>result_url</code> you poll with the same key.</p>
             </div>
             <button class="copy-btn" @click="copyCode">
               <Icon :icon="copyState === 'copied' ? 'lucide:check' : (copyState === 'error' ? 'lucide:x' : 'lucide:copy')" />
               {{ copyState === 'copied' ? 'Copied!' : (copyState === 'error' ? 'Press Ctrl+C' : 'Copy') }}
             </button>
           </div>
-          <div class="code-tabs">
-            <button v-for="lang in LANGS" :key="lang" :class="{ active: lang === activeLang }" @click="activeLang = lang">{{ lang }}</button>
-          </div>
-          <pre><code>{{ activeSnippet }}</code></pre>
+          <pre><code>{{ webhookSample }}</code></pre>
         </article>
 
         <article id="popular-articles" class="panel article-panel">
@@ -173,10 +179,11 @@
       <section class="rail-card on-page">
         <h2>On this page</h2>
         <a href="#categories" class="active">Documentation categories</a>
+        <a href="#product-areas">Explore AADML</a>
         <a href="#quickstart">Quickstart</a>
         <a href="#api-reference">API reference</a>
-        <a href="#sdks-cli">SDKs & CLI</a>
-        <a href="#code-examples">Code examples</a>
+        <a href="#code-and-connect">Code and connect</a>
+        <a href="#code-examples">Webhook example</a>
         <a href="#popular-articles">Popular articles</a>
       </section>
 
@@ -241,7 +248,6 @@
 
 <script setup>
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import 'virtual:icon-subset-logos' // the bundled logos this file names, before its first render
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import api from '../services/api'
@@ -275,6 +281,7 @@ const AREA_ICONS = {
   'Workflows': 'lucide:workflow', 'Integrations': 'lucide:link-2', 'Connectors': 'lucide:link-2',
   'Billing': 'lucide:credit-card', 'API & Developers': 'lucide:code', 'Troubleshooting': 'lucide:life-buoy',
   'Security': 'lucide:shield', 'Account Settings': 'lucide:user', 'Tools': 'lucide:wrench', 'General': 'lucide:file-text',
+  'Organization': 'lucide:building-2', 'Training Data': 'lucide:tags',
 }
 const AREA_COPY = {
   'Getting Started': 'Quickstart, concepts, and key things to get you up and running.',
@@ -282,14 +289,29 @@ const AREA_COPY = {
   'Workflows': 'Automate processes and orchestrate actions with powerful workflows.',
   'Integrations': 'Integrate with your favorite apps, services, and data sources.',
   'Connectors': 'Integrate with your favorite apps, services, and data sources.',
-  'Billing': 'Plans, usage, invoices, and payment methods.',
-  'API & Developers': 'REST API, authentication, webhooks, and SDKs.',
+  'Billing': "Your organization's prepaid balance: top-ups, receipts, workspace and member spend limits.",
+  'API & Developers': 'Agent webhooks, WebSocket chat, the embed widget and the MCP server.',
   'Knowledge Base': 'Give your agents documents and data to retrieve from.',
   'Troubleshooting': 'Fix common issues and understand error messages.',
   'Security': 'Permissions, scopes, and best security practices.',
-  'Account Settings': 'Manage your profile, team, and preferences.',
-  'Tools': 'Extend the platform with tools, capabilities, and custom actions.',
+  'Account Settings': 'Profile, security and preferences.',
+  'Tools': 'Connectors: services, MCP servers, skills and credentials.',
+  'Organization': 'Your organization, its workspaces, members and roles.',
+  'Training Data': 'Label images and prepare datasets with the labeling editor.',
 }
+
+// The product's main areas, each opening its own page (routes checked against src/main.js).
+const productAreas = [
+  { title: "Let's Code & AADML Code", copy: 'Work on a code project with the coding agent in your browser, in VS Code or in the terminal.', icon: 'lucide:code-2', tone: 'green', route: '/dashboard/lets-code' },
+  { title: 'Super Agent', copy: 'One agent that can reach every tool and connector you have.', icon: 'lucide:sparkles', tone: 'violet', route: '/dashboard/super-agent' },
+  { title: 'Workflow Builder', copy: 'Build multi-step automations with triggers and steps.', icon: 'lucide:workflow', tone: 'teal', route: '/dashboard/workflow-builder' },
+  { title: 'Video Studio', copy: 'Plan, generate and edit videos.', icon: 'lucide:clapperboard', tone: 'rose', route: '/dashboard/video-studio' },
+  { title: 'Training Data', copy: 'Label images and prepare datasets.', icon: 'lucide:tags', tone: 'orange', route: '/dashboard/training-data' },
+  { title: 'Knowledge', copy: 'Give your agents documents and sites to answer from.', icon: 'lucide:book-open', tone: 'blue', route: '/dashboard/knowledge' },
+  { title: 'Asset Library', copy: 'The files and media in your workspace.', icon: 'lucide:images', tone: 'teal', route: '/dashboard/assets' },
+  { title: 'Integrations & MCP', copy: 'Use your agents from other apps, and connect outside AI clients to the MCP server.', icon: 'lucide:plug', tone: 'violet', route: '/dashboard/integrations' },
+  { title: 'Organization & workspaces', copy: 'Members, roles, workspaces and spend limits.', icon: 'lucide:building-2', tone: 'blue', route: '/dashboard/organization' },
+]
 const TONES = ['blue', 'violet', 'teal', 'orange', 'rose', 'green']
 function areaIcon(name) { return AREA_ICONS[name] || 'lucide:folder' }
 
@@ -348,21 +370,19 @@ async function load() {
   try {
     const { data } = await api.getApiReference()
     apiRef.value = data
-  } catch (e) { /* keep static API endpoints */ }
+  } catch (e) { /* no endpoints: the card shows its empty state */ }
   loading.value = false
 }
 
 // Re-sync the in-page filter when the URL area changes (deep links / back-forward).
 watch(() => route.fullPath, () => { const a = routeArea(); if (a) activeArea.value = a })
-onMounted(load)
+onMounted(() => {
+  load()
+  // The Help Center's "What's new" opens this page with ?changelog=1.
+  if (route.query.changelog) openChangelog()
+})
 
-const staticEndpoints = [
-  { title: 'Authentication', copy: 'Learn how to authenticate requests', method: 'GET' },
-  { title: 'Create an agent', copy: 'POST /v2/agents', method: 'POST' },
-  { title: 'Run an agent', copy: 'POST /v2/agents/{id}/runs', method: 'POST' },
-  { title: 'List runs', copy: 'GET /v2/runs', method: 'GET' },
-]
-// Schema-driven API reference (helpcenter /api-reference/). Falls back to static.
+// Schema-driven API reference (helpcenter /api-reference/). Empty until it loads.
 const apiRef = ref(null)
 const endpoints = computed(() => {
   const groups = apiRef.value?.groups || []
@@ -374,64 +394,38 @@ const endpoints = computed(() => {
     }
     if (flat.length >= 6) break
   }
-  return flat.length ? flat : staticEndpoints
+  return flat
 })
 
-const sdks = [
-  { title: 'JavaScript SDK', copy: 'Install and build with Node.js', icon: 'logos:javascript', tone: 'yellow' },
-  { title: 'Python SDK', copy: 'Install and build with Python', icon: 'logos:python', tone: 'white' },
-  { title: 'Aadml CLI', copy: 'Command-line tools for Aadml', icon: 'lucide:terminal-square', tone: 'dark' },
+// Where code and outside AI clients meet AADML.
+const codeSurfaces = [
+  { title: "Let's Code", copy: 'The coding agent on a code project, in your browser', icon: 'lucide:code-2', tone: 'green', route: '/dashboard/lets-code' },
+  { title: 'AADML Code', copy: 'The coding agent in VS Code and the terminal', icon: 'lucide:terminal-square', tone: 'dark', route: '/docs/aadml-code' },
+  { title: 'MCP server', copy: 'Connect an outside AI client to AADML', icon: 'lucide:plug', tone: 'blue', route: '/dashboard/integrations' },
 ]
 
 const helpLinks = [
-  { title: 'Join our Discord', copy: 'Chat with the community', icon: 'lucide:message-circle', tone: 'blue', route: '/dashboard/help-center' },
   { title: 'Contact support', copy: 'Get help from our team', icon: 'lucide:life-buoy', tone: 'blue', route: '/dashboard/help-center/support' },
-  { title: 'Feature requests', copy: 'Suggest and vote on features', icon: 'lucide:gem', tone: 'rose', route: '/dashboard/help-center/support?new=1' },
-  { title: 'Status page', copy: 'View system status and uptime', icon: 'lucide:activity', tone: 'green', route: '/dashboard/help-center' },
+  { title: 'Suggest a feature', copy: 'Opens a support ticket', icon: 'lucide:gem', tone: 'rose', route: '/dashboard/help-center/support?new=1' },
 ]
 
-// Code examples — one snippet per language. The tabs switch the visible snippet and the
-// Copy button copies whichever is active.
-const LANGS = ['JavaScript', 'Python', 'cURL']
-const activeLang = ref('JavaScript')
-const codeExamples = {
-  JavaScript: `import { Aadml } from '@Aadml/sdk';
-
-const client = new Aadml({
-  apiKey: 'agntc_live_xxxxxxxxxxxxxxxxxxxxxxxx',
-});
-
-const run = await client.runs.create({
-  agentId: 'agent_12345',
-  input: { message: 'Summarize this document' },
-});
-
-console.log(run.status);`,
-  Python: `from aadml import Aadml
-
-client = Aadml(api_key="agntc_live_xxxxxxxxxxxxxxxxxxxxxxxx")
-
-run = client.runs.create(
-    agent_id="agent_12345",
-    input={"message": "Summarize this document"},
-)
-
-print(run.status)`,
-  cURL: `curl https://api.aadml.com/v2/agents/agent_12345/runs \\
-  -H "Authorization: Bearer agntc_live_xxxxxxxxxxxxxxxxxxxxxxxx" \\
+// The agent webhook (POST /api/agents/<agent id>/webhook/, Bearer agent key). The body is the payload the
+// agent receives; the 202 answer carries a result_url to poll with the same key.
+// Same API origin as the Integration guide's webhook URL.
+const apiBase = (import.meta.env.VITE_PUBLIC_API_BASE || window.location.origin).replace(/\/+$/, '')
+const webhookSample = `curl -X POST ${apiBase}/api/agents/<agent-id>/webhook/ \\
+  -H "Authorization: Bearer <agent key>" \\
   -H "Content-Type: application/json" \\
-  -d '{ "input": { "message": "Summarize this document" } }'`,
-}
-const activeSnippet = computed(() => codeExamples[activeLang.value] || '')
+  -d '{"message": "Summarize this document"}'`
 
-// Copy the active snippet with a transient "Copied!" state; degrade gracefully.
+// Copy the snippet with a transient "Copied!" state; degrade gracefully.
 const copyState = ref('')   // '' | 'copied' | 'error'
 let _copyTimer = null
 async function copyCode() {
   clearTimeout(_copyTimer)
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(activeSnippet.value)
+      await navigator.clipboard.writeText(webhookSample)
     } else {
       throw new Error('no-clipboard-api')
     }
@@ -440,10 +434,6 @@ async function copyCode() {
     copyState.value = 'error'   // e.g. insecure context / denied → prompt manual copy
   }
   _copyTimer = setTimeout(() => { copyState.value = '' }, 1500)
-}
-
-function scrollToId(id) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 // Changelog — opens a panel populated from existing changelog ContentPages. Real empty
@@ -571,16 +561,6 @@ function openChangelogEntry(c) {
   color: var(--vm-ink-faint);
 }
 
-.docs-search kbd {
-  border: 1px solid var(--vm-line-2);
-  border-radius: 6px;
-  background: var(--vm-surface-soft);
-  padding: 3px 8px;
-  color: var(--vm-ink-faint);
-  font-size: 11px;
-  font-weight: 850;
-}
-
 .doc-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -675,8 +655,6 @@ function openChangelogEntry(c) {
 .orange { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
 .rose { background: var(--vm-red-soft); color: var(--vm-red-ink); }
 .green { background: var(--vm-green-soft); color: var(--vm-green-ink); }
-.yellow { background: var(--vm-amber-soft); color: var(--vm-amber-ink); }
-.white { background: var(--vm-surface-soft); color: var(--vm-link); border: 1px solid var(--vm-line-2); }
 .dark { background: #111827; color: #fff; }
 
 .category-card.clickable { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease; }
@@ -932,8 +910,7 @@ small {
   font-size: 11.5px;
 }
 
-.api-list em,
-.sdk-list em {
+.api-list em {
   border-radius: 7px;
   padding: 4px 9px;
   font-size: 10.5px;
@@ -949,12 +926,6 @@ small {
 .api-list em.post {
   background: var(--vm-surface-soft);
   color: var(--vm-link);
-}
-
-.sdk-list em {
-  border: 1px solid var(--vm-line-2);
-  background: var(--vm-surface-soft);
-  color: var(--vm-ink-faint);
 }
 
 .bottom-grid {
@@ -1009,28 +980,6 @@ small {
 .sdk-icon svg {
   width: 22px;
   height: 22px;
-}
-
-.code-tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: 16px;
-}
-
-.code-tabs button {
-  height: 29px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  padding: 0 12px;
-  color: var(--vm-ink-soft);
-  font-size: 12px;
-  font-weight: 850;
-}
-
-.code-tabs button.active {
-  background: var(--vm-surface-soft);
-  color: var(--vm-link);
 }
 
 pre {
@@ -1202,13 +1151,16 @@ code {
   .category-grid {
     grid-template-columns: 1fr;
   }
-  .docs-search kbd {
-    display: none;
-  }
 }
 
 /* Display-only preview rows (not interactive) */
-.api-list .api-row, .sdk-list .sdk-row { cursor: default; }
+.api-list .api-row { cursor: default; }
+.sdk-list .sdk-row { cursor: pointer; }
+.sdk-list .sdk-row > svg { width: 14px; height: 14px; color: var(--vm-ink-faint); }
+
+/* Explore AADML */
+.product-areas { margin-top: 22px; }
+.product-areas > h2 { margin: 0 0 12px; color: var(--vm-ink); font-size: 15px; font-weight: 850; }
 
 /* Copy button */
 .copy-btn { cursor: pointer; }

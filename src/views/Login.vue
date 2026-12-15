@@ -27,7 +27,7 @@
           </h1>
 
           <p class="branding-subtitle">
-            Orchestrate AI agents with 50+ tools, multi-LLM routing, event-driven signals, and enterprise-grade workspace management.
+            Agents that code in a safe sandbox, answer from your knowledge, make videos and run your workflows. One balance for your whole organization.
           </p>
 
           <!-- Features List -->
@@ -38,7 +38,7 @@
                   <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
                 </svg>
               </div>
-              <span>50+ Built-in Tools</span>
+              <span>Coding Agent on web, VS Code &amp; CLI</span>
             </div>
             <div class="feature-item">
               <div class="feature-icon">

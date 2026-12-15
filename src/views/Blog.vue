@@ -28,6 +28,8 @@
         <div class="vm-skel h-80 rounded-2xl"></div>
       </div>
 
+      <div v-else-if="loadFailed" class="py-20 text-center text-vm-ink-soft">The articles could not be loaded. Please try again later.</div>
+
       <div v-else-if="!filtered.length" class="py-20 text-center text-vm-ink-soft">No articles found.</div>
 
       <div v-else class="blog-grid">
@@ -100,7 +102,6 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { blogPosts as staticPosts } from '../data/blogPosts'
 import { Icon } from '@iconify/vue'
 import PublicLayout from '../components/public/PublicLayout.vue'
 import HeroBackdrop from '../components/public/HeroBackdrop.vue'
@@ -110,11 +111,12 @@ import { notify } from '@/composables/useNotify'
 
 useMeta({
   title: 'Blog — AADML',
-  description: 'Thoughts on the Aadml era — technical analysis, product updates, and the future of autonomous developer workflows.',
+  description: 'Product updates and guides from the AADML team: agents, Let’s Code, workflows and more.',
 })
 
 const PAGE_SIZE = 7
 const loading = ref(true)
+const loadFailed = ref(false)
 const posts = ref([])
 const query = ref('')
 const activeCat = ref('All Posts')
@@ -124,13 +126,9 @@ const email = ref('')
 onMounted(async () => {
   try {
     const { data } = await api.get('/content/pages/', { params: { type: 'blog', published: 'true' } })
-    if (data.pages && data.pages.length) {
-      posts.value = data.pages.map(mapApi)
-    } else {
-      posts.value = staticPosts.map(mapStatic)
-    }
+    posts.value = (data.pages || []).map(mapApi)
   } catch (e) {
-    posts.value = staticPosts.map(mapStatic)
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -142,13 +140,6 @@ function mapApi(p) {
     author: p.author, readTime: p.read_time_minutes || 5,
     date: p.published_at ? new Date(p.published_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : '',
     gradient: p.hero_gradient || 'linear-gradient(135deg,#2563EB,#14B8A6)', image: p.og_image_url || '',
-  }
-}
-function mapStatic(p) {
-  return {
-    slug: p.slug, title: p.title, excerpt: p.excerpt, category: p.category || 'Engineering',
-    author: p.author, readTime: typeof p.readTime === 'number' ? p.readTime : 6, date: p.date || '',
-    gradient: p.gradient || p.color || 'linear-gradient(135deg,#2563EB,#14B8A6)', image: p.image || '',
   }
 }
 
