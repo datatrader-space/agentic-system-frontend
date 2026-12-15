@@ -1046,6 +1046,10 @@ export default {
   // Per-user run mode for SHARED agents. A plain updateAgent() would write the ONE shared row and
   // change the mode for every user on the platform — this writes the caller's override only.
   selectAgentRunMode: (id, runMode) => api.post(`/agents/${id}/select-run-mode/`, { agent_run_mode: runMode }),
+  // ADM-1554: the caller's image and vision model on a SHARED agent: `{image: {chosen_model_id, default_model_id,
+  // models}, vision: {...}}`. The same stored choice AADML Code uses; null clears it back to Auto.
+  getAgentMediaModels: (id) => api.get(`/agents/${id}/media-models/`, { noCache: true }),
+  selectAgentMediaModel: (id, kind, modelId) => api.post(`/agents/${id}/media-models/`, { kind, model_id: modelId }),
   // AI Assistant slot — which agent powers the widget (one at a time).
   adminGetAssistantConfig: () => api.get('/admin/assistant/config', { noCache: true }),
   adminSetAssistantAgent: (agentId) => api.put('/admin/assistant/config', { agent_id: agentId }),

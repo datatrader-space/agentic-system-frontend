@@ -74,6 +74,27 @@
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
 
+        <!-- ADM-1554: the model that makes pictures (GENERATE_IMAGE) and the one that looks at them (ANALYZE_MEDIA) for
+             this person on this shared agent; the same choice AADML Code uses. Shown only when the server lists them. -->
+        <template v-if="media">
+          <button
+            v-for="k in MEDIA_KINDS"
+            :key="k.kind"
+            type="button"
+            class="amp-more"
+            :class="{ active: mediaKind === k.kind }"
+            aria-haspopup="listbox"
+            :aria-expanded="mediaKind === k.kind ? 'true' : 'false'"
+            :data-test="'model-picker-' + k.kind"
+            @click="toggleMedia(k.kind)"
+          >
+            <span>{{ k.label }}</span>
+            <span class="amp-more-value">{{ mediaChosenName(k.kind) }}</span>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div v-if="mediaError" class="amp-error" role="alert">{{ mediaError }}</div>
+        </template>
+
         <div class="amp-divider"></div>
 
         <!-- Run MODE. Shared agents show it here rather than in a separate pill: this agent is ONE row
@@ -171,6 +192,81 @@
             <span>Use platform default</span>
             <span v-if="platformDefault.model_name">{{ platformDefault.model_name }}</span>
           </button>
+        </div>
+
+        <div
+          v-if="mediaKind && media"
+          class="amp-model-flyout"
+          role="dialog"
+          :aria-label="mediaLabel"
+          :data-test="'model-picker-' + mediaKind + '-flyout'"
+        >
+          <button type="button" class="amp-card-title amp-model-back" @click="closeMedia">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 5-5 5 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>{{ mediaLabel }}</span>
+          </button>
+
+          <div class="amp-model-search">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4" stroke-linecap="round"/></svg>
+            <input
+              ref="mediaSearchEl"
+              v-model="mediaQuery"
+              type="search"
+              placeholder="Search models…"
+              :aria-label="'Search ' + mediaLabel.toLowerCase() + 's'"
+              autocomplete="off"
+              data-test="media-model-search"
+              @keydown.esc.stop="onMediaSearchEscape"
+            />
+            <button v-if="mediaQuery" type="button" class="amp-search-clear" aria-label="Clear model search" @click="mediaQuery = ''">×</button>
+          </div>
+
+          <div class="amp-model-scroll" role="listbox" :aria-label="mediaLabel">
+            <div v-if="mediaChosenName(mediaKind) === 'Not available'" class="amp-model-off amp-media-gone"
+                 :data-test="'media-' + mediaKind + '-gone'">
+              Your chosen model can no longer be used here. Choose another model, or Auto.
+            </div>
+            <button
+              v-if="!mediaQuery"
+              type="button"
+              class="amp-model"
+              :class="{ active: !media[mediaKind].chosen_model_id }"
+              :disabled="mediaSaving"
+              role="option"
+              :aria-selected="!media[mediaKind].chosen_model_id ? 'true' : 'false'"
+              :data-test="'media-option-' + mediaKind + '-auto'"
+              @click="pickMedia(null)"
+            >
+              <span class="amp-model-text">
+                <span class="amp-model-name">Auto</span>
+                <span class="amp-model-meta">{{ mediaDefaultName ? 'Now ' + mediaDefaultName : 'The platform picks' }}</span>
+              </span>
+              <svg v-if="!media[mediaKind].chosen_model_id" class="amp-check" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button
+              v-for="m in filteredMedia"
+              :key="m.id"
+              type="button"
+              class="amp-model"
+              :class="{ active: media[mediaKind].chosen_model_id === m.id, 'is-off': m.usable === false }"
+              :disabled="mediaSaving || m.usable === false"
+              role="option"
+              :aria-selected="media[mediaKind].chosen_model_id === m.id ? 'true' : 'false'"
+              :aria-disabled="m.usable === false ? 'true' : null"
+              :data-test="'media-option-' + mediaKind + '-' + m.id"
+              @click="pickMedia(m.id)"
+            >
+              <span class="amp-model-text">
+                <span class="amp-model-name">{{ m.name }}</span>
+                <span v-if="mediaMeta(m)" class="amp-model-meta">{{ mediaMeta(m) }}</span>
+                <span v-if="m.usable === false" class="amp-model-off">
+                  Not available{{ m.unavailable_reason ? ': ' + m.unavailable_reason : '' }}
+                </span>
+              </span>
+              <svg v-if="media[mediaKind].chosen_model_id === m.id" class="amp-check" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div v-if="!filteredMedia.length && mediaQuery" class="amp-model-empty">No matching models</div>
+          </div>
         </div>
       </template>
     </div>
@@ -320,6 +416,7 @@ function toggle() {
   open.value = !open.value
   if (!open.value) closeLayers()
   if (open.value && !current.value && !modelCount.value && !loading.value) load()
+  if (open.value) loadMedia()
 }
 
 async function loadModels() {
@@ -347,6 +444,7 @@ async function loadModels() {
 
 async function toggleModels() {
   if (showModels.value) { closeModelCard(); return }
+  closeMedia()
   modelQuery.value = ''
   showModels.value = true
   await nextTick()
@@ -383,9 +481,102 @@ function pickFirstFilteredModel() {
   if (first && !saving.value) pick(first)
 }
 
+// ── image and vision models (ADM-1554) ──────────────────────────────────────────────────────────────────────
+// Read when the menu first opens, never on page load. A non-shared agent answers 400 and the rows stay hidden: its
+// own settings hold its models.
+const MEDIA_KINDS = [{ kind: 'image', label: 'Image model' }, { kind: 'vision', label: 'Vision model' }]
+const media = ref(null)
+const mediaKind = ref(null)
+const mediaQuery = ref('')
+const mediaSearchEl = ref(null)
+const mediaSaving = ref(false)
+const mediaError = ref('')
+let mediaRequested = false
+
+const mediaLabel = computed(() => MEDIA_KINDS.find(k => k.kind === mediaKind.value)?.label || '')
+const filteredMedia = computed(() => {
+  const list = (mediaKind.value && media.value?.[mediaKind.value]?.models) || []
+  const query = mediaQuery.value.trim().toLowerCase()
+  if (!query) return list
+  return list.filter(m => [m.name, m.maker, m.id].some(v => String(v || '').toLowerCase().includes(query)))
+})
+const mediaDefaultName = computed(() => {
+  const body = mediaKind.value && media.value?.[mediaKind.value]
+  if (!body?.default_model_id) return ''
+  return body.models.find(m => m.id === body.default_model_id)?.name || ''
+})
+
+// A stored model the person can no longer use is not in the list; it is named as such, never shown as Auto: the tool
+// refuses it until they choose another one (no silent fallback).
+function mediaChosenName(kind) {
+  const body = media.value?.[kind]
+  if (!body?.chosen_model_id) return 'Auto'
+  return body.models.find(m => m.id === body.chosen_model_id)?.name || 'Not available'
+}
+
+function mediaMeta(m) {
+  if (mediaKind.value === 'image') {
+    if (m.price_label) return m.price_label
+    return m.price_per_image_usd != null ? `$${Number(m.price_per_image_usd).toFixed(3)} per image` : ''
+  }
+  const p = m.price_per_million_usd || {}
+  if (p.input == null || p.output == null) return ''
+  if (p.input === 0 && p.output === 0) return 'Free'
+  return `$${Number(p.input).toFixed(2)}/$${Number(p.output).toFixed(2)} per 1M`
+}
+
+async function loadMedia() {
+  if (mediaRequested || !props.agentId) return
+  mediaRequested = true
+  try {
+    const { data } = await api.getAgentMediaModels(props.agentId)
+    media.value = data?.image && data?.vision ? data : null
+  } catch {
+    media.value = null  // not a shared agent, or an older server: no rows
+  }
+}
+
+async function toggleMedia(kind) {
+  if (mediaKind.value === kind) { closeMedia(); return }
+  showModels.value = false
+  modelQuery.value = ''
+  mediaKind.value = kind
+  mediaQuery.value = ''
+  mediaError.value = ''
+  await nextTick()
+  mediaSearchEl.value?.focus()
+}
+
+function closeMedia() {
+  mediaKind.value = null
+  mediaQuery.value = ''
+}
+
+function onMediaSearchEscape() {
+  if (mediaQuery.value) { mediaQuery.value = ''; return }
+  closeMedia()
+}
+
+async function pickMedia(modelId) {
+  const kind = mediaKind.value
+  mediaSaving.value = true
+  mediaError.value = ''
+  try {
+    const { data } = await api.selectAgentMediaModel(props.agentId, kind, modelId)
+    if (data?.image && data?.vision) media.value = data
+    closeMedia()
+  } catch (e) {
+    mediaError.value = e?.response?.data?.detail || 'Could not switch the model.'
+    closeMedia()
+  } finally {
+    mediaSaving.value = false
+  }
+}
+
 function closeLayers() {
   showModels.value = false
   modelQuery.value = ''
+  closeMedia()
 }
 
 function close() {
@@ -409,6 +600,8 @@ watch(() => props.agentId, () => {
   models.value = null
   current.value = null
   source.value = null
+  media.value = null
+  mediaRequested = false
   load()
 })
 
@@ -513,6 +706,7 @@ defineExpose({ openModels, reload })
   text-align: left; cursor: pointer; }
 .amp-reset span:last-child { overflow: hidden; max-width: 104px; color: var(--vm-ink-faint); text-overflow: ellipsis; white-space: nowrap; }
 .amp-reset:hover { color: var(--vm-ink); }
+.amp-media-gone { display: block; padding: 6px 9px 8px; }
 .amp-error { margin: 4px 5px 2px; padding: 7px 8px; border-radius: 7px; background: var(--vm-red-soft); color: var(--vm-red-ink); font-size: 11px; }
 
 @media (max-width: 640px) {

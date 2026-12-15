@@ -35,6 +35,8 @@ const api = vi.hoisted(() => ({
   selectAgentModel: vi.fn(),
   getAgentReasoningOptions: vi.fn(),
   getAgentCard: vi.fn(() => Promise.resolve({ data: { agent_run_mode: 'manual' } })),
+  getAgentMediaModels: vi.fn(),
+  selectAgentMediaModel: vi.fn(),
 }))
 
 vi.mock('../../services/api', () => ({ default: api }))
@@ -57,6 +59,9 @@ beforeEach(() => {
   api.getAgentModelOptions.mockReset().mockImplementation((_id, params) =>
     Promise.resolve({ data: params?.models ? withModels() : payload }))
   api.selectAgentModel.mockReset().mockResolvedValue({ data: payload })
+  // A non-shared agent (the default here): the server refuses, and the image and vision rows stay hidden.
+  api.getAgentMediaModels.mockReset().mockRejectedValue({ response: { status: 400 } })
+  api.selectAgentMediaModel.mockReset()
   api.getAgentReasoningOptions.mockReset().mockResolvedValue({ data: { enabled: true, supported: true, levels: ['low', 'medium', 'high'] } })
 })
 
@@ -340,5 +345,110 @@ describe('AgentModelPicker as a settings button', () => {
     await flushPromises()
     expect(w.get('[data-test="model-picker-trigger"]').classes()).toContain('amp-btn')
     expect(w.classes()).not.toContain('amp--down')
+  })
+})
+
+describe('AgentModelPicker: image and vision models (ADM-1554)', () => {
+  const IMG_A = '00000000-0000-4000-8000-0000000000a1'
+  const IMG_B = '00000000-0000-4000-8000-0000000000b2'
+  const media = (imageChosen = null, visionChosen = null) => ({
+    image: {
+      chosen_model_id: imageChosen, default_model_id: IMG_A,
+      models: [
+        { id: IMG_A, name: 'Pixel One', maker: 'Acme', price_per_image_usd: 0.04, price_label: null, usable: true, unavailable_reason: null },
+        { id: IMG_B, name: 'Pixel Two', maker: 'Acme', price_per_image_usd: null, price_label: null, usable: false, unavailable_reason: 'No price set' },
+      ],
+    },
+    vision: {
+      chosen_model_id: visionChosen, default_model_id: 'vis-1',
+      models: [{ id: 'vis-1', name: 'Seer', price_per_million_usd: { input: 3, output: 15 } }],
+    },
+  })
+
+  it('a shared agent shows both rows on Auto, read only when the menu opens', async () => {
+    api.getAgentMediaModels.mockResolvedValue({ data: media() })
+    const wrapper = mountPicker()
+    await flushPromises()
+    expect(api.getAgentMediaModels).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="model-picker-trigger"]').trigger('click')
+    await flushPromises()
+    expect(api.getAgentMediaModels).toHaveBeenCalledWith(AGENT)
+    expect(wrapper.get('[data-test="model-picker-image"]').text()).toContain('Auto')
+    expect(wrapper.get('[data-test="model-picker-vision"]').text()).toContain('Auto')
+  })
+
+  it('a non-shared agent shows no image or vision row', async () => {
+    const wrapper = mountPicker()
+    await flushPromises()
+    await wrapper.get('[data-test="model-picker-trigger"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="model-picker-image"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="model-picker-vision"]').exists()).toBe(false)
+  })
+
+  it('lists image models with their price; an unusable one says why and cannot be chosen; a pick is stored', async () => {
+    api.getAgentMediaModels.mockResolvedValue({ data: media() })
+    api.selectAgentMediaModel.mockResolvedValue({ data: media(IMG_A) })
+    const wrapper = mountPicker()
+    await flushPromises()
+    await wrapper.get('[data-test="model-picker-trigger"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="model-picker-image"]').trigger('click')
+    const flyout = wrapper.get('[data-test="model-picker-image-flyout"]')
+    expect(flyout.get('[data-test="media-option-image-auto"]').text()).toContain('Now Pixel One')
+    expect(flyout.get(`[data-test="media-option-image-${IMG_A}"]`).text()).toContain('$0.040 per image')
+    const off = flyout.get(`[data-test="media-option-image-${IMG_B}"]`)
+    expect(off.text()).toContain('Not available: No price set')
+    expect(off.attributes('disabled')).toBeDefined()
+    await flyout.get(`[data-test="media-option-image-${IMG_A}"]`).trigger('click')
+    await flushPromises()
+    expect(api.selectAgentMediaModel).toHaveBeenCalledWith(AGENT, 'image', IMG_A)
+    expect(wrapper.find('[data-test="model-picker-image-flyout"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="model-picker-image"]').text()).toContain('Pixel One')
+  })
+
+  it('Auto clears the vision pick; a refused pick shows the server reason', async () => {
+    api.getAgentMediaModels.mockResolvedValue({ data: media(null, 'vis-1') })
+    api.selectAgentMediaModel.mockResolvedValueOnce({ data: media() })
+      .mockRejectedValueOnce({ response: { data: { detail: 'Seer cannot be used in this workspace.' } } })
+    const wrapper = mountPicker()
+    await flushPromises()
+    await wrapper.get('[data-test="model-picker-trigger"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="model-picker-vision"]').text()).toContain('Seer')
+    await wrapper.get('[data-test="model-picker-vision"]').trigger('click')
+    expect(wrapper.get('[data-test="media-option-vision-vis-1"]').text()).toContain('$3.00/$15.00 per 1M')
+    await wrapper.get('[data-test="media-option-vision-auto"]').trigger('click')
+    await flushPromises()
+    expect(api.selectAgentMediaModel).toHaveBeenCalledWith(AGENT, 'vision', null)
+    expect(wrapper.get('[data-test="model-picker-vision"]').text()).toContain('Auto')
+    await wrapper.get('[data-test="model-picker-vision"]').trigger('click')
+    await wrapper.get('[data-test="media-option-vision-vis-1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.amp-error').text()).toBe('Seer cannot be used in this workspace.')
+  })
+
+  it('a stored vision model that is no longer usable is named as such, never shown as Auto', async () => {
+    api.getAgentMediaModels.mockResolvedValue({ data: media(null, 'gone-model') })
+    const wrapper = mountPicker()
+    await flushPromises()
+    await wrapper.get('[data-test="model-picker-trigger"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="model-picker-vision"]').text()).toContain('Not available')
+    await wrapper.get('[data-test="model-picker-vision"]').trigger('click')
+    expect(wrapper.get('[data-test="media-vision-gone"]').text()).toContain('Choose another model, or Auto')
+  })
+
+  it('opening the image list closes the chat model list, and the other way round', async () => {
+    api.getAgentMediaModels.mockResolvedValue({ data: media() })
+    const wrapper = mountPicker()
+    await flushPromises()
+    await openModels(wrapper)
+    await wrapper.get('[data-test="model-picker-image"]').trigger('click')
+    expect(wrapper.find('[data-test="model-picker-model-flyout"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="model-picker-image-flyout"]').exists()).toBe(true)
+    await wrapper.get('[data-test="model-picker-models"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="model-picker-image-flyout"]').exists()).toBe(false)
   })
 })
