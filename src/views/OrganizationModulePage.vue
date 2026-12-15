@@ -71,6 +71,10 @@
     <section v-else-if="active.key === 'settings'" class="content-grid single">
       <OrgSettingsPanel v-if="panelSlug" :org-slug="panelSlug" @saved="onOrgSaved" />
     </section>
+    <!-- ADM-1557: the active organization's guardrails (the server reads and checks the active organization). -->
+    <section v-else-if="active.key === 'guardrails'" class="content-grid single" data-test="org-guardrails">
+      <OrgGuardrailsPanel />
+    </section>
 
     <section v-else-if="active.key === 'workspaces'" class="content-grid single">
       <article class="panel">
@@ -329,6 +333,7 @@ import { SPEND_ROLES, useOrganizationStore } from '../stores/useOrganizationStor
 const OrgWorkspaceDetail = lazyComponent(() => import('../components/org/OrgWorkspaceDetail.vue'))
 const OrgMembersPanel = lazyComponent(() => import('../components/org/OrgMembersPanel.vue'))
 const OrgSettingsPanel = lazyComponent(() => import('../components/org/OrgSettingsPanel.vue'))
+const OrgGuardrailsPanel = lazyComponent(() => import('../components/org/OrgGuardrailsPanel.vue'))
 import { setBreadcrumbLabel } from '@/composables/useBreadcrumbs'
 import { notify } from '../composables/useNotify'
 import { confirm } from '../composables/useConfirm'
@@ -398,14 +403,13 @@ const modules = [
     actionIcon: 'lucide:file-plus',
   },
   {
-    key: 'policies-controls',
-    short: 'Policies & Controls',
-    title: 'Policies & Controls',
-    copy: 'Governance, policies, and compliance controls.',
+    // ADM-1557: the organization's guardrails and approvals, moved here from /dashboard/org-guardrails (which
+    // redirects to this tab). It replaced the empty "Policies & Controls" placeholder, which held the same idea.
+    key: 'guardrails',
+    short: 'Guardrails',
+    title: 'Guardrails & approvals',
+    copy: 'The approval floor, tool limits, blocked tools and model limits for every agent in your organization.',
     icon: 'lucide:shield-check',
-    action: 'New Policy',
-    actionIcon: 'lucide:plus',
-    empty: 'Policies set for your organization will be listed here, with any violations of them.',
   },
   {
     key: 'activity',
@@ -706,7 +710,7 @@ function fmtTime(iso) {
 }
 
 // Sections that load their own data (ADM-1534); they need only the active organization's slug.
-const PANEL_KEYS = ['members', 'settings']
+const PANEL_KEYS = ['members', 'settings', 'guardrails']
 
 async function loadModule() {
   resetLive()

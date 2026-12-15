@@ -11,21 +11,21 @@ const ABSOLUTE = {
 describe('PlatformLlmPolicy', () => {
   it('renders the platform LLM policy fields', () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: {}, absolute: ABSOLUTE } })
-    expect(w.find('[data-test="plp-max_input_tokens"]').exists()).toBe(true)
-    expect(w.find('[data-test="plp-max_tool_iterations"]').exists()).toBe(false)
-    expect(w.find('[data-test="plp-max_images_per_turn"]').exists()).toBe(true)
-    expect(w.find('[data-test="plp-image_downscale_enabled"]').exists()).toBe(true)
+    expect(w.find('[data-test="llm-max_input_tokens"]').exists()).toBe(true)
+    expect(w.find('[data-test="llm-max_tool_iterations"]').exists()).toBe(false)
+    expect(w.find('[data-test="llm-max_images_per_turn"]').exists()).toBe(true)
+    expect(w.find('[data-test="llm-image_downscale_enabled"]').exists()).toBe(true)
   })
 
   it('loads current values', () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: { max_input_tokens: 250000 }, absolute: ABSOLUTE } })
-    const input = w.find('[data-test="plp-max_input_tokens"] input')
+    const input = w.find('[data-test="llm-max_input_tokens"] input')
     expect(input.element.value).toBe('250000')
   })
 
   it('emits update:modelValue with the parsed integer when a field changes', async () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: {}, absolute: ABSOLUTE } })
-    const input = w.find('[data-test="plp-max_input_tokens"] input')
+    const input = w.find('[data-test="llm-max_input_tokens"] input')
     await input.setValue('250000')
     const last = w.emitted('update:modelValue').at(-1)[0]
     expect(last.max_input_tokens).toBe(250000)
@@ -34,7 +34,7 @@ describe('PlatformLlmPolicy', () => {
 
   it('clears a field (removes the key) when emptied', async () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: { max_input_tokens: 250000 }, absolute: ABSOLUTE } })
-    const input = w.find('[data-test="plp-max_input_tokens"] input')
+    const input = w.find('[data-test="llm-max_input_tokens"] input')
     await input.setValue('')
     const last = w.emitted('update:modelValue').at(-1)[0]
     expect('max_input_tokens' in last).toBe(false)   // unset -> falls back to ABSOLUTE
@@ -42,7 +42,7 @@ describe('PlatformLlmPolicy', () => {
 
   it('shows the ABSOLUTE default (blank = this) as a read-only hint, plus a description', () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: {}, absolute: ABSOLUTE } })
-    const field = w.find('[data-test="plp-max_input_tokens"]')
+    const field = w.find('[data-test="llm-max_input_tokens"]')
     expect(field.text()).toContain('default 500,000')      // model B: absolute is the DEFAULT when blank
     expect(field.text().toLowerCase()).toContain('sent to the model')  // per-field description present
     // exactly one editable input in the field (the value) — the default is text, not an input
@@ -59,7 +59,7 @@ describe('PlatformLlmPolicy', () => {
 
   it('toggles image downscale', async () => {
     const w = mount(PlatformLlmPolicy, { props: { modelValue: { image_downscale_enabled: true }, absolute: ABSOLUTE } })
-    await w.find('[data-test="plp-image_downscale_enabled"] input').setValue(false)
+    await w.find('[data-test="llm-image_downscale_enabled"] input').setValue(false)
     const last = w.emitted('update:modelValue').at(-1)[0]
     expect(last.image_downscale_enabled).toBe(false)
   })

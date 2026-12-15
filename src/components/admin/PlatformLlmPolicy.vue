@@ -5,6 +5,7 @@
  * below these; the code ABSOLUTE_* emergency guards are NOT editable here (shown as read-only max hints).
  */
 import { computed } from 'vue'
+import LlmLimitsEditor from '../policy/LlmLimitsEditor.vue'
 
 const props = defineProps({
   modelValue: { type: Object, default: () => ({}) },   // llm_policy dict
@@ -14,24 +15,11 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'change'])
 
-const NUM_FIELDS = [
-  { key: 'max_input_tokens', label: 'Max input tokens', unit: 'tokens',
-    desc: 'The largest prompt (all context combined) sent to the model in one turn. The model’s own context window still applies on top of this.' },
-  { key: 'max_images_per_turn', label: 'Max images per turn', unit: 'images',
-    desc: 'How many images an agent accepts in one message. Images beyond this count are dropped.' },
-  { key: 'max_image_bytes', label: 'Max image size', unit: 'bytes',
-    desc: 'Max size of a SINGLE image sent to the model. Larger images are downscaled to fit. This is NOT the file-upload limit (that is a separate server setting).' },
-  { key: 'max_image_width', label: 'Max image width', unit: 'px',
-    desc: 'Max width, in pixels, of an image sent to the model. Wider images are downscaled to fit.' },
-  { key: 'max_image_height', label: 'Max image height', unit: 'px',
-    desc: 'Max height, in pixels, of an image sent to the model. Taller images are downscaled to fit.' },
-]
-
+// The model limits (input tokens, images, downscaling) are the shared LlmLimitsEditor (ADM-1557): the same editor
+// an organization and a workspace use. This component adds the platform-only settings below it.
 function setNum(key, e) {
   const raw = e.target.value
   const next = { ...props.modelValue }
-  // Model B: blank = unset -> the ABSOLUTE default applies. A set value is the ADMIN override and is NOT
-  // clamped to the absolute (the platform admin is unbounded; only org/workspace/agent tighten below it).
   if (raw === '' || raw === null) delete next[key]
   else next[key] = Math.trunc(Number(raw))
   emit('update:modelValue', next)
@@ -41,7 +29,6 @@ function setBool(key, e) {
   emit('update:modelValue', { ...props.modelValue, [key]: !!e.target.checked })
   emit('change')
 }
-const downscale = computed(() => props.modelValue.image_downscale_enabled !== false)
 // Tool-output handling (DB-backed, default ON). Blank threshold = default 8000.
 const artifactize = computed(() => props.modelValue.artifactize_long_outputs !== false)
 const budgetSystem = computed(() => props.modelValue.tool_context_budget_enabled !== false)
@@ -81,7 +68,6 @@ function setPlpInt(key, e, min, max) {
   }
   emit('update:modelValue', next); emit('change')
 }
-const fmt = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString())
 </script>
 
 <template>
@@ -92,28 +78,8 @@ const fmt = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleStrin
       workspace, and agent settings can only tighten <em>below</em> it.
     </p>
 
-    <div class="plp-grid">
-      <label v-for="f in NUM_FIELDS" :key="f.key" class="plp-field" :data-test="`plp-${f.key}`">
-        <span class="plp-lbl">{{ f.label }} <span v-if="f.unit" class="plp-unit">({{ f.unit }})</span></span>
-        <small class="plp-desc">{{ f.desc }}</small>
-        <input type="number" min="1" :step="1" :disabled="disabled"
-               :value="modelValue[f.key] ?? ''" @input="setNum(f.key, $event)"
-               :placeholder="`absolute default`" />
-        <small class="plp-hint">
-          <span v-if="absolute[f.key]">Blank = default {{ fmt(absolute[f.key]) }}{{ f.unit ? ' ' + f.unit : '' }}</span>
-        </small>
-        <small v-if="errors[f.key]" class="plp-err" :data-test="`err-${f.key}`">{{ errors[f.key] }}</small>
-      </label>
-
-      <label class="plp-field plp-toggle" data-test="plp-image_downscale_enabled">
-        <span class="plp-toggle-row">
-          <span class="plp-lbl">Downscale oversized images</span>
-          <input type="checkbox" :checked="downscale" :disabled="disabled"
-                 @change="setBool('image_downscale_enabled', $event)" />
-        </span>
-        <small class="plp-desc">When ON, an image larger than the limits above is shrunk to fit before it is sent to the model. When OFF, an oversized image is rejected instead.</small>
-      </label>
-    </div>
+    <LlmLimitsEditor :model-value="modelValue" :absolute="absolute" :errors="errors" :disabled="disabled"
+                     @update:model-value="(v) => emit('update:modelValue', v)" @change="emit('change')" />
 
     <h4 class="plp-subhead">Tool output handling</h4>
     <p class="plp-note">

@@ -273,9 +273,12 @@ const router = createRouter({
         { path: 'workflow-tables', name: 'dashboard-workflow-tables', component: () => import('./views/WorkflowTablesPage.vue') },
         { path: 'workflow-tables/:id', name: 'dashboard-workflow-table', component: () => import('./views/WorkflowTablesPage.vue') },
         { path: 'schedules', name: 'dashboard-schedules', component: SchedulesPage },
-        { path: 'workspaces', name: 'dashboard-workspaces', redirect: '/dashboard/connectors' },
+        // ADM-1557: "Workspaces" is the organization's workspaces (it opened Connectors, a leftover of ADM-1151).
+        { path: 'workspaces', name: 'dashboard-workspaces', redirect: '/dashboard/organization/workspaces' },
         { path: 'budgets', name: 'dashboard-budgets', component: BudgetsPage },
         { path: 'organization', name: 'dashboard-organization', component: OrganizationPage },
+        // ADM-1557: the empty Policies & Controls tab became Guardrails.
+        { path: 'organization/policies-controls', redirect: '/dashboard/organization/guardrails' },
         { path: 'organization/:module', name: 'dashboard-organization-module', component: OrganizationModulePage },
         // ADM-1534: one workspace of the active organization, inside the organization page (tabs in :wsTab).
         { path: 'organization/:module(workspaces)/:wsId/:wsTab?', name: 'dashboard-organization-workspace', component: OrganizationModulePage },
@@ -325,7 +328,8 @@ const router = createRouter({
           redirect: to => ({ path: to.params.agentId ? `/dashboard/integrations/agents/${to.params.agentId}` : '/dashboard/integrations', query: to.query }) },
         // ADM-1534: the old org settings page moved into the organization page; saved links land there.
         { path: 'org/:orgSlug/settings/:tab?', name: 'dashboard-org-settings', redirect: to => legacyOrgSettingsTarget(to.params.orgSlug, to.params.tab) },
-        { path: 'org-guardrails', name: 'dashboard-org-guardrails', component: () => import('./views/OrgGuardrails.vue') },
+        // ADM-1557: the organization's guardrails moved into the organization page; saved links land on its tab.
+        { path: 'org-guardrails', name: 'dashboard-org-guardrails', redirect: '/dashboard/organization/guardrails' },
         { path: 'admin', name: 'dashboard-admin', redirect: '/admin-dashboard/platform' },
         { path: 'model-pricing', name: 'dashboard-model-pricing', redirect: '/admin-dashboard/model-pricing' },
         { path: 'billing', name: 'dashboard-billing', component: Billing },
@@ -444,7 +448,7 @@ const router = createRouter({
     { path: '/services/register', name: 'service-registration-v2', redirect: '/dashboard/services/register' },
     { path: '/services/wizard', name: 'service-wizard', redirect: '/dashboard/services/wizard' },
     { path: '/services/drafts', name: 'service-drafts', redirect: '/dashboard/services/drafts' },
-    { path: '/workspaces', name: 'workspace-hub', redirect: '/dashboard/workspaces' },
+    { path: '/workspaces', name: 'workspace-hub', redirect: '/dashboard/organization/workspaces' },
     { path: '/org/:orgSlug/settings/:tab?', name: 'org-settings', redirect: to => legacyOrgSettingsTarget(to.params.orgSlug, to.params.tab) },
     { path: '/workspace/:wsId/:tab?', name: 'workspace-dashboard', redirect: to => legacyWorkspaceTarget(to.params.wsId, to.params.tab) },
     { path: '/connections', name: 'connections', redirect: '/dashboard/connectors' },

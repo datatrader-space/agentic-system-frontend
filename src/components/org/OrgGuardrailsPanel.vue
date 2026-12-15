@@ -1,25 +1,24 @@
 <template>
   <div class="ag">
+    <!-- ADM-1557: the organization's Guardrails tab (/dashboard/organization/guardrails). It was its own page at
+         /dashboard/org-guardrails; that address redirects here. The page header names it; this is the policy. -->
     <header class="ag-head">
-      <div>
-        <h1>Organization Guardrails &amp; Approvals</h1>
-        <p>Rules for <strong>every agent in {{ pol.organization_name || 'your organization' }}</strong>.
-           These can only make the platform safety floor <strong>stricter</strong>, never weaker — and each
-           agent can then only tighten them further.</p>
-      </div>
+      <p>Rules for <strong>every agent in {{ pol.organization_name || 'your organization' }}</strong>.
+         These can only make the platform safety floor <strong>stricter</strong>, never weaker, and each
+         agent can then only tighten them further.</p>
       <div v-if="loaded" class="ag-head-actions">
         <button class="ag-toggle" :class="pol.enabled ? 'on' : 'off'" :disabled="!canEdit || saving"
                 @click="pol.enabled = !pol.enabled; mark()">
           <span class="ag-toggle-dot"></span>
           {{ pol.enabled ? 'Policy enabled' : 'Policy disabled' }}
         </button>
-        <button class="ag-save" :disabled="!canEdit || saving || !dirty" @click="save">
+        <button v-if="canEdit" class="ag-save" data-test="ag-save" :disabled="saving || !dirty" @click="save">
           {{ saving ? 'Saving…' : 'Save policy' }}
         </button>
       </div>
     </header>
 
-    <div v-if="loaded && !canEdit" class="ag-note warn">
+    <div v-if="loaded && !canEdit" class="ag-note warn" data-test="ag-readonly">
       You have <strong>read-only</strong> access. Only an organization <strong>owner or admin</strong> can change this policy.
     </div>
     <div v-else-if="loaded && !pol.enabled" class="ag-note">
@@ -127,11 +126,21 @@
       </section>
 
       <section class="ag-card ag-card-wide">
-        <h2>LLM defaults &amp; limits</h2>
-        <p class="ag-sub">Token and image ceilings for every agent in the org. These can
-           only tighten the platform limits — a value above the platform ceiling is rejected.</p>
-        <OrgLlmDefaults v-model="pol.llm_policy" :platform="platformLlm" :absolute="llmAbsolute"
-                        :preview="llmPreview" :errors="llmErrors" :disabled="!canEdit" @change="mark" />
+        <h2>Model limits</h2>
+        <p class="ag-sub">Token and image limits for every agent in the organization. They can only be lower than the
+           platform's; a higher value is refused. Leave a field empty to use the platform's limit.</p>
+        <LlmLimitsEditor v-model="pol.llm_policy" :absolute="llmAbsolute" :errors="llmErrors" :disabled="!canEdit"
+                         :layers="[{ label: 'platform', values: platformLlm }]" @change="mark" />
+        <div v-if="llmPreview" class="ag-preview" data-test="ag-preview">
+          <h3>What the organization's agents get</h3>
+          <div class="ag-prow" data-test="preview-hard_input_limit">
+            <span class="ag-pk">Input tokens</span>
+            <span class="ag-pv"><em>platform</em> {{ fmt(platformLlm.max_input_tokens) || '—' }} ·
+              <em>organization</em> {{ fmt(pol.llm_policy.max_input_tokens) || '—' }} →
+              <strong>{{ fmt(llmPreview.hard_input_limit) }}</strong></span>
+            <span class="ag-src">{{ llmPreview.sources?.hard_input_limit || '—' }}</span>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -141,10 +150,11 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import api from '../services/api'
+import api from '../../services/api'
 import { notify } from '@/composables/useNotify'
-import OrgLlmDefaults from '../components/org/OrgLlmDefaults.vue'
-import LoadError from '../components/common/LoadError.vue'
+import LlmLimitsEditor from '../policy/LlmLimitsEditor.vue'
+import { scopedLlmPolicy } from '../policy/llmLimitKeys'
+import LoadError from '../common/LoadError.vue'
 
 const loading = ref(true)
 const loaded = ref(false)       // true only after the policy was actually read from the server
@@ -170,6 +180,7 @@ const newTool = ref('')
 const newToolPerm = ref('ask')
 
 function mark() { dirty.value = true }
+const fmt = (n) => (n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString())
 
 function apply(d) {
   d = d || {}
@@ -184,7 +195,7 @@ function apply(d) {
   pol.forbidden_tools = Array.isArray(d.forbidden_tools) ? [...d.forbidden_tools] : []
   pol.guardrails = Array.isArray(d.guardrails) ? [...d.guardrails] : []
   pol.tool_permissions = d.tool_permissions && typeof d.tool_permissions === 'object' ? { ...d.tool_permissions } : {}
-  pol.llm_policy = d.llm_policy && typeof d.llm_policy === 'object' ? { ...d.llm_policy } : {}
+  pol.llm_policy = scopedLlmPolicy(d.llm_policy)   // only what an organization may set (ADM-1557)
   platformLlm.value = d.platform_llm_policy && typeof d.platform_llm_policy === 'object' ? { ...d.platform_llm_policy } : {}
   llmAbsolute.value = d.llm_policy_absolute && typeof d.llm_policy_absolute === 'object' ? { ...d.llm_policy_absolute } : {}
   llmPreview.value = d.llm_policy_preview || null
@@ -257,10 +268,9 @@ onMounted(load)
 </script>
 
 <style scoped>
-.ag { max-width: 1100px; margin: 0 auto; padding: 24px 24px 48px; color: var(--vm-ink); }
+.ag { color: var(--vm-ink); }
 .ag-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
-.ag-head h1 { margin: 0; font-size: 22px; font-weight: 800; }
-.ag-head p { margin: 6px 0 0; max-width: 740px; font-size: 13px; line-height: 1.55; color: var(--vm-ink-faint); }
+.ag-head p { margin: 0; max-width: 740px; font-size: 13px; line-height: 1.55; color: var(--vm-ink-faint); }
 .ag-head-actions { display: flex; gap: 10px; align-items: center; }
 .ag-toggle { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; font-weight: 750; cursor: pointer; }
 .ag-toggle.on { background: var(--vm-green-soft); color: var(--vm-green-ink); }
@@ -299,6 +309,13 @@ onMounted(load)
 .ag-add input { flex: 1; min-width: 0; height: 34px; border: 1px solid var(--vm-line-2); border-radius: 8px; padding: 0 10px; font-size: 12.5px; }
 .ag-add select { height: 34px; border: 1px solid var(--vm-line-2); border-radius: 8px; padding: 0 8px; font-size: 12.5px; background: var(--vm-surface); }
 .ag-add button { border: 0; border-radius: 8px; padding: 0 14px; background: #0f172a; color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.ag-preview { margin-top: 14px; border: 1px solid var(--vm-line-2); border-radius: 12px; background: var(--vm-surface-soft); padding: 12px 14px; }
+.ag-preview h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--vm-ink-soft); }
+.ag-prow { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.ag-pk { width: 110px; font-weight: 650; color: var(--vm-ink-soft); }
+.ag-pv { flex: 1; color: var(--vm-ink-soft); }
+.ag-pv em { font-style: normal; font-size: 11px; color: var(--vm-ink-faint); }
+.ag-src { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--vm-surface-soft); color: var(--vm-ink-soft); }
 .ag-updated { margin-top: 16px; font-size: 11.5px; color: var(--vm-ink-faint); }
 @media (max-width: 900px) { .ag-grid { grid-template-columns: 1fr; } }
 </style>

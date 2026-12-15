@@ -33,7 +33,7 @@ async function render(module) {
 afterEach(() => { wrapper?.unmount(); vi.clearAllMocks() })
 
 describe('organization modules with no backend yet', () => {
-  it.each(['cloud-resources', 'sandboxes', 'procurement', 'policies-controls'])('%s shows an honest empty state, no invented rows', async (module) => {
+  it.each(['cloud-resources', 'sandboxes', 'procurement'])('%s shows an honest empty state, no invented rows', async (module) => {
     const w = await render(module)
     expect(w.get('.placeholder-card h2').text()).toBe('No data yet')
     expect(w.get('.placeholder-card p').text().length).toBeGreaterThan(20)

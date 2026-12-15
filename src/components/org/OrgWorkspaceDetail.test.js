@@ -9,7 +9,7 @@ const tenancy = vi.hoisted(() => ({
   listWSServices: vi.fn(), linkWSService: vi.fn(), unlinkWSService: vi.fn(),
   listWSMCP: vi.fn(), linkWSMCP: vi.fn(), unlinkWSMCP: vi.fn(),
 }))
-const api = vi.hoisted(() => ({ getGlobalAgentPolicy: vi.fn() }))
+const api = vi.hoisted(() => ({ getOrgAgentPolicy: vi.fn() }))
 const creds = vi.hoisted(() => ({ listGlobal: vi.fn(), deleteWorkspaceCredential: vi.fn() }))
 const confirmFn = vi.hoisted(() => vi.fn())
 // The real lazyComponent's loading/error wrapper is tested in utils/lazyComponent.test.js; here the child loads as a plain async component.
@@ -19,9 +19,10 @@ vi.mock('../../services/api', () => ({ default: api }))
 vi.mock('../../services/toolsApi', () => ({ credentialsApi: creds }))
 vi.mock('../../composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../../composables/useConfirm', () => ({ confirm: confirmFn }))
-vi.mock('../admin/PlatformLlmPolicy.vue', () => ({ default: {
-  props: ['modelValue', 'absolute', 'errors'], emits: ['update:modelValue'],
-  template: '<button data-test="llm-stub" @click="$emit(\'update:modelValue\', { ...modelValue, max_images_per_turn: 2 })">{{ absolute.max_input_tokens }}</button>' } }))
+// ADM-1557: the workspace uses the shared limits editor, capped by the platform's and the organization's limits.
+vi.mock('../policy/LlmLimitsEditor.vue', () => ({ default: {
+  props: ['modelValue', 'absolute', 'layers', 'errors', 'disabled'], emits: ['update:modelValue'],
+  template: '<button data-test="llm-stub" :data-layers="JSON.stringify(layers)" :disabled="disabled" @click="$emit(\'update:modelValue\', { ...modelValue, max_images_per_turn: 2 })">{{ absolute.max_input_tokens }}</button>' } }))
 import OrgWorkspaceDetail from './OrgWorkspaceDetail.vue'
 
 const WS = '00000000-0000-4000-8000-000000000021'          // the workspace opened
@@ -43,7 +44,8 @@ function mockApis() {
        { id: '00000000-0000-4000-8000-000000000044', name: 'Came from elsewhere', share_id: '00000000-0000-4000-8000-000000000052' }] }))
   tenancy.listWSServices.mockResolvedValue({ data: [] })
   tenancy.listWSMCP.mockResolvedValue({ data: [] })
-  api.getGlobalAgentPolicy.mockResolvedValue({ data: { llm_policy_absolute: { max_input_tokens: 500000 } } })
+  api.getOrgAgentPolicy.mockResolvedValue({ data: { llm_policy_absolute: { max_input_tokens: 500000 },
+    platform_llm_policy: { max_input_tokens: 200000 }, llm_policy: { max_input_tokens: 150000 } } })
   creds.listGlobal.mockResolvedValue({ data: { credentials: [
     { id: CRED, kind: 'workspace', credential_name: 'Team key', service_name: 'Weather', is_valid: true, can_manage: true },
     { id: '00000000-0000-4000-8000-000000000062', kind: 'personal', credential_name: 'My key', service_name: 'Weather', can_manage: true },
@@ -114,8 +116,14 @@ describe('OrgWorkspaceDetail', () => {
   it('an owner renames the workspace, saves its guardrails and asks to delete it', async () => {
     mockApis()
     const w = await render({ tab: 'settings' })
-    expect(api.getGlobalAgentPolicy).toHaveBeenCalled()
+    expect(api.getOrgAgentPolicy).toHaveBeenCalled()
     expect(w.get('[data-test="llm-stub"]').text()).toBe('500000')
+    // The limits above the workspace come from the organization's policy: the platform's, then the organization's.
+    expect(JSON.parse(w.get('[data-test="llm-stub"]').attributes('data-layers'))).toEqual([
+      { label: 'platform', values: { max_input_tokens: 200000 } },
+      { label: 'organization', values: { max_input_tokens: 150000 } },
+    ])
+    expect(w.get('[data-test="llm-stub"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="ws-name"]').setValue('Research team')
     tenancy.updateWorkspace.mockResolvedValueOnce({ data: {} })
     await w.get('form').trigger('submit'); await flushPromises()
@@ -160,7 +168,7 @@ describe('OrgWorkspaceDetail', () => {
     expect(w.find('[data-test="ws-guardrails"]').exists()).toBe(false)
     expect(w.find('[data-test="ws-activity"]').exists()).toBe(true)
     expect(w.find('[data-test="ws-manage-members"]').exists()).toBe(false)
-    expect(api.getGlobalAgentPolicy).not.toHaveBeenCalled()
+    expect(api.getOrgAgentPolicy).not.toHaveBeenCalled()
     w.unmount()
     w = await render({ canManage: false, tab: 'agents' })
     expect(w.findAll('[data-test="ws-resource-row"]')).toHaveLength(2)

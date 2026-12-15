@@ -175,13 +175,20 @@
           </div>
         </article>
 
-        <article v-if="!compact" class="panel guardrail-panel">
+        <!-- ADM-1557: the organization's REAL policy, read from the server. It used to list five fixed claims with
+             switches that did nothing, whatever the organization had set. -->
+        <article v-if="!compact" class="panel guardrail-panel" data-test="org-guardrail-summary">
           <h2>Organization Guardrails</h2>
-          <div v-for="guardrail in guardrails" :key="guardrail" class="guardrail-row">
-            <span><Icon icon="lucide:shield-check" />{{ guardrail }}</span>
-            <button class="switch"><i /></button>
-          </div>
-          <RouterLink class="full-link" to="/dashboard/org-guardrails">Edit guardrails &amp; approvals</RouterLink>
+          <p v-if="!guardrailSummary" class="muted" role="status">{{ guardrailError || 'Loading…' }}</p>
+          <template v-else>
+            <div v-for="row in guardrailSummary" :key="row.label" class="guardrail-row" data-test="org-guardrail-row">
+              <span><Icon icon="lucide:shield-check" />{{ row.label }}</span>
+              <strong>{{ row.value }}</strong>
+            </div>
+          </template>
+          <RouterLink class="full-link" to="/dashboard/organization/guardrails">
+            {{ guardrailCanEdit ? 'Edit guardrails & approvals' : 'View guardrails & approvals' }}
+          </RouterLink>
         </article>
       </section>
     </section>
@@ -352,6 +359,7 @@ import { Icon } from '@iconify/vue'
 import { storeToRefs } from 'pinia'
 import { useOrganizationStore } from '../stores/useOrganizationStore'
 import tenancyApi from '../services/tenancyApi'
+import api from '../services/api'
 import { notify } from '../composables/useNotify'
 import { useSettingsDialog } from '../composables/useSettingsDialog'
 
@@ -583,13 +591,29 @@ const orgDetails = computed(() => ({
 }))
 
 // Guardrails stay static for v1 (decision: revisit later).
-const guardrails = [
-  'Human approval required for sensitive actions',
-  'External write actions restricted',
-  'Credential reveal disabled',
-  'Sandbox creation requires approval',
-  'Model allowlist enforced',
-]
+// ADM-1557: a summary of the active organization's own policy (GET /api/org-agent-policy/, any member reads it).
+const RISK_LABEL = { low: 'Above low impact', medium: 'Above medium impact', high: 'Above high impact', critical: 'Critical actions only' }
+const guardrailSummary = ref(null)
+const guardrailError = ref('')
+const guardrailCanEdit = ref(false)
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
+async function loadGuardrails() {
+  try {
+    const d = (await api.getOrgAgentPolicy()).data || {}
+    guardrailCanEdit.value = !!d.can_edit
+    const rules = Object.keys(d.tool_permissions || {}).length
+    guardrailSummary.value = [
+      { label: 'Organization policy', value: d.enabled === false ? 'Off' : 'On' },
+      { label: 'Approval required', value: RISK_LABEL[d.risk_ceiling] || "The platform's rule" },
+      { label: 'External writes', value: d.allow_external_write === false ? 'Blocked' : 'Allowed' },
+      { label: 'Blocked tools', value: count((d.forbidden_tools || []).length, 'tool', 'tools') },
+      { label: 'Tool rules and guardrails', value: `${count(rules, 'rule', 'rules')}, ${count((d.guardrails || []).length, 'guardrail', 'guardrails')}` },
+    ]
+  } catch (e) {
+    guardrailError.value = "The organization's guardrails couldn't be loaded."
+  }
+}
+onMounted(() => { if (!props.compact) loadGuardrails() })
 
 const organizationModules = [
   { label: 'Workspaces', to: '/dashboard/organization/workspaces', icon: 'lucide:building-2' },
@@ -598,7 +622,7 @@ const organizationModules = [
   { label: 'Budgets & Finance', to: '/dashboard/organization/budgets-finance', icon: 'lucide:wallet' },
   { label: 'Procurement', to: '/dashboard/organization/procurement', icon: 'lucide:shopping-cart' },
   { label: 'Usage & Insights', to: '/dashboard/organization/usage-insights', icon: 'lucide:chart-line' },
-  { label: 'Policies & Controls', to: '/dashboard/organization/policies-controls', icon: 'lucide:shield-check' },
+  { label: 'Guardrails', to: '/dashboard/organization/guardrails', icon: 'lucide:shield-check' },
   { label: 'Activity', to: '/dashboard/organization/activity', icon: 'lucide:activity' },
   { label: 'Members', to: '/dashboard/organization/members', icon: 'lucide:users' },
   { label: 'Settings', to: '/dashboard/organization/settings', icon: 'lucide:settings' },
@@ -720,8 +744,6 @@ td svg { width: 15px; height: 15px; margin-right: 8px; vertical-align: middle; }
 .guardrail-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; color: var(--vm-ink-soft); font-size: 12px; font-weight: 750; }
 .guardrail-row span { display: inline-flex; align-items: center; gap: 8px; }
 .guardrail-row svg { color: var(--vm-ink-faint); }
-.switch { width: 34px; height: 18px; border: 0; border-radius: 999px; background: #3d54e7; padding: 2px; }
-.switch i { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--vm-surface); margin-left: auto; }
 .full-link { margin-top: 10px; }
 .org-rail { display: grid; gap: 14px; align-content: start; }
 .rail-card { padding: 16px; }
@@ -1198,15 +1220,7 @@ dd { margin: 0; color: var(--vm-ink); font-size: 12px; font-weight: 750; }
   font-size: 10.5px !important;
 }
 
-.organization-page .switch {
-  width: 32px;
-  height: 17px;
-}
 
-.organization-page .switch i {
-  width: 13px;
-  height: 13px;
-}
 
 .organization-page .org-rail {
   gap: 12px;

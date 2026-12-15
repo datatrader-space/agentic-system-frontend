@@ -152,8 +152,9 @@
           </p>
           <p v-if="!detail" class="oa-muted" role="status">{{ detailError || 'Loading…' }}</p>
           <template v-else>
-            <PlatformLlmPolicy v-model="llmPolicy" :absolute="llmAbsolute" :errors="llmErrors" />
-            <div class="oa-actions">
+            <LlmLimitsEditor v-model="llmPolicy" :absolute="llmAbsolute" :layers="llmLayers" :errors="llmErrors"
+                             :disabled="!canManageSettings" />
+            <div v-if="canManageSettings" class="oa-actions">
               <button type="button" class="oa-btn primary" data-test="ws-save-llm" :disabled="savingLlm" @click="saveLlm">
                 {{ savingLlm ? 'Saving…' : 'Save guardrails' }}
               </button>
@@ -222,9 +223,10 @@ import api from '../../services/api'
 import { credentialsApi } from '../../services/toolsApi'
 import { notify } from '../../composables/useNotify'
 import { confirm } from '../../composables/useConfirm'
+import { scopedLlmPolicy } from '../policy/llmLimitKeys'
 import './orgAdmin.css'
 
-const PlatformLlmPolicy = lazyComponent(() => import('../admin/PlatformLlmPolicy.vue'), { loadingLabel: 'Loading the model policy…' })
+const LlmLimitsEditor = lazyComponent(() => import('../policy/LlmLimitsEditor.vue'), { loadingLabel: 'Loading the model limits…' })
 
 const props = defineProps({
   workspace: { type: Object, default: null },          // { id, name, slug, members } from the org overview
@@ -282,6 +284,8 @@ const nameForm = ref('')
 const savingName = ref(false)
 const llmPolicy = ref({})
 const llmAbsolute = ref({})
+// The limits above this workspace: the platform's, then its organization's (ADM-1557). A workspace may only go lower.
+const llmLayers = ref([])
 const llmErrors = ref({})
 const savingLlm = ref(false)
 // Members and settings (name, guardrails) are managed by an organization owner or admin, or by an admin OF THIS
@@ -309,7 +313,7 @@ async function loadDetail() {
   try {
     const { data } = await tenancyApi.getWorkspace(props.workspace.id)
     detail.value = data
-    llmPolicy.value = data?.llm_policy && typeof data.llm_policy === 'object' ? { ...data.llm_policy } : {}
+    llmPolicy.value = scopedLlmPolicy(data?.llm_policy)   // only what a workspace may set (ADM-1557)
     detailError.value = ''
   } catch (e) {
     detailError.value = errText(e, "This workspace's settings couldn't be loaded.")
@@ -352,8 +356,17 @@ async function loadCredentials() {
     credentialsLoading.value = false
   }
 }
+// The organization's policy carries the platform limits, the organization's and the absolute guards; any member of
+// the organization reads it (the platform-admin policy refuses a workspace admin). Hints only: the server checks again.
 async function loadAbsolute() {
-  try { llmAbsolute.value = (await api.getGlobalAgentPolicy()).data?.llm_policy_absolute || {} } catch { /* hints only */ }
+  try {
+    const d = (await api.getOrgAgentPolicy()).data || {}
+    llmAbsolute.value = d.llm_policy_absolute || {}
+    llmLayers.value = [
+      { label: 'platform', values: d.platform_llm_policy || {} },
+      { label: 'organization', values: d.llm_policy || {} },
+    ]
+  } catch { llmLayers.value = [] /* hints only: the absolute guards still cap the fields */ }
 }
 
 const loadedTabs = new Set()
@@ -399,7 +412,7 @@ async function saveLlm() {
   llmErrors.value = {}
   try {
     const { data } = await tenancyApi.updateWorkspace(props.workspace.id, { llm_policy: llmPolicy.value })
-    llmPolicy.value = { ...(data?.llm_policy || {}) }   // what the server kept
+    llmPolicy.value = scopedLlmPolicy(data?.llm_policy)   // what the server kept
     notify.success('Guardrails saved')
   } catch (e) {
     const d = e?.response?.data

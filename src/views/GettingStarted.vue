@@ -180,7 +180,7 @@ const STEP_META = [
   { key: 'first_run', number: 5, title: 'Run your first task', copy: 'Give your agent a simple task and see the result in the chat.', icon: 'lucide:clipboard', route: '/dashboard/chat/new' },
   { key: 'workflow', number: 6, title: 'Build a workflow', copy: 'Automate multi-step processes with triggers, conditions, and actions.', icon: 'lucide:workflow', route: '/dashboard/workflow-builder' },
   { key: 'budget', number: 7, title: 'Configure a budget', copy: 'Set spending limits and alerts to keep usage predictable.', icon: 'lucide:wallet', route: '/dashboard/budgets' },
-  { key: 'guardrails', number: 8, title: 'Review guardrails & security', copy: 'Set data handling, content filters, and permissions to stay in control.', icon: 'lucide:shield', route: '/dashboard/org-guardrails' },
+  { key: 'guardrails', number: 8, title: 'Review guardrails & security', copy: 'Set data handling, content filters, and permissions to stay in control.', icon: 'lucide:shield', route: '/dashboard/organization/guardrails' },
 ]
 const LABELS = { completed: 'Completed', progress: 'In progress', idle: 'Not started' }
 
