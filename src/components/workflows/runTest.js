@@ -169,7 +169,7 @@ export function testStateText(test) {
   if (!test) return ''
   if (test.state === 'queued') return 'Waiting for the test to start…'
   if (test.state === 'running') return `Testing: ${test.frames || 0} frame${test.frames === 1 ? '' : 's'} so far…`
-  if (test.state === 'done') return `Done: ${test.frames || 0} frame${test.frames === 1 ? '' : 's'}${test.ended_because ? ` (${test.ended_because})` : ''}.`
+  if (test.state === 'done') return `Done: ${test.frames || 0} frame${test.frames === 1 ? '' : 's'}.`
   if (test.state === 'cancelled') return `Stopped after ${test.frames || 0} frame${test.frames === 1 ? '' : 's'}.`
   if (test.state === 'failed') return `The test failed${test.error ? `: ${test.error}` : '.'}`
   return test.state || ''
@@ -309,11 +309,11 @@ export function hourlyText(cost, fps) {
   return hour === null ? '' : `at least ${usd.format(hour)} an hour`
 }
 
-/** Why a test ended, in words. */
+/** Why a test ended, in words. A whole-video analysis (`whole`) that reached its last frame analysed the whole video. */
 export function endedText(body) {
   const why = body?.ended_because || ''
   if (body?.state === 'failed') return body.error ? `The test failed: ${body.error}` : 'The test failed.'
-  if (why === 'cap') return 'The test reached its time limit and ended.'
+  if (why === 'cap') return body?.whole ? 'The whole video was analysed.' : 'The test reached its time limit and ended.'
   if (why === 'balance') return 'The test ended: your balance cannot pay for more frames.'
   if (why === 'left') return 'The test ended when the panel was left.'
   if (why === 'stopped' || body?.state === 'cancelled') return 'Stopped.'

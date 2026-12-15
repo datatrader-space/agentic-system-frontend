@@ -163,6 +163,10 @@ describe('the Run panel (ADM-1517)', () => {
 
   it('says why a test ended and how long a live one has left', () => {
     expect(endedText({ state: 'done', ended_because: 'cap' })).toMatch(/time limit/)
+    // ADM-1556: a whole-video analysis that reached its last frame says so, never "time limit" (live 2026-12-15).
+    expect(endedText({ state: 'done', ended_because: 'cap', whole: true })).toBe('The whole video was analysed.')
+    // The server's reason code is never shown: "Done: 420 frames (cap)." was on the page live 2026-12-15.
+    expect(testStateText({ state: 'done', frames: 420, ended_because: 'cap' })).toBe('Done: 420 frames.')
     expect(endedText({ state: 'cancelled', ended_because: 'balance' })).toMatch(/balance/)
     expect(endedText({ state: 'failed', error: 'boom' })).toBe('The test failed: boom')
     expect(timeLeftText('2026-12-09T10:10:00Z', Date.parse('2026-12-09T10:00:30Z'))).toBe('9:30 left')

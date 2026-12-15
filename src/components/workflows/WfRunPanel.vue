@@ -583,9 +583,9 @@ function analysisRunning(a) { return a.state === 'queued' || a.state === 'runnin
 function analysisPercent(a) { return a.max_frames ? Math.min(100, Math.floor((Number(a.frames || 0) / a.max_frames) * 100)) : 0 }
 function analysisText(a) {
   const of = `${Number(a.frames || 0).toLocaleString()} of ${Number(a.max_frames || 0).toLocaleString()} frames`
-  const spent = Number.isFinite(Number(a.cost_usd)) ? `, $${Number(a.cost_usd).toFixed(2)} so far` : ''
-  if (analysisRunning(a)) return `Running: ${of}${spent}.`
-  return `${endedText({ state: a.state, ended_because: a.ended_because, error: a.error })} ${of}${spent}.`
+  const usd = Number.isFinite(Number(a.cost_usd)) ? `, $${Number(a.cost_usd).toFixed(2)}` : ''
+  if (analysisRunning(a)) return `Running: ${of}${usd ? `${usd} so far` : ''}.`
+  return `${endedText({ state: a.state, ended_because: a.ended_because, error: a.error, whole: true })} ${of}${usd}.`
 }
 async function openAnalysis(a) {
   if (busy.value) return
@@ -873,7 +873,7 @@ function listen(mine, id) {
 /** A test the server already ended: its ending is said (a failure as the problem) and the panel stops. */
 function showEnded(t) {
   if (!t || t.state === 'queued' || t.state === 'running') return false
-  const body = { state: t.state, ended_because: t.ended_because, error: t.error }
+  const body = { state: t.state, ended_because: t.ended_because, error: t.error, whole: t.whole }
   said.value = endedText(body)
   if (t.state === 'failed' || t.ended_because === 'balance') problem.value = { text: endedText(body), step: '' }
   finish({ keepMedia: source.value === 'video' })
@@ -902,8 +902,9 @@ async function onSocket(mine, body) {
       test.value = { ...test.value, state: body.state, ended_because: body.ended_because, error: body.error, frames }
     }
     if (Number.isFinite(Number(body.cost_usd))) { cost.known = true; cost.usd = Number(body.cost_usd) }
-    said.value = endedText(body)
-    if (body.state === 'failed' || body.ended_because === 'balance') problem.value = { text: endedText(body), step: '' }
+    const ending = { ...body, whole: body.whole ?? test.value?.whole }
+    said.value = endedText(ending)
+    if (body.state === 'failed' || body.ended_because === 'balance') problem.value = { text: endedText(ending), step: '' }
     finish({ keepMedia: source.value === 'video' })
   }
 }

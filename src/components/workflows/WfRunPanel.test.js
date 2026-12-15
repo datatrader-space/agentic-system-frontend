@@ -496,6 +496,20 @@ describe('WfRunPanel', () => {
     w.unmount()
   })
 
+  it('says a finished whole-video analysis went through the whole video, never "time limit" (ADM-1556, live 2026-12-15)', async () => {
+    const api = makeApi({
+      listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'done', ended_because: 'cap', frames: 420, max_frames: 420, whole: true, cost_usd: '0.42' }] } })),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await flushPromises()
+    const box = w.get('[data-test="wrp-analyses"]')
+    expect(box.text()).toContain('The whole video was analysed. 420 of 420 frames, $0.42.')
+    expect(box.text()).not.toContain('time limit')
+    w.unmount()
+  })
+
   it('lists the whole-video analyses that ran on, with their progress, and stops one', async () => {
     const api = makeApi({
       listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'running', frames: 3600, max_frames: 14400, whole: true, cost_usd: '0.36' }] } })),
