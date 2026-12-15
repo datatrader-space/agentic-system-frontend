@@ -639,7 +639,7 @@ describe('WorkflowsList — Start from an example (ADM-1448)', () => {
     await tick()
     inGallery('Use the example Restricted area').click()
     await tick()
-    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area')
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area', {})
     expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/w-frame')
     const [msg] = notifyMock.success.mock.calls[0]
     expect(msg).toContain('Made 2 workflows')

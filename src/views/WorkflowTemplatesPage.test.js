@@ -414,7 +414,7 @@ describe('Templates page — Examples tab (ADM-1448 D3)', () => {
     await tick()
     await button('Use the example Restricted area').trigger('click')
     await tick()
-    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area')
+    expect(api.copyWorkflowExample).toHaveBeenCalledWith('restricted-area', {})
     expect(push).toHaveBeenCalledWith('/dashboard/workflow-builder/fr-1')
     expect(notifyMock.success.mock.calls[0][0]).toContain('“Restricted area - intrusion” is open now')
   })
