@@ -794,7 +794,7 @@ const usageBars = computed(() => [...visibleUsage.value].sort((a, b) => (b.usage
               <component :is="isVideo ? Film : ImageIcon" :size="16" aria-hidden="true"/>{{ generating ? 'Generating…' : isVideo ? 'Generate the video' : tryingOn ? 'Try it on' : 'Generate the image' }}</UiButton>
             <p class="gen-status" role="status" aria-live="polite"><template v-if="generating"><span class="spinner" aria-hidden="true"></span>{{ genWaiting }}</template></p>
           </form>
-          <CameraTry v-else-if="state && cameraTryKind" :key="trying.key" :kind="cameraTryKind" :name="trying.name" :usable="usable && !waking" :max-mb="state.max_mb || 15" :call="cameraCall" />
+          <CameraTry v-else-if="state && cameraTryKind" :key="trying.key" :kind="cameraTryKind" :name="trying.name" :usable="usable && !waking" :max-mb="state.max_mb || 15" :prompted="Boolean(trying.prompted)" :call="cameraCall" />
           <TaskTry v-else-if="state && taskTry" :key="trying.key" :form="hfForm" :task="tryTask" :name="trying.name" :usable="usable && !waking" :call="taskCall" />
           <template v-else-if="state && readyPipeline">
             <label class="test-input" :class="{off:!ready}"><Upload :size="26"/><strong>{{ asking ? 'Asking the model…' : 'Choose a photo' }}</strong><span>JPEG, PNG or WebP, up to {{ state.max_mb }} MB. The photo is not kept.</span>

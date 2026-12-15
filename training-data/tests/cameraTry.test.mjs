@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CAMERA_INPUTS, cameraKind, cameraWhat, cameraFields, cameraAnswer, encodeWav, audioRefusal, textLines, TEXTS_MAX, TEXT_MAX, PROMPT_MAX,
-  COCO_SKELETON, POINT_MIN_SCORE, poseCountLine } from '../src/api/cameraTry.js';
+  COCO_SKELETON, POINT_MIN_SCORE, poseCountLine, wordsOf, WORDS_MAX, WORD_MAX } from '../src/api/cameraTry.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const photo = (type = 'image/jpeg', size = 1000) => ({ type, size, name: 'room.jpg' });
@@ -35,6 +35,29 @@ test('a photo try sends the photo (and a detector its confidence); a wrong photo
   assert.equal(cameraFields('detector', { file: photo('image/gif') }).field, 'file');
   assert.match(cameraFields('detector', { file: photo('image/png', 16 * 1024 * 1024), maxMb: 15 }).error, /larger than 15 MB/);
   assert.equal(cameraFields('detector', { file, threshold: 1.5 }).field, 'threshold');
+});
+
+test('YOLOE and YOLO-World (prompted) are told what to find; none, too many or too long is refused before sending', () => {
+  const file = photo();
+  assert.deepEqual(cameraFields('detector', { file, threshold: 0.25, prompted: true, words: ' fish ,Fish, small  boat' }).fields,
+    [['file', file], ['classes', 'fish, small boat'], ['threshold', '0.25']]);
+  assert.deepEqual(cameraFields('detector', { file, prompted: true, words: ' , ' }), { error: 'Write what to find, for example: fish', field: 'classes' });
+  assert.equal(cameraFields('detector', { file, prompted: true, words: Array.from({ length: WORDS_MAX + 1 }, (_, i) => `t${i}`).join(',') }).field, 'classes');
+  assert.equal(cameraFields('detector', { file, prompted: true, words: 'x'.repeat(WORD_MAX + 1) }).field, 'classes');
+  // A detector that knows its own classes is never sent words.
+  assert.deepEqual(cameraFields('detector', { file, words: 'fish' }).fields, [['file', file]]);
+  assert.deepEqual(wordsOf('cat'), { words: ['cat'] });
+});
+
+test('the outline of a segment model is kept in the answer, a broken one is dropped', () => {
+  const made = cameraAnswer('detector', { image: { width: 100, height: 80 }, output: { objects: [
+    { class: 'fish', score: 0.8, box: [1, 2, 30, 40], polygon: [[1, 2], [30, 2], [30, 40]] },
+    { class: 'fish', score: 0.6, box: [50, 2, 90, 40], polygon: [[1, 2], ['x', 2], [30, 40]] }] } });
+  assert.deepEqual(made.items.map(o => o.outline), [[[1, 2], [30, 2], [30, 40]], null]);
+  const vue = read('../src/components/CameraTry.vue');
+  assert.match(vue, /data-test="camera-words"/);
+  assert.match(vue, /<polygon v-if="o.outline"/);
+  assert.match(read('../src/components/WorkspaceModels.vue'), /:prompted="Boolean\(trying.prompted\)"/);
 });
 
 test('a vision try sends a photo and a question of at most 2000 characters', () => {

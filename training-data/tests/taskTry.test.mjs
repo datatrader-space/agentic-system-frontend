@@ -125,3 +125,25 @@ test('a sealed torch module is tried with a tensor: nested numbers and a type, c
   assert.deepEqual(tensorAnswers({ shape: [-1], values: [] }), []);
   assert.deepEqual(tensorAnswers('text'), []);
 });
+
+test('a sealed YOLO model is tried with a photo, words and a confidence; its answer is drawn in the photo pixels', async () => {
+  const { yoloBody, yoloAnswer, YOLO_NAMES_MAX, YOLO_NAME_MAX } = await import('../src/api/taskTry.js');
+  assert.equal(takesTaskTry('yolo', 'segment'), true);
+  assert.deepEqual(yoloBody({ image: 'QUJD', words: ' fish, Fish ,  small boat', threshold: 0.25 }),
+    { body: { image: 'QUJD', classes: ['fish', 'small boat'], threshold: 0.25 } });
+  assert.deepEqual(yoloBody({ image: 'QUJD' }), { body: { image: 'QUJD' } });               // words and confidence optional
+  assert.equal(yoloBody({}).field, 'image');
+  assert.equal(yoloBody({ image: 'QUJD', threshold: 1.2 }).field, 'threshold');
+  assert.equal(yoloBody({ image: 'QUJD', words: 'x'.repeat(YOLO_NAME_MAX + 1) }).field, 'classes');
+  assert.equal(yoloBody({ image: 'QUJD', words: Array.from({ length: YOLO_NAMES_MAX + 1 }, (_, i) => `n${i}`).join(',') }).field, 'classes');
+  const made = yoloAnswer({ task: 'segment', objects: [
+    { class: 'fish', score: 0.6, box: [0.1, 0.1, 0.5, 0.5], polygon: [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] },
+    { class: 'boat', score: 0.9, box: [0, 0, 1, 1], keypoints: [[0.5, 0.5, 0.9], [0.2, 0.2, 0.1], [0.3, 0.3, null]] },
+    { class: 'bad', score: 0.99, box: [0, 0, 2, 1] }] }, 200, 100);
+  assert.deepEqual(made.objects.map(o => [o.label, o.box, o.outline, o.points]), [
+    ['boat', [0, 0, 200, 100], null, [[100, 50], [60, 30]]],
+    ['fish', [20, 10, 100, 50], [[20, 10], [100, 10], [100, 50]], []]]);
+  assert.deepEqual(yoloAnswer({ labels: [{ label: 'cat', score: 0.2 }, { label: 'dog', score: 0.7 }] }).labels.map(l => l.label), ['dog', 'cat']);
+  assert.deepEqual(yoloAnswer({ depth: { png: 'iVBO', min: 0.5, max: 9 } }).depth, { url: 'data:image/png;base64,iVBO', min: 0.5, max: 9 });
+  assert.equal(yoloAnswer({ depth: { png: 'x"><img', min: 0, max: 1 } }).depth, null);      // the server's answer is untrusted
+});

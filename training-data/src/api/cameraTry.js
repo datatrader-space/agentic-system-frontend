@@ -40,9 +40,25 @@ export function cameraWhat(kind, name) {
 // The lines of a texts box: each line one text, empty lines left out.
 export const textLines = text => String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 
+// What a detector that finds what it is told by words (YOLOE, YOLO-World: ``prompted``) is told, as
+// ready_detector.words checks it: names split on commas, distinct, at most WORDS_MAX of at most WORD_MAX characters.
+export const WORDS_MAX = 8;
+export const WORD_MAX = 60;
+export function wordsOf(text) {
+  const out = [];
+  for (const item of String(text || '').split(',')) {
+    const name = item.split(/\s+/).filter(Boolean).join(' ');
+    if (name && !out.some(o => o.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  if (!out.length) return { error: 'Write what to find, for example: fish', field: 'classes' };
+  if (out.some(name => name.length > WORD_MAX)) return { error: `A name to find is longer than ${WORD_MAX} characters.`, field: 'classes' };
+  if (out.length > WORDS_MAX) return { error: `Name at most ${WORDS_MAX} things to find, separated by commas.`, field: 'classes' };
+  return { words: out };
+}
+
 // The fields one try sends, checked as the server checks them: ``{ fields: [[name, value], ...] }`` (a file is a
-// Blob), or ``{ error, field }`` in words.
-export function cameraFields(kind, { file = null, prompt = '', texts = '', threshold = null, maxMb = 15 } = {}) {
+// Blob), or ``{ error, field }`` in words. A ``prompted`` detector is told ``words`` too.
+export function cameraFields(kind, { file = null, prompt = '', texts = '', threshold = null, maxMb = 15, prompted = false, words = '' } = {}) {
   const input = CAMERA_INPUTS[kind];
   if (!input) return { error: 'This model is not tried this way.', field: '' };
   const fields = [];
@@ -57,6 +73,11 @@ export function cameraFields(kind, { file = null, prompt = '', texts = '', thres
     if (!asked) return { error: 'Write what to ask about the photo.', field: 'prompt' };
     if (asked.length > PROMPT_MAX) return { error: `The question is longer than ${PROMPT_MAX} characters.`, field: 'prompt' };
     fields.push(['prompt', asked]);
+  }
+  if (kind === 'detector' && prompted) {
+    const told = wordsOf(words);
+    if (told.error) return told;
+    fields.push(['classes', told.words.join(', ')]);
   }
   if (kind === 'detector' && threshold !== null && threshold !== '') {
     const value = Number(threshold);
@@ -81,6 +102,8 @@ export function cameraFields(kind, { file = null, prompt = '', texts = '', thres
 
 const score = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const box = value => (Array.isArray(value) && value.length === 4 && value.every(v => typeof v === 'number' && Number.isFinite(v)) ? value : null);
+// A segment model's outline in the photo's pixels (camera_try.ask): at least 3 points of two numbers, else null.
+const outline = value => (Array.isArray(value) && value.length >= 3 && value.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && Number.isFinite(v))) ? value : null);
 
 // A pose model's 17 points are COCO's, with its skeleton lines and the least sure point drawn: one copy, shared with the
 // live overlay (src/live/skeleton.js, ADM-1517).
@@ -117,7 +140,7 @@ export function cameraAnswer(kind, body) {
   const image = body?.image && body.image.width > 0 && body.image.height > 0 ? { width: body.image.width, height: body.image.height } : null;
   if (kind === 'detector' || kind === 'faces') {
     const items = (Array.isArray(kind === 'detector' ? output.objects : output.faces) ? (kind === 'detector' ? output.objects : output.faces) : [])
-      .map(item => ({ label: kind === 'faces' ? 'Face' : String(item?.class ?? 'Object'), score: score(item?.score), box: box(item?.box) }))
+      .map(item => ({ label: kind === 'faces' ? 'Face' : String(item?.class ?? 'Object'), score: score(item?.score), box: box(item?.box), ...(kind === 'detector' ? { outline: outline(item?.polygon) } : {}) }))
       .filter(item => item.box)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     return { kind, image, items };

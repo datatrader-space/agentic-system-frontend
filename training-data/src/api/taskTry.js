@@ -6,7 +6,7 @@
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 // The forms a task Try of its own handles (open_models.HF_TASK_FORMS, and SEALED_FORMS: a sealed torch module's
 // ``tensor``), and the photo-prompted tasks it handles.
-export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series', 'audio', 'speech', 'tensor'];
+export const TASK_TRY_FORMS = ['text', 'video', 'table', 'series', 'audio', 'speech', 'tensor', 'yolo'];
 export const takesTaskTry = (form, task) => TASK_TRY_FORMS.includes(form) || (form === 'photo-prompted' && task === 'keypoint-detection');
 export const VIDEO_TYPES = 'video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo';
 // The largest file the Try call takes (platform_servers.HF_CALL_BYTES).
@@ -113,6 +113,54 @@ export function tensorAnswers(output, name = 'output') {
   if (Array.isArray(output)) return output.flatMap((item, i) => tensorAnswers(item, `${name}[${i}]`));
   if (output && typeof output === 'object') return Object.entries(output).flatMap(([k, v]) => tensorAnswers(v, `${name}.${k}`));
   return [];
+}
+
+// ── a YOLO model (sealed on the person's machine, YOLO_ALL_MODELS_PLAN.md step 1): a photo -> {image, classes, threshold} ──
+// The server's own limits (ml/sealed_serve/yolo.py): at most 100 names of at most 60 characters, a confidence of 0.01
+// to 0.99. Both are optional: a YOLOE or YOLO-World model finds what it is told, another keeps only those of its classes.
+export const YOLO_NAMES_MAX = 100;
+export const YOLO_NAME_MAX = 60;
+export function yoloBody({ image = '', words = '', threshold = '' } = {}) {
+  if (!image) return { error: 'Choose a photo.', field: 'image' };
+  const body = { image };
+  const names = [];
+  for (const item of String(words || '').split(',')) {
+    const name = item.split(/\s+/).filter(Boolean).join(' ');
+    if (name && !names.some(n => n.toLowerCase() === name.toLowerCase())) names.push(name);
+  }
+  if (names.some(n => n.length > YOLO_NAME_MAX)) return { error: `A name is longer than ${YOLO_NAME_MAX} characters.`, field: 'classes' };
+  if (names.length > YOLO_NAMES_MAX) return { error: `Name at most ${YOLO_NAMES_MAX} things, separated by commas.`, field: 'classes' };
+  if (names.length) body.classes = names;
+  if (String(threshold).trim() !== '') {
+    const value = Number(threshold);
+    if (!Number.isFinite(value) || value < 0.01 || value > 0.99) return { error: 'The confidence is from 1% to 99%.', field: 'threshold' };
+    body.threshold = value;
+  }
+  return { body };
+}
+const fraction = v => finite(v) && v >= 0 && v <= 1;
+const png = value => (typeof value?.png === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(value.png) ? `data:image/png;base64,${value.png}` : '');
+// What a YOLO model answered, in the photo's pixels (``width`` x ``height``): each object with its box, its outline
+// (a segment or rotated-box model) and its points (a pose model), most likely first; a classify model's labels, a
+// semantic model's classes with their share of the photo; a depth model's map as a picture with its range. Every field
+// is read and checked one by one: the answer is the model server's.
+export function yoloAnswer(output, width = 1, height = 1) {
+  const at = ([x, y]) => [Math.round(x * width * 10) / 10, Math.round(y * height * 10) / 10];
+  const objects = (Array.isArray(output?.objects) ? output.objects : []).flatMap(item => {
+    const box = Array.isArray(item?.box) && item.box.length === 4 && item.box.every(fraction) ? item.box : null;
+    if (!box) return [];
+    const outline = Array.isArray(item.polygon) && item.polygon.length >= 3 && item.polygon.every(p => Array.isArray(p) && p.length === 2 && p.every(fraction))
+      ? item.polygon.map(at) : null;
+    const points = (Array.isArray(item.keypoints) ? item.keypoints : [])
+      .filter(p => Array.isArray(p) && p.length >= 2 && fraction(p[0]) && fraction(p[1]) && (p[2] === null || p[2] === undefined || (finite(p[2]) && p[2] >= 0.5)))
+      .map(p => at(p));
+    return [{ label: typeof item.class === 'string' ? item.class : 'Object', score: finite(item.score) ? item.score : null,
+      box: [...at([box[0], box[1]]), ...at([box[2], box[3]])], outline, points }];
+  }).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const labels = scoredLabels(output?.labels);
+  const depth = output?.depth && finite(output.depth.min) && finite(output.depth.max) && png(output.depth)
+    ? { url: png(output.depth), min: output.depth.min, max: output.depth.max } : null;
+  return { task: typeof output?.task === 'string' ? output.task : '', objects, labels, depth };
 }
 
 // ── a series: values in time order -> {series: [{item_id, values}], horizon, quantiles} ──

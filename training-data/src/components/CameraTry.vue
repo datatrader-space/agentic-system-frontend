@@ -3,18 +3,20 @@
 // model (ADM-1448: a photo, each person's box and body points drawn on it, COCO's lines between 17 points), a
 // vision model (a photo and a question, its answer), a sound model (a recording, the sounds it names) or a search model
 // (texts, their vectors). ``call`` sends the fields (the panel shows the start of an idle model, counts free tries and
-// gives back the answer, or throws the server's words). The rules and the answer's shape are api/cameraTry.js.
+// gives back the answer, or throws the server's words). The rules and the answer's shape are api/cameraTry.js. A
+// detector that finds what it is told by words (``prompted``: YOLOE, YOLO-World) asks for them first, and a segment
+// model's outline of each object is drawn on the photo.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { Upload, Send, Copy, Check } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
-import { CAMERA_INPUTS, DETECT_THRESHOLD, AUDIO_MAX_SECONDS, AUDIO_RATE, TEXTS_MAX, PROMPT_MAX, cameraFields, cameraAnswer, encodeWav,
+import { CAMERA_INPUTS, DETECT_THRESHOLD, AUDIO_MAX_SECONDS, AUDIO_RATE, TEXTS_MAX, PROMPT_MAX, WORDS_MAX, cameraFields, cameraAnswer, encodeWav,
   audioRefusal, percent, poseCountLine } from '../api/cameraTry.js';
-const props = defineProps({ kind: String, name: String, usable: Boolean, maxMb: { type: Number, default: 15 }, call: Function });
+const props = defineProps({ kind: String, name: String, usable: Boolean, maxMb: { type: Number, default: 15 }, prompted: Boolean, call: Function });
 const input = computed(() => CAMERA_INPUTS[props.kind] || '');
 const busy = ref(false); const error = ref(''); const field = ref(''); const answer = ref(null); const charged = ref('');
 async function send(values) {
   error.value = ''; field.value = '';
-  const made = cameraFields(props.kind, { ...values, maxMb: props.maxMb });
+  const made = cameraFields(props.kind, { ...values, maxMb: props.maxMb, prompted: props.prompted, words: words.value });
   if (made.error) { error.value = made.error; field.value = made.field; return; }
   busy.value = true;
   try {
@@ -25,7 +27,7 @@ async function send(values) {
 }
 // A photo (detector, faces, vision): shown with what was found drawn on it.
 const photo = ref(null); const photoUrl = ref('');
-const threshold = ref(DETECT_THRESHOLD); const question = ref('');
+const threshold = ref(DETECT_THRESHOLD); const question = ref(''); const words = ref('');
 function forgetPhoto() { if (photoUrl.value) URL.revokeObjectURL(photoUrl.value); photoUrl.value = ''; photo.value = null; }
 onBeforeUnmount(forgetPhoto);
 function choosePhoto(event) {
@@ -33,7 +35,7 @@ function choosePhoto(event) {
   if (!picked) return;
   forgetPhoto(); answer.value = null; error.value = '';
   photo.value = picked; photoUrl.value = URL.createObjectURL(picked);
-  if (input.value === 'photo') sendPhoto();
+  if (input.value === 'photo' && (!props.prompted || words.value.trim())) sendPhoto();
 }
 const sendPhoto = () => send({ file: photo.value, prompt: question.value, threshold: props.kind === 'detector' ? threshold.value : null });
 // A recording (sounds): read by the browser and sent as the WAV the model takes (16-bit, mono, 16,000 Hz), its first
@@ -83,6 +85,12 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
 <template>
   <div class="camera-try">
     <template v-if="input === 'photo' || input === 'photo_prompt'">
+      <form v-if="kind === 'detector' && prompted" class="try-form" novalidate data-test="camera-words" @submit.prevent="sendPhoto">
+        <label class="field-label" for="camera-words">What to find</label>
+        <input id="camera-words" v-model="words" class="text-input" autocomplete="off" maxlength="500" :aria-invalid="field === 'classes'" aria-describedby="camera-words-help" placeholder="fish, person, boat…">
+        <small id="camera-words-help" class="muted">This model finds what you name: up to {{ WORDS_MAX }} things, separated by commas.</small>
+        <UiButton v-if="photo" type="submit" variant="primary" :disabled="!usable || busy"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Asking the model…' : 'Find them' }}</UiButton>
+      </form>
       <label v-if="kind === 'detector'" class="field-label">Show what reaches {{ percent(threshold) }} confidence
         <input v-model.number="threshold" type="range" min="0.05" max="0.99" step="0.05" :disabled="busy" aria-label="Confidence the model must reach"></label>
       <label class="test-input" :class="{ off: !usable }"><Upload :size="26" aria-hidden="true" />
@@ -94,7 +102,7 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
         <textarea id="camera-question" v-model="question" class="text-input" rows="3" :maxlength="PROMPT_MAX" :aria-invalid="field === 'prompt'" placeholder="What is on the table? Is the door open?" />
         <UiButton type="submit" variant="primary" :disabled="!usable || busy || !photo"><Send :size="15" aria-hidden="true" /> {{ busy ? 'Asking the model…' : 'Ask about the photo' }}</UiButton>
       </form>
-      <UiButton v-else-if="kind === 'detector' && photo && answer" :disabled="!usable || busy" @click="sendPhoto"><Send :size="15" aria-hidden="true" /> Find again at {{ percent(threshold) }}</UiButton>
+      <UiButton v-else-if="kind === 'detector' && !prompted && photo && answer" :disabled="!usable || busy" @click="sendPhoto"><Send :size="15" aria-hidden="true" /> Find again at {{ percent(threshold) }}</UiButton>
     </template>
     <template v-else-if="input === 'audio'">
       <label class="test-input" :class="{ off: !usable }"><Upload :size="26" aria-hidden="true" />
@@ -114,7 +122,8 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
         <h3>{{ found.length ? `${found.length} ${kind === 'faces' ? (found.length === 1 ? 'face' : 'faces') : 'found'}` : kind === 'faces' ? 'No face was found' : 'Nothing was found' }}</h3>
         <div v-if="photoUrl" class="stage"><img :src="photoUrl" alt="The photo you chose" />
           <svg v-if="answer.image" :viewBox="`0 0 ${answer.image.width} ${answer.image.height}`" preserveAspectRatio="none" aria-hidden="true">
-            <rect v-for="(o, i) in found" :key="i" :x="o.box[0]" :y="o.box[1]" :width="o.box[2] - o.box[0]" :height="o.box[3] - o.box[1]" class="box" :stroke-width="stroke" />
+            <g v-for="(o, i) in found" :key="i"><rect :x="o.box[0]" :y="o.box[1]" :width="o.box[2] - o.box[0]" :height="o.box[3] - o.box[1]" class="box" :class="{ outlined: o.outline }" :stroke-width="stroke" />
+              <polygon v-if="o.outline" :points="o.outline.map(p => p.join(',')).join(' ')" class="outline" :stroke-width="stroke" /></g>
           </svg></div>
         <ul v-if="found.length" class="found"><li v-for="(o, i) in found" :key="i"><span>{{ o.label }}</span><strong v-if="o.score !== null">{{ percent(o.score) }}</strong></li></ul>
         <p v-else-if="kind === 'detector'" class="muted">Lower the confidence to see what the model is less sure of.</p>
@@ -158,7 +167,7 @@ const stroke = computed(() => Math.max(answer.value?.image?.width || 0, answer.v
 .muted{font-size:12px;color:#475569;overflow-wrap:anywhere}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .camera-answer{display:grid;gap:10px}.camera-answer h3{font-size:14px;margin:0}
 .stage{position:relative}.stage img{width:100%;height:auto;display:block;border-radius:8px}.stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.box{fill:#2563eb1a;stroke:#2563eb}
+.box{fill:#2563eb1a;stroke:#2563eb}.box.outlined{fill:none;stroke-dasharray:4 3}.outline{fill:#16a34a33;stroke:#16a34a}
 .bone{stroke:#f59e0b;stroke-linecap:round}.joint{fill:#f59e0b;stroke:#fff}
 .found{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}.found li{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;background:#f8fafc}
 .found strong{font-variant-numeric:tabular-nums}
