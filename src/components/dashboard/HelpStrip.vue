@@ -30,12 +30,13 @@ import { Rocket, CircleHelp, FileText, PlaySquare, Search, LifeBuoy } from 'luci
 
 defineEmits(['go'])
 
+// ADM-1558: each card opens the Help Center page it names (four of them opened Settings, Agents or Activity).
 const items = [
-  { label: 'Quick Start Guide', desc: 'Step-by-step walkthrough', icon: Rocket,     to: '/dashboard/agents/new' },
-  { label: 'Contextual Help',   desc: 'Help in the right time',   icon: CircleHelp,  to: '/dashboard/settings/general' },
-  { label: 'Docs & Examples',   desc: 'Learn with real use cases',icon: FileText,    to: '/dashboard/settings/general' },
-  { label: 'Video Tutorials',   desc: 'Short guided walkthroughs',icon: PlaySquare,  to: '/dashboard/settings/general' },
-  { label: 'Search Everywhere', desc: 'Find anything instantly',  icon: Search,      to: '/dashboard/agents' },
-  { label: 'Need Help?',        desc: 'Chat with our team',       icon: LifeBuoy,    to: '/dashboard/activity' },
+  { label: 'Getting started',   desc: 'Set up step by step',      icon: Rocket,     to: '/dashboard/help-center/get-started' },
+  { label: 'Help Center',       desc: 'Search every article',     icon: Search,     to: '/dashboard/help-center' },
+  { label: 'Documentation',     desc: 'Guides for each feature',  icon: FileText,   to: '/dashboard/help-center/documentation' },
+  { label: 'Tutorials',         desc: 'Short guided walkthroughs',icon: PlaySquare, to: '/dashboard/help-center/tutorials' },
+  { label: 'API reference',     desc: 'Endpoints and sign-in',    icon: CircleHelp, to: '/dashboard/help-center/api-reference' },
+  { label: 'Need help?',        desc: 'Open a support ticket',    icon: LifeBuoy,   to: '/dashboard/help-center/support' },
 ]
 </script>

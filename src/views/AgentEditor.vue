@@ -68,7 +68,7 @@
       </div>
 
       <!-- Stepper (dashed connectors) -->
-      <nav ref="stepNav" class="flex items-center gap-2 overflow-x-auto border-b border-[#E5E7EB] bg-white px-6 py-4 admin-editor-steps" aria-label="Agent setup steps">
+      <nav ref="stepNav" data-tour="agent-rail" class="flex items-center gap-2 overflow-x-auto border-b border-[#E5E7EB] bg-white px-6 py-4 admin-editor-steps" aria-label="Agent setup steps">
         <template v-for="(s, i) in steps" :key="s.key">
           <button class="flex shrink-0 items-center gap-2.5 text-left" :aria-current="s.key === step ? 'step' : undefined" @click="openStep(s.key)">
             <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-bold transition"

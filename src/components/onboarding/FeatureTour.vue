@@ -111,13 +111,14 @@ const steps = [
   {
     target: '[data-tour="agent-rail"]', route: '/dashboard/agents/new',
     title: 'Inside the agent builder',
-    description: 'Creating an agent is a short guided wizard. Each step on this rail sets up one part:',
+    description: 'Creating an agent is a short guided wizard. Each step on this bar sets up one part:',
     howto: [
-      '<strong>Basics</strong> — name, description, and the model the agent runs on',
-      '<strong>Instructions</strong> — the system prompt that steers every reply',
-      '<strong>Knowledge &amp; Workflows</strong> — documents it can reference + reusable flows',
-      '<strong>Tools &amp; Autonomy</strong> — which tools it may use and how independently it can act',
-      '<strong>Review</strong> — a final check (plus advanced options), then <strong>Create Agent</strong>',
+      '<strong>Agent Identity</strong> — name, purpose and workspace',
+      '<strong>Define Brain</strong> — the model and the instructions that steer every reply',
+      '<strong>Knowledge &amp; Tools</strong> — sources it can answer from and the tools it may use',
+      '<strong>Team &amp; Sub-Agents</strong>, <strong>Skills</strong> and <strong>Credentials</strong> — other agents it can hand work to, playbooks, and the sign-ins it uses',
+      '<strong>Autonomy &amp; Safety</strong> — what it may do on its own and its spending limits',
+      '<strong>Test, Publish &amp; Monitor</strong> — try it, then publish it',
     ],
   },
   {
@@ -163,11 +164,11 @@ const steps = [
   {
     target: '[data-tour="lets-code"]', route: '/dashboard/lets-code',
     title: "Let's Code",
-    description: 'A built-in, Cursor-style coding agent for your repositories.',
+    description: 'A coding agent that works on your repositories in a sandbox. It is also in VS Code and the terminal as AADML Code.',
     howto: [
       'Add or clone a repository',
-      'Ask the agent to read, explain or edit code',
-      'Review the diff, then keep or revert changes',
+      'Ask the agent to read, explain or change the code; it edits the files directly',
+      'Review each change in Source control, then discard, commit, push or open a pull request',
     ],
   },
   {
