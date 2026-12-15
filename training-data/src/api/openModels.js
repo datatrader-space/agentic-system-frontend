@@ -74,8 +74,9 @@ export const KIND_LABELS = { chat: 'Chat', photo: 'Photo', image_gen: 'Image gen
 export function kindLabel(kind) {
   return KIND_LABELS[kind] || '';
 }
-// An added model's kind as the server says it (a sealed table model is a "Table model", not a "Photo": ADM-1533).
-export const addedKindLabel = model => model?.kind_label || kindLabel(model?.kind);
+// A model's kind as the server says it, on a search card or an added row: a speech model is "Audio" and a table model
+// a "Table model", never "Photo" (ADM-1533 live, 2026-12-11).
+export const kindShown = model => model?.kind_label || kindLabel(model?.kind);
 
 // A result's size as the server worked it out (open_models.size_label: its parameters and its weights' GB, or "size
 // not known"); never "0". An older answer without it shows its parameter count, else "size not known".

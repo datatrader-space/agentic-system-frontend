@@ -15,7 +15,7 @@ import {
   openModelsApi, SEARCH_KINDS, SHOWN, TYPE_PAUSE_MS, QUERY_LIMIT, POLL_MS, queryProblem, hubLink, shortCount, usesText, stateBadge,
   anyFetching, hiddenSummary, mergePage, resultsSaid, addRefusal, addedFor, quoteLines, quoteNote, modelBadge, storageLine,
   placeChoices, quoteFor, placeLine,
-  trainNote, gpuFacts, kindLabel, addedKindLabel, sizeShown,
+  trainNote, gpuFacts, kindShown, sizeShown,
 } from '../api/openModels.js';
 
 // ``initialWords``: a search to open with (a Train page asked for its kind's proven base model, api/openModels askToAdd).
@@ -173,7 +173,7 @@ function searchNow() { clearTimeout(pause); search(); }
         <li v-for="m in added" :key="m.id">
           <div class="om-row-head">
             <span class="model-row-icon" aria-hidden="true"><MessageSquareText v-if="m.kind==='chat'" :size="18"/><ImageIcon v-else :size="18"/></span>
-            <div class="om-added-name"><strong>{{ m.name }}</strong><small>{{ m.publisher }} · {{ addedKindLabel(m) }} · {{ sizeShown(m) }} · commit {{ (m.revision || "").slice(0, 12) }}</small></div>
+            <div class="om-added-name"><strong>{{ m.name }}</strong><small>{{ m.publisher }} · {{ kindShown(m) }} · {{ sizeShown(m) }} · commit {{ (m.revision || "").slice(0, 12) }}</small></div>
             <div class="om-row-tags"><span class="om-added-licence"><Scale :size="14" aria-hidden="true"/>{{ m.licence_name }}</span><UiBadge :tone="modelBadge(m)[0]">{{ modelBadge(m)[1] }}</UiBadge></div>
           </div>
           <div class="om-row-notes">
@@ -239,7 +239,7 @@ function searchNow() { clearTimeout(pause); search(); }
       </div>
       <div class="om-grid">
         <article v-for="row in visible" :key="row.repo" class="panel om-card" :class="{ 'om-card--off': !row.added && !!cannotAdd(row) }" :data-test="`om-card-${row.repo}`">
-          <div class="om-card-head"><UiBadge v-if="row.kind">{{ kindLabel(row.kind) }}</UiBadge><UiBadge v-if="row.commercial === false" tone="amber">Not for commercial use</UiBadge><UiBadge v-if="row.gated" tone="amber">Gated</UiBadge><UiBadge v-if="row.task">{{ row.task }}</UiBadge><UiBadge v-if="row.added" :tone="stateBadge(row.added.state)[0]">{{ stateBadge(row.added.state)[1] }}</UiBadge></div>
+          <div class="om-card-head"><UiBadge v-if="row.kind">{{ kindShown(row) }}</UiBadge><UiBadge v-if="row.commercial === false" tone="amber">Not for commercial use</UiBadge><UiBadge v-if="row.gated" tone="amber">Gated</UiBadge><UiBadge v-if="row.task">{{ row.task }}</UiBadge><UiBadge v-if="row.added" :tone="stateBadge(row.added.state)[0]">{{ stateBadge(row.added.state)[1] }}</UiBadge></div>
           <h3>{{ row.name }}</h3>
           <p class="om-publisher">{{ row.publisher }}</p>
           <dl class="om-facts">

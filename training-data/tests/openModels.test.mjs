@@ -274,9 +274,10 @@ test('a card says its kind and its size in words, never "0", and an admin with a
   assert.equal(kindLabel('image_gen'), 'Image generation');
   assert.equal(kindLabel('video_gen'), 'Video generation');
   assert.equal(kindLabel('chat'), 'Chat');
-  const { addedKindLabel } = await import('../src/api/openModels.js');
-  assert.equal(addedKindLabel({ kind: 'photo', kind_label: 'Table model' }), 'Table model');      // the server's words first
-  assert.equal(addedKindLabel({ kind: 'photo' }), 'Photo');
+  const { kindShown } = await import('../src/api/openModels.js');
+  assert.equal(kindShown({ kind: 'photo', kind_label: 'Table model' }), 'Table model');      // the server's words first
+  assert.equal(kindShown({ kind: 'photo' }), 'Photo');
+  assert.equal(kindShown({ kind: 'photo', kind_label: 'Audio' }), 'Audio');                     // musicgen-small
   assert.equal(sizeShown({ size_label: '17.2 GB', size: '' }), '17.2 GB');
   assert.equal(sizeShown({ size: '0' }), 'size not known');
   assert.equal(sizeShown({ size: '' }), 'size not known');
@@ -285,7 +286,7 @@ test('a card says its kind and its size in words, never "0", and an admin with a
   assert.equal(addRefusal(admin, { mayAdd: true }), '');
   const page = readFileSync(new URL('../src/components/OpenModels.vue', import.meta.url), 'utf8');
   assert.match(page, /sizeShown\(row\)/);
-  assert.match(page, /kindLabel\(row\.kind\)/);
+  assert.match(page, /kindShown\(row\)/);
   assert.doesNotMatch(page, /\{\{ row\.size \}\}/);
 });
 
