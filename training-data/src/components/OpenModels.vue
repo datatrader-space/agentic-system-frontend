@@ -175,7 +175,7 @@ function searchNow() { clearTimeout(pause); search(); }
   <div class="om-page">
     <DeploymentHeader title="Open Models" heading-id="open-heading" eyebrow="DISCOVER YOUR NEXT FOUNDATION." :icon="Globe" description="Find supported models on Hugging Face and add them to your workspace for training or deployment."/>
     <DeploymentMetrics :items="openMetrics" :loaded="!!added && !listError"/>
-    <div class="models-info"><ShieldCheck :size="17" aria-hidden="true"/><p>Every model the Hub returns is shown. Each card says whether you can add it and, if not, why: safe weights (safetensors, or standard PyTorch files AADML converts) and no custom code are always required.</p></div>
+    <div class="models-info"><ShieldCheck :size="17" aria-hidden="true"/><p>Every model the Hub returns is shown, whatever its licence: the licence is information. Safetensors and standard PyTorch weights run anywhere; a Python pickle (.pt, .pkl, .ckpt) runs sealed on your own machines. A card that cannot be added yet says why.</p></div>
 
     <section class="om-section" aria-labelledby="om-added">
       <div class="models-list-head"><div><h3 id="om-added">Workspace models <span class="models-count">{{ added ? added.length : '—' }}</span></h3><p>Models available to your workspace's training and deployment flows.</p></div><UiButton :disabled="listing" @click="loadAdded"><RefreshCw :size="14" aria-hidden="true"/> Refresh</UiButton></div>

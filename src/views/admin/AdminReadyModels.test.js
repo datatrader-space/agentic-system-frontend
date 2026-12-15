@@ -78,6 +78,17 @@ describe('AdminReadyModels', () => {
     expect(w.get('[data-test="rm-host"]').element.value).toBe('runpod')    // no platform machine chosen: RunPod
   })
 
+  // ADM-1566: a YOLO model is a Python pickle, run sealed on the admin's own machines: RunPod is never offered for it.
+  it('never offers RunPod for a YOLO model, nor picks it by default, and says why', async () => {
+    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ key: 'yolov8n-hub', name: 'YOLOv8 n', kind: 'detector',
+      yolo: 'Ultralytics/YOLOv8/yolov8n.pt' })) })
+    await render()
+    const runpod = w.get('[data-test="rm-host"]').findAll('option')[1]
+    expect(runpod.attributes('disabled')).toBeDefined()
+    expect(runpod.text()).toBe('RunPod (a YOLO model runs sealed on your own machines only)')
+    expect(w.get('[data-test="rm-host"]').element.value).toBe('')
+  })
+
   // ADM-1365 phase 3: the platform machine is the default place; when it cannot take the model, nothing is picked.
   it('picks the platform machine by default, and nothing (never RunPod) when it cannot run the model', async () => {
     api.readyModelsAdmin.mockResolvedValue({ data: { models: [sam({ platform_machine: { id: STUDIO_PC, name: 'Studio PC' } })],

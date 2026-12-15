@@ -150,7 +150,7 @@
                   <select :id="`rm-host-${m.key}`" v-model="hostPick[m.key]" :disabled="isBusy(m.key) || running(m)"
                           :aria-describedby="`rm-host-help-${m.key}`" data-test="rm-host">
                     <option value="" disabled>Choose where it runs</option>
-                    <option value="runpod">RunPod</option>
+                    <option value="runpod" :disabled="!!m.yolo">RunPod{{ m.yolo ? ' (a YOLO model runs sealed on your own machines only)' : '' }}</option>
                     <option v-for="mc in machines" :key="mc.id" :value="`machine:${mc.id}`" :disabled="!!fitWords(mc, m)">
                       {{ machineWords(mc) }}{{ fitWords(mc, m) ? ` (${fitWords(mc, m)})` : '' }}
                     </option>
@@ -698,7 +698,8 @@ function takeModel(row, { resetPrice = false } = {}) {
     // The platform machine is the default place (ADM-1365 phase 3). When it cannot take the model now, nothing is
     // picked: the admin chooses (RunPod is never picked in its place). With no platform machine chosen: RunPod.
     const own = row.platform_machine && machines.value.find(mc => mc.id === row.platform_machine.id)
-    hostPick[row.key] = !row.platform_machine ? 'runpod' : own && !fitWords(own, row) ? `machine:${own.id}` : ''
+    // A YOLO model (sealed: a Python pickle) never runs on RunPod, so RunPod is never its default either.
+    hostPick[row.key] = !row.platform_machine ? (row.yolo ? '' : 'runpod') : own && !fitWords(own, row) ? `machine:${own.id}` : ''
   }
   const priceNow = row.usd_per_image == null ? '' : String(row.usd_per_image)
   if (resetPrice || !before || (pricePick[row.key] || '') === (before.usd_per_image == null ? '' : String(before.usd_per_image))) {
