@@ -31,20 +31,22 @@ The policy text is loaded into every session by this import:
 
 @AGENTS.md
 
-## Product changes update the product's in-app Help guides
+## Every change keeps every in-app Help guide up to date
 
-Owner's rules (sajid, 2026-12-03: Training Data ADM-1437, Video Studio ADM-1444). Anything added to or changed in
-Training Data (`training-data/src` here, `training_models_data/` in the backend) or in Video Studio
-(`src/views/VideoStudio*`, `src/components/video*`, `src/components/clip-editor` here, `video_studio/` in the backend):
-a page, a label, a limit, a price rule, an idle time, a kind, a model, a step. It updates the Help guide it makes
-untrue, or adds one, in the same release.
+Owner's rules (sajid: 2026-12-03 Training Data ADM-1437, Video Studio ADM-1444; widened to EVERY Help page
+2026-12-16). Anything added, changed or removed in a product that has a Help page (Training Data, Video Studio,
+Workflow Builder, and any Help page added later): a page, a button, a label, a setting, a limit, a price rule, an idle
+time, a kind, a model, a node or step, an app. It updates every guide it makes untrue, adds a guide for what is new and
+removes the guide of what is gone, in the same release; work is not finished while a guide is out of date.
 
-- The guides are data in the **backend**: `agent/training_help/` and `agent/video_studio_help/` (one module per topic),
-  sections of `agent/help_guides/`. Change them there, from the code on origin/main, never from plans. After the backend
-  deploy, `python manage.py seed_help_guides` publishes them (idempotent).
+- The guides are data in the **backend**: `agent/training_help/`, `agent/video_studio_help/`, `agent/workflow_help/`
+  (one module per topic), sections of `agent/help_guides/`. Change them there, from the code on origin/main, never from
+  plans. After the backend deploy, `python manage.py seed_help_guides` publishes them (idempotent).
 - This repo shows them with ONE page, `src/components/help/GuideHelp.vue` (logic `src/help/guides.js`, sanitiser
-  `src/help/guideHtml.js`), hosted by `training-data/src/components/TrainingHelp.vue` (`#help/<guide>`) and
+  `src/help/guideHtml.js`), hosted by `training-data/src/components/TrainingHelp.vue` (`#help/<guide>`),
   `src/views/VideoStudioHelp.vue` (`/dashboard/video-studio/help#guide/<guide>`, plus the live
-  `src/components/video/StudioModelGuide.vue`). A new topic name needs its icon and blurb in the host's `CATEGORIES`.
+  `src/components/video/StudioModelGuide.vue`) and `src/views/WorkflowBuilderHelp.vue`
+  (`/dashboard/workflow-builder/help#guide/<guide>`, opened by the builder's ? button through `src/help/workflowHelp.js`).
+  A new topic name needs its icon and blurb in the host's `CATEGORIES`; a new product Help page reuses `GuideHelp.vue`.
 - Tests: `node --test training-data/tests/help.test.mjs`, `npx vitest run src/views/VideoStudioHelp.test.js
-  src/components/video/StudioModelGuide.test.js`.
+  src/components/video/StudioModelGuide.test.js src/views/WorkflowBuilderHelp.test.js src/help/workflowHelp.test.js`.
