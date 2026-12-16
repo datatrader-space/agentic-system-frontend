@@ -46,6 +46,8 @@ const START_ERROR_TEXT = {
   frame_trigger: 'This workflow starts on each camera frame: start a stream with it in Training Data.',
 }
 
+export const TICKET_CODES = Object.freeze(['ticket_required', 'ticket_unreadable', 'issue_has_active_run', 'not_a_ticket_trigger'])
+
 export function parseStartError(e) {
   const status = e?.response?.status || null
   const d = e?.response?.data || {}
@@ -55,6 +57,11 @@ export function parseStartError(e) {
   }
   if (Array.isArray(d.errors) && d.errors.length) {
     return { code: 'invalid_graph', status, errors: d.errors, message: d.error || 'The workflow has problems. Fix the marked steps.' }
+  }
+  // ADM-1581: a ticket-triggered workflow's refusal names its reason in `code` (ticket_required: the page asks which
+  // ticket; ticket_unreadable, issue_has_active_run, not_a_ticket_trigger: the server's sentence is said).
+  if (typeof d.code === 'string' && TICKET_CODES.includes(d.code)) {
+    return { code: d.code, status, errors: [], message: d.error || d.detail || 'The run did not start.', provider: d.provider || '', triggerNodeId: d.trigger_node_id || '' }
   }
   const code = typeof d.error === 'string' && START_ERROR_TEXT[d.error] ? d.error : null
   const message = d.detail || (code ? START_ERROR_TEXT[code] : null) || (typeof d.error === 'string' ? d.error : null)
@@ -114,6 +121,8 @@ export function useWorkflowRun(graphId, {
   // stops the start. They, or the server's own 400 missing_inputs list, go to onMissingInputs(errors) (the dialog).
   precheck = null,
   onMissingInputs = null,
+  // ADM-1581: the server asks which ticket a ticket-triggered workflow runs on ({ provider, triggerNodeId }).
+  onTicketRequired = null,
 } = {}) {
   const live = shallowRef(null)       // { id, status, dryRun, untilNode, error }
   const liveNodes = shallowRef({})
@@ -283,12 +292,14 @@ export function useWorkflowRun(graphId, {
   function refused(e) {
     startError.value = parseStartError(e)
     if (startError.value.code === 'missing_inputs' && onMissingInputs) onMissingInputs(startError.value.errors)
+    else if (startError.value.code === 'ticket_required' && onTicketRequired) onTicketRequired(startError.value)
     else notify.error(startError.value.message)
     return { ok: false, error: startError.value }
   }
 
-  /** Start a run of the saved draft. Returns { ok, runId } or { ok: false, reason | error }. */
-  async function start({ payload = {}, dryRun = false, untilNode = null } = {}) {
+  /** Start a run of the saved draft. Returns { ok, runId } or { ok: false, reason | error }. `ticket` (ADM-1581): the
+   *  Jira, GitHub or Linear ticket a ticket-triggered workflow runs on; the server reads it and builds the event. */
+  async function start({ payload = {}, dryRun = false, untilNode = null, ticket = '' } = {}) {
     if (starting.value || running.value) return { ok: false, reason: 'running' }
     starting.value = true
     startError.value = null
@@ -303,7 +314,9 @@ export function useWorkflowRun(graphId, {
       if (!(await ensureSaved())) return { ok: false, reason: 'not_saved' }
       let data
       try {
-        ({ data } = await api.runWorkflowGraph(graphId, { payload, dry_run: dryRun, until_node: untilNode }))
+        const body = { payload, dry_run: dryRun, until_node: untilNode }
+        if (ticket) body.ticket = ticket
+        ;({ data } = await api.runWorkflowGraph(graphId, body))
       } catch (e) {
         return refused(e)
       }

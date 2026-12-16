@@ -478,3 +478,46 @@ describe('steps missing inputs', () => {
     expect(notify.error).toHaveBeenCalledWith('This run is still going. Wait for it to finish or stop it first.')
   })
 })
+
+describe('a run on a ticket (ADM-1581)', () => {
+  const refusal = (status, data) => vi.fn().mockRejectedValue({ response: { status, data } })
+
+  it('sends the picked ticket with the run', async () => {
+    const { run, api } = setup()
+    await run.start({ ticket: 'AUT-25' })
+    expect(api.runWorkflowGraph).toHaveBeenCalledWith(WF, { payload: {}, dry_run: false, until_node: null, ticket: 'AUT-25' })
+  })
+
+  it('sends no ticket key when none was picked', async () => {
+    const { run, api } = setup()
+    await run.start()
+    expect(api.runWorkflowGraph.mock.calls[0][1]).not.toHaveProperty('ticket')
+  })
+
+  it('ticket_required goes to the page (which asks which ticket), not a notification', async () => {
+    const api = makeApi({ runWorkflowGraph: refusal(400, { code: 'ticket_required', error: 'Pick the ticket.', provider: 'jira', trigger_node_id: 'jt' }) })
+    const onTicketRequired = vi.fn()
+    const socket = fakeSocket()
+    scope = effectScope()
+    const run = scope.run(() => useWorkflowRun(WF, { api, socketFactory: socket.factory, onTicketRequired }))
+    const res = await run.start()
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatchObject({ code: 'ticket_required', provider: 'jira', triggerNodeId: 'jt' })
+    expect(onTicketRequired).toHaveBeenCalledWith(expect.objectContaining({ code: 'ticket_required', provider: 'jira' }))
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('a ticket that cannot be read, or one already running, says the server sentence', async () => {
+    const api = makeApi({ runWorkflowGraph: refusal(409, { code: 'issue_has_active_run', error: 'AUT-25 already has an unfinished run.', run_id: 'r' }) })
+    const { run } = setup({ api })
+    const res = await run.start({ ticket: 'AUT-25' })
+    expect(res.error).toMatchObject({ code: 'issue_has_active_run', status: 409 })
+    expect(notify.error).toHaveBeenCalledWith('AUT-25 already has an unfinished run.')
+  })
+
+  it('parseStartError keeps the ticket codes and nothing else from `code`', () => {
+    const e = (status, data) => ({ response: { status, data } })
+    expect(parseStartError(e(400, { code: 'ticket_unreadable', error: 'No such issue.' }))).toMatchObject({ code: 'ticket_unreadable', message: 'No such issue.' })
+    expect(parseStartError(e(400, { code: 'something_else', error: 'Plain refusal.' }))).toMatchObject({ code: null, message: 'Plain refusal.' })
+  })
+})

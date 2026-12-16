@@ -1507,6 +1507,8 @@ export default {
   deleteWorkflowGraph: (id) => api.delete(`/workflow-graphs/${id}/`),
   validateWorkflowGraph: (id, graph) => api.post(`/workflow-graphs/${id}/validate/`, { graph }),
   runWorkflowGraph: (id, payload = {}) => api.post(`/workflow-graphs/${id}/run/`, payload),
+  // ADM-1581: the tickets Run may start a Jira, GitHub or Linear triggered workflow on (q, cursor, node, dry_run).
+  workflowGraphTickets: (id, params = {}) => api.get(`/workflow-graphs/${id}/tickets/`, { params }),
   getWorkflowGraphRuns: (id, params) => api.get(`/workflow-graphs/${id}/runs/`, { params }),
   getWorkflowGraphRun: (runId) => api.get(`/workflow-graph-runs/${runId}/`),
   cancelWorkflowGraphRun: (runId) => api.post(`/workflow-graph-runs/${runId}/cancel/`),

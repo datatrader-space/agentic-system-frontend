@@ -237,6 +237,9 @@
       <template #footer><button type="button" class="wfb-btn" @click="explainDialog = false">Close</button></template>
     </AppDialog>
 
+    <WfTicketPicker v-if="ticketInfo" v-model:open="ticketOpen" :graph-id="graphId" :provider="ticketInfo.provider"
+      :node-id="ticketInfo.nodeId" :dry-run="!!ticketRun?.dryRun" :busy="run.starting.value" @pick="runOnTicket" @without="runWithoutTicket" />
+
     <AppDialog v-model:open="inputsOpen" :title="inputsTitle" :description="inputsDescription" size="sm">
       <form id="wfb-run-inputs" class="wfb-root wfb-layer wfb-form" novalidate @submit.prevent="submitInputs">
         <div v-for="f in inputFields" :key="f.key" class="wfb-field">
@@ -372,6 +375,8 @@ import WfNodeModal from '@/components/workflows/WfNodeModal.vue'
 import WfShareDialog from '@/components/workflows/WfShareDialog.vue'
 import WfPublishDialog from '@/components/workflows/WfPublishDialog.vue'
 import WfMissingInputs from '@/components/workflows/WfMissingInputs.vue'
+import WfTicketPicker from '@/components/workflows/WfTicketPicker.vue'
+import { ticketTrigger } from '@/components/workflows/wfTicket'
 import AppDialog from '@/components/common/AppDialog.vue'
 import WfImportDialog from '@/components/workflows/WfImportDialog.vue'
 import WfExportResult from '@/components/workflows/WfExportResult.vue'
@@ -379,7 +384,7 @@ import { exportWorkflowFile, interopFormat, reportNeedsAttention } from '@/compo
 import AppSheet from '@/components/common/AppSheet.vue'
 import { useWorkflowDoc } from '@/composables/useWorkflowDoc'
 import { useWorkflowHistory } from '@/composables/useWorkflowHistory'
-import { useWorkflowRun } from '@/composables/useWorkflowRun'
+import { TICKET_CODES, useWorkflowRun } from '@/composables/useWorkflowRun'
 import { useWorkflowCatalog } from '@/composables/useWorkflowCatalog'
 import { useWorkflowProposal } from '@/composables/useWorkflowProposal'
 import { useWorkflowPublish } from '@/composables/useWorkflowPublish'
@@ -425,6 +430,8 @@ const run = useWorkflowRun(graphId, {
   // ADM-1470: a step missing a required input is said before the request when the builder can tell.
   precheck: ({ untilNode }) => checkMissing({ untilNode }),
   onMissingInputs: (errors) => showMissing(errors),
+  // ADM-1581: the published version starts on a ticket though the draft on screen does not say so: ask which.
+  onTicketRequired: (err) => askTicket(lastLaunch, { provider: err.provider, nodeId: err.triggerNodeId }),
 })
 // A frame workflow's test in the Run panel lights the canvas from the frame on screen (ADM-1517, owner 2026-12-11):
 // each step by its answer on that frame, and the wires flowing while the test runs. The panel sends null when nothing
@@ -790,6 +797,9 @@ function startRun(opts) {
   if (actionsDisabled.value || run.running.value || !can.value.run) return
   // A frame workflow has no run of its own: Run, Test, Ctrl/⌘+Enter and Test up to here open the Run panel (ADM-1517).
   if (frameWorkflow.value) { openRunPanel(opts?.untilNode || ''); return }
+  // ADM-1581: a workflow that starts on a Jira, GitHub or Linear ticket runs on the ticket the person picks.
+  const tt = ticketTrigger(doc.nodes.value)
+  if (tt) { askTicket(opts, tt); return }
   const inputs = runInputs(doc.nodes.value)
   if (inputs.length) {
     clear(inputValues)
@@ -859,8 +869,32 @@ async function submitInputs() {
   inputsOpen.value = false
   launch({ ...pendingRun.value, payload })
 }
-async function launch({ dryRun, untilNode = null, payload }) {
-  const res = await run.start({ payload, dryRun, untilNode })
+// ── the ticket a ticket-triggered workflow runs on (ADM-1581) ──
+const ticketOpen = ref(false)
+const ticketInfo = ref(null)   // { provider, nodeId }
+const ticketRun = ref(null)    // the Run or Test options waiting for the ticket
+let lastLaunch = null
+function askTicket(opts, info) {
+  if (!info?.provider) { notify.error('This workflow starts on a ticket: choose one to run it on.'); return }
+  ticketRun.value = { dryRun: !!opts?.dryRun, untilNode: opts?.untilNode || null }
+  ticketInfo.value = { provider: info.provider, nodeId: info.nodeId || '' }
+  ticketOpen.value = true
+}
+async function runOnTicket(key) {
+  const opts = ticketRun.value || {}
+  const res = await launch({ ...opts, payload: {}, ticket: key })
+  if (res?.ok) ticketOpen.value = false
+}
+async function runWithoutTicket() {
+  const opts = ticketRun.value || {}
+  ticketOpen.value = false
+  await launch({ ...opts, dryRun: true, payload: {} })
+}
+async function launch({ dryRun, untilNode = null, payload, ticket = '' }) {
+  lastLaunch = { dryRun, untilNode }
+  const res = await run.start({ payload, dryRun, untilNode, ticket })
+  // A ticket refusal is about the ticket (said in a notification), not a step to mark: the picker stays open.
+  if (!res.ok && TICKET_CODES.includes(res.error?.code)) return res
   // Missing inputs are in their own dialog, with the steps marked (showMissing).
   if (!res.ok && (res.reason === 'missing_inputs' || res.error?.code === 'missing_inputs')) return
   if (!res.ok && res.error?.errors?.length) markIssues(res.error.errors)
@@ -868,6 +902,7 @@ async function launch({ dryRun, untilNode = null, payload }) {
   // already said (a notification and the console's strip); Validate then runs quietly, so the steps to fix are marked.
   else if (!res.ok && res.error?.status && res.error.status < 500 && can.value.edit) await markProblems()
   if (res.ok && !consoleAsSheet.value && consoleChoice.value !== 'closed') consoleOpen.value = true
+  return res
 }
 function markIssues(errors) {
   const next = {}
