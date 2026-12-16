@@ -19,6 +19,9 @@ export const DEFAULTS = Object.freeze({
   autoSave: 'off',
   autoSaveDelay: 1000,
   vim: false,               // vim keys in the editor (monaco-vim; ADM-1322)
+  // What every chat message tells the Coding Agent about the editor (owner 2026-12-16): all on. The workspace's
+  // editor context policy can turn an item off for everyone (useEditorContextPolicy); this is the person's own choice.
+  share: Object.freeze({ active: true, selection: true, cursor: true, open_tabs: true, unsaved: true }),
 })
 
 export const CHOICES = Object.freeze({
@@ -32,17 +35,20 @@ export const CHOICES = Object.freeze({
 
 // Only known keys with allowed values are kept: a stale or edited store never reaches Monaco.
 export function clean(raw) {
-  const out = { ...DEFAULTS }
+  const out = { ...DEFAULTS, share: { ...DEFAULTS.share } }    // the defaults' `share` is frozen: a copy
   if (!raw || typeof raw !== 'object') return out
   for (const k of ['fontSize', 'tabSize', 'lineNumbers', 'whitespace', 'autoSave', 'autoSaveDelay']) {
     if (CHOICES[k].includes(raw[k])) out[k] = raw[k]
   }
   for (const k of ['wordWrap', 'minimap', 'formatOnSave', 'vim']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+  if (raw.share && typeof raw.share === 'object') {
+    for (const k of Object.keys(DEFAULTS.share)) if (typeof raw.share[k] === 'boolean') out.share[k] = raw.share[k]
+  }
   return out
 }
 
 function load() {
-  try { return clean(JSON.parse(localStorage.getItem(EDITOR_SETTINGS_KEY) || 'null')) } catch { return { ...DEFAULTS } }
+  try { return clean(JSON.parse(localStorage.getItem(EDITOR_SETTINGS_KEY) || 'null')) } catch { return clean(null) }
 }
 
 const settings = reactive(load())
@@ -51,7 +57,7 @@ watch(settings, (s) => {
 }, { deep: true })
 
 export function useEditorSettings() {
-  function reset() { Object.assign(settings, DEFAULTS) }
+  function reset() { Object.assign(settings, clean(null)) }
   return { settings, reset }
 }
 

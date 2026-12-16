@@ -29,4 +29,8 @@ export default {
   // The person's setting: { enabled, daily_limit_usd, spent_today_usd, resets_at, model: { name } | null }.
   getInlineCompletionSettings: () => api.get('/lets-code/inline-completion/', { noCache: true }),
   saveInlineCompletionSettings: (body) => api.put('/lets-code/inline-completion/', body),   // { enabled?, daily_limit_usd? }
+  // The active workspace's editor context policy (what chat messages may tell the Coding Agent about the editor):
+  // { allowed: { active, selection, cursor, open_tabs, unsaved }, can_edit }. PUT { allowed } by a workspace admin.
+  getEditorContextPolicy: () => api.get('/lets-code/editor-context-policy/', { noCache: true }),
+  saveEditorContextPolicy: (allowed) => api.put('/lets-code/editor-context-policy/', { allowed }),
 }

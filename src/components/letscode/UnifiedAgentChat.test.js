@@ -3,8 +3,8 @@
 // chat-ui's Transcript draws it (AADML Code W1). This panel only points the store at the project (its socket and the shared Coding
 // Agent), sends through it, and adds a project turn's own lines under the answer: the files it changed (which open
 // Source control) and the running app. There is no diff card: the person commits and pushes in Source control.
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
-import { reactive } from 'vue'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
+import { nextTick, reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 const REPO = '00000000-0000-4000-8000-000000000014'
 const SYSTEM = '00000000-0000-4000-8000-000000000005'
@@ -550,6 +550,126 @@ describe('UnifiedAgentChat: the editor context goes with every message (ADM-1568
     expect(w.find('[data-test="uac-editor-file"]').exists()).toBe(false)
     await sendText(w, 'hello')
     expect(chat.sendMessage).toHaveBeenCalledWith('hello')
+    w.unmount()
+  })
+})
+
+describe('UnifiedAgentChat: the editor shares all its metadata, contents only when asked (owner 2026-12-16)', () => {
+  const CTX = { v: 1, active: { path: 'app/views.py' }, selection: null, cursor: { path: 'app/views.py', line: 12, column: 3 },
+    open_tabs: [{ path: 'app/views.py', active: true, dirty: true, buffer_version: '1:5:abc' },
+                { path: 'app/models.py', active: false, dirty: false, buffer_version: null }], withheld: [] }
+  async function mountEditor(extra = {}) {
+    const props = { systemId: SYSTEM, repoId: REPO, crsReady: true, editorFile: 'app/views.py', editorContext: () => CTX,
+      editorShared: CTX, editorBuffer: vi.fn(() => ({ open: true, dirty: true, buffer_version: '1:5:abc', content: 'draft' })),
+      editorReplaced: vi.fn(), editorAct: vi.fn(() => Promise.resolve(true)), ...extra }
+    const w = await mountChat({ props })
+    chat.conversationId = CHAT_5
+    return { w, props }
+  }
+  beforeEach(() => { chat.sendRaw.mockClear(); chat.respondHitl.mockClear(); chat.hitlRequests = [] })
+  afterEach(() => { chat.hitlRequests = []; chat.conversationId = null })
+
+  it('the chip says what goes: the cursor line, the other tabs and the unsaved ones; × leaves it all out once', async () => {
+    const { w } = await mountEditor()
+    expect(w.get('[data-test="uac-editor-file"]').text()).toContain('views.py:12 · +1 tab · 1 unsaved')
+    await w.get('[data-test="uac-editor-file-x"]').trigger('click')
+    expect(w.find('[data-test="uac-editor-file"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it("answers the server's buffer request for this chat at once, over the chat's socket", async () => {
+    const { w, props } = await mountEditor()
+    expect(chat.surfaceHandler({ type: 'editor_buffer_request', conversation_id: CHAT_5, request_id: 'rq1',
+      path: 'app/views.py', want: 'content' })).toBe(true)
+    expect(props.editorBuffer).toHaveBeenCalledWith('app/views.py', 'content')
+    expect(chat.sendRaw).toHaveBeenCalledWith({ type: 'editor_buffer_response', conversation_id: CHAT_5, request_id: 'rq1',
+      path: 'app/views.py', open: true, dirty: true, buffer_version: '1:5:abc', content: 'draft' })
+    w.unmount()
+  })
+
+  const sentOfType = (type) => chat.sendRaw.mock.calls.map((c) => c[0]).filter((f) => f && f.type === type)
+
+  it("another chat's request is not answered", async () => {
+    const { w, props } = await mountEditor()
+    chat.surfaceHandler({ type: 'editor_buffer_request', conversation_id: CHAT_6, request_id: 'rq2', path: 'a.py', want: 'content' })
+    expect(props.editorBuffer).not.toHaveBeenCalled()
+    expect(sentOfType('editor_buffer_response')).toEqual([])
+    w.unmount()
+  })
+
+  it('an editor page says it has the editor for its chat, again every 20 s, and takes it back on leaving', async () => {
+    vi.useFakeTimers()
+    try {
+      const { w } = await mountEditor()
+      await nextTick()
+      expect(sentOfType('editor_presence')).toEqual([{ type: 'editor_presence', conversation_id: CHAT_5, editor: true }])
+      vi.advanceTimersByTime(20000)
+      expect(sentOfType('editor_presence')).toHaveLength(2)
+      chat.conversationId = CHAT_6
+      await nextTick()
+      expect(sentOfType('editor_presence').slice(-2)).toEqual([
+        { type: 'editor_presence', conversation_id: CHAT_5, editor: false },
+        { type: 'editor_presence', conversation_id: CHAT_6, editor: true }])
+      w.unmount()
+      expect(sentOfType('editor_presence').at(-1)).toEqual({ type: 'editor_presence', conversation_id: CHAT_6, editor: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the phone view (no editor) says nothing; an editor page without the tab answers not open', async () => {
+    const { w: phone } = await mountEditor({ editorBuffer: null })
+    await nextTick()
+    chat.surfaceHandler({ type: 'editor_buffer_request', conversation_id: CHAT_5, request_id: 'rq3', path: 'a.py', want: 'state' })
+    expect(chat.sendRaw).not.toHaveBeenCalled()              // never registers as an editor page, never answers
+    phone.unmount()
+    const closed = vi.fn(() => ({ open: false, dirty: false, buffer_version: null, content: null }))
+    const { w: desk } = await mountEditor({ editorBuffer: closed })
+    chat.surfaceHandler({ type: 'editor_buffer_request', conversation_id: CHAT_5, request_id: 'rq4', path: 'a.py', want: 'content' })
+    expect(closed).toHaveBeenCalledWith('a.py', 'content')
+    expect(chat.sendRaw).toHaveBeenCalledWith({ type: 'editor_buffer_response', conversation_id: CHAT_5, request_id: 'rq4',
+      path: 'a.py', open: false, dirty: false, buffer_version: null, content: null })
+    desk.unmount()
+  })
+
+  it('the agent saved over unsaved text: the tab is told which version it had, and a delete', async () => {
+    const { w, props } = await mountEditor()
+    chat.surfaceHandler({ type: 'editor_buffer_replaced', conversation_id: CHAT_5, path: 'app/views.py', buffer_version: '1:5:abc' })
+    expect(props.editorReplaced).toHaveBeenLastCalledWith('app/views.py', '1:5:abc', { deleted: false })
+    chat.surfaceHandler({ type: 'editor_buffer_replaced', conversation_id: CHAT_5, path: 'app/old.py', deleted: true })
+    expect(props.editorReplaced).toHaveBeenLastCalledWith('app/old.py', null, { deleted: true })
+    // A restore or an image save: no version, not a delete: read from disk.
+    chat.surfaceHandler({ type: 'editor_buffer_replaced', conversation_id: CHAT_5, path: 'logo.svg', buffer_version: null, deleted: false })
+    expect(props.editorReplaced).toHaveBeenLastCalledWith('logo.svg', null, { deleted: false })
+    w.unmount()
+  })
+
+  const unsavedCard = { request_id: 'h1', response_type: 'binary', payload: { kind: 'tool_approval',
+    coding: { capability: 'editor_unsaved', path: 'app/views.py', choices: ['save_mine', 'discard_mine', 'apply_on_top'] } } }
+  it.each(['save_mine', 'discard_mine', 'apply_on_top'])('"%s": the editor acts first, then the answer goes', async (choice) => {
+    const { w, props } = await mountEditor()
+    chat.hitlRequests = [unsavedCard]
+    await flushPromises()
+    const answer = { request_id: 'h1', response_value: { approved: true, scope: 'editor', choice }, feedback: '' }
+    w.findComponent({ name: 'HITLModal' }).vm.$emit('respond', answer)
+    await flushPromises()
+    expect(props.editorAct).toHaveBeenCalledWith('app/views.py', choice)
+    expect(chat.respondHitl).toHaveBeenCalledWith(answer)
+    w.unmount()
+  })
+
+  it('a save that failed keeps the card; Decline goes as it is', async () => {
+    const { w, props } = await mountEditor({ editorAct: vi.fn(() => Promise.resolve(false)) })
+    chat.hitlRequests = [unsavedCard]
+    await flushPromises()
+    const modal = w.findComponent({ name: 'HITLModal' })
+    modal.vm.$emit('respond', { request_id: 'h1', response_value: { approved: true, scope: 'editor', choice: 'save_mine' } })
+    await flushPromises()
+    expect(props.editorAct).toHaveBeenCalled()
+    expect(chat.respondHitl).not.toHaveBeenCalled()
+    modal.vm.$emit('respond', { request_id: 'h1', response_value: false, feedback: '' })
+    await flushPromises()
+    expect(chat.respondHitl).toHaveBeenCalledWith({ request_id: 'h1', response_value: false, feedback: '' })
     w.unmount()
   })
 })

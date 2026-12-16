@@ -37,6 +37,19 @@ describe('useEditorSettings', () => {
       .toMatchObject({ autoSave: 'off', autoSaveDelay: 1000, vim: false })
   })
 
+  it('every editor context item is shared by default, and only a true/false per known item is kept (owner 2026-12-16)', async () => {
+    expect(DEFAULTS.share).toEqual({ active: true, selection: true, cursor: true, open_tabs: true, unsaved: true })
+    expect(clean({ share: { cursor: false, unsaved: 'no', evil: false } }).share)
+      .toEqual({ active: true, selection: true, cursor: false, open_tabs: true, unsaved: true })
+    const { settings, reset } = useEditorSettings()
+    settings.share.open_tabs = false
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem(EDITOR_SETTINGS_KEY)).share.open_tabs).toBe(false)
+    reset()
+    expect(settings.share.open_tabs).toBe(true)
+    expect(Object.isFrozen(settings.share)).toBe(false)
+  })
+
   it('reset restores the defaults', () => {
     const { settings, reset } = useEditorSettings()
     settings.lineNumbers = 'off'

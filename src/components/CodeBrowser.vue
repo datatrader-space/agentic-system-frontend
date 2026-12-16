@@ -508,7 +508,8 @@ const MonacoDiffEditor = lazyComponent(async () => {
   return mod.DiffEditor
 })
 import { Icon } from '@iconify/vue'
-import { codeSelection, editorContextOf } from '@/utils/codeMentions'
+import { codeSelection, editorContextOf, bufferAnswer, bufferVersion, effectiveShare } from '@/utils/codeMentions'
+import { useEditorContextPolicy } from '@/composables/useEditorContextPolicy'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 import { inlineEditRequest, requestForLines, mountInlineEdit, applyInlineEdit } from '@/utils/inlineEdit'
 import InlineEditWidget from '@/components/letscode/InlineEditWidget.vue'
@@ -1128,6 +1129,7 @@ function onEditorMount(editor, g = 0) {
       if (id == null || !s) return
       tabSelections[id] = { startLineNumber: s.startLineNumber, startColumn: s.startColumn, endLineNumber: s.endLineNumber,
                             endColumn: s.endColumn, positionLineNumber: s.positionLineNumber, positionColumn: s.positionColumn }
+      selectionTick.value++
     })
     editor.onDidDispose?.(() => {
       if (editors[g] === editor) editors[g] = null
@@ -1378,11 +1380,16 @@ function applyLanguage() {
 const activeTab = computed(() => {
   return openTabs.value.find(t => t.id === activeTabId.value)
 })
-// THE EDITOR CONTEXT OF A CHAT MESSAGE (ADM-1568), as the AADML Code extension gives it in VS Code: the file tab the
-// person worked in last (the chat coming to the front does not clear it, as VS Code keeps its last text editor): its
-// path and its selected text, as Claude Code's IDE context (owner 2026-12-16). Read when a message is sent.
+// THE EDITOR CONTEXT OF A CHAT MESSAGE (ADM-1568; all on, owner 2026-12-16): the file tab the person worked in last (the
+// chat coming to the front does not clear it, as VS Code keeps its last text editor), its selection or cursor, the open
+// file tabs and which are unsaved (utils/codeMentions.editorContextOf). Read when a message is sent; an item is sent
+// only when the person's switch (Editor settings) and the workspace's policy allow it.
 const tabSelections = {}                  // tab id -> Monaco's last selection in that tab
+const selectionTick = ref(0)              // bumped on each selection change: the chat's chip follows it
 const lastFileTabId = ref(null)
+const { policy: editorPolicy, load: loadEditorPolicy } = useEditorContextPolicy()
+onMounted(() => { loadEditorPolicy({ force: true }) })
+const editorShare = computed(() => effectiveShare(editorSettings.share, editorPolicy.allowed))
 watch(() => [activeTabId.value, coverFocused.value], () => {
   const tab = activeTab.value
   if (tab && tab.type === 'file' && !coverFocused.value) lastFileTabId.value = tab.id
@@ -1392,9 +1399,52 @@ const editorFileTab = computed(() => {
   return last || (activeTab.value && activeTab.value.type === 'file' ? activeTab.value : null)
 })
 const editorFile = computed(() => (editorFileTab.value ? editorFileTab.value.path : ''))
-function editorContext() {
+function editorContext({ versions = true } = {}) {
   return editorContextOf({ tabs: openTabs.value, activeId: editorFileTab.value ? editorFileTab.value.id : null,
-                           selections: tabSelections })
+                           selections: tabSelections, share: editorShare.value, isDirty, versions })
+}
+// What the chat's chip shows: the same context, kept current as tabs, text and selection change.
+const editorShared = computed(() => { void selectionTick.value; return editorContext({ versions: false }) })
+// The server asks for a file's unsaved editor version when the agent reads it, and whether it is unsaved before the
+// agent changes it (`editor_buffer_request`). Answered from the tab as it is now; the text only when unsaved and shared.
+function editorBuffer(path, want) {
+  return bufferAnswer({ tabs: openTabs.value, path, want, share: editorShare.value, isDirty })
+}
+// The agent saved this file with the person's unsaved text and its own change ("Apply on top", `editor_buffer_replaced`).
+// `version` is the buffer version this page answered with when the agent read the text: only when the tab still holds
+// that text is it read again from the file (and no longer unsaved). Typed after that read, the person's text is KEPT
+// and the tab is marked changed on disk, so its next Save asks which version to keep. A file the change deleted
+// (`deleted`, or gone when read) drops its tab: the person's text went into the agent's step.
+async function editorReplaced(path, version = null, { deleted = false } = {}) {
+  const tab = openTabs.value.find(t => t.type === 'file' && t.path === path)
+  if (!tab) return
+  const drop = () => { tab.content = tab.original; return closeTab(tab.id) }
+  if (isDirty(tab) && version && bufferVersion(tab) !== version) {
+    tab.diskSha = CHANGED_SINCE_OPENED
+    tab.agentConflict = true
+    notify.warning(`The agent changed ${tab.name} with the text you had when it asked. What you typed since is kept in `
+      + 'the tab; saving it asks which version to keep.')
+    return
+  }
+  if (deleted) { await drop(); return }
+  try {
+    const { data } = await api.getFileContent(props.systemId, props.repositoryId, path)
+    tab.content = data.content; tab.original = data.content; tab.diskSha = data.sha ?? null; tab.agentConflict = false
+    projectCache.file.set(props.repositoryId, path, data.content)
+  } catch (e) {
+    if (e?.response?.status === 404) { await drop(); return }
+    notify.error(`${tab.name} could not be read again after the agent's change. Reopen it to see the file.`)
+  }
+}
+// The person's answer to "the agent is about to change a file you have not saved" (the approval card, capability
+// `editor_unsaved`): save theirs first, discard theirs, or let the agent apply its change on top of their text. True
+// when done, so the card's answer goes to the server; false (the save failed) keeps the card.
+async function editorAct(path, choice) {
+  const tab = openTabs.value.find(t => t.type === 'file' && t.path === path)
+  if (!tab || !isDirty(tab) || choice === 'apply_on_top') return true
+  if (choice === 'discard_mine') { tab.content = tab.original; return true }
+  if (choice === 'save_mine') { await saveTab(tab); return !isDirty(tab) }
+  return false
 }
 // The model's language follows the tab shown in each group (see applyLanguage).
 watch(() => [...GROUPS.map((g) => groups[g].activeId), ...GROUPS.map((g) => groupTab(g)?.language), editorSettings.tabSize],
@@ -1686,7 +1736,7 @@ function sendReview({ conversationId, text }) {
 // `showSide(tab)` / `showEditor()`: on a phone the Let's Code page opens a sidebar view, or the editor, from its header.
 function showEditor() { pane.value = 'editor' }
 defineExpose({ refresh, showSourceControl, onFilesChanged, unsavedCount, openMarkdownPreview, openReview, openAt, showSide, showEditor,
-  editorFile, editorContext })
+  editorFile, editorContext, editorShared, editorBuffer, editorReplaced, editorAct })
 
 // PICTURES SHOW AS PICTURES (owner, 2026-11-10: "image still not preview"). The server sends the file's exact
 // bytes (files/image/); the tab shows them from a blob: URL, which is freed when the tab closes. An SVG opens as a

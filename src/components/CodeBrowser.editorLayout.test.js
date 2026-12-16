@@ -16,6 +16,8 @@ vi.mock('../services/api', () => ({
     getSourceControlDiff: vi.fn(),
     saveFileContent: vi.fn(),
     getFileImage: vi.fn(),
+    get: vi.fn(),              // the workspace's editor context policy (useEditorContextPolicy)
+    put: vi.fn(),
   },
 }))
 vi.mock('@/composables/useNotify', () => ({ notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
@@ -27,6 +29,8 @@ import { confirm } from '@/composables/useConfirm'
 import { projectCache } from '@/services/projectCache'
 import { useEditorSettings, _reloadEditorSettings } from '@/composables/useEditorSettings'
 import { LANGUAGE_SERVERS } from '@/stores/useLanguageServers'
+import { useEditorContextPolicy, _resetEditorContextPolicy } from '@/composables/useEditorContextPolicy'
+import { bufferVersion } from '@/utils/codeMentions'
 const REPO = '00000000-0000-4000-8000-000000000004'
 const SYSTEM = '00000000-0000-4000-8000-000000000005'
 
@@ -93,6 +97,8 @@ beforeEach(() => {
   api.getFileContent.mockImplementation((_s, _r, p) => Promise.resolve({ data: { content: p.endsWith('.md') ? '# Notes' : 'x=1', sha: SHA1 } }))
   api.getSourceControlStatus.mockResolvedValue({ data: { branch: 'main', clean: true, changes: [], untracked: [] } })
   api.saveFileContent.mockResolvedValue({ data: { success: true, sha: SHA2 } })
+  api.get.mockResolvedValue({ data: { allowed: { active: true, selection: true, cursor: true, open_tabs: true, unsaved: true },
+    can_edit: false } })
 })
 afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; vi.useRealTimers(); localStorage.clear(); _reloadEditorSettings() })
 
@@ -405,21 +411,140 @@ describe('the command palette (Ctrl+Shift+P)', () => {
   })
 })
 
-describe('the editor context of a chat message (ADM-1568)', () => {
-  it('names the file worked in and its selection only (no cursor, no other tabs, no unsaved text)', async () => {
+describe('the editor context of a chat message (all on, owner 2026-12-16)', () => {
+  afterEach(() => _resetEditorContextPolicy())
+  async function twoTabs() {
     const st = await browser()
     await st.openFile('README.md')
     await st.openFile('app.py')
-    expect(w.vm.editorFile).toBe('app.py')
     const ed = fakeEditor()
     st.onEditorMount(ed, 0)
+    return { st, ed }
+  }
+
+  it('names the file worked in, its selection, every file tab and which are unsaved (never their text)', async () => {
+    const { st, ed } = await twoTabs()
+    expect(w.vm.editorFile).toBe('app.py')
     fileTab(st, 'app.py').content = 'x=1\ny=2\n'                       // typed, not saved
     ed.on.selection({ selection: { startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 2,
                                    positionLineNumber: 2, positionColumn: 2 } })
     expect(w.vm.editorContext()).toEqual({
+      v: 1,
       active: { path: 'app.py' },
-      selection: { path: 'app.py', start_line: 1, start_column: 1, end_line: 2, end_column: 2, text: 'x=1\ny' },
+      selection: { path: 'app.py', start_line: 1, start_column: 1, end_line: 2, end_column: 2, text: 'x=1\ny', whole: true },
+      cursor: null,
+      open_tabs: [{ path: 'README.md', active: false, dirty: false, buffer_version: null },
+                  { path: 'app.py', active: true, dirty: true, buffer_version: bufferVersion(fileTab(st, 'app.py')) }],
+      withheld: [],
     })
+    // The chat's chip follows it (no buffer hashing there).
+    expect(w.vm.editorShared.open_tabs[1]).toEqual({ path: 'app.py', active: true, dirty: true, buffer_version: null })
+  })
+
+  it("a cursor with nothing selected; the person's switch and the workspace policy leave items out", async () => {
+    const { st, ed } = await twoTabs()
+    ed.on.selection({ selection: { startLineNumber: 3, startColumn: 4, endLineNumber: 3, endColumn: 4, positionLineNumber: 3, positionColumn: 4 } })
+    expect(w.vm.editorContext().cursor).toEqual({ path: 'app.py', line: 3, column: 4 })
+    useEditorSettings().settings.share.cursor = false
+    expect(w.vm.editorContext()).toMatchObject({ cursor: null, withheld: ['cursor'] })
+    useEditorSettings().settings.share.cursor = true
+    fileTab(st, 'app.py').content = 'changed'
+    useEditorContextPolicy().policy.allowed.unsaved = false               // the admin's policy wins over the person
+    expect(w.vm.editorContext().open_tabs[1]).toEqual({ path: 'app.py', active: true, dirty: false, buffer_version: null })
+    expect(w.vm.editorContext().withheld).toEqual(['unsaved'])
+  })
+
+  it("answers the server's buffer requests: the unsaved text only when shared, a new version after more typing", async () => {
+    const { st } = await twoTabs()
+    expect(w.vm.editorBuffer('app.py', 'content')).toEqual({ open: true, dirty: false, buffer_version: null, content: null })
+    fileTab(st, 'app.py').content = 'x=2'
+    const a = w.vm.editorBuffer('app.py', 'content')
+    expect(a).toMatchObject({ open: true, dirty: true, content: 'x=2' })
+    fileTab(st, 'app.py').content = 'x=3'
+    const b = w.vm.editorBuffer('app.py', 'content')
+    expect(b.content).toBe('x=3')
+    expect(b.buffer_version).not.toBe(a.buffer_version)
+    expect(w.vm.editorBuffer('closed.py', 'content')).toEqual({ open: false, dirty: false, buffer_version: null, content: null })
+    useEditorSettings().settings.share.unsaved = false
+    expect(w.vm.editorBuffer('app.py', 'content')).toMatchObject({ dirty: true, content: null, withheld: true })
+  })
+
+  it('"Save mine first" saves the tab; "Discard mine" reverts it; "Apply on top" leaves it; a failed save says false', async () => {
+    const { st } = await twoTabs()
+    const tab = fileTab(st, 'app.py')
+    tab.content = 'mine'
+    expect(await w.vm.editorAct('app.py', 'apply_on_top')).toBe(true)
+    expect(tab.content).toBe('mine')
+    expect(await w.vm.editorAct('app.py', 'save_mine')).toBe(true)
+    expect(api.saveFileContent).toHaveBeenCalledWith(SYSTEM, REPO, 'app.py', 'mine', SHA1)
+    expect(tab.original).toBe('mine')
+    tab.content = 'mine again'
+    expect(await w.vm.editorAct('app.py', 'discard_mine')).toBe(true)
+    expect(tab.content).toBe('mine')
+    tab.content = 'unsaveable'
+    api.saveFileContent.mockRejectedValueOnce({ response: { status: 500, data: { error: 'disk full' } } })
+    expect(await w.vm.editorAct('app.py', 'save_mine')).toBe(false)
+    expect(tab.content).toBe('unsaveable')
+  })
+
+  it('after the agent saved over unsaved text, the tab shows the file and is no longer unsaved', async () => {
+    const { st } = await twoTabs()
+    const tab = fileTab(st, 'app.py')
+    tab.content = 'mine'
+    const asked = bufferVersion(tab)                                 // what the page answered when the agent read it
+    api.getFileContent.mockResolvedValueOnce({ data: { content: 'mine + agent', sha: SHA3 } })
+    await w.vm.editorReplaced('app.py', asked)
+    expect([tab.content, tab.original, tab.diskSha]).toEqual(['mine + agent', 'mine + agent', SHA3])
+  })
+
+  it('keys typed after the agent read the text are kept: the tab is marked changed on disk, not reloaded', async () => {
+    const { st } = await twoTabs()
+    const tab = fileTab(st, 'app.py')
+    tab.content = 'mine'
+    const asked = bufferVersion(tab)
+    tab.content = 'mine and more'                                    // typed after the read
+    api.getFileContent.mockClear()
+    await w.vm.editorReplaced('app.py', asked)
+    expect(api.getFileContent).not.toHaveBeenCalled()
+    expect(tab.content).toBe('mine and more')
+    expect(tab.diskSha).toBe('0'.repeat(64))                          // its next Save asks which version to keep
+    expect(tab.agentConflict).toBe(true)
+    expect(notify.warning).toHaveBeenCalled()
+  })
+
+  it('a file the agent deleted on top of unsaved text drops its tab, without asking', async () => {
+    const { st } = await twoTabs()
+    const tab = fileTab(st, 'app.py')
+    tab.content = 'mine'
+    await w.vm.editorReplaced('app.py', bufferVersion(tab), { deleted: true })
+    await flushPromises()
+    expect(fileTab(st, 'app.py')).toBeUndefined()
+    expect(confirm).not.toHaveBeenCalled()
+    // Gone when read again (no delete flag): dropped too, with no error.
+    fileTab(st, 'README.md').content = 'draft'
+    api.getFileContent.mockRejectedValueOnce({ response: { status: 404, data: { error: 'not found' } } })
+    await w.vm.editorReplaced('README.md', bufferVersion(fileTab(st, 'README.md')))
+    await flushPromises()
+    expect(fileTab(st, 'README.md')).toBeUndefined()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('a tab opened after the message was sent is answered as any other', async () => {
+    const { st } = await twoTabs()
+    const sent = w.vm.editorContext()
+    expect(sent.open_tabs.map((t) => t.path)).not.toContain('src/late.py')
+    await st.openFile('src/late.py')
+    fileTab(st, 'src/late.py').content = 'typed later'
+    expect(w.vm.editorBuffer('src/late.py', 'content')).toMatchObject({ open: true, dirty: true, content: 'typed later' })
+  })
+
+  it('refuses a path that is not a clean project path, even when a look-alike tab is unsaved', async () => {
+    const { st } = await twoTabs()
+    fileTab(st, 'app.py').content = 'secret draft'
+    for (const p of ['/app.py', '../app.py', 'src/../app.py', '.git/config', 'C:/app.py', 'src\\..\\app.py', 'a\\app.py']) {
+      expect(w.vm.editorBuffer(p, 'content')).toEqual({ open: false, dirty: false, buffer_version: null, content: null })
+    }
+    expect(w.vm.editorBuffer('./app.py', 'content')).toMatchObject({ open: true, content: 'secret draft' })
   })
 
   it('with no file open there is none', async () => {

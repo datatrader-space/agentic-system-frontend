@@ -201,7 +201,7 @@
         <template #bottom>
           <div v-if="chat.hitlRequests.length || permissionRequests.length" class="uac-pending" data-test="uac-pending">
             <HITLModal v-if="chat.hitlRequests.length" inline :requests="chat.hitlRequests" show-stop
-                       @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+                       @respond="onHitlRespond" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
             <PermissionCard :requests="permissionRequests" @respond="onPermissionRespond" />
           </div>
         </template>
@@ -210,7 +210,7 @@
     <!-- With no message yet, an approval or permission ask still shows. -->
     <div v-if="!chat.messages.length && (chat.hitlRequests.length || permissionRequests.length)" class="uac-pending">
       <HITLModal v-if="chat.hitlRequests.length" inline :requests="chat.hitlRequests" show-stop
-                 @respond="chat.respondHitl" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
+                 @respond="onHitlRespond" @dismiss="chat.dismissHitl" @skip="chat.skipHitl" @stop="chat.stop" />
       <PermissionCard :requests="permissionRequests" @respond="onPermissionRespond" />
     </div>
 
@@ -280,8 +280,9 @@
               <span class="uac-sel-t" translate="no" :title="selection.path">{{ selectionLabel }}</span>
               <button type="button" class="uac-sel-x" :aria-label="t('chat.removeNamed', { name: selectionLabel })" :title="t('chat.remove')" @click="selection = null">×</button>
             </div>
-            <!-- The file open in the editor (ADM-1568): its path and the selected text go with every message, as Claude
-                 Code's IDE context. × leaves them out of this message only. -->
+            <!-- What the editor shares with every message (owner 2026-12-16, all on): the file worked in, the selection
+                 or cursor, the open tabs and which are unsaved (Editor settings choose; the workspace policy can turn an
+                 item off). × leaves it all out of this message only. -->
             <div v-if="editorChip" class="uac-sel" data-test="uac-editor-file">
               <Icon icon="lucide:file-code" aria-hidden="true" />
               <span class="uac-sel-t" translate="no" :title="t('chat.editorFileTitle', { path: editorFile })">{{ editorChip }}</span>
@@ -393,7 +394,7 @@ import AttachmentStrip from '@/components/chat/AttachmentStrip.vue'
 import ChatBranchBar from '@/components/letscode/ChatBranchBar.vue'
 import { useComposerAttachments } from '@/composables/useComposerAttachments'
 import { useFileSearch } from '@/composables/useFileSearch'
-import { mentionedPaths } from '@/utils/codeMentions'
+import { mentionedPaths, editorChipLabel } from '@/utils/codeMentions'
 import { t, tn } from './messages'
 import { lazyComponent } from '@/utils/lazyComponent'
 import { isPublicId } from '@/utils/publicId'
@@ -421,6 +422,14 @@ const props = defineProps({
   // context when a message is sent ({ active, selection } or null). Without an editor (the phone view) none.
   editorFile: { type: String, default: '' },
   editorContext: { type: Function, default: null },
+  // Owner 2026-12-16 (all on): what the editor shares now, for the chip (codeMentions.editorContextOf, or null); the
+  // editor's answer to the server's `editor_buffer_request` (path, want) -> { open, dirty, buffer_version, content };
+  // the agent saved a file over the person's unsaved text (path); and the person's answer on the "file not saved"
+  // card (path, choice) -> Promise<boolean>, done before the answer goes. Without an editor none.
+  editorShared: { type: Object, default: null },
+  editorBuffer: { type: Function, default: null },
+  editorReplaced: { type: Function, default: null },
+  editorAct: { type: Function, default: null },
 })
 // `chat-opened`: the chat on screen changed (opened, or a new one given its id), for the page's address.
 const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file',
@@ -666,6 +675,7 @@ function onProjectFrame(d) {
   // is no longer waiting. The shared chat still handles the frame.
   if (t === 'turn_started' || t === 'followup_turn_started') expirePermissions()
   if (handlePermissionEvent(d)) { scrollDown(); return true }
+  if (t === 'editor_buffer_request' || t === 'editor_buffer_replaced') { onEditorFrame(d); return true }
   if (t === 'tool_result') {
     // The Activity tab beside the editor lists the turn's steps in words; the chat still draws the frame.
     if (d.label) { activity.push(d.label); emit('activity', activity.slice()) }
@@ -885,13 +895,93 @@ function addSelection(sel) {
 // The editor context goes with every message (ADM-1568) unless its chip was removed for this one. It names the project
 // it was read in, so the server can refuse an editor that is not this chat's project.
 const editorOff = ref(false)
-const editorChip = computed(() => (props.editorFile && !editorOff.value ? props.editorFile.split('/').pop() : ''))
+// The chip says what goes: "app.py:3-5 · +2 tabs · 1 unsaved" (editorChipLabel); without that summary, the file's name.
+const editorChip = computed(() => {
+  if (editorOff.value) return ''
+  if (props.editorShared) return editorChipLabel(props.editorShared)
+  return props.editorFile ? props.editorFile.split('/').pop() : ''
+})
 function codeContextFor(msg) {
   const files = mentionedPaths(msg, picked)
   const ed = props.editorContext && !editorOff.value ? props.editorContext() : null
   const editor = ed ? { repo_id: String(props.repoId), ...ed } : null
   if (!files.length && !selection.value && !editor) return null
   return { files, selection: selection.value || undefined, ...(editor ? { editor } : {}) }
+}
+
+// THIS PAGE HAS THE EDITOR (owner 2026-12-16): it says so on the chat's socket (`editor_presence`) for the chat it
+// shows, again every 20 s (the server forgets a page after 60 s) and when the socket comes back, and takes it back when
+// it leaves the chat or closes. The server asks exactly these pages about unsaved files and stops waiting as soon as all
+// of them answered. A page with no editor (the phone view) never says it.
+const EDITOR_PRESENCE_MS = 20000
+let editorPresenceCid = null
+let editorPresenceTimer = null
+function sayEditorPresence(cid, editor) {
+  if (cid) chat.sendRaw({ type: 'editor_presence', conversation_id: cid, editor })
+}
+function updateEditorPresence() {
+  const cid = props.editorBuffer && chat.conversationId != null && chat.conversationId !== ''
+    ? String(chat.conversationId) : null
+  if (editorPresenceCid && editorPresenceCid !== cid) sayEditorPresence(editorPresenceCid, false)
+  editorPresenceCid = cid
+  sayEditorPresence(cid, true)
+}
+watch(() => [chat.conversationId, !!props.editorBuffer], updateEditorPresence, { immediate: true })
+watch(() => !!chat.connectionLost, (lost, was) => { if (was && !lost) sayEditorPresence(editorPresenceCid, true) })
+onMounted(() => {
+  editorPresenceTimer = setInterval(() => sayEditorPresence(editorPresenceCid, true), EDITOR_PRESENCE_MS)
+})
+onBeforeUnmount(() => {
+  clearInterval(editorPresenceTimer)
+  sayEditorPresence(editorPresenceCid, false)
+  editorPresenceCid = null
+})
+
+// THE EDITOR'S PART OF A TURN (owner 2026-12-16). The agent reads a file open here with unsaved changes: the server
+// asks this page for that text, and this page answers at once from the editor (only the text of that file, only when it
+// is unsaved and the person shares unsaved changes). The agent saved a file over the person's unsaved text (their
+// "Apply on top"): the tab reads the file again. Only this chat's frames.
+function onEditorFrame(d) {
+  const cid = String(d.conversation_id ?? '')
+  if (!cid || cid !== String(chat.conversationId ?? '')) return
+  if (d.type === 'editor_buffer_replaced') {
+    if (d.path && props.editorReplaced) {
+      props.editorReplaced(String(d.path), d.buffer_version ? String(d.buffer_version) : null, { deleted: d.deleted === true })
+    }
+    return
+  }
+  // EVERY PAGE WITH THE EDITOR ANSWERS; a page with no editor (the phone view) says nothing. The server waits for every
+  // editor page's answer: "not open" never settles it (another page may hold the file), and no answer at all means no
+  // editor is reachable, so the agent's change is refused instead of overwriting unseen text.
+  if (!d.request_id || !d.path || !props.editorBuffer) return
+  const want = d.want === 'content' ? 'content' : 'state'
+  const ans = props.editorBuffer(String(d.path), want) || { open: false, dirty: false, buffer_version: null, content: null }
+  chat.sendRaw({ type: 'editor_buffer_response', conversation_id: d.conversation_id, request_id: d.request_id,
+                 path: d.path, ...ans })
+}
+
+// An approval card's answer. The "file not saved" card (capability `editor_unsaved`): the editor first does what the
+// person chose (saves or discards their text; "apply on top" changes nothing here), and only then the answer goes, so
+// the agent's change finds the file as chosen. A save that failed keeps the card (the editor said why).
+const editorActing = ref(false)
+async function onHitlRespond(answer) {
+  const v = answer && answer.response_value
+  const req = chat.hitlRequests.find((r) => r.request_id === answer?.request_id)
+  const coding = req?.payload?.coding
+  if (v && typeof v === 'object' && v.scope === 'editor' && coding?.capability === 'editor_unsaved') {
+    if (editorActing.value) return
+    editorActing.value = true
+    try {
+      const done = props.editorAct ? await props.editorAct(String(coding.path || ''), v.choice) : v.choice === 'apply_on_top'
+      if (!done) return
+    } catch {
+      notify.error('That could not be done in the editor. Try again, or decline the change.')
+      return
+    } finally {
+      editorActing.value = false
+    }
+  }
+  chat.respondHitl(answer)
 }
 
 function onPermissionRespond({ card, choice }) {

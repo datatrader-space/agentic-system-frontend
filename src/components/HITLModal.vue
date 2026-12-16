@@ -118,6 +118,21 @@
               </button>
             </div>
 
+            <!-- THE AGENT IS ABOUT TO CHANGE A FILE THE PERSON HAS NOT SAVED (owner 2026-12-16; capability
+                 `editor_unsaved`): never overwritten silently. Three ways on, or Decline (the agent does not change it). -->
+            <div v-else-if="editorUnsaved" class="response-section" data-test="hitl-editor-unsaved">
+              <p class="editor-unsaved-note">
+                <code translate="no">{{ editorUnsaved.path }}</code> has unsaved changes in your editor.
+              </p>
+              <div class="button-group button-group--stack">
+                <button v-for="c in editorUnsaved.choices" :key="c.key" type="button" class="btn btn-approve"
+                        :data-test="`hitl-editor-${c.key}`" @click="respond({ approved: true, scope: 'editor', choice: c.key })">
+                  {{ c.label }}
+                </button>
+                <button type="button" class="btn btn-reject" data-test="hitl-decline" @click="respond(false)">Decline</button>
+              </div>
+            </div>
+
             <!-- Binary Response (Approve/Reject) -->
             <div v-else-if="currentRequest.response_type === 'binary' && !elementApproval" class="response-section">
               <div class="button-group">
@@ -413,6 +428,7 @@ import AskUserQuestions from '@/components/chat/AskUserQuestions.vue';
 import { isSafeUrl as _isSafeUrl } from '@/utils/safeMarkdown'
 import { useOAuthPopup } from '@/composables/useOAuthPopup'
 import { notify } from '@/composables/useNotify'
+import { useEditorContextPolicy } from '@/composables/useEditorContextPolicy'
 import { CANCEL_STEP_FEEDBACK } from '@/utils/hitlQueue'
 import ElementApprovalCard from '@/components/video/ElementApprovalCard.vue'
 // Server and agent data can carry a `javascript:` URL; only http(s), mailto, tel and relative links are
@@ -487,6 +503,25 @@ const codingAskedBy = computed(() => {
 const codingAlwaysRules = computed(() => {
   const c = currentRequest.value?.payload?.coding;
   return c && c.can_always_allow && Array.isArray(c.suggested_rules) ? c.suggested_rules.filter(Boolean) : [];
+});
+
+// "This file has unsaved changes in your editor" (capability `editor_unsaved`): the file and the choices the server
+// offers, in words; null for every other card.
+const { policy: editorPolicy } = useEditorContextPolicy();
+const EDITOR_CHOICE_LABELS = {
+  save_mine: 'Save mine first',
+  discard_mine: 'Discard mine',
+  apply_on_top: "Apply the agent's change on top of my unsaved text",
+};
+const editorUnsaved = computed(() => {
+  const c = currentRequest.value?.payload?.coding;
+  if (!c || c.capability !== 'editor_unsaved') return null;
+  // "Apply on top" sends the person's unsaved text to the agent: not offered when the workspace's policy (or nothing
+  // read yet: fail closed) does not share unsaved changes.
+  const keys = Array.isArray(c.choices)
+    ? c.choices.filter((k) => EDITOR_CHOICE_LABELS[k] && (k !== 'apply_on_top' || editorPolicy.allowed.unsaved === true))
+    : [];
+  return { path: String(c.path || ''), choices: keys.map((k) => ({ key: k, label: EDITOR_CHOICE_LABELS[k] })) };
 });
 
 // An Element's approval card (MANAGE_ELEMENT ask_approval): the element and its rights statement, answered here.
@@ -923,6 +958,8 @@ watch(currentRequest, () => {
 .hitl-modal--approval .summary { font-size: 14px; font-weight: 500; color: var(--vm-ink); margin-bottom: 8px; }
 .held-because { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: var(--vm-ink); overflow-wrap: anywhere; }
 .replaced-note { margin: 0 0 4px; padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.5; color: var(--vm-ink-soft); background: var(--vm-surface-soft); border: 1px solid var(--vm-line-2); overflow-wrap: anywhere; }
+.editor-unsaved-note { margin: 0 0 8px; font-size: 13px; }
+.button-group--stack { flex-direction: column; align-items: stretch; }
 .coding-facts { display: grid; gap: 4px; margin: 0 0 12px; font-size: 13px; line-height: 1.5; }
 .coding-facts__row { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .coding-facts dt { flex-shrink: 0; color: var(--vm-ink-faint); }

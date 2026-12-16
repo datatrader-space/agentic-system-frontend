@@ -253,6 +253,8 @@
                   :system-id="active.system_id" :repo-id="active.repo_id" :crs-ready="ready"
                   :chat-id="linkedChatId" pill-to="#lc-phone-pill" @chat-opened="onChatOpened"
                   :editor-file="codeBrowser?.editorFile || ''" :editor-context="editorContextNow"
+                  :editor-shared="codeBrowser?.editorShared || null" :editor-buffer="editorBufferNow"
+                  :editor-replaced="editorReplacedNow" :editor-act="editorActNow"
                   @changes="onChanges" @activity="onActivity" @view-changes="onViewChanges" @review-changes="onReviewChanges"
                   @open-preview="onOpenPreview" @open-file="onOpenFile" @open-permissions="(tab) => projPerms?.openPanel(tab)"
                 />
@@ -346,6 +348,12 @@ provide(DEBUGGER, debuggerStore)
 watch(() => active.value && active.value.repo_id, () => debuggerStore.reset())
 // What the editor gives every chat message by itself (ADM-1568): read when the message is sent.
 function editorContextNow() { return codeBrowser.value?.editorContext?.() || null }
+// The server's questions about the editor during a turn, and the person's choice on a "file not saved" card.
+function editorBufferNow(path, want) {
+  return codeBrowser.value?.editorBuffer?.(path, want) || { open: false, dirty: false, buffer_version: null, content: null }
+}
+function editorReplacedNow(path, version, opts) { return codeBrowser.value?.editorReplaced?.(path, version, opts) }
+async function editorActNow(path, choice) { return codeBrowser.value?.editorAct ? codeBrowser.value.editorAct(path, choice) : false }
 function onAskSelection(sel) { phoneView.value = 'chat'; chatTabs.showChat(); agentChat.value?.addSelection(sel) }
 // The plan under review (plan mode, PLAN_REVIEW_LIKE_CLAUDE_PLAN.md) is read beside the chat as the editor's rendered
 // preview of the project's `docs/plans/<date>-<request>-<run>.md`. The chat and the editor share one pane here, so a plan that opens by itself is

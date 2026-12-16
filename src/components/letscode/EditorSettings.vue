@@ -93,6 +93,31 @@
         </p>
         <p v-if="ic.error" class="es-error" role="alert">{{ ic.error }}</p>
       </fieldset>
+      <!-- What every chat message tells the Coding Agent about the editor (owner 2026-12-16): all on by default. An item
+           the workspace admin turned off is off for everyone here; an admin sets the workspace's policy below. -->
+      <fieldset class="es-group" aria-describedby="es-ctx-note" data-test="es-share">
+        <legend class="es-legend">Shared with the Coding Agent</legend>
+        <label v-for="item in SHARE_ITEMS" :key="item.key" class="es-row es-check"
+               :title="!policy.loaded ? 'Waiting for your workspace\'s policy' : policy.allowed[item.key] ? item.hint : 'Turned off by your workspace admin'">
+          <span>{{ item.label }}<small v-if="policy.loaded && !policy.allowed[item.key]" class="es-lock" :data-test="`es-share-lock-${item.key}`"> Turned off by your workspace admin</small></span>
+          <input type="checkbox" :checked="policy.allowed[item.key] && settings.share[item.key]"
+                 :disabled="!policy.loaded || !policy.allowed[item.key]" :data-test="`es-share-${item.key}`"
+                 @change="settings.share[item.key] = $event.target.checked" />
+        </label>
+        <p id="es-ctx-note" class="es-note">
+          Paths and positions go with each message; an unsaved file's text only when the agent reads that file. A
+          protected file's values stay hidden unless you allow them.
+        </p>
+      </fieldset>
+      <fieldset v-if="policy.canEdit" class="es-group" data-test="es-policy">
+        <legend class="es-legend">Workspace policy (admins)</legend>
+        <label v-for="item in SHARE_ITEMS" :key="item.key" class="es-row es-check">
+          <span>Allow: {{ item.label.toLowerCase() }}</span>
+          <input type="checkbox" :checked="policy.allowed[item.key]" :disabled="policy.saving"
+                 :data-test="`es-policy-${item.key}`" @change="savePolicy({ [item.key]: $event.target.checked })" />
+        </label>
+      </fieldset>
+      <p v-if="policy.error" class="es-error" role="alert">{{ policy.error }}</p>
       <div class="es-foot">
         <button type="button" class="es-reset" @click="reset">Restore the defaults</button>
       </div>
@@ -108,6 +133,7 @@ import { Icon } from '@iconify/vue'
 import { useEditorSettings, CHOICES } from '@/composables/useEditorSettings'
 import { useIdeTheme } from '@/composables/useIdeTheme'
 import { useInlineSuggestions } from '@/composables/useInlineSuggestions'
+import { useEditorContextPolicy } from '@/composables/useEditorContextPolicy'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -130,6 +156,15 @@ const spentText = computed(() => {
   const v = Number(ic.spentTodayUsd) || 0
   return v > 0 && v < 0.01 ? 'under $0.01' : `$${v.toFixed(2)}`
 })
+// The editor context's items (codeMentions.EDITOR_SHARE_ITEMS), in words.
+const SHARE_ITEMS = [
+  { key: 'active', label: 'The file I work in', hint: "The active file's path" },
+  { key: 'selection', label: 'My selection', hint: 'The selected text with its lines and columns' },
+  { key: 'cursor', label: 'My cursor', hint: "The cursor's line and column when nothing is selected" },
+  { key: 'open_tabs', label: 'My open tabs', hint: "The open files' paths (never their text)" },
+  { key: 'unsaved', label: 'My unsaved changes', hint: 'Which tabs are unsaved; their text only when the agent reads that file' },
+]
+const { policy, load: loadPolicy, save: savePolicy } = useEditorContextPolicy()
 const tabSize = computed({
   get: () => String(settings.tabSize),
   set: (v) => { settings.tabSize = v === 'auto' ? 'auto' : Number(v) },
@@ -140,6 +175,7 @@ const pos = ref({ x: 0, y: 0 })
 watch(() => props.open, async (open) => {
   if (!open) return
   loadInline({ force: true })
+  loadPolicy({ force: true })
   const a = props.anchor
   pos.value = { x: a ? a.right : 0, y: a ? a.bottom + 6 : 0 }
   await nextTick()
@@ -188,6 +224,7 @@ watch(() => props.open, async (open) => {
 }
 .es-input:focus-visible { outline: 2px solid var(--vm-focus); outline-offset: 2px; }
 .es-note { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--vm-ink-soft); }
+.es-lock { display: block; font-size: 11.5px; color: var(--vm-ink-soft); }
 .es-error { margin: 4px 0 0; font-size: 12px; color: var(--vm-danger); }
 .es-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--vm-line); }
 .es-reset { border: 0; background: transparent; color: var(--vm-link); font: 500 12.5px var(--vm-font-sans); cursor: pointer; padding: 4px 0; }

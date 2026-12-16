@@ -43,25 +43,113 @@ export function textInRange(content, r) {
   return out.join('\n')
 }
 
-// What the editor gives every Let's Code message by itself (ADM-1568), as the AADML Code extension does in VS Code:
-// the path of the file the person works in and its selected text with its line/column range. Whole: nothing is cut.
-//   tabs: the editor's tabs ({ id, type, path, content }); activeId: the file tab worked in last;
-//   selections: tab id -> Monaco's last selection in it.
+// THE EDITOR CONTEXT OF A CHAT MESSAGE (owner 2026-12-16, replaces "path + selection only"): small metadata on every
+// Let's Code message, the same shape AADML Code's protocol package defines (EditorContext v1) and the backend reads
+// (agent/services/lets_code_context.py). The active file's path; the selection (path, range, text, whole) when there
+// is one, else the cursor (line, column); the open file tabs' paths, which of them have unsaved changes and a buffer
+// version per unsaved one. NEVER another tab's text or an unsaved buffer: the server asks this page for an unsaved
+// buffer when the agent reads that file (`bufferAnswer`).
+
+// The items a person (Editor settings) or the workspace admin (the editor context policy) can switch off. All on.
+export const EDITOR_SHARE_ITEMS = Object.freeze(['active', 'selection', 'cursor', 'open_tabs', 'unsaved'])
+export const ALL_SHARED = Object.freeze(Object.fromEntries(EDITOR_SHARE_ITEMS.map((k) => [k, true])))
+
+// What is shared: an item is on only when the person's switch AND the workspace's policy allow it.
+export function effectiveShare(person, policy) {
+  const out = {}
+  for (const k of EDITOR_SHARE_ITEMS) out[k] = (person?.[k] ?? true) !== false && (policy?.[k] ?? true) !== false
+  return out
+}
+
+const fileTab = (t) => t && t.type === 'file' && t.path
+const tabDirty = (t) => t.original !== undefined && t.content !== t.original
+
+// The version of a tab's unsaved text: changes whenever the text changes (FNV-1a over it, with its length and the tab).
+export function bufferVersion(tab) {
+  const s = String(tab?.content ?? '')
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return `${tab?.id}:${s.length}:${h.toString(16).padStart(8, '0')}`
+}
+
+//   tabs: the editor's tabs ({ id, type, path, content, original }); activeId: the file tab worked in last;
+//   selections: tab id -> Monaco's last selection in it (with positionLineNumber/positionColumn: the cursor);
+//   share: which items go (`effectiveShare`); isDirty: whether a tab has unsaved changes; versions: false leaves the
+//   buffer versions out (the chip's live summary, which must not hash every unsaved file on each keystroke).
 // Null when no file is open.
-export function editorContextOf({ tabs, activeId, selections }) {
-  // As Claude Code's IDE context (code.claude.com/docs/en/vs-code-settings.md, owner 2026-12-16): the active file's
-  // path and the selected text, whole, with its range. No cursor, no list of open tabs, no unsaved buffers.
-  const act = (tabs || []).find((t) => t && t.id === activeId && t.type === 'file' && t.path)
-  if (!act) return null
-  const out = { active: { path: act.path }, selection: null }
-  const sel = selections && selections[act.id]
+export function editorContextOf({ tabs, activeId, selections, share = ALL_SHARED, isDirty = tabDirty, versions = true }) {
+  const files = (tabs || []).filter(fileTab)
+  if (!files.length) return null
+  const on = effectiveShare(share, null)
+  const act = files.find((t) => t.id === activeId) || null
+  const out = { v: 1, active: null, selection: null, cursor: null, open_tabs: [],
+                withheld: EDITOR_SHARE_ITEMS.filter((k) => !on[k]) }
+  if (act && on.active) out.active = { path: act.path }
+  const sel = act && selections && selections[act.id]
   const empty = !sel || (sel.startLineNumber === sel.endLineNumber && sel.startColumn === sel.endColumn)
-  if (!empty) {
+  if (act && !empty && on.selection) {
     const text = textInRange(act.content, sel)
     if (text) {
       out.selection = { path: act.path, start_line: sel.startLineNumber, start_column: sel.startColumn,
-                        end_line: sel.endLineNumber, end_column: sel.endColumn, text }
+                        end_line: sel.endLineNumber, end_column: sel.endColumn, text, whole: true }
     }
   }
+  if (act && sel && !out.selection && on.cursor) {
+    out.cursor = { path: act.path, line: sel.positionLineNumber ?? sel.startLineNumber,
+                   column: sel.positionColumn ?? sel.startColumn }
+  }
+  if (on.open_tabs) {
+    out.open_tabs = files.map((t) => {
+      const dirty = on.unsaved && !!isDirty(t)
+      return { path: t.path, active: !!act && t.id === act.id, dirty, buffer_version: dirty && versions ? bufferVersion(t) : null }
+    })
+  }
   return out
+}
+
+// A path the server may ask about: project-relative and clean, or null. Refused: not text, empty, absolute ("/x"), a
+// backslash or a drive letter ("C:"), a ".." segment, or inside ".git". "./a//b" is read as "a/b".
+export function projectPath(raw) {
+  if (typeof raw !== 'string' || !raw || raw.includes('\\') || raw.includes('\0') || /^[A-Za-z]:/.test(raw) || raw.startsWith('/')) {
+    return null
+  }
+  const parts = raw.split('/').filter((p) => p && p !== '.')
+  if (!parts.length || parts.includes('..') || parts[0] === '.git') return null
+  return parts.join('/')
+}
+
+// The page's answer to the server's `editor_buffer_request` for `path`: is it open, has it unsaved changes, their
+// version and (asked for `content`, unsaved, and the `unsaved` item shared) the unsaved text. A file not open: open
+// false. Unsaved sharing off: the text is not sent and the answer says it was withheld. Any open tab is answered, also
+// one opened after the message was sent (the server asks about any path the agent reads or changes).
+export function bufferAnswer({ tabs, path, want, share = ALL_SHARED, isDirty = tabDirty }) {
+  // A path that is not a clean project path is answered as not open: no tab's text goes for it, look-alike or not.
+  const rel = projectPath(path)
+  const tab = rel && (tabs || []).find((t) => fileTab(t) && t.path === rel)
+  if (!tab) return { open: false, dirty: false, buffer_version: null, content: null }
+  const dirty = !!isDirty(tab)
+  const out = { open: true, dirty, buffer_version: dirty ? bufferVersion(tab) : null, content: null }
+  if (want === 'content' && dirty) {
+    if (effectiveShare(share, null).unsaved) out.content = String(tab.content ?? '')
+    else out.withheld = true
+  }
+  return out
+}
+
+// What the message box's editor chip says is shared: "app.py:3-5" (a selection), "app.py:12" (the cursor),
+// "+2 tabs", "1 unsaved". Empty when nothing is.
+export function editorChipLabel(ctx) {
+  if (!ctx) return ''
+  const name = (p) => String(p || '').split('/').pop()
+  let head = ''
+  if (ctx.selection) {
+    const s = ctx.selection
+    head = `${name(s.path)}:${s.start_line === s.end_line ? s.start_line : `${s.start_line}-${s.end_line}`}`
+  } else if (ctx.cursor) head = `${name(ctx.cursor.path)}:${ctx.cursor.line}`
+  else if (ctx.active) head = name(ctx.active.path)
+  const tabs = ctx.open_tabs || []
+  const others = tabs.filter((t) => !t.active).length
+  const unsaved = tabs.filter((t) => t.dirty).length
+  return [head, others ? `+${others} ${others === 1 ? 'tab' : 'tabs'}` : '', unsaved ? `${unsaved} unsaved` : '']
+    .filter(Boolean).join(' · ')
 }
