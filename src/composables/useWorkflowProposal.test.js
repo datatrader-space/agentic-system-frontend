@@ -393,3 +393,47 @@ describe('useWorkflowProposal', () => {
     expect(proposal.proposalId.value).toBe(null)
   })
 })
+
+describe('useWorkflowProposal, a proposal read again after a reload (ADM-1582)', () => {
+  const ops = [
+    { op: 'add_node', node: { id: 'n1', type: 'logic.delay', position: { x: 900, y: 0 }, data: { label: 'Wait' } } },
+    { op: 'add_edge', edge: { id: 'e3', source: 'd', target: 'n1' } },
+  ]
+
+  it('shows a proposal still waiting, with its hunks and ghost steps, and asks nothing', async () => {
+    const { proposal, confirm } = setup()
+    expect(await proposal.receive(frame(ops), { restored: true })).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(proposal.hunks.value.map((h) => h.state)).toEqual(['pending', 'pending'])
+    expect(proposal.ghostNodes.value.map((n) => n.id)).toEqual(['n1'])
+    expect(proposal.ghostEdges.value.map((e) => e.id)).toEqual(['e3'])
+  })
+
+  it('shows nothing when the saved workflow already holds every change (accepted and saved)', async () => {
+    const state = clone(BASE)
+    state.nodes.push({ id: 'n1', type: 'logic.delay', position: { x: 900, y: 0 }, data: { label: 'Wait' } })
+    state.edges.push({ id: 'e3', source: 'd', target: 'n1' })
+    const { proposal } = setup({ state })
+    expect(await proposal.receive(frame(ops), { restored: true })).toBe(false)
+    expect(proposal.hunks.value).toEqual([])
+    expect(proposal.proposalId.value).toBe(null)
+    expect(proposal.ghostNodes.value).toEqual([])
+  })
+
+  it('counts a change already in the workflow as accepted and keeps the rest waiting', async () => {
+    const state = clone(BASE)
+    state.nodes.push({ id: 'n1', type: 'logic.delay', position: { x: 900, y: 0 }, data: { label: 'Wait' } })
+    const { proposal } = setup({ state })
+    expect(await proposal.receive(frame(ops), { restored: true })).toBe(true)
+    expect(proposal.hunks.value.map((h) => h.state)).toEqual(['accepted', 'pending'])
+    expect(proposal.pendingCount.value).toBe(1)
+  })
+
+  it('never replaces a proposal already shown', async () => {
+    const { proposal, confirm } = setup()
+    await proposal.receive(frame(ops, [], 'wfp_live'))
+    expect(await proposal.receive(frame([{ op: 'remove_node', id: 'c' }], [], 'wfp_old'), { restored: true })).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(proposal.proposalId.value).toBe('wfp_live')
+  })
+})

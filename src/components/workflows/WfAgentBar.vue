@@ -28,7 +28,7 @@
   A test run card is drawn from the tool's result frame; a later WORKFLOW_RUN_LOG of the same run updates it. A
   conversation opened again draws its cards from the results the server recorded for it
   (GET /conversations/<id>/tool-results/), through the same card builder; those carry no reply to sit under, so they
-  close the conversation.
+  close the conversation. Its newest proposal comes back the same way while changes of it are still waiting (ADM-1582).
 
     <WfAgentBar v-model:open="aiOpen" :doc="doc" :history="history" :proposal="proposal" :graph-id="graphId"
                 :explain="{ status, text, error }" @ideas="openTemplates" @explain-retry="explain" @open-run="openRun" />
@@ -357,6 +357,7 @@ const shownIds = computed(() => new Set((chat.messages || []).map((m) => m && m.
 const SETTINGS_TOOLS = new Set(['WORKFLOW_SETTINGS', 'WORKFLOW_ORGANIZE'])
 const TEST_RUN_TOOL = 'WORKFLOW_TEST_RUN'
 const RUN_LOG_TOOL = 'WORKFLOW_RUN_LOG'
+const PROPOSE_TOOL = 'WORKFLOW_PROPOSE_CHANGE'
 function onBuilderFrame(msg) {
   if (msg?.type === 'workflow_proposal') {
     if (String(msg.graph_id ?? '') === String(props.graphId)) onProposal(msg)
@@ -423,17 +424,68 @@ function onRunResult(tool, raw, { quiet = false, anchor = null } = {}) {
 
 // A conversation opened (again): its cards come from the results recorded for it, oldest first, through the same
 // builder, so a later read of a run updates its card as it did live. A conversation the person left meanwhile is
-// not drawn; one whose results cannot be read shows no cards (its runs are in the console).
+// not drawn; one whose results cannot be read shows no cards (its runs are in the console). Its newest proposal comes
+// back too when it is still waiting (ADM-1582: a reload dropped the card, its buttons and the ghost steps).
 async function loadSavedRuns(id) {
   testRuns.value = []
   if (!id) return
   let results = []
   try {
-    const { data } = await api.getConversationToolResults(id, [TEST_RUN_TOOL, RUN_LOG_TOOL])
+    const { data } = await api.getConversationToolResults(id, [TEST_RUN_TOOL, RUN_LOG_TOOL, PROPOSE_TOOL])
     results = Array.isArray(data?.results) ? data.results : []
   } catch { return }
   if (String(chat.conversationId ?? '') !== String(id)) return
-  for (const r of results) if (r && r.output != null) onRunResult(r.tool, r.output, { quiet: true })
+  for (const r of results) {
+    if (r && r.output != null && r.tool !== PROPOSE_TOOL) onRunResult(r.tool, r.output, { quiet: true })
+  }
+  await restoreProposal(id, results)
+}
+
+// ── a proposal read again (ADM-1582) ──
+// The server records the proposal (WORKFLOW_PROPOSE_CHANGE's result: {proposal_id, operations, errors}) but not the
+// person's answer to it, which is made on this page. So the answer is kept in this browser: the id of the proposal of
+// this workflow that has nothing left waiting. Only the NEWEST proposal of the conversation is read again (a later one
+// replaces an earlier one, as it does live), only for this workflow, and not when it was answered; a change the saved
+// workflow already holds counts as accepted (useWorkflowProposal.receive, `restored`).
+const decidedKey = computed(() => `aadml.workflow.proposalDecided.${props.graphId}`)
+function readDecided() { try { return localStorage.getItem(decidedKey.value) || '' } catch { return '' } }
+function writeDecided(proposalId) {
+  try { localStorage.setItem(decidedKey.value, String(proposalId)) } catch { /* storage refused: kept for this visit */ }
+}
+watch(() => [unref(props.proposal.proposalId), pendingCount.value, hunks.value.length], ([proposalId, waiting, all]) => {
+  if (proposalId && all && !waiting) writeDecided(proposalId)
+})
+function newestProposal(results) {
+  for (let i = results.length - 1; i >= 0; i--) {
+    const r = results[i]
+    if (!r || r.tool !== PROPOSE_TOOL || r.output == null) continue
+    const out = readOutput(r.output)
+    if (!out?.proposal_id || !Array.isArray(out.operations)) continue
+    // A result that names its workflow must name this one. One that does not is this workflow's: the conversation is
+    // this workflow's builder conversation, and the tool is bound to the workflow the turn was sent from.
+    if (out.graph_id != null && String(out.graph_id) !== String(props.graphId)) continue
+    return out
+  }
+  return null
+}
+// The workflow's own steps must be on the canvas before the proposal is compared with them.
+function docLoaded() {
+  if (!unref(props.doc?.loading)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const stop = watch(() => unref(props.doc?.loading), (loading) => { if (!loading) { stop(); resolve() } })
+  })
+}
+async function restoreProposal(id, results) {
+  const out = newestProposal(results)
+  if (!out || String(out.proposal_id) === readDecided()) return
+  await docLoaded()
+  if (String(chat.conversationId ?? '') !== String(id)) return
+  const frame = { type: 'workflow_proposal', graph_id: String(props.graphId), proposal_id: out.proposal_id,
+    operations: out.operations, errors: Array.isArray(out.errors) ? out.errors : [] }
+  if (!(await props.proposal.receive(frame, { restored: true }))) return
+  proposalAnchor.value = null
+  const waiting = hunks.value.filter((h) => h.state === 'pending').length
+  say(`${waiting} proposed change${waiting === 1 ? ' is' : 's are'} still waiting. Review them, accept or reject, then save the workflow.`)
 }
 watch(() => chat.conversationId, (id, before) => {
   if (String(id ?? '') !== String(before ?? '')) loadSavedRuns(id)

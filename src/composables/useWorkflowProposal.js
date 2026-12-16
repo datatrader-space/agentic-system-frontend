@@ -5,6 +5,7 @@
 //
 //   const proposal = useWorkflowProposal(doc, history)
 //   proposal.receive(frame)            // the bar calls it on each workflow_proposal frame
+//   proposal.receive(frame, { restored: true })   // a proposal read again after a reload (ADM-1582)
 //   proposal.hunks                     // [{ index, op, target: {kind, id}, mark, error, state, summary, ... }]
 //   proposal.nodeMarks / edgeMarks     // { id: 'add' | 'change' | 'remove' } for the pending hunks
 //   proposal.ghostNodes / ghostEdges   // added items not yet in the document, for the canvas to draw
@@ -446,13 +447,35 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
     for (const hunk of adding) hunk.position = at(hunk.op.node.id, left, top)
   }
 
+  // A change the document already holds (ADM-1582): a proposal read again after a reload whose step is on the canvas,
+  // or gone when it removed it, or whose update changes nothing, was accepted and saved. One that cannot be applied any
+  // more is not "already in": it stays pending and is refused, with its reason, when the person accepts it.
+  function alreadyIn(hunk, state) {
+    const { op } = hunk
+    switch (op.op) {
+      case 'add_node': return state.nodes.some((n) => n.id === op.node?.id)
+      case 'remove_node': return !state.nodes.some((n) => n.id === op.id)
+      case 'add_edge': return state.edges.some((e) => e.id === op.edge?.id)
+      case 'remove_edge': return !state.edges.some((e) => e.id === op.id)
+      case 'add_note': return state.notes.some((n) => n.id === op.note?.id)
+      case 'remove_note': return !state.notes.some((n) => n.id === op.id)
+      default:
+        try { return docOps(hunk, state).length === 0 } catch { return false }
+    }
+  }
+
   /**
    * Show a new proposal. When hunks of the current one are still waiting, the person is asked first; keeping the
    * earlier one ignores the new frame. Resolves true when the new proposal is shown.
+   *
+   * `restored` (ADM-1582): the proposal is read again from the conversation's recorded results after a reload. It never
+   * replaces a proposal already shown, asks nothing, and each change the document already holds counts as accepted;
+   * when none is left waiting, nothing is shown.
    */
-  async function receive(frame) {
+  async function receive(frame, { restored = false } = {}) {
     if (!frame || frame.type !== 'workflow_proposal' || !frame.proposal_id || !Array.isArray(frame.operations)) return false
     if (frame.proposal_id === proposalId.value) return false
+    if (restored && (proposalId.value || hunks.value.length)) return false
     if (pendingCount.value > 0) {
       const n = pendingCount.value
       const ok = await confirm({
@@ -500,6 +523,11 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
       }
       return hunk
     })
+    if (restored) {
+      const state = docState()
+      for (const hunk of list) if (hunk.state === 'pending' && alreadyIn(hunk, state)) hunk.state = 'accepted'
+      if (!list.some((h) => h.state === 'pending')) return false
+    }
     placeNewSteps(frame.operations, list)
     proposalId.value = frame.proposal_id
     graphId.value = frame.graph_id ?? null
