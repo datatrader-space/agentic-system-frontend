@@ -510,6 +510,22 @@ describe('WfRunPanel', () => {
     w.unmount()
   })
 
+  it('opens a finished analysis with its own video, playing, before the Asset Library list is read (live 2026-12-16)', async () => {
+    const api = makeApi({
+      listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'done', ended_because: 'cap', frames: 420, max_frames: 420, whole: true, cost_usd: '0.42' }] } })),
+      getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'done', ended_because: 'cap', whole: true, attachment_id: 'att-lib', video_url: 'https://aadml.com/media/uploads/traffic.mp4?sig=1' }, frames: [{ frame: 0, t: 0, objects: [] }], cost_usd: 0.42 } })),
+    })
+    const w = mountPanel({ api })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="wrp-analyses"]').findAll('button').find((b) => b.text() === 'Show results').trigger('click')
+    await flushPromises()
+    expect(api.listLibraryVideos).not.toHaveBeenCalled()
+    expect(w.findComponent({ name: 'AnnotatedPlayer' }).props('source')).toEqual({ kind: 'file', url: '/media/uploads/traffic.mp4?sig=1', autoplay: true })
+    w.unmount()
+  })
+
   it('lists the whole-video analyses that ran on, with their progress, and stops one', async () => {
     const api = makeApi({
       listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'running', frames: 3600, max_frames: 14400, whole: true, cost_usd: '0.36' }] } })),

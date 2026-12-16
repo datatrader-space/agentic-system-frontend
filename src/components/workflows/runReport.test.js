@@ -41,6 +41,18 @@ function frames() {
 }
 
 describe('buildReport', () => {
+  it('names a counter by its line, unless the person renamed the step (live 2026-12-16: every tile said "Line counter")', () => {
+    const kind = () => 'Line counter'
+    const byLine = [{ id: 'cars', type: 'vision.line_counter', data: { line: { name: 'Cars' } } }]
+    const r = buildReport(frames(), byLine, kind)
+    expect(r.totals[0].title).toBe('Cars')
+    expect(r.series[0].title).toBe('Cars')
+    const renamed = [{ id: 'cars', type: 'vision.line_counter', data: { label: 'Cars leaving', line: { name: 'Cars' } } }]
+    expect(buildReport(frames(), renamed, kind).totals[0].title).toBe('Cars leaving')
+    const unnamed = [{ id: 'cars', type: 'vision.line_counter', data: {} }]
+    expect(buildReport(frames(), unnamed, kind).totals[0].title).toBe('Line counter')
+  })
+
   it('reports the totals, values, objects and speeds of the frames', () => {
     const r = buildReport(frames(), nodes, titleOf)
     expect([r.frames, r.failed, r.from, r.to]).toEqual([6, 1, 0, 2.5])

@@ -64,7 +64,9 @@ export function buildReport(frames, nodes, titleOf = (id) => id) {
 
   // Count crossings: the newest total of each, and its total over time (a point each time it changes, and the last).
   const counters = lineSteps(nodes)
-  const crossedBy = new Map()      // track -> Set of counter titles it crossed
+  // A counter is named as the person renamed it, else by its line ("Cars"), not by its kind ("Line counter", live 2026-12-16).
+  const counterTitle = (node) => String(node.data?.label || '').trim() || String(node.data?.line?.name || '').trim() || titleOf(node.id)
+  const crossedBy = new Map()     // track -> Set of counter titles it crossed
   for (const node of counters) {
     let newest = null
     const points = []
@@ -77,13 +79,13 @@ export function buildReport(frames, nodes, titleOf = (id) => id) {
       for (const c of Array.isArray(out.crossed) ? out.crossed : []) {
         if (c?.track == null) continue
         if (!crossedBy.has(c.track)) crossedBy.set(c.track, new Set())
-        crossedBy.get(c.track).add(titleOf(node.id))
+        crossedBy.get(c.track).add(counterTitle(node))
       }
     }
     if (!newest) continue
     if (points.length && points[points.length - 1][0] !== report.to) points.push([report.to, lastTotal])
-    report.totals.push({ id: node.id, title: titleOf(node.id), in: num(newest.in) ?? 0, out: num(newest.out) ?? 0, total: newest.total })
-    report.series.push({ id: node.id, title: titleOf(node.id), points })
+    report.totals.push({ id: node.id, title: counterTitle(node), in: num(newest.in) ?? 0, out: num(newest.out) ?? 0, total: newest.total })
+    report.series.push({ id: node.id, title: counterTitle(node), points })
   }
 
   // The Outputs step's values, from the newest frame that has them.

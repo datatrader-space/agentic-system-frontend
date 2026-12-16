@@ -602,8 +602,10 @@ async function openAnalysis(a) {
   try {
     const { data } = await props.api.getWorkflowPreviewTest(props.graphId, a.id)
     if (mine !== run) return
+    // Its video's link comes with it: the Asset Library list may not be read yet, or hold it on a later page (live
+    // 2026-12-16: "Show results" opened with no video).
     const row = library.rows.find((v) => v.attachment_id === data?.test?.attachment_id)
-    const url = row ? libraryPath(row.url) : ''
+    const url = libraryPath(data?.test?.video_url || '') || (row ? libraryPath(row.url) : '')
     // It starts by itself (muted); while it still runs, the video waits for its results (AnnotatedPlayer ``waiting``).
     if (url) media.value = { kind: 'file', url, autoplay: true }
     take(data)
