@@ -224,6 +224,26 @@ describe('useVideoStore', () => {
     expect(video.refs).toEqual([])
   })
 
+  it('choosing the model already in use (a restored Auto draft) opens no switch notice', async () => {
+    // ADM-1564: a chat's draft restored on Auto offered "Switching to <default>… Keep <default>" for a video.
+    api.get.mockResolvedValue({ data: { routes: [KLING, VEO], default_route_id: ROUTE_KLING } })
+    await video.loadCapabilities(AGENT)
+    video.addRef(new File(['x'], 'parrot.mp4', { type: 'video/mp4' }), 'subject')
+    video.pickRoute('')
+    expect(video.pendingSwitch).toBe(null)
+    expect(video.routeId).toBe('')
+    expect(video.refs).toHaveLength(1)
+    // A real change still asks, and names the file for what it is.
+    video.pickRoute(ROUTE_KLING)
+    expect(video.pendingSwitch.unusable[0].reason).toBe('Kling Pro does not take reference videos')
+    video.applySwitch()
+    expect(video.routeId).toBe(ROUTE_KLING)
+    video.addRef(new File(['x'], 'again.mp4', { type: 'video/mp4' }), 'subject')
+    video.pickRoute(ROUTE_KLING)
+    expect(video.pendingSwitch).toBe(null)
+    expect(video.refs.map((r) => r.name)).toEqual(['again.mp4'])
+  })
+
   it('a compatible model is switched to at once', async () => {
     api.get.mockResolvedValue({ data: { routes: [VEO, KLING], default_route_id: ROUTE_VEO } })
     await video.loadCapabilities(AGENT)

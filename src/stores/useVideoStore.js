@@ -79,7 +79,9 @@ const ROLE_WORDS = { subject: 'reference images', style: 'style references', mot
 function refProblem(ref, can, task) {
   if (ref.role === 'edit_source') return task === 'edit' && !can.edit ? 'cannot edit footage' : ''
   const need = ROLE_NEEDS[ref.role]
-  return need && !can[need] ? `does not take ${ROLE_WORDS[ref.role]}` : ''
+  // A subject is named by what the file is: a video or a sound is not a "reference image".
+  const word = ref.role === 'subject' ? KIND_WORDS[refKind(ref)][1] : ROLE_WORDS[ref.role]
+  return need && !can[need] ? `does not take ${word}` : ''
 }
 const FRAME_ROLES = ['first_frame', 'last_frame']
 const refKind = (ref) => (ref.isVideo ? 'video' : /^audio\//.test(String(ref.mime || '')) ? 'audio' : 'image')
@@ -380,6 +382,12 @@ export const useVideoStore = defineStore('video', {
      * each change and why, and nothing changes until applySwitch() or keepCurrentModel().
      */
     pickRoute(routeId) {
+      // The model already in use (Auto stays Auto, e.g. when a chat's draft is restored) is no switch: no notice.
+      if ((routeId || '') === (this.routeId || '')) {
+        this.pendingSwitch = null
+        this._fillResolution()
+        return
+      }
       const plan = this._switchPlan(routeId || '')
       if (!plan.changes.length && !plan.unusable.length && !plan.task) {
         this.routeId = routeId || ''
