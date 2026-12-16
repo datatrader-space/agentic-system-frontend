@@ -1219,6 +1219,10 @@ export default {
   // report console, network and the selected element to THIS page's origin only (AADML checks it is one it runs on).
   getProjectPreview: (repoId, port, { inspect = false } = {}) => api.get(`/lets-code/projects/${repoId}/preview/`, {
     params: inspect ? { port, inspect: 1, origin: window.location.origin } : { port }, noCache: true }),   // { url, inspector } signed now
+  // Will the app show inside AADML's frame (ADM-1579)? AADML issues the link itself and reads the app's headers for `origin`:
+  // { blocked: true, header, value } | { blocked: false } | { blocked: null } (could not be checked)
+  checkProjectPreviewFrame: (repoId, port, origin) => api.get(`/lets-code/projects/${repoId}/preview/frame/`, {
+    params: { port, origin }, noCache: true }),
   // Where an element picked in the Preview tab is written in the project (ADM-1318), for a page that does not say so:
   // element = { tag, id, classes, text, html, page } -> { locations: [{ path, line, column, why }] best first, searched, reason? }
   locatePreviewElement: (repoId, element) => api.post(`/lets-code/projects/${repoId}/preview/locate/`, element),

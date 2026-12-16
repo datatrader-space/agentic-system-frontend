@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-vi.mock('@/services/api', () => ({ default: { getProjectPorts: vi.fn(), getProjectPreview: vi.fn(), locatePreviewElement: vi.fn() } }))
+vi.mock('@/services/api', () => ({ default: { getProjectPorts: vi.fn(), getProjectPreview: vi.fn(), locatePreviewElement: vi.fn(), checkProjectPreviewFrame: vi.fn() } }))
 
 import api from '@/services/api'
 import PreviewPanel from './PreviewPanel.vue'
@@ -30,6 +30,7 @@ beforeEach(() => {
   api.getProjectPorts.mockResolvedValue({ data: { ports: PORTS } })
   api.getProjectPreview.mockResolvedValue({ data: { url: SIGNED, expires_in: 3600 } })
   api.locatePreviewElement.mockResolvedValue({ data: { locations: [], searched: [], reason: 'No file matched.' } })
+  api.checkProjectPreviewFrame.mockResolvedValue({ data: { blocked: false } })
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -114,6 +115,63 @@ describe('an app in the panel', () => {
     await w.find('.pv-actions .pv-btn:not(.primary)').trigger('click')
     await flushPromises()
     expect(w.findAll('.pv-row')).toHaveLength(3)
+  })
+})
+
+// ADM-1579 (production, 2026-12-16): a Next.js app whose frame-ancestors listed only its own sites showed nothing but the
+// browser's blocked-frame icon. The panel now says which header refuses AADML and offers the app in its own tab.
+describe('an app that refuses to be framed', () => {
+  const CSP = "frame-ancestors 'self' https://kurumera.com https://*.kurumera.com http://localhost:3000"
+
+  it('names the header and its value, and offers its own tab', async () => {
+    api.checkProjectPreviewFrame.mockResolvedValue({ data: { blocked: true, header: 'Content-Security-Policy', value: CSP } })
+    const w = await mountPanel()
+    await w.vm.openPort(3000)
+    await flushPromises()
+    expect(api.checkProjectPreviewFrame).toHaveBeenCalledWith(REPO, 3000, window.location.origin)
+    const box = w.find('.pv-refused')
+    expect(box.exists()).toBe(true)
+    expect(box.attributes('role')).toBe('alert')
+    expect(box.text()).toContain('does not allow being shown inside AADML')
+    expect(box.find('.pv-refused-value').text()).toBe(`Content-Security-Policy: ${CSP}`)
+    expect(box.text()).toContain(window.location.origin)
+    const open = vi.spyOn(window, 'open').mockReturnValue({ opener: {} })
+    await box.find('.pv-btn.primary').trigger('click')
+    expect(open).toHaveBeenCalledWith(`/preview/lets-code/${REPO}/3000`, '_blank')
+  })
+
+  it('X-Frame-Options says to remove it as well', async () => {
+    api.checkProjectPreviewFrame.mockResolvedValue({ data: { blocked: true, header: 'X-Frame-Options', value: 'DENY' } })
+    const w = await mountPanel()
+    await w.vm.openPort(3000)
+    await flushPromises()
+    expect(w.find('.pv-refused-value').text()).toBe('X-Frame-Options: DENY')
+    expect(w.find('.pv-refused').text()).toContain('remove X-Frame-Options')
+  })
+
+  it('an app that allows it, a check that could not run, or one that failed leaves the frame alone', async () => {
+    for (const answer of [{ data: { blocked: false } }, { data: { blocked: null } }, fail(503, {})]) {
+      if (answer instanceof Error) api.checkProjectPreviewFrame.mockRejectedValueOnce(answer)
+      else api.checkProjectPreviewFrame.mockResolvedValueOnce(answer)
+      const w = await mountPanel()
+      await w.vm.openPort(5173)
+      await flushPromises()
+      expect(w.find('iframe.pv-frame').exists()).toBe(true)
+      expect(w.find('.pv-refused').exists()).toBe(false)
+    }
+  })
+
+  it('a late answer for a port no longer shown is dropped, and a new open clears the old refusal', async () => {
+    let answer
+    api.checkProjectPreviewFrame.mockReturnValueOnce(new Promise((r) => { answer = r }))
+    const w = await mountPanel()
+    await w.vm.openPort(3000)
+    await flushPromises()
+    await w.vm.openPort(5173)
+    await flushPromises()
+    answer({ data: { blocked: true, header: 'X-Frame-Options', value: 'DENY' } })
+    await flushPromises()
+    expect(w.find('.pv-refused').exists()).toBe(false)
   })
 })
 

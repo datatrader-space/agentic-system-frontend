@@ -107,6 +107,27 @@
       <div v-else ref="work" class="pv-work" :class="{ split: splitOpen, below: belowOpen && !splitOpen, dragging }"
            :style="{ '--pv-stage': `${stagePct}%`, '--pv-stage-min': `${STAGE_MIN}%` }">
         <div ref="stage" class="pv-stage" :class="{ sized: !!size }">
+          <!-- The app's own header refuses AADML's frame (ADM-1579): the browser would show only its blocked icon, so the
+               panel says which header and value refuse it, and how to see the app. AADML asks the app, never the frame. -->
+          <div v-if="refusal" class="pv-refused" role="alert">
+            <Icon icon="lucide:shield-off" class="pv-refused-icon" aria-hidden="true" />
+            <p class="pv-refused-title">This app does not allow being shown inside AADML.</p>
+            <p class="pv-why">
+              {{ refusal.header === 'X-Frame-Options'
+                ? 'It sends this header, which lets only its own site show it in a frame:'
+                : 'It sends this header, which names the only sites that may show it in a frame, and AADML is not one of them:' }}
+            </p>
+            <code class="pv-refused-value" translate="no">{{ refusal.header }}: {{ refusal.value }}</code>
+            <p class="pv-why">
+              Open it in its own tab, or, to preview it here while you develop, add
+              <code translate="no">{{ editorOrigin }}</code> to its <code translate="no">frame-ancestors</code>{{ refusal.header === 'X-Frame-Options' ? ' (and remove X-Frame-Options)' : '' }}.
+              The Coding Agent can make that change for you.
+            </p>
+            <div class="pv-actions">
+              <button type="button" class="pv-btn primary" @click="openInTab">Open in a new tab</button>
+              <button type="button" class="pv-btn" @click="reload">Reload</button>
+            </div>
+          </div>
           <div class="pv-device" :style="deviceBox">
             <!-- Another origin (the sandbox's), so it cannot read AADML's page or cookies, and AADML never reads its page:
                  the preview inspector's script inside it posts what happens there (previewInspector.js checks each one). -->
@@ -167,6 +188,9 @@ const message = ref('')
 const retryable = ref(true)
 const frameKey = ref(0)
 const tabNote = ref('')
+// The app's refusal to be framed, from AADML's check of its headers (ADM-1579): { header, value } or null.
+const refusal = ref(null)
+const editorOrigin = window.location.origin
 let gone = false
 let seq = 0
 
@@ -254,6 +278,7 @@ async function openPort(port, { tools = true } = {}) {
   withTools.value = tools
   tabNote.value = ''
   toolsFailed.value = false
+  refusal.value = null
   view.value = 'working'
   message.value = 'Opening the app…'
   resetSelection()
@@ -269,12 +294,25 @@ async function openPort(port, { tools = true } = {}) {
     frameKey.value += 1                // a new link is a new page, even for the same port
     view.value = 'frame'
     addMark(`Opened port ${port}${inspector.value ? '' : ' without the tools'}`)
+    checkFrame(port, mine)
     return
   }
   message.value = r.error
   retryable.value = r.retryable !== false
   toolsFailed.value = r.code === 'INSPECTOR_UNAVAILABLE'
   view.value = 'error'
+}
+
+// Asked beside the frame's own load, never in its way: only a definite refusal changes the panel; a check that could not
+// run (a redirect, a timeout, an error) leaves the frame as it is.
+async function checkFrame(port, mine) {
+  try {
+    const { data } = await api.checkProjectPreviewFrame(props.repoId, port, editorOrigin)
+    if (mine !== seq || gone) return
+    refusal.value = data?.blocked === true && data.header ? { header: String(data.header), value: String(data.value || '') } : null
+  } catch {
+    // the frame is shown as it loads
+  }
 }
 
 // Reload asks for a NEW link: one that expired, or an app that stopped, is handled by AADML.
@@ -568,7 +606,20 @@ defineExpose({ openPort, loadPorts })
 }
 .pv-why { margin: 0; font-size: 12.5px; color: var(--vm-ink-soft); }
 .pv-work { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.pv-stage { flex: 1 1 auto; min-height: 0; display: flex; }
+.pv-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.pv-refused {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 20px; overflow: auto; background: var(--vm-surface); text-align: center;
+}
+.pv-refused-icon { width: 28px; height: 28px; color: var(--vm-danger); flex: 0 0 auto; }
+.pv-refused-title { margin: 0; font: 600 14px var(--vm-font-sans); color: var(--vm-ink); }
+.pv-refused .pv-why { max-width: 560px; line-height: 1.5; }
+.pv-refused .pv-why code { font: 12px var(--vm-font-mono); color: var(--vm-ink); }
+.pv-refused-value {
+  display: block; max-width: min(640px, 100%); padding: 8px 10px; border: 1px solid var(--vm-line-2); border-radius: 6px;
+  background: var(--vm-surface-soft); font: 12px/1.5 var(--vm-font-mono); color: var(--vm-ink); text-align: left;
+  overflow-wrap: anywhere; user-select: all;
+}
 .pv-stage.sized { align-items: flex-start; justify-content: center; padding: 8px; overflow: hidden; background: var(--vm-surface-soft); }
 .pv-device { flex: 1 1 auto; display: flex; min-width: 0; min-height: 0; }
 .pv-stage.sized .pv-device { flex: 0 0 auto; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--vm-line-2); }
