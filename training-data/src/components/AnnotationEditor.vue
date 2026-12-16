@@ -19,6 +19,7 @@ import { useSamSelection } from '../useSamSelection.js';
 import { aboutOf, fillOpacityOf, labelsOfId, reasonOnly, startsServer } from '../sourceFamilies.js';
 import { batchColumn } from '../previewState.js';
 import { captionApi, cleanCaption, CAPTION_MAX } from '../api/anyModel.js';
+import { START_MOST_MS, START_POLL_MS, startingLine } from '../api/workspace.js';
 import { api as liveApi, fromBackend, toBackend, toUnits, toPixels, classesOf, askedClasses, keepAskedClasses, takenBackWords, rolesOf, geometryOf, nextClassColor } from '../api/annotate.js';
 import { split as splitShape, contains, crosses, box as boxCorners, tidyUp, whole, corners as cornersOf, bestMatch } from '../geometry.js';
 import { RAIL, KEY_GROUPS, CROSSHAIR_TOOLS, helpArticle, keyAction, unrotate, viewSize, clampZoom, wheelZoom, zoomAt, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, classUse, moveLayer, pickWay, appliedWords, isMask, maskHas, bestMaskMatch, maskRefusal, polygonToMask, maskToRegions } from '../editorTools.js';
@@ -493,7 +494,13 @@ async function runDetect(id,refine=null,find=null,classes=null){clearTimeout(pol
   try{const body=await liveApi.detect(props.state.ref,it.id,id,find?null:(classes||askedClasses(props.state.ref,classNames.value)),find);if(item.value!==it||!detecting.value)return;
     if(body.state==='waiting'){detecting.value={...body,id,refine};pollTimer=setTimeout(()=>runDetect(id,refine,find,classes),4000);return;}
     if(refine)applyRefine(body,refine);else showFound(body,find,classes);}
-  catch(e){if(item.value!==it)return;detecting.value=null;detectError.value=e.message;if(!detectOpen.value)hint.value=`${source.name} did not answer. ${e.message}`;}}
+  catch(e){if(item.value!==it)return;
+    // An idle model is started by this call and answers 503 ``starting`` while it loads: the wait says so and the photo
+    // is asked again by itself (owner, 2026-12-16: Label Batch must wait for SAM 3 to start, never "did not answer").
+    if(e?.serverCode==='starting'&&detecting.value){const began=detecting.value.began||Date.now();
+      if(Date.now()-began<=START_MOST_MS){detecting.value={...detecting.value,began,title:`Starting ${source.name}`,now:startingLine(e.message).replace(/…$/,''),seconds:Math.round((Date.now()-began)/1000)};
+        pollTimer=setTimeout(()=>runDetect(id,refine,find,classes),START_POLL_MS);return;}}
+    detecting.value=null;detectError.value=e.message;if(!detectOpen.value)hint.value=`${source.name} did not answer. ${e.message}`;}}
 // The answer, shown on the photo before anything is added (a "Basic Detector" answer tidied first by the old editor's
 // rules, geometry.js tidyUp). The model used is kept as this person's choice, offered first next time.
 function showFound(body,find,classes=null){const W=meta.value.photo.width,H=meta.value.photo.height;detecting.value=null;closePop();cancelDrawing();

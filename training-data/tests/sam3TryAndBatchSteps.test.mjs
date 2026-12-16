@@ -74,3 +74,15 @@ test('Auto Label waits while the model starts and asks again by itself, never a 
   assert.match(ask, /onStarting: line => \{\s*preview\.state = 'waiting';/);       // shown as waiting, not refused
   assert.match(ask, /catch \(e\) \{ if \(!stopped\) Object\.assign\(preview, \{ state: 'refused'/);
 });
+
+// Label Batch opens the photos in the editor with the chosen model; Label Assist there asks it photo by photo. An idle
+// SAM 3 answers 503 ``starting`` there too: the editor says it is starting and asks again by itself (owner, 2026-12-16).
+test('the editor waits while the model starts and asks the photo again, never "did not answer"', () => {
+  const editor = read('../src/components/AnnotationEditor.vue');
+  const run = editor.slice(editor.indexOf('async function runDetect('), editor.indexOf('function showFound('));
+  assert.match(editor, /import \{ START_MOST_MS, START_POLL_MS, startingLine \} from '\.\.\/api\/workspace\.js';/);
+  assert.match(run, /if\(e\?\.serverCode==='starting'&&detecting\.value\)/);
+  assert.match(run, /title:`Starting \$\{source\.name\}`,now:startingLine\(e\.message\)/);
+  assert.match(run, /pollTimer=setTimeout\(\(\)=>runDetect\(id,refine,find,classes\),START_POLL_MS\);return;/);
+  assert.match(run, /Date\.now\(\)-began<=START_MOST_MS/);                              // bounded, then said
+});
