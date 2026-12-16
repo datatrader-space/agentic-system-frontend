@@ -201,7 +201,7 @@ export function primaryFigure(figures) {
 // A run's kind in words (TrainingRun.kind): an open photo model's, a generation LoRA's, or a search, tabular or
 // forecasting model's (example_runs.KINDS); '' for the Train page's own engine.
 const RUN_KIND_WORDS = { hf: 'Open photo model', diffusion: 'Generation LoRA', embed: 'Search and similarity model',
-  tabular: 'Tabular model', forecast: 'Forecasting model' };
+  tabular: 'Tabular model', forecast: 'Forecasting model', yolo: 'YOLO model' };
 export const runKindWords = run => RUN_KIND_WORDS[run?.kind] || '';
 
 // ── captions ─────────────────────────────────────────────────────────────────────────────────────────────────

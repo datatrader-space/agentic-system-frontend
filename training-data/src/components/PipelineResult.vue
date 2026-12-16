@@ -3,6 +3,8 @@
 // output (backend platform_servers.pipeline; ml/hf_serve): segmentation masks (base64 PNG, at the size the photo was
 // sent) are coloured over the photo, detection boxes drawn with their labels, and classifications listed. Anything
 // else is shown as JSON only. The answer is untrusted: only these fields are read, and a mask is drawn only from a PNG.
+// A trained YOLO model's answer comes in the same shape (backend trials._predict_yolo): a box may carry its outline
+// (``outline``, a segment model's) and its body points (``keypoints`` [x, y, score], a pose model's), in the sent pixels.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import DepthMap from './DepthMap.vue';
 import { depthAnswer } from '../api/taskTry.js';
@@ -31,11 +33,19 @@ const kind = computed(() => {
 });
 const labelOf = item => (typeof item.label === 'string' && item.label ? item.label : 'Unnamed');
 const scoreOf = item => (typeof item.score === 'number' && Number.isFinite(item.score) ? `${Math.round(item.score * 100)}%` : '—');
+const pairOf = p => (Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])) ? [Number(p[0]), Number(p[1]), p.length > 2 ? Number(p[2]) : 1] : null);
+const outlineOf = item => {
+  const points = (Array.isArray(item.outline) ? item.outline : []).map(pairOf).filter(Boolean);
+  return points.length >= 3 ? points.map(([x, y]) => `${x},${y}`).join(' ') : '';
+};
+// A point the model is not sure of (below a quarter) is not drawn.
+const pointsOf = item => (Array.isArray(item.keypoints) ? item.keypoints : []).map(pairOf).filter(p => p && !(p[2] < 0.25));
 const boxes = computed(() => items.value.map((item, i) => {
   const b = item.box || {};
   const [x1, y1, x2, y2] = ['xmin', 'ymin', 'xmax', 'ymax'].map(k => Number(b[k]));
   return [x1, y1, x2, y2].every(Number.isFinite) && x2 > x1 && y2 > y1
-    ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1, colour: COLOURS[i % COLOURS.length], label: labelOf(item), score: scoreOf(item) } : null;
+    ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1, colour: COLOURS[i % COLOURS.length], label: labelOf(item), score: scoreOf(item),
+      outline: outlineOf(item), points: pointsOf(item) } : null;
 }).filter(Boolean));
 const font = computed(() => Math.max(sent.value.width, sent.value.height) / 40);
 
@@ -88,6 +98,8 @@ const legend = computed(() => (kind.value === 'masks' ? layers.value : kind.valu
       <svg v-else :viewBox="`0 0 ${sent.width} ${sent.height}`" preserveAspectRatio="none" aria-hidden="true">
         <g v-for="(b, i) in boxes" :key="i">
           <rect :x="b.x" :y="b.y" :width="b.w" :height="b.h" fill="none" :stroke="b.colour" stroke-width="3" vector-effect="non-scaling-stroke"/>
+          <polygon v-if="b.outline" :points="b.outline" :fill="b.colour" fill-opacity="0.3" :stroke="b.colour" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          <circle v-for="(p, j) in b.points" :key="j" :cx="p[0]" :cy="p[1]" :r="font / 4" :fill="b.colour" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"/>
           <text :x="b.x + 4" :y="b.y + font" :font-size="font" fill="#fff" stroke="#162139" stroke-width="3" paint-order="stroke" vector-effect="non-scaling-stroke">{{ b.label }} · {{ b.score }}</text>
         </g>
       </svg>

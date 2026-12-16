@@ -5,7 +5,8 @@
 // can be trained now and why not, never hidden; none for a tabular model), what may be set, and why AADML's machines
 // cannot take a run now. Started by runs/ as every run (app_api.run_start routes it by the project's task), where the
 // person chose in the one picker (MachinePicker, which says the most it can cost there); nothing starts before the person
-// approves the machine. The server checks every value again.
+// approves the machine. The server checks every value again. With ``kind`` 'yolo' it is a detect, segment, keypoints or
+// classify project's YOLO run (training() ``yolo``, yolo_runs.py), on the person's own machines only.
 import { computed, nextTick, ref, watch } from 'vue';
 import { Cpu, Play, RefreshCw, Sparkles } from 'lucide-vue-next';
 import UiButton from './UiButton.vue';
@@ -24,20 +25,25 @@ const props = defineProps({
   projectRef: { type: String, required: true },
   task: { type: String, required: true },
   training: { type: Object, required: true },
+  kind: { type: String, default: '' },
 });
 const emit = defineEmits(['started', 'changed']);
 const uid = Math.random().toString(36).slice(2, 8);
 
-const vision = computed(() => !!props.training.vision);
-const offer = computed(() => props.training.vision || props.training.examples || {});
-const words = computed(() => kindWords(props.task) || { title: 'Train a model', about: '', base: 'Base model', noBase: '' });
+const yolo = computed(() => props.kind === 'yolo');
+const vision = computed(() => !yolo.value && !!props.training.vision);
+const offer = computed(() => (yolo.value ? props.training.yolo : props.training.vision || props.training.examples) || {});
+const trainer = computed(() => (yolo.value ? 'yolo' : props.task));
+// A YOLO run trains on the person's own machines only: the picker offers no rented machine, and says why.
+const OWN_ONLY = 'A YOLO model trains on your own machines only: its base model’s file is a Python pickle, opened only in a sealed container there.';
+const words = computed(() => kindWords(trainer.value) || { title: 'Train a model', about: '', base: 'Base model', noBase: '' });
 const versions = computed(() => offer.value.versions || []);
 const bases = computed(() => offer.value.bases || []);
 const runtimes = computed(() => offer.value.runtimes || props.training.runtimes || []);
 // A tabular model has no base and trains on a CPU: AADML's own machine, or one of the person's.
-const needsBase = computed(() => vision.value || !!offer.value.base_model_needed);
+const needsBase = computed(() => yolo.value || vision.value || !!offer.value.base_model_needed);
 const cpuOnly = computed(() => !!offer.value.cpu_only);
-const fields = computed(() => kindFields(props.task, offer.value.settable));
+const fields = computed(() => kindFields(trainer.value, offer.value.settable));
 
 const version = ref(''); const baseKey = ref(''); const runtime = ref(props.training.default_runtime || 3600);
 const form = ref({});
@@ -52,7 +58,7 @@ const compute = ref(''); const picker = ref(null); const needs = ref(null);
 const checked = computed(() => kindSettingsBody(form.value, fields.value));
 const canAsk = computed(() => !!(version.value && (!needsBase.value || base.value?.trainable)));
 const loadPlaces = computed(() => {
-  const asked = kindMachinesQuery({ version: version.value, model: needsBase.value ? base.value?.key : '',
+  const asked = kindMachinesQuery({ version: version.value, model: needsBase.value ? base.value?.key : '', yolo: yolo.value,
     settings: vision.value && !checked.value.error ? checked.value.settings : null });
   const ref_ = props.projectRef;
   return async () => {
@@ -77,9 +83,9 @@ function review() {
   error.value = ''; errorField.value = ''; said.value = '';
   const body = checked.value;
   if (body.error) { error.value = body.error; errorField.value = body.field; nextTick(() => document.getElementById(`kind-${body.field}-${uid}`)?.focus()); return; }
-  made = { version: version.value, ...(needsBase.value ? { model: base.value.key } : {}), settings: body.settings, max_runtime: Number(runtime.value) };
+  made = { ...(yolo.value ? { yolo: true } : {}), version: version.value, ...(needsBase.value ? { model: base.value.key } : {}), settings: body.settings, max_runtime: Number(runtime.value) };
   reviewRows.value = [
-    ...(needsBase.value ? [[words.value.base, base.value.repo]] : []),
+    ...(needsBase.value ? [[words.value.base, baseName(base.value)]] : []),
     ['Version', made.version],
     ['Settings', kindSettingsWords(made.settings, fields.value)],
     ['Maximum runtime', runtimes.value.find(r => r.value === made.max_runtime)?.label || `${made.max_runtime} s`],
@@ -113,6 +119,8 @@ async function start() {
 const visionRuns = computed(() => (vision.value ? offer.value.runs || [] : []));
 // The run opened (its number): ChatRunView shows it, with Cancel and Try again (llm/app_api run routes).
 const opened = ref(null);
+// A base as the form names it: an open model by its repository, a YOLO base by its title (yolo_runs.bases).
+const baseName = b => b?.repo || b?.title || b?.key || '';
 const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 </script>
 
@@ -132,7 +140,7 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
         <p v-if="!bases.length">{{ words.noBase }}</p><SuggestedBases v-if="!bases.length && words.noBase" :suggested="props.training?.suggested || []"/>
         <label v-for="b in bases" :key="b.key" :class="['model-choice', { active: baseKey === b.key, unavailable: !b.trainable }]">
           <input v-model="baseKey" type="radio" :name="`kind-base-${uid}`" :value="b.key" :disabled="!b.trainable" :aria-describedby="`kind-base-${b.key}-${uid}`">
-          <span class="open-model-text"><strong>{{ b.repo }}</strong>
+          <span class="open-model-text"><strong>{{ baseName(b) }}</strong>
             <small :id="`kind-base-${b.key}-${uid}`">{{ kindBaseLine(b) }}</small></span>
           <UiBadge :tone="b.research_only ? 'purple' : 'green'">{{ b.research_only ? 'Research only' : (b.licence || 'Licence') }}</UiBadge>
         </label>
@@ -153,10 +161,10 @@ const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
         </div>
       </fieldset>
       <div v-if="canAsk">
-        <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :aadml="cpuOnly ? AADML_CPU : null" :rented-refused="cpuOnly ? '' : (props.training?.rented_refused || '')" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
+        <MachinePicker ref="picker" v-model="compute" :load="loadPlaces" :disabled="busy" legend="Where it trains" :aadml="cpuOnly ? AADML_CPU : null" :rented-refused="yolo ? OWN_ONLY : cpuOnly ? '' : (props.training?.rented_refused || '')" :max-runtime="Number(runtime)" :start-allowance="allowance"/>
         <p v-if="needsLine(needs)" class="kind-note" aria-live="polite"><Cpu :size="14" aria-hidden="true"/> {{ needsLine(needs) }}</p>
       </div>
-      <p v-if="base?.research_only" class="kind-note">{{ base.repo }} is published for research or evaluation only ({{ base.licence }}): a model trained from it is marked research-only; check the licence before commercial use.</p>
+      <p v-if="base?.research_only" class="kind-note">{{ baseName(base) }} is published for research or evaluation only ({{ base.licence }}): a model trained from it is marked research-only; check the licence before commercial use.</p>
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>
       <p v-if="busy" class="dialog-description" role="status">Starting the run. Getting a machine for it can take up to a minute or two; keep this page open.</p>
       <UiButton variant="primary" :disabled="busy || !canAsk" :aria-describedby="describedBy(needsBase && base && !base.trainable ? `kind-base-${base.key}-${uid}` : '')" @click="review"><Play :size="15" aria-hidden="true"/> Review training</UiButton>

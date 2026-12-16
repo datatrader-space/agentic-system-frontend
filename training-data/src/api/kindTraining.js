@@ -23,6 +23,13 @@ export const KIND_WORDS = {
     about: 'Trains a Chronos-Bolt forecaster your workspace added on this project’s series, to forecast their next values.',
     base: 'Base model', noBase: 'No open model is added to this workspace yet. Add a Chronos-Bolt forecaster on Open models, then train it here.',
   },
+  // A detect, segment, keypoints or classify project's YOLO run (yolo_runs.py, training() ``yolo``): Ultralytics'
+  // own trainer, sealed on one of the workspace's own machines only (its base model's weights are a Python pickle).
+  yolo: {
+    title: 'Train a YOLO model',
+    about: 'Trains a YOLO model with Ultralytics on this project’s labels, from AADML’s YOLO catalogue, a YOLO model your workspace added, or one you trained. It trains on one of your own machines, sealed: its base model’s file is a Python pickle, opened only in a closed container there with no network. Every licence trains; the licence is shown as information.',
+    base: 'Base model', noBase: 'No YOLO model of this project’s task is offered. Add one on Open models, then train it here.',
+  },
   vision_qa: {
     title: 'Train a picture and text model',
     about: 'A LoRA teaches a chat model of your workspace that reads photos to answer this project’s questions about a photo, or to describe it.',
@@ -53,6 +60,16 @@ const KIND_FIELDS = {
     ['epochs', 'Epochs', 1, 1000, true], ['learning_rate', 'Learning rate', 1e-8, 1, false],
     ['batch_size', 'Batch size', 1, 4096, true], ['context_length', 'Past values it reads (context length)', 0, 16384, true],
     ['warmup_ratio', 'Warm-up share of the steps', 0, 0.5, false], ['weight_decay', 'Weight decay', 0, 1, false], SEED,
+  ],
+  // yolo_runs.SETTINGS (ml/yolo_train/config.py checks them again).
+  yolo: [
+    ['epochs', 'Epochs', 1, 3000, true], ['imgsz', 'Photo size (px)', 32, 4096, true], ['batch', 'Batch size', 1, 1024, true],
+    ['lr0', 'Learning rate', 1e-6, 1, false], ['patience', 'Stop after this many epochs with no gain', 0, 3000, true],
+    ['fliplr', 'Left-right flip chance', 0, 1, false], ['mosaic', 'Mosaic chance', 0, 1, false],
+    { name: 'optimizer', label: 'Optimizer', choices: ['auto', 'SGD', 'Adam', 'AdamW', 'Adamax', 'NAdam', 'RAdam', 'RMSprop', 'MuSGD'].map(v => [v, v === 'auto' ? 'Ultralytics chooses' : v]) },
+    { name: 'device', label: 'Device', choices: [['auto', 'The GPU when there is one'], ['cuda', 'The GPU'], ['cpu', 'The CPU']] },
+    { name: 'amp', label: 'Mixed precision', choices: [['auto', 'When the GPU supports it'], ['on', 'On'], ['off', 'Off']] },
+    ['workers', 'Data loader workers', 0, 32, true], SEED,
   ],
   vision_qa: [
     ['epochs', 'Epochs', 1, 100, true], ['learning_rate', 'Learning rate', 1e-7, 1, false],
@@ -126,7 +143,7 @@ export function kindBaseLine(base) {
 
 // The query of runs/machines/ for such a run: its version and base, and the settings its GPU memory follows
 // (``settings`` JSON, as app_api._machines_asked reads it) when any is set.
-export function kindMachinesQuery({ version, model, settings } = {}) {
-  const pairs = { version, model, ...(settings && Object.keys(settings).length ? { settings: JSON.stringify(settings) } : {}) };
+export function kindMachinesQuery({ version, model, settings, yolo } = {}) {
+  const pairs = { version, model, ...(yolo ? { yolo: '1' } : {}), ...(settings && Object.keys(settings).length ? { settings: JSON.stringify(settings) } : {}) };
   return Object.fromEntries(Object.entries(pairs).filter(([, v]) => v !== '' && v !== null && v !== undefined));
 }

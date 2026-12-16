@@ -214,3 +214,29 @@ test('a search, tabular or forecasting run says its kind in the Runs list', () =
   assert.equal(runKindWords({ kind: 'forecast' }), 'Forecasting model');
   assert.equal(runKindWords({ kind: 'segment' }), '');
 });
+
+// ADM-1540: a detect, segment, keypoints or classify project also trains a YOLO model, sealed on the person's own
+// machines only (training() ``yolo``, yolo_runs.py); every licence trains.
+test('a YOLO run is worded, offers YOLO’s settings, asks for own machines and starts with yolo', () => {
+  assert.equal(kindWords('yolo').title, 'Train a YOLO model');
+  assert.match(kindWords('yolo').about, /own machines, sealed/);
+  assert.match(kindWords('yolo').about, /Every licence trains/);
+  const yolo = kindFields('yolo', ['epochs', 'imgsz', 'optimizer', 'amp']);
+  assert.deepEqual(yolo.map(f => f.name), ['epochs', 'imgsz', 'optimizer', 'amp']);
+  assert.deepEqual(kindSettingsBody({ epochs: '20', imgsz: '640', optimizer: 'AdamW', amp: 'off' }, yolo),
+    { settings: { epochs: 20, imgsz: 640, optimizer: 'AdamW', amp: 'off' } });
+  assert.equal(kindSettingsBody({ imgsz: '8' }, yolo).field, 'imgsz');                 // the server's range, checked here too
+  assert.equal(kindSettingsBody({ optimizer: 'Lion' }, yolo).field, 'optimizer');
+  assert.deepEqual(kindMachinesQuery({ version: 'v1', model: 'yolo:yolo11n.pt', settings: {}, yolo: true }),
+    { version: 'v1', model: 'yolo:yolo11n.pt', yolo: '1' });
+  assert.deepEqual(kindMachinesQuery({ version: 'v1', model: 'm', yolo: false }), { version: 'v1', model: 'm' });
+  assert.match(kindForm_, /made = \{ \.\.\.\(yolo\.value \? \{ yolo: true \} : \{\}\)/);
+  assert.match(kindForm_, /:rented-refused="yolo \? OWN_ONLY/);                       // never a rented GPU or AADML's
+  assert.match(studio, /<TrainKindForm v-if="[^"]*state\.training\?\.yolo" kind="yolo"/);
+  // the Training refusal stays the other forms' else: the YOLO form comes after it, never between them
+  assert.match(studio, /<TrainAnyModel v-else-if=[^>]*\/><section v-else-if="live&&page==='train'&&!engineTask&&state\.training"[\s\S]*?<\/section><TrainKindForm v-if="[^"]*" kind="yolo"/);
+  const result = read('../src/components/PipelineResult.vue');                     // a YOLO answer's outline and points
+  assert.match(result, /<polygon v-if="b\.outline"/);
+  assert.match(result, /<circle v-for="\(p, j\) in b\.points"/);
+  assert.match(result, /!\(p\[2\] < 0\.25\)/);
+});
