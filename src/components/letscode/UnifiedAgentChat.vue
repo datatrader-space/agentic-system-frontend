@@ -280,6 +280,13 @@
               <span class="uac-sel-t" translate="no" :title="selection.path">{{ selectionLabel }}</span>
               <button type="button" class="uac-sel-x" :aria-label="t('chat.removeNamed', { name: selectionLabel })" :title="t('chat.remove')" @click="selection = null">×</button>
             </div>
+            <!-- The file open in the editor (ADM-1568): its path and the selected text go with every message, as Claude
+                 Code's IDE context. × leaves them out of this message only. -->
+            <div v-if="editorChip" class="uac-sel" data-test="uac-editor-file">
+              <Icon icon="lucide:file-code" aria-hidden="true" />
+              <span class="uac-sel-t" translate="no" :title="t('chat.editorFileTitle', { path: editorFile })">{{ editorChip }}</span>
+              <button type="button" class="uac-sel-x" data-test="uac-editor-file-x" :aria-label="t('chat.leaveOutNamed', { name: editorChip })" :title="t('chat.leaveOut')" @click="editorOff = true">×</button>
+            </div>
             <p v-if="mentionOpen && mentionNote" class="uac-mention-status" role="status" aria-live="polite" data-test="uac-mention">{{ mentionNote }}</p>
           </template>
           <template #input-end>
@@ -410,6 +417,10 @@ const props = defineProps({
   // On a phone the background-tasks pill goes to a header row: by default the chat's own top row; the editor gives its
   // one header row (`#lc-phone-pill`); '' keeps it above the message box (the light phone view, which hides that row).
   pillTo: { type: String, default: '#uac-head-slot' },
+  // The editor beside the chat (ADM-1568): the file worked in last, for the chip, and a function that reads the editor
+  // context when a message is sent ({ active, selection } or null). Without an editor (the phone view) none.
+  editorFile: { type: String, default: '' },
+  editorContext: { type: Function, default: null },
 })
 // `chat-opened`: the chat on screen changed (opened, or a new one given its id), for the page's address.
 const emit = defineEmits(['changes', 'activity', 'view-changes', 'review-changes', 'open-preview', 'chat-opened', 'open-file',
@@ -709,6 +720,7 @@ async function send(text) {
   expirePermissions()                                        // the last turn's card is not waiting any more
   picked = []
   selection.value = null
+  editorOff.value = false                                    // the open-file chip is back for the next message
   scrollDown()
 }
 
@@ -870,10 +882,16 @@ function addSelection(sel) {
   nextTick(() => composerEl.value?.focus())
 }
 
+// The editor context goes with every message (ADM-1568) unless its chip was removed for this one. It names the project
+// it was read in, so the server can refuse an editor that is not this chat's project.
+const editorOff = ref(false)
+const editorChip = computed(() => (props.editorFile && !editorOff.value ? props.editorFile.split('/').pop() : ''))
 function codeContextFor(msg) {
   const files = mentionedPaths(msg, picked)
-  if (!files.length && !selection.value) return null
-  return { files, selection: selection.value || undefined }
+  const ed = props.editorContext && !editorOff.value ? props.editorContext() : null
+  const editor = ed ? { repo_id: String(props.repoId), ...ed } : null
+  if (!files.length && !selection.value && !editor) return null
+  return { files, selection: selection.value || undefined, ...(editor ? { editor } : {}) }
 }
 
 function onPermissionRespond({ card, choice }) {

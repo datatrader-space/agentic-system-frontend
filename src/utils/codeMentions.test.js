@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mentionedPaths, codeSelection } from './codeMentions'
+import { mentionedPaths, codeSelection, textInRange, editorContextOf } from './codeMentions'
 
 describe('mentionedPaths', () => {
   it('keeps the picked paths still in the text, in pick order, once', () => {
@@ -29,5 +29,41 @@ describe('codeSelection', () => {
   it('nothing for a diff tab or an empty line', () => {
     expect(codeSelection(model, { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, { type: 'diff', path: 'x' })).toBeNull()
     expect(codeSelection({ ...model, getLineContent: () => '   ' }, { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, tab)).toBeNull()
+  })
+})
+
+describe('the editor context of a chat message (ADM-1568)', () => {
+  const tabs = [
+    { id: 1, type: 'file', path: 'src/app.py', content: 'def f():\r\n    return 1\r\n', original: 'def f():\r\n    return 0\r\n' },
+    { id: 2, type: 'file', path: 'README.md', content: '# hi\n', original: '# hi\n' },
+    { id: 3, type: 'diff', path: 'src/app.py' },
+    { id: 4, type: 'image', path: 'logo.png' },
+    { id: 5, type: 'markdown', path: 'docs/plans/p.md' },
+  ]
+
+  it('takes a Monaco range out of the text, columns from 1, "\\r\\n" lines as Monaco counts them', () => {
+    const r = (sl, sc, el, ec) => ({ startLineNumber: sl, startColumn: sc, endLineNumber: el, endColumn: ec })
+    expect(textInRange('abc\r\ndef\r\nghi', r(1, 2, 1, 4))).toBe('bc')
+    expect(textInRange('abc\r\ndef\r\nghi', r(1, 3, 3, 2))).toBe('c\ndef\ng')
+  })
+
+  it('names only the file worked in: no cursor, no other tabs, no unsaved text', () => {
+    const ctx = editorContextOf({ tabs, activeId: 1,
+      selections: { 1: { startLineNumber: 2, startColumn: 5, endLineNumber: 2, endColumn: 5, positionLineNumber: 2, positionColumn: 5 } } })
+    expect(ctx).toEqual({ active: { path: 'src/app.py' }, selection: null })
+  })
+
+  it('a selection goes with its text and its line and column range', () => {
+    const ctx = editorContextOf({ tabs, activeId: 1,
+      selections: { 1: { startLineNumber: 1, startColumn: 5, endLineNumber: 2, endColumn: 11, positionLineNumber: 2, positionColumn: 11 } } })
+    expect(ctx.selection).toEqual({ path: 'src/app.py', start_line: 1, start_column: 5, end_line: 2, end_column: 11,
+      text: 'f():\n    return' })
+  })
+
+  it('with no file tab open there is nothing', () => {
+    expect(editorContextOf({ tabs: [], activeId: null, selections: {} })).toBe(null)
+    expect(editorContextOf({ tabs: [tabs[2], tabs[4]], activeId: 3, selections: {} })).toBe(null)
+    const ctx = editorContextOf({ tabs, activeId: 2, selections: {} })
+    expect(ctx).toEqual({ active: { path: 'README.md' }, selection: null })
   })
 })

@@ -495,6 +495,65 @@ describe('UnifiedAgentChat: @ mentions and the selection reach the agent as code
   })
 })
 
+describe('UnifiedAgentChat: the editor context goes with every message (ADM-1568)', () => {
+  // What the page's CodeBrowser gives (utils/codeMentions.editorContextOf): read when the message is sent.
+  const dirtyText = "def index(request):\n    return render(request, 'new.html')\n"
+  const EDITOR = { active: { path: 'app/views.py' }, selection: null }
+  async function mountWithEditor(read = () => EDITOR, file = 'app/views.py') {
+    const editorContext = vi.fn(read)
+    const w = await mountChat({ props: { systemId: SYSTEM, repoId: REPO, crsReady: true, editorFile: file, editorContext } })
+    return { w, editorContext }
+  }
+  async function sendText(w, text) {
+    await w.find('textarea').setValue(text)
+    await w.find('[data-test="composer-send"]').trigger('click')
+    await flushPromises()
+  }
+
+  it('is sent by itself, naming the project and the active file (as Claude Code: path and selection only)', async () => {
+    const { w, editorContext } = await mountWithEditor()
+    expect(w.get('[data-test="uac-editor-file"]').text()).toContain('views.py')
+    await sendText(w, 'why does this fail?')
+    expect(editorContext).toHaveBeenCalledTimes(1)
+    expect(chat.sendMessage).toHaveBeenCalledWith('why does this fail?', { codeContext: { files: [], selection: undefined,
+      editor: { repo_id: REPO, ...EDITOR } } })
+    w.unmount()
+  })
+
+  it('the chip\'s × leaves it out of that one message only', async () => {
+    const { w, editorContext } = await mountWithEditor()
+    await w.get('[data-test="uac-editor-file-x"]').trigger('click')
+    expect(w.find('[data-test="uac-editor-file"]').exists()).toBe(false)
+    await sendText(w, 'a general question')
+    expect(chat.sendMessage).toHaveBeenLastCalledWith('a general question')
+    expect(editorContext).not.toHaveBeenCalled()
+    // The next message has it again.
+    expect(w.find('[data-test="uac-editor-file"]').exists()).toBe(true)
+    await sendText(w, 'and this file?')
+    expect(chat.sendMessage).toHaveBeenLastCalledWith('and this file?', { codeContext: { files: [], selection: undefined,
+      editor: { repo_id: REPO, ...EDITOR } } })
+    w.unmount()
+  })
+
+  it('goes beside "Ask the Coding Agent about this", which keeps working as before', async () => {
+    const { w } = await mountWithEditor()
+    w.vm.addSelection({ path: 'app/views.py', start_line: 1, end_line: 2, text: dirtyText })
+    await flushPromises()
+    await sendText(w, 'explain')
+    expect(chat.sendMessage).toHaveBeenCalledWith('explain', { codeContext: { files: [],
+      selection: { path: 'app/views.py', start_line: 1, end_line: 2, text: dirtyText }, editor: { repo_id: REPO, ...EDITOR } } })
+    w.unmount()
+  })
+
+  it('with no file open in the editor there is no chip and nothing extra is sent', async () => {
+    const { w } = await mountWithEditor(() => null, '')
+    expect(w.find('[data-test="uac-editor-file"]').exists()).toBe(false)
+    await sendText(w, 'hello')
+    expect(chat.sendMessage).toHaveBeenCalledWith('hello')
+    w.unmount()
+  })
+})
+
 describe('UnifiedAgentChat: the chats are editor tabs, several running at once (ADM-1221)', () => {
   // The editor's tab bar draws the controller's tabs and calls these; the chat panel answers them.
   const open = async () => (await import('@/services/api')).default

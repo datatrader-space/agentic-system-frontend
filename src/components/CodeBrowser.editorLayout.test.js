@@ -72,6 +72,7 @@ function fakeEditor() {
   return {
     on, getModel: () => null, focus: vi.fn(), setSelection: vi.fn(), revealRangeInCenter: vi.fn(), getAction: vi.fn(() => ({ run: vi.fn() })),
     onDidFocusEditorWidget: ev('focus'), onDidBlurEditorWidget: ev('blur'), onDidChangeCursorPosition: ev('cursor'), onDidDispose: ev('dispose'),
+    onDidChangeCursorSelection: ev('selection'),
   }
 }
 
@@ -401,5 +402,29 @@ describe('the command palette (Ctrl+Shift+P)', () => {
     st.paletteCommands.find((c) => c.id === 'new-terminal').run()
     window.removeEventListener('keydown', spy)
     expect(seen).toEqual([['`', 'Backquote', true, false], ['~', 'Backquote', true, true]])
+  })
+})
+
+describe('the editor context of a chat message (ADM-1568)', () => {
+  it('names the file worked in and its selection only (no cursor, no other tabs, no unsaved text)', async () => {
+    const st = await browser()
+    await st.openFile('README.md')
+    await st.openFile('app.py')
+    expect(w.vm.editorFile).toBe('app.py')
+    const ed = fakeEditor()
+    st.onEditorMount(ed, 0)
+    fileTab(st, 'app.py').content = 'x=1\ny=2\n'                       // typed, not saved
+    ed.on.selection({ selection: { startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 2,
+                                   positionLineNumber: 2, positionColumn: 2 } })
+    expect(w.vm.editorContext()).toEqual({
+      active: { path: 'app.py' },
+      selection: { path: 'app.py', start_line: 1, start_column: 1, end_line: 2, end_column: 2, text: 'x=1\ny' },
+    })
+  })
+
+  it('with no file open there is none', async () => {
+    await browser()
+    expect(w.vm.editorFile).toBe('')
+    expect(w.vm.editorContext()).toBe(null)
   })
 })

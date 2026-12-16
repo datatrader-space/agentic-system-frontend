@@ -141,7 +141,7 @@ describe('the inline-completions provider', () => {
 
 describe('the text sent', () => {
   it('is bounded: the prefix keeps its end, the suffix its start', () => {
-    const big = 'a'.repeat(9000) + 'NEAR\n' + 'AFTER' + 'b'.repeat(9000)
+    const big = 'a'.repeat(20000) + 'NEAR\n' + 'AFTER' + 'b'.repeat(20000)
     const m = textModel(big)
     const { prefix, suffix } = contextAround(m, { lineNumber: 2, column: 1 })
     expect(prefix.length).toBe(MAX_PREFIX_CHARS)

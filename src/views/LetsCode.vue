@@ -252,6 +252,7 @@
                   :key="active.repo_id"
                   :system-id="active.system_id" :repo-id="active.repo_id" :crs-ready="ready"
                   :chat-id="linkedChatId" pill-to="#lc-phone-pill" @chat-opened="onChatOpened"
+                  :editor-file="codeBrowser?.editorFile || ''" :editor-context="editorContextNow"
                   @changes="onChanges" @activity="onActivity" @view-changes="onViewChanges" @review-changes="onReviewChanges"
                   @open-preview="onOpenPreview" @open-file="onOpenFile" @open-permissions="(tab) => projPerms?.openPanel(tab)"
                 />
@@ -343,6 +344,8 @@ const debuggerStore = createDebugger({ systemId: () => active.value?.system_id,
   repoId: () => active.value?.repo_id })
 provide(DEBUGGER, debuggerStore)
 watch(() => active.value && active.value.repo_id, () => debuggerStore.reset())
+// What the editor gives every chat message by itself (ADM-1568): read when the message is sent.
+function editorContextNow() { return codeBrowser.value?.editorContext?.() || null }
 function onAskSelection(sel) { phoneView.value = 'chat'; chatTabs.showChat(); agentChat.value?.addSelection(sel) }
 // The plan under review (plan mode, PLAN_REVIEW_LIKE_CLAUDE_PLAN.md) is read beside the chat as the editor's rendered
 // preview of the project's `docs/plans/<date>-<request>-<run>.md`. The chat and the editor share one pane here, so a plan that opens by itself is

@@ -40,18 +40,20 @@ describe('Let\'s Code project status', () => {
     expect(isReady({ phase: 'indexing', clone_ready: true })).toBe(false)
   })
 
-  it('maps phases onto Clone → Index → Ready', () => {
-    expect(states({ phase: 'queued' })).toEqual(['current', 'pending', 'pending'])
-    expect(states({ phase: 'cloning' })).toEqual(['current', 'pending', 'pending'])
-    expect(states({ phase: 'indexing' })).toEqual(['done', 'current', 'pending'])
-    expect(states({ phase: 'switching' })).toEqual(['done', 'current', 'pending'])
-    expect(states({ phase: 'ready' })).toEqual(['done', 'done', 'done'])
+  it('maps phases onto Clone → Ready (the code index is retired, ADM-1568)', () => {
+    expect(pipelineSteps({ phase: 'cloning' }).map((s) => s.key)).toEqual(['clone', 'ready'])
+    expect(states({ phase: 'queued' })).toEqual(['current', 'pending'])
+    expect(states({ phase: 'cloning' })).toEqual(['current', 'pending'])
+    expect(states({ phase: 'indexing' })).toEqual(['current', 'pending'])     // only a project an older release left
+    expect(states({ phase: 'switching' })).toEqual(['current', 'pending'])
+    expect(pipelineSteps({ phase: 'switching', branch: 'dev' })[0].detail).toBe('Checking out dev')
+    expect(states({ phase: 'ready' })).toEqual(['done', 'done'])
   })
 
   it('marks the step that failed', () => {
-    expect(states({ phase: 'error', failed_step: 'clone' })).toEqual(['failed', 'pending', 'pending'])
-    expect(states({ phase: 'error', failed_step: 'index' })).toEqual(['done', 'failed', 'pending'])
-    expect(failedStep({ phase: 'error', clone_ready: true })).toBe('index')
+    expect(states({ phase: 'error', failed_step: 'clone' })).toEqual(['failed', 'pending'])
+    expect(states({ phase: 'error', failed_step: 'index' })).toEqual(['failed', 'pending'])  // an older release's failure
+    expect(failedStep({ phase: 'error', clone_ready: true })).toBe('clone')
   })
 
   it('a new project starts instead of cloning, and a lost one fails on its first step (ADM-1183)', () => {
@@ -61,9 +63,10 @@ describe('Let\'s Code project status', () => {
     expect(pipelineSteps({ phase: 'cloning' })[0].label).toBe('Clone')
     expect(phaseLabel({ phase: 'cloning', is_new: true })).toBe('Starting')
     expect(phaseLabel({ phase: 'cloning' })).toBe('Cloning')
-    // A lost copy keeps clone_ready from before, and still fails on the first step, not on Index.
+    // A lost copy keeps clone_ready from before, and still fails on the first step.
     expect(states({ phase: 'error', failed_step: 'lost', clone_ready: true, is_new: true }))
-      .toEqual(['failed', 'pending', 'pending'])
+      .toEqual(['failed', 'pending'])
+    expect(failedStep({ phase: 'error', failed_step: 'lost' })).toBe('lost')
   })
 
   it('turns a clone URL into the repository page', () => {

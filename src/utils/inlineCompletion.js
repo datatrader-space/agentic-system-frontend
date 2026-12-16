@@ -12,8 +12,8 @@
 import { STOP_CODES } from '@/composables/useInlineSuggestions'
 
 export const DEBOUNCE_MS = 300
-export const MAX_PREFIX_CHARS = 6000
-export const MAX_SUFFIX_CHARS = 2000
+export const MAX_PREFIX_CHARS = 12000 // Copilot's budget (ADM-1568): about 2,700 tokens before the cursor (35% of ~7,700)
+export const MAX_SUFFIX_CHARS = 5000 // and about 1,150 after it (15%); the backend fits both to its token budget
 
 // The same rule as the server (workspace_ledger.is_protected_path), by file name: a guard so nothing is sent.
 const PROTECTED_EXACT = new Set(['.env', 'id_rsa', 'id_ed25519', '.npmrc', '.pypirc', 'credentials', '.netrc',

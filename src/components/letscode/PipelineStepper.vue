@@ -1,5 +1,5 @@
 <template>
-  <!-- The project's preparation pipeline (Clone → Index → Ready) with its live log. Shown in the editor area
+  <!-- The project's preparation pipeline (Clone → Ready) with its live log. Shown in the editor area
        until the project is ready. A failed step carries the backend's error_message and a Retry button. -->
   <section class="ps" aria-labelledby="ps-title">
     <div class="ps-card">
@@ -100,7 +100,7 @@ defineExpose({ current })
 .ps-sub { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--vm-ink-soft); }
 
 /* ── Steps ── */
-.ps-steps { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+.ps-steps { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; }
 .ps-step { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-right: 16px; min-width: 0; }
 .ps-rail { position: absolute; top: 15px; right: calc(100% + 4px); width: calc(100% - 40px); height: 2px; border-radius: 2px; background: var(--vm-line-2); }
 .ps-rail.filled { background: var(--vm-green); }

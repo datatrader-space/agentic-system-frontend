@@ -508,7 +508,7 @@ const MonacoDiffEditor = lazyComponent(async () => {
   return mod.DiffEditor
 })
 import { Icon } from '@iconify/vue'
-import { codeSelection } from '@/utils/codeMentions'
+import { codeSelection, editorContextOf } from '@/utils/codeMentions'
 import { renderUntrustedMarkdown } from '@/utils/safeMarkdown'
 import { inlineEditRequest, requestForLines, mountInlineEdit, applyInlineEdit } from '@/utils/inlineEdit'
 import InlineEditWidget from '@/components/letscode/InlineEditWidget.vue'
@@ -1121,6 +1121,14 @@ function onEditorMount(editor, g = 0) {
     editor.onDidFocusEditorWidget?.(() => focusGroup(g))
     editor.onDidBlurEditorWidget?.(() => autoSaveOnFocusChange(groups[g].activeId))
     editor.onDidChangeCursorPosition?.((e) => { cursors[g] = { line: e.position.lineNumber, column: e.position.column } })
+    // Each file tab's last selection (or cursor), kept by tab: the chat's editor context reads it when the chat covers
+    // the editor (ADM-1568).
+    editor.onDidChangeCursorSelection?.((e) => {
+      const id = groups[g].activeId, s = e && e.selection
+      if (id == null || !s) return
+      tabSelections[id] = { startLineNumber: s.startLineNumber, startColumn: s.startColumn, endLineNumber: s.endLineNumber,
+                            endColumn: s.endColumn, positionLineNumber: s.positionLineNumber, positionColumn: s.positionColumn }
+    })
     editor.onDidDispose?.(() => {
       if (editors[g] === editor) editors[g] = null
       if (editorInst === editor) editorInst = null
@@ -1370,6 +1378,24 @@ function applyLanguage() {
 const activeTab = computed(() => {
   return openTabs.value.find(t => t.id === activeTabId.value)
 })
+// THE EDITOR CONTEXT OF A CHAT MESSAGE (ADM-1568), as the AADML Code extension gives it in VS Code: the file tab the
+// person worked in last (the chat coming to the front does not clear it, as VS Code keeps its last text editor): its
+// path and its selected text, as Claude Code's IDE context (owner 2026-12-16). Read when a message is sent.
+const tabSelections = {}                  // tab id -> Monaco's last selection in that tab
+const lastFileTabId = ref(null)
+watch(() => [activeTabId.value, coverFocused.value], () => {
+  const tab = activeTab.value
+  if (tab && tab.type === 'file' && !coverFocused.value) lastFileTabId.value = tab.id
+})
+const editorFileTab = computed(() => {
+  const last = openTabs.value.find(t => t.id === lastFileTabId.value && t.type === 'file')
+  return last || (activeTab.value && activeTab.value.type === 'file' ? activeTab.value : null)
+})
+const editorFile = computed(() => (editorFileTab.value ? editorFileTab.value.path : ''))
+function editorContext() {
+  return editorContextOf({ tabs: openTabs.value, activeId: editorFileTab.value ? editorFileTab.value.id : null,
+                           selections: tabSelections })
+}
 // The model's language follows the tab shown in each group (see applyLanguage).
 watch(() => [...GROUPS.map((g) => groups[g].activeId), ...GROUPS.map((g) => groupTab(g)?.language), editorSettings.tabSize],
   () => nextTick(applyLanguage), { flush: 'post' })
@@ -1659,7 +1685,8 @@ function sendReview({ conversationId, text }) {
 }
 // `showSide(tab)` / `showEditor()`: on a phone the Let's Code page opens a sidebar view, or the editor, from its header.
 function showEditor() { pane.value = 'editor' }
-defineExpose({ refresh, showSourceControl, onFilesChanged, unsavedCount, openMarkdownPreview, openReview, openAt, showSide, showEditor })
+defineExpose({ refresh, showSourceControl, onFilesChanged, unsavedCount, openMarkdownPreview, openReview, openAt, showSide, showEditor,
+  editorFile, editorContext })
 
 // PICTURES SHOW AS PICTURES (owner, 2026-11-10: "image still not preview"). The server sends the file's exact
 // bytes (files/image/); the tab shows them from a blob: URL, which is freed when the tab closes. An SVG opens as a
