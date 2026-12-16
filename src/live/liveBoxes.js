@@ -166,17 +166,66 @@ export function skeletonOf(object) {
     .filter(([p, q]) => p && q && p[2] >= POINT_MIN_SCORE && q[2] >= POINT_MIN_SCORE);
 }
 
-// The label drawn over a box: "person #3 92%" (class, track id, score).
+// The label drawn over a box: the workflow's own (``drawn_label``, its Draw labels step's text: "car 32 km/h"; '' draws
+// the box alone), else "person #3 92%" (class, track id, score).
 export function boxLabel(object) {
+  if (typeof object?.drawn_label === 'string') return object.drawn_label;
   const track = Number.isInteger(object?.track) ? ` #${object.track}` : '';
   const score = Number.isFinite(object?.score) ? ` ${Math.round(object.score * 100)}%` : '';
   return `${object?.class ?? object?.label ?? 'object'}${track}${score}`;
 }
 
-export function drawBoxes(context, objects, rect, ratio = 1) {
+// A filled label with white text, its bottom-left corner at (x, y) (or its top-left when it would leave the picture).
+function shapeLabel(context, text, x, y, colour, ratio) {
+  const h = 18 * ratio;
+  const w = context.measureText(text).width + 8 * ratio;
+  const top = y - h >= 0 ? y - h : y;
+  context.fillStyle = colour;
+  context.fillRect(x, top, w, h);
+  context.fillStyle = '#fff';
+  context.fillText(text, x + 4 * ratio, top + 3 * ratio);
+}
+
+// The workflow's zones and lines (its Draw zones and lines step, src/components/workflows/runDrawing.js): a zone filled
+// lightly and outlined, a line with an arrow from its middle to its "in" side, each named with its count.
+export function drawShapes(context, shapes, rect, ratio = 1) {
+  const at = (x, y) => [(rect.x + x * rect.w) * ratio, (rect.y + y * rect.h) * ratio];
+  context.font = `600 ${12 * ratio}px system-ui, sans-serif`;
+  context.textBaseline = 'top';
+  for (const shape of shapes || []) {
+    const points = (shape.points || []).map(([x, y]) => at(x, y));
+    if (points.length < 2) continue;
+    context.strokeStyle = shape.colour; context.lineWidth = (shape.kind === 'line' ? 3 : 2) * ratio;
+    context.beginPath();
+    points.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
+    if (shape.kind === 'zone') {
+      context.closePath();
+      context.globalAlpha = 0.24; context.fillStyle = shape.colour; context.fill(); context.globalAlpha = 1;
+    }
+    context.stroke();
+    if (shape.kind === 'line') {
+      // camera_core.side_of: "in" is the right-hand side walking from the first point to the second, y downwards.
+      const [[x1, y1], [x2, y2]] = points;
+      const length = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
+      const reach = Math.max(8 * ratio, Math.min(rect.w, rect.h) * ratio / 15);
+      const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2;
+      const nx = -(y2 - y1) / length; const ny = (x2 - x1) / length;
+      const tip = [mx + nx * reach, my + ny * reach];
+      context.lineWidth = 2 * ratio;
+      context.beginPath(); context.moveTo(mx, my); context.lineTo(...tip); context.stroke();
+      context.fillStyle = shape.colour;
+      context.beginPath(); context.arc(tip[0], tip[1], 3.5 * ratio, 0, Math.PI * 2); context.fill();
+    }
+    const anchor = shape.kind === 'zone' ? points.reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a)) : points[0];
+    if (shape.text) shapeLabel(context, shape.text, Math.max(0, anchor[0]), anchor[1], shape.colour, ratio);
+  }
+}
+
+export function drawBoxes(context, objects, rect, ratio = 1, shapes = []) {
   context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+  if (shapes?.length) drawShapes(context, shapes, rect, ratio);
   context.lineWidth = 2 * ratio;
-  context.font = `${12 * ratio}px system-ui, sans-serif`;
+  context.font = `600 ${12 * ratio}px system-ui, sans-serif`;
   context.textBaseline = 'top';
   const at = (x, y) => [(rect.x + x * rect.w) * ratio, (rect.y + y * rect.h) * ratio];
   for (const object of objects || []) {
@@ -201,6 +250,7 @@ export function drawBoxes(context, objects, rect, ratio = 1) {
     context.strokeStyle = colour;
     context.strokeRect(left, top, width, height);
     const label = boxLabel(object);
+    if (!label) continue;
     const textWidth = context.measureText(label).width + 8 * ratio;
     const labelTop = top - 18 * ratio >= 0 ? top - 18 * ratio : top;
     context.fillStyle = colour;

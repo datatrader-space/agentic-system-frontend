@@ -147,4 +147,27 @@ describe('a video file and the Run panel (ADM-1517)', () => {
     expect(calls.filter(c => c[0] === 'arc')).toHaveLength(17);
     expect(calls.some(c => c[0] === 'fillText' && c[1] === 'p #1')).toBe(true);
   });
+
+  it('writes the workflow\'s own label, draws a box alone for an empty one, and the zones and lines under the boxes', () => {
+    expect(boxLabel({ class: 'car', track: 90, score: 0.92, drawn_label: 'car 32 km/h' })).toBe('car 32 km/h');
+    expect(boxLabel({ class: 'car', track: 90, score: 0.92 })).toBe('car #90 92%');
+    const calls = [];
+    const context = new Proxy({ canvas: { width: 100, height: 100 }, measureText: () => ({ width: 30 }) }, {
+      get(target, key) { if (key in target) return target[key]; return (...args) => calls.push([key, ...args]); },
+      set(target, key, value) { target[key] = value; return true; },
+    });
+    const shapes = [
+      { kind: 'zone', points: [[0, 0.5], [1, 0.5], [1, 1], [0, 1]], colour: '#2563eb', text: 'Lane 1: 3' },
+      { kind: 'line', points: [[0, 0.2], [1, 0.2]], colour: '#dc2626', text: 'Cars: in 0 / out 5' },
+    ];
+    drawBoxes(context, [{ class: 'car', box: [0.1, 0.1, 0.5, 0.5], drawn_label: '' }], { x: 0, y: 0, w: 100, h: 100 }, 1, shapes);
+    const texts = calls.filter(c => c[0] === 'fillText').map(c => c[1]);
+    expect(texts).toEqual(['Lane 1: 3', 'Cars: in 0 / out 5']);        // no label on the box: its text is empty
+    expect(calls.filter(c => c[0] === 'fill').length).toBe(2);           // the zone's fill and the line's arrow tip
+    const firstShape = calls.findIndex(c => c[0] === 'stroke'); const box = calls.findIndex(c => c[0] === 'strokeRect');
+    expect(firstShape).toBeGreaterThan(-1); expect(box).toBeGreaterThan(firstShape);   // the shapes under the box
+    // The line's arrow points to its "in" side: the right-hand side walking from A to B, y downwards (below the line).
+    const arrow = calls.filter(c => c[0] === 'lineTo').find(c => c[1] === 50);
+    expect(arrow[2]).toBeGreaterThan(20);
+  });
 });

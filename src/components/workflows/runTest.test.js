@@ -129,6 +129,16 @@ describe('the Run panel (ADM-1517)', () => {
     ]
     expect(defaultShownStep(nodes)).toBe('f')
     expect(defaultShownStep([{ id: 'x', type: 'logic.condition' }])).toBe('')
+    // A zone step is chosen by the person, never by default (it keeps only the objects inside its zone).
+    expect(defaultShownStep([{ id: 'a', type: 'vision.model', data: {} }, { id: 'z', type: 'vision.zone', data: {} }])).toBe('a')
+    // Owner 2026-12-16: the objects the Draw labels step labels (the Speed step's, with their speed) come first.
+    const traffic = [
+      { id: 'find', type: 'vision.model', data: {} }, { id: 'speed', type: 'vision.speed', data: {} },
+      { id: 'steady', type: 'vision.stabilize', data: {} },
+      { id: 'labels', type: 'vision.draw_labels', data: { text: '{{class}} {{speed}}', detections: '{{nodes.speed.output.detections}}' } },
+    ]
+    expect(defaultShownStep(traffic)).toBe('speed')
+    expect(defaultShownStep(traffic.slice(0, 3))).toBe('steady')
     expect(zoneSteps(nodes).map((n) => n.id)).toEqual(['z', 't'])
     expect(lineSteps(nodes).map((n) => n.id)).toEqual(['l'])
     expect(findLikeSteps(nodes).map((n) => n.id)).toEqual(['f'])

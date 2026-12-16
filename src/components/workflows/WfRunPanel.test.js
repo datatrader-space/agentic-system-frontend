@@ -30,7 +30,7 @@ vi.mock('@/live/streamChoices.js', async (original) => ({
 vi.mock('@/live/AnnotatedPlayer.vue', () => ({
   default: defineComponent({
     name: 'AnnotatedPlayer',
-    props: ['source', 'token', 'timeline', 'revision', 'fps', 'boxes', 'label'],
+    props: ['source', 'token', 'timeline', 'revision', 'fps', 'boxes', 'label', 'waiting', 'shapesOf', 'square'],
     emits: ['frame', 'lost'],
     setup(props, { slots, expose }) {
       expose({ pause: () => player.pause(), play: () => player.play(), snapshot: () => player.snapshot(), momentShown: () => player.momentShown(), video: playerVideo.el })
@@ -523,6 +523,45 @@ describe('WfRunPanel', () => {
     await flushPromises()
     expect(api.listLibraryVideos).not.toHaveBeenCalled()
     expect(w.findComponent({ name: 'AnnotatedPlayer' }).props('source')).toEqual({ kind: 'file', url: '/media/uploads/traffic.mp4?sig=1', autoplay: true })
+    w.unmount()
+  })
+
+  it('labels the boxes as the workflow does, draws its lines with their counts, and shows the video first (owner 2026-12-16)', async () => {
+    const extra = [
+      { id: 'speed', type: 'vision.speed', data: { too_fast: 30 } },
+      { id: 'cars', type: 'vision.line_counter', data: { line: { name: 'Cars', points: [[0, 0.5], [1, 0.5]] } } },
+      { id: 'labels', type: 'vision.draw_labels', data: { text: '{{class}} {{speed}} km/h', detections: '{{nodes.speed.output.detections}}' } },
+      { id: 'shapes', type: 'vision.draw_shapes', data: { steps: 'cars' } },
+    ]
+    const frame = {
+      frame: 0, t: 0, objects: [{ class: 'car', score: 0.92, box: [0, 0, 0.5, 0.5], track: 90 }],
+      steps: { speed: { detections: { kind: 'detections', size: [100, 100], items: [{ class: 'car', score: 0.92, box: [0, 0, 50, 50], track: 90, speed: 10.31 }] } }, cars: { in: 2, out: 90, total: 92 } },
+    }
+    const api = makeApi({
+      listWorkflowPreviewTests: vi.fn(async () => ({ data: { tests: [{ id: TEST, source: 'traffic.mp4', state: 'done', ended_because: 'cap', frames: 1, max_frames: 1, whole: true, cost_usd: '0.01' }] } })),
+      getWorkflowPreviewTest: vi.fn(async () => ({ data: { test: { id: TEST, kind: 'video', state: 'done', ended_because: 'cap', whole: true, attachment_id: 'att-lib', video_url: '/media/uploads/traffic.mp4' }, frames: [frame], cost_usd: 0.01 } })),
+    })
+    const w = mountPanel({ api, doc: makeDoc(extra) })
+    await flushPromises()
+    await w.get('[data-test="wrp-src-video"]').trigger('click')
+    await flushPromises()
+    expect(w.get('.wrp-setup').attributes('open')).toBeDefined()
+    expect(w.get('[data-test="wrp-show"]').element.value).toBe('speed')            // the objects Draw labels labels
+    await w.get('[data-test="wrp-analyses"]').findAll('button').find((b) => b.text() === 'Show results').trigger('click')
+    await flushPromises()
+    const player = w.findComponent({ name: 'AnnotatedPlayer' })
+    const timeline = player.props('timeline')
+    expect(timeline.objectsOf(timeline.frames[0]).map((o) => o.drawn_label)).toEqual(['car 10.3 km/h'])
+    expect(player.props('shapesOf')(timeline.frames[0])).toEqual([{ kind: 'line', points: [[0, 0.5], [1, 0.5]], colour: '#2563eb', text: 'Cars: in 2 / out 90' }])
+    expect(player.props('square')).toBe(true)
+    // The video first: the settings fold to one line (they open again with a click), Start or Stop stays in reach.
+    expect(w.get('.wrp-body').classes()).toContain('has-media')
+    expect(w.get('.wrp-setup').attributes('open')).toBeUndefined()
+    expect(w.get('[data-test="wrp-setup"]').text()).toContain('Video, ')
+    expect(w.get('.wrp-run [data-test="wrp-start"]').exists()).toBe(true)
+    // Another step's boxes keep their own label.
+    await w.get('[data-test="wrp-show"]').setValue('find')
+    expect(timeline.objectsOf({ steps: { find: { kind: 'detections', size: [100, 100], items: [{ class: 'car', box: [0, 0, 1, 1] }] } } })[0].drawn_label).toBeUndefined()
     w.unmount()
   })
 

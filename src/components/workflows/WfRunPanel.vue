@@ -45,9 +45,14 @@
       <button type="button" class="wfb-icon-btn" aria-label="Close the Run panel" title="Close" @click="close"><Icon icon="lucide:x" aria-hidden="true" /></button>
     </header>
 
-    <div class="wrp-body">
+    <div class="wrp-body" :class="{ 'has-media': !!media }">
       <p v-if="!canRun" class="wfb-console__empty">Only people who may run this workflow can test it.</p>
 
+      <!-- The test's settings: open until a picture is shown, then folded to one line under the video (owner
+           2026-12-16: the video first, like Roboflow's Run Workflow). -->
+      <details class="wrp-setup" :open="setupOpen" @toggle="setupOpen = $event.target.open">
+      <summary class="wrp-setup__sum" data-test="wrp-setup"><Icon icon="lucide:sliders-horizontal" aria-hidden="true" /><span>Test settings</span><small>{{ setupText }}</small></summary>
+      <div class="wrp-setup__body">
       <!-- the source -->
       <div class="wrp-sources" role="radiogroup" aria-label="Test with">
         <button
@@ -184,22 +189,28 @@
           <span>The people near this camera are told that its sound is analysed. Nothing of the sound is kept, only what was heard.</span>
         </label>
 
-        <p v-if="problem" class="wfb-field__error" role="alert" data-test="wrp-problem">
-          <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ problem.text }}</span>
-          <button v-if="problem.step && hasNode(problem.step)" type="button" class="wfb-link-btn" @click="emit('focus-node', problem.step)">Show the step</button>
-        </p>
-
-        <div class="wrp-acts">
-          <button v-if="!busy" type="submit" class="wfb-btn is-primary" :disabled="!canStart" data-test="wrp-start">
-            <Icon icon="lucide:flask-conical" aria-hidden="true" />{{ startLabel }}
-          </button>
-          <button v-else type="button" class="wfb-btn is-stop" :disabled="stopping" data-test="wrp-stop" @click="stop()">
-            <Icon :icon="stopping ? 'lucide:loader-circle' : 'lucide:square'" :class="{ 'wf-spin': stopping }" aria-hidden="true" />{{ stopping ? 'Stopping…' : 'Stop' }}
-          </button>
-          <span v-if="busy && timeLeft" class="wrp-left" data-test="wrp-left">{{ timeLeft }}</span>
-          <span class="wrp-state" aria-hidden="true">{{ stateText }}</span>
-        </div>
       </form>
+      </div>
+      </details>
+
+      <!-- Start or Stop, and what went wrong: always in reach, under the video once one shows. -->
+      <div class="wrp-run">
+      <p v-if="problem" class="wfb-field__error" role="alert" data-test="wrp-problem">
+        <Icon icon="lucide:circle-alert" aria-hidden="true" /><span>{{ problem.text }}</span>
+        <button v-if="problem.step && hasNode(problem.step)" type="button" class="wfb-link-btn" @click="emit('focus-node', problem.step)">Show the step</button>
+      </p>
+
+      <div class="wrp-acts">
+        <button v-if="!busy" type="button" class="wfb-btn is-primary" :disabled="!canStart" data-test="wrp-start" @click="start">
+          <Icon icon="lucide:flask-conical" aria-hidden="true" />{{ startLabel }}
+        </button>
+        <button v-else type="button" class="wfb-btn is-stop" :disabled="stopping" data-test="wrp-stop" @click="stop()">
+          <Icon :icon="stopping ? 'lucide:loader-circle' : 'lucide:square'" :class="{ 'wf-spin': stopping }" aria-hidden="true" />{{ stopping ? 'Stopping…' : 'Stop' }}
+        </button>
+        <span v-if="busy && timeLeft" class="wrp-left" data-test="wrp-left">{{ timeLeft }}</span>
+        <span class="wrp-state" aria-hidden="true">{{ stateText }}</span>
+      </div>
+      </div>
 
       <p class="wf-sr" role="status" aria-live="polite" aria-atomic="true">{{ said }}</p>
 
@@ -220,7 +231,7 @@
 
         <AnnotatedPlayer
           ref="player" :source="media" :token="liveToken" :timeline="timeline" :revision="revision" :fps="source === 'video' ? rate : 0" :waiting="source === 'video' && busy"
-          :boxes="!shownPicture" :label="playerLabel" @frame="(f) => { shown = f }" @lost="liveLost"
+          :boxes="!shownPicture" :shapes-of="shapesOf" :square="true" :label="playerLabel" @frame="(f) => { shown = f }" @lost="liveLost"
         >
           <template #overlay>
             <img v-if="shownPicture" class="wrp-pic" :src="linkOf(shownPicture.picture)" :alt="`${titleOf(shownStep)} on this frame`" :width="shownPicture.width || undefined" :height="shownPicture.height || undefined">
@@ -228,9 +239,10 @@
             <div v-else-if="liveState === 'starting'" class="wrp-empty" role="status"><Icon icon="lucide:loader-circle" class="wf-spin" aria-hidden="true" /><span>{{ liveSaid || 'Connecting to the camera…' }}</span></div>
           </template>
           <template #actions>
-            <button v-if="media" type="button" class="wrp-draw-btn" :disabled="pauseBusy || !!paused" data-test="wrp-pause" @click="pauseAndDraw">
-              <Icon icon="lucide:pencil" aria-hidden="true" />Pause and draw
-            </button>
+            <button
+              v-if="media" type="button" class="wrp-draw-btn" :disabled="pauseBusy || !!paused" aria-label="Pause and draw"
+              title="Pause and draw: box an object or draw a zone on this frame" data-test="wrp-pause" @click="pauseAndDraw"
+            ><Icon icon="lucide:pencil" aria-hidden="true" /></button>
           </template>
         </AnnotatedPlayer>
         <p class="wrp-summary" :class="{ 'is-failed': shown?.error }">{{ shown ? frameSummary(shown, titleOf, summaryObjectsOf) : '' }}</p>
@@ -366,6 +378,7 @@ import {
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameStepStates, frameSummary, hourlyText, isLiveSource,
   lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
 } from './runTest'
+import { frameShapes, labelled, labelStep, shapePlan } from './runDrawing.js'
 import {
   DEFAULT_FRAME_SIZE, VIDEO_DEFAULT_RATE, rateWhyNot, ratesOf, settleRate, settleSize, sizeOf, sizeWhyNot, sizesOf, videoShortSide,
 } from '@/live/streamChoices.js'
@@ -710,14 +723,26 @@ watch(() => [finders.value.map((n) => n.id).join(), painters.value.map((n) => n.
 watch(() => props.focusStep, (id) => {
   if (id && (finders.value.some((n) => n.id === id) || painters.value.some((n) => n.id === id))) shownStep.value = id
 }, { immediate: true })
-watch(shownStep, (id) => {
-  timeline.value.setObjectsOf(shownIsPicture.value ? () => [] : (f) => stepObjects(f, id))
+// The boxes say what the workflow writes on them (owner 2026-12-16, "why box not showing speeds"): its Draw labels
+// step's text on the objects it labels (or on the workflow's output); any other step's boxes keep "car #3 92%".
+const drawLabels = computed(() => labelStep(nodes.value))
+const shownObjectsOf = (id) => {
+  if (shownIsPicture.value) return () => []
+  const label = drawLabels.value
+  const own = label && (id === label.source || !id) ? label : null
+  return (f) => labelled(stepObjects(f, id), own, f)
+}
+// The workflow's zones and lines (its Draw zones and lines step) drawn on the video, each with its count on the frame.
+const shapes = computed(() => shapePlan(nodes.value))
+const shapesOf = computed(() => (shapes.value ? (f) => frameShapes(shapes.value, f) : null))
+watch([shownStep, drawLabels], ([id]) => {
+  timeline.value.setObjectsOf(shownObjectsOf(id))
   revision.value += 1
 }, { immediate: true })
 
 function newTimeline() {
   const t = markRaw(new BoxTimeline({ keepSeconds: source.value === 'video' || source.value === 'photo' ? Infinity : 30 }))
-  t.setObjectsOf(shownIsPicture.value ? () => [] : (f) => stepObjects(f, shownStep.value))
+  t.setObjectsOf(shownObjectsOf(shownStep.value))
   timeline.value = t
   revision.value += 1
 }
@@ -743,6 +768,13 @@ const emptyText = computed(() => {
   if (source.value === 'video') return 'Choose a video, then press Start test. It plays here with each frame\'s results.'
   if (source.value === 'webcam') return 'Press Start webcam test: your webcam plays here with its results.'
   return 'Choose a camera, then press Start test: it plays here live with its results.'
+})
+const setupOpen = ref(true)
+watch(() => !!media.value, (has) => { setupOpen.value = !has })
+const setupText = computed(() => {
+  const named = SOURCES.find((x) => x.id === source.value)?.label || ''
+  if (source.value === 'photo') return named
+  return [named, `${rate.value} a second`, frameSize.value].filter(Boolean).join(', ')
 })
 const playerLabel = computed(() => ({ photo: 'The test photo', video: 'The test video', webcam: 'Your webcam', camera: 'The camera, live' }[source.value]))
 
@@ -1314,15 +1346,40 @@ defineExpose({ start, stop, setSource })
 .wrp-left { font-size: 12px; font-weight: 600; color: var(--wf-ink); font-variant-numeric: tabular-nums; }
 .wrp-state { font-size: 12px; color: var(--wf-muted); }
 .wrp-view { display: grid; gap: 8px; min-width: 0; }
-.wrp-show { display: grid; gap: 4px; }
+.wrp-show { display: flex; align-items: center; gap: 8px; }
+.wrp-show .wfb-field__label { margin: 0; white-space: nowrap; }
+.wrp-show select { flex: 1; min-width: 0; }
+/* The video first once one shows (owner 2026-12-16), across the panel's whole width; Start or Stop under it; the
+   settings folded to one line under that. */
+.wrp-body.has-media .wrp-view { order: -2; }
+.wrp-body.has-media .wrp-run { order: -1; }
+.wrp-view :deep(.ap) { margin-inline: -12px; }
+.wrp-run { display: grid; gap: 8px; }
+.wrp-setup { border: 1px solid var(--wf-line); border-radius: 8px; background: var(--wf-surface); }
+.wrp-setup__sum {
+  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; cursor: pointer; list-style: none;
+  font-size: 13px; font-weight: 600; color: var(--wf-ink); border-radius: 8px;
+}
+.wrp-setup__sum::-webkit-details-marker { display: none; }
+.wrp-setup__sum :deep(svg) { width: 16px; height: 16px; flex: none; color: var(--wf-ink-soft); }
+.wrp-setup__sum small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: 400; color: var(--wf-ink-soft); }
+.wrp-setup__sum::after { content: ''; flex: none; width: 7px; height: 7px; border-right: 2px solid var(--wf-ink-soft); border-bottom: 2px solid var(--wf-ink-soft); transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
+.wrp-setup[open] > .wrp-setup__sum::after { transform: rotate(225deg) translateY(-2px); }
+.wrp-setup__sum:hover { background: var(--wf-hover); }
+.wrp-setup__sum:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 2px; }
+.wrp-setup__body { display: grid; gap: 12px; padding: 4px 10px 12px; }
+@media (prefers-reduced-motion: reduce) { .wrp-setup__sum::after { transition: none; } }
 .wrp-show select, .wrp-form select { background-color: var(--wf-surface); color: var(--wf-ink); }
 .wrp-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0d1320; }
 .wrp-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; color: #c7d0de; font-size: 12.5px; line-height: 1.5; }
 .wrp-empty :deep(svg) { width: 24px; height: 24px; }
 .wrp-draw-btn {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border: 1px solid #e6ebf366; border-radius: 6px;
-  background: transparent; color: #e6ebf3; font-size: 12px; font-weight: 600; transition: background-color .15s;
+  display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: transparent; color: #e6ebf3; cursor: pointer; transition: background-color .15s;
 }
+.wrp-draw-btn :deep(svg) { width: 18px; height: 18px; }
+.wrp-draw-btn:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) { .wrp-draw-btn { min-width: 44px; min-height: 44px; } }
 .wrp-draw-btn:hover { background: #ffffff1f; }
 .wrp-draw-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .wrp-summary { margin: 0; font-size: 12.5px; color: var(--wf-ink); min-height: 1.4em; }

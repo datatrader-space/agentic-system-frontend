@@ -52,6 +52,41 @@ describe('AnnotatedPlayer, a video file', () => {
     w.unmount()
   })
 
+  it('draws the workflow\'s zones and lines of the frame on screen under the boxes, and its own labels (owner 2026-12-16)', async () => {
+    const timeline = fileTimeline()
+    timeline.setObjectsOf((f) => (f.objects || []).map((o) => ({ ...o, drawn_label: `${o.class} 32 km/h` })))
+    const shapesOf = vi.fn((f) => [{ kind: 'line', points: [[0, 0.5], [1, 0.5]], colour: '#dc2626', text: `Cars: in 0 / out ${f ? f.frame : '-'}` }])
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline, fps: 2, shapesOf } })
+    const video = w.find('video').element
+    video.currentTime = 3.2
+    await w.find('video').trigger('timeupdate')
+    await settle()
+    expect(shapesOf.mock.calls.at(-1)[0].frame).toBe(6)
+    const texts = drawn.filter((c) => c[0] === 'fillText').map((c) => c[1])
+    expect(texts.slice(-2)).toEqual(['Cars: in 0 / out 6', 'player 32 km/h'])
+    // A picture a step made is shown instead (boxes off): no shapes either.
+    drawn.length = 0
+    await w.setProps({ boxes: false })
+    await settle()
+    expect(drawn.filter((c) => c[0] === 'fillText')).toEqual([])
+    w.unmount()
+  })
+
+  it('has one row of controls: play, sound, time, the frame steps and "Frame N" (owner 2026-12-16, like Roboflow\'s)', async () => {
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline: fileTimeline(), fps: 2 } })
+    const video = w.find('video').element
+    expect(video.muted).toBe(true)
+    await w.get('[data-test="ap-mute"]').trigger('click')
+    expect(video.muted).toBe(false)
+    expect(w.get('[data-test="ap-mute"]').attributes('aria-label')).toBe('Turn the sound off')
+    await w.get('.ap-stage').trigger('keydown', { key: 'm' })
+    expect(video.muted).toBe(true)
+    const row = w.get('.ap-row')
+    expect(row.findAll('[data-test]').map((b) => b.attributes('data-test'))).toEqual(['ap-play', 'ap-mute', 'ap-back10', 'ap-back1', 'ap-frame', 'ap-fwd1', 'ap-fwd10'])
+    expect(w.get('[data-test="ap-scrub"]').element.closest('.ap-row')).toBeNull()       // the timeline is its own line above
+    w.unmount()
+  })
+
   it('steps exactly one and ten analysed frames, and back', async () => {
     const timeline = fileTimeline()
     const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline, fps: 2 } })

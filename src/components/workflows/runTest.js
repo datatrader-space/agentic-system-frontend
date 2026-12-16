@@ -1,4 +1,5 @@
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
+import { labelStep } from './runDrawing.js'
 // The Run panel of a frame workflow (ADM-1448 Phase 4, ADM-1517; agentic-docs/WORKFLOW_BUILDER_LIVE_RUN_PANEL_PLAN.md,
 // contract WORKFLOW_BUILDER_LIVE_RUN_CONTRACT.md; backend agent/services/workflow_graph/preview.py and
 // view_handlers/workflow_preview_views.py). Pure, so WfRunPanel.vue reads the same rules its tests check without a DOM.
@@ -229,7 +230,11 @@ export function timelineFrame(frame, source) {
 }
 
 // The steps that find or track objects (their output is drawn on the picture).
-export const FINDING_TYPES = ['vision.model', 'vision.find_like', 'vision.keypoints', 'vision.faces', 'vision.track', 'vision.filter', 'vision.stabilize']
+// Speed and direction and the zone steps hand their objects on with their own fields (speed, time in zone): owner
+// 2026-12-16, the boxes say the speed.
+export const FINDING_TYPES = ['vision.model', 'vision.find_like', 'vision.keypoints', 'vision.faces', 'vision.track', 'vision.filter', 'vision.stabilize',
+  'vision.speed', 'vision.zone', 'vision.time_in_zone']
+const ZONE_FILTERS = ['vision.zone', 'vision.time_in_zone']
 const on = (n) => n?.data?.disabled !== true
 
 /** The steps whose results may be shown on the picture, in the canvas's order: [{ id, type }]. */
@@ -237,10 +242,15 @@ export function findingSteps(nodes) {
   return (nodes || []).filter((n) => FINDING_TYPES.includes(n?.type) && on(n))
 }
 
-/** "Show results of": the last step that finds or tracks objects, else '' (the Outputs step's objects). */
+/** "Show results of": the objects the workflow's Draw labels step labels (the boxes say what the workflow says), else
+ * the last step that finds or tracks objects, else '' (the Outputs step's objects). */
 export function defaultShownStep(nodes) {
   const list = findingSteps(nodes)
-  return list.length ? list[list.length - 1].id : ''
+  const label = labelStep(nodes)
+  if (label?.source && list.some((n) => n.id === label.source)) return label.source
+  // A zone step keeps only the objects inside its zone: chosen by the person, never by default.
+  const whole = list.filter((n) => !ZONE_FILTERS.includes(n.type))
+  return whole.length ? whole[whole.length - 1].id : ''
 }
 
 // The steps that make a picture (a blur, a crop, a drawing): "Show results of" may show that picture instead of the boxes.

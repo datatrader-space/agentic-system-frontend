@@ -16,8 +16,11 @@
 // The parent owns the answers (a BoxTimeline, ``timeline``) and bumps ``revision`` when it adds one; the player emits
 // the answered frame shown now (``frame``), so the JSON under it follows the picture.
 //
+// The bar (owner 2026-12-16, like Roboflow's player): a thin timeline, then play, sound and time | back 10, back 1,
+// "Frame N", forward 1, forward 10 | the parent's actions and full screen. ``shapesOf(frame)`` gives the workflow's zones
+// and lines, drawn under the boxes; a box's ``drawn_label`` is the workflow's own label for it.
 // Keyboard: the picture is focusable; Space or K plays and pauses, the arrows step one analysed frame (Shift: ten),
-// Home and End go to the first and last. A file plays by itself (muted) only when its source says ``autoplay``; under
+// Home and End go to the first and last, M turns the sound on or off, F fills the screen. A file plays by itself (muted) only when its source says ``autoplay``; under
 // prefers-reduced-motion the boxes are not moved between answers (each answer's boxes are drawn where they were found).
 // A file whose answers are still being made (``waiting``: a test or a whole-video analysis that runs) never plays past
 // its newest answer: the video waits there, saying so, and plays on by itself once HOLD_RESUME_S more of it is answered
@@ -38,6 +41,8 @@ const props = defineProps({
   controls: { type: Boolean, default: true },     // the bar under the picture
   aspect: { type: String, default: '16 / 9' },
   waiting: { type: Boolean, default: false },     // a file's answers are still being made: it waits for them
+  shapesOf: { type: Function, default: null },    // (frame or null) => the workflow's zones and lines to draw (liveBoxes.drawShapes)
+  square: { type: Boolean, default: false },      // no rounded corners (the player fills its panel's width)
 });
 const emit = defineEmits(['state', 'mode', 'frame', 'lost', 'time']);
 
@@ -49,7 +54,9 @@ const FILE_MATCH_S = 1.5;       // a file's answer is the one of the frame on sc
 const HOLD_AHEAD_S = 0.3;       // a file that waits for its answers stops this far past the newest one
 const HOLD_RESUME_S = 2;        // ... and plays on once this many seconds more are answered (or the answers end)
 
-const video = ref(null); const canvas = ref(null); const picture = ref(null);
+const root = ref(null); const video = ref(null); const canvas = ref(null); const picture = ref(null);
+const muted = ref(true);        // muted until the person turns the sound on (so a browser lets it start by itself)
+const full = ref(false);        // the player fills the screen
 // idle | connecting | playing | paused | failed
 const state = ref('idle'); const mode = ref(''); const time = ref(0); const duration = ref(0);
 const shown = ref(null);        // the answered frame shown now
@@ -277,9 +284,10 @@ function drawNow() {
   const natW = kind.value === 'photo' ? host.naturalWidth : host.videoWidth;
   const natH = kind.value === 'photo' ? host.naturalHeight : host.videoHeight;
   const context = board.getContext?.('2d');
-  if (context) drawBoxes(context, objectsNow(), pictureRect(width, height, natW, natH), ratio);
   const t = props.timeline;
   const frame = t ? (kind.value === 'photo' ? t.newest() : kind.value === 'file' ? matchedFrame(momentShown()) : t.frameAt(momentShown())) : null;
+  const shapes = props.boxes && props.shapesOf && props.source ? props.shapesOf(frame) || [] : [];
+  if (context) drawBoxes(context, objectsNow(), pictureRect(width, height, natW, natH), ratio, shapes);
   if (frame !== shown.value) { shown.value = frame; emit('frame', frame); }
   behindMs.value = t && (kind.value === 'live' || kind.value === 'webcam') ? Math.round(t.behind(kind.value === 'live' ? videoDelay : 0) * 1000) : 0;
   if (state.value === 'playing' && isVideo.value) scheduleDraw();
@@ -322,10 +330,24 @@ function step(n) {
   const next = frames[Math.max(0, Math.min(frames.length - 1, index + n))];
   seek(next.wall);
 }
+function toggleMute() {
+  muted.value = !muted.value;
+  if (video.value) video.value.muted = muted.value;
+}
+function toggleFull() {
+  if (typeof document === 'undefined') return;
+  if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
+  else root.value?.requestFullscreen?.()?.catch?.(() => { /* the browser refused: the player stays in the page */ });
+}
+function onFullChange() { full.value = !!document.fullscreenElement && document.fullscreenElement === root.value; scheduleDraw(); }
+const canFull = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+const progress = computed(() => (duration.value > 0 ? Math.min(100, (time.value / duration.value) * 100) : 0));
 function onKey(event) {
   if (!isVideo.value) return;
   const k = event.key;
   if (k === ' ' || k === 'k' || k === 'K') { event.preventDefault(); toggle(); return; }
+  if (k === 'm' || k === 'M') { event.preventDefault(); toggleMute(); return; }
+  if ((k === 'f' || k === 'F') && canFull) { event.preventDefault(); toggleFull(); return; }
   if (!seekable.value) return;
   if (k === 'ArrowRight' || k === 'ArrowLeft') { event.preventDefault(); step((k === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 10 : 1)); return; }
   if (k === 'Home') { event.preventDefault(); const f = props.timeline?.frames?.[0]; seek(f ? f.wall : 0); return; }
@@ -361,22 +383,23 @@ const modeText = computed(() => (kind.value === 'live' && state.value === 'playi
 watch(() => props.source, () => { load(); }, { immediate: false });
 watch(() => [props.revision, props.boxes], () => { resumeIfReady(); scheduleDraw(); });
 watch(() => props.waiting, (on) => { if (!on) resumeIfReady(); });
-onMounted(() => { load(); window.addEventListener('resize', scheduleDraw); });
-onBeforeUnmount(() => { window.removeEventListener('resize', scheduleDraw); cancelDraw(); stopMedia(); });
+watch(() => props.shapesOf, () => scheduleDraw());
+onMounted(() => { load(); window.addEventListener('resize', scheduleDraw); document.addEventListener('fullscreenchange', onFullChange); });
+onBeforeUnmount(() => { window.removeEventListener('resize', scheduleDraw); document.removeEventListener('fullscreenchange', onFullChange); cancelDraw(); stopMedia(); });
 
 defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, frameNumber, momentShown, holding, reload: load });
 </script>
 
 <template>
-  <div class="ap" :class="{ 'is-empty': !source }">
+  <div ref="root" class="ap" :class="{ 'is-empty': !source, 'is-square': square, 'is-full': full }">
     <div
       class="ap-stage" :style="{ aspectRatio: aspect }" tabindex="0" role="group"
-      :aria-label="`${label}. ${seekable ? 'Space plays or pauses, the arrow keys step one analysed frame, Shift ten.' : isVideo ? 'Space plays or pauses.' : ''}`"
+      :aria-label="`${label}. ${seekable ? 'Space plays or pauses, the arrow keys step one analysed frame, Shift ten, M turns the sound on or off, F fills the screen.' : isVideo ? 'Space plays or pauses.' : ''}`"
       @keydown="onKey"
     >
       <img v-if="kind === 'photo'" ref="picture" class="ap-media" :src="source.url" :alt="label" @load="scheduleDraw">
       <video
-        v-show="isVideo" ref="video" class="ap-media" muted playsinline preload="metadata" :aria-label="label"
+        v-show="isVideo" ref="video" class="ap-media" :muted="muted" playsinline preload="metadata" :aria-label="label"
         @playing="onPlaying" @pause="onPause" @timeupdate="onTime" @seeked="onTime" @loadedmetadata="onMeta" @loadeddata="scheduleDraw"
       ></video>
       <canvas ref="canvas" class="ap-boxes" aria-hidden="true"></canvas>
@@ -387,48 +410,91 @@ defineExpose({ play, pause, toggle, seek, step, snapshot, video, state, mode, fr
     </div>
 
     <div v-if="controls && source && isVideo" class="ap-bar" role="group" aria-label="Player controls">
-      <button type="button" class="ap-btn" :aria-label="state === 'playing' || holding ? 'Pause' : 'Play'" data-test="ap-play" @click="toggle">
-        <svg v-if="state === 'playing' || holding" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
-      </button>
-      <template v-if="seekable">
-        <button type="button" class="ap-btn ap-txt" aria-label="Back ten analysed frames" data-test="ap-back10" @click="step(-10)">−10</button>
-        <button type="button" class="ap-btn ap-txt" aria-label="Back one analysed frame" data-test="ap-back1" @click="step(-1)">−1</button>
-        <input
-          class="ap-range" type="range" min="0" :max="duration || 0" step="0.01" :value="time" aria-label="Position in the video"
-          :aria-valuetext="`${clock(time)} of ${clock(duration)}`" data-test="ap-scrub" @input="seek($event.target.value)"
-        >
-        <button type="button" class="ap-btn ap-txt" aria-label="Forward one analysed frame" data-test="ap-fwd1" @click="step(1)">+1</button>
-        <button type="button" class="ap-btn ap-txt" aria-label="Forward ten analysed frames" data-test="ap-fwd10" @click="step(10)">+10</button>
-        <span class="ap-time">{{ clock(time) }} / {{ clock(duration) }}</span>
-      </template>
-      <span v-else class="ap-grow"></span>
-      <span class="ap-frame" data-test="ap-frame" aria-live="off">{{ frameNumber ? `Frame ${frameNumber}` : 'No frame answered yet' }}</span>
-      <slot name="actions"></slot>
+      <input
+        v-if="seekable" class="ap-range" type="range" min="0" :max="duration || 0" step="0.01" :value="time" aria-label="Position in the video"
+        :style="{ '--ap-progress': `${progress}%` }" :aria-valuetext="`${clock(time)} of ${clock(duration)}`" data-test="ap-scrub" @input="seek($event.target.value)"
+      >
+      <div class="ap-row">
+        <div class="ap-side">
+          <button type="button" class="ap-btn" :aria-label="state === 'playing' || holding ? 'Pause' : 'Play'" :title="state === 'playing' || holding ? 'Pause (Space)' : 'Play (Space)'" data-test="ap-play" @click="toggle">
+            <svg v-if="state === 'playing' || holding" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" class="ap-fill"/><rect x="14" y="5" width="4" height="14" rx="1" class="ap-fill"/></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" class="ap-fill"/></svg>
+          </button>
+          <button
+            v-if="kind !== 'webcam'" type="button" class="ap-btn" :aria-label="muted ? 'Turn the sound on' : 'Turn the sound off'"
+            :title="muted ? 'Sound on (M)' : 'Sound off (M)'" data-test="ap-mute" @click="toggleMute"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><template v-if="muted"><path d="m22 9-6 6"/><path d="m16 9 6 6"/></template><template v-else><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></template></svg>
+          </button>
+          <span v-if="seekable" class="ap-time">{{ clock(time) }} / {{ clock(duration) }}</span>
+        </div>
+        <div class="ap-mid">
+          <template v-if="seekable">
+            <button type="button" class="ap-btn" aria-label="Back ten analysed frames" title="Back 10 frames (Shift+Left)" data-test="ap-back10" @click="step(-10)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
+            </button>
+            <button type="button" class="ap-btn" aria-label="Back one analysed frame" title="Back 1 frame (Left)" data-test="ap-back1" @click="step(-1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+          </template>
+          <span class="ap-frame" data-test="ap-frame" aria-live="off">{{ frameNumber ? `Frame ${frameNumber}` : 'No frame answered yet' }}</span>
+          <template v-if="seekable">
+            <button type="button" class="ap-btn" aria-label="Forward one analysed frame" title="Forward 1 frame (Right)" data-test="ap-fwd1" @click="step(1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="ap-btn" aria-label="Forward ten analysed frames" title="Forward 10 frames (Shift+Right)" data-test="ap-fwd10" @click="step(10)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
+            </button>
+          </template>
+        </div>
+        <div class="ap-side ap-end">
+          <slot name="actions"></slot>
+          <button v-if="canFull" type="button" class="ap-btn" :aria-label="full ? 'Leave full screen' : 'Full screen'" :title="full ? 'Leave full screen (F)' : 'Full screen (F)'" data-test="ap-full" @click="toggleFull">
+            <svg v-if="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.ap{display:grid;gap:0;min-width:0}
-.ap-stage{position:relative;width:100%;overflow:hidden;border-radius:10px 10px 0 0;background:#0d1320;outline:none}
-.ap.is-empty .ap-stage,.ap-stage:only-child{border-radius:10px}
-.ap-stage:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
-.ap-media{display:block;width:100%;height:100%;object-fit:contain;background:#0d1320}
+/* A dark player like a video site's (owner 2026-12-16, Roboflow's Run Workflow as the example): the picture, a thin
+   timeline across its width, then one row: play, sound and time | the frame steps | the panel's own actions and full
+   screen. */
+.ap{--ap-accent:#a5b4fc;--ap-bg:#0b0f19;display:grid;gap:0;min-width:0;background:var(--ap-bg);border-radius:10px;overflow:hidden}
+.ap.is-square{border-radius:0}
+.ap-stage{position:relative;width:100%;overflow:hidden;background:var(--ap-bg);outline:none}
+.ap-stage:focus-visible{box-shadow:inset 0 0 0 2px var(--ap-accent)}
+.ap-media{display:block;width:100%;height:100%;object-fit:contain;background:var(--ap-bg)}
 .ap-boxes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.ap-mode{position:absolute;top:10px;left:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;font-weight:600;line-height:1.4;pointer-events:none}
+.ap-mode{position:absolute;top:10px;left:10px;padding:3px 8px;border-radius:6px;background:#0b0f19cc;color:#e6ebf3;font-size:12px;font-weight:600;line-height:1.4;pointer-events:none}
 .ap-mode.is-rtc{background:#b42318e6;color:#fff}
-.ap-behind{position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:6px;background:#0d1320cc;color:#e6ebf3;font-size:12px;line-height:1.4}
+.ap-behind{position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:6px;background:#0b0f19cc;color:#e6ebf3;font-size:12px;line-height:1.4}
 .ap-hold{left:10px;right:auto;top:auto;bottom:10px;max-width:calc(100% - 20px)}
-.ap-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:0 0 10px 10px;background:#111a2b;color:#e6ebf3}
-.ap-btn{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0 6px;border:1px solid #e6ebf333;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:background-color .15s}
-.ap-btn svg{width:16px;height:16px;fill:currentColor}
-.ap-btn:hover{background:#ffffff1f}
-.ap-btn:focus-visible,.ap-range:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.ap-range{flex:1 1 120px;min-width:80px;accent-color:#22d3ee;cursor:pointer}
+.ap-bar{display:grid;gap:2px;padding:4px 10px 6px;color:#e6ebf3}
+.ap-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:36px}
+.ap-side{display:flex;align-items:center;gap:2px;min-width:0}
+.ap-end{justify-content:flex-end}
+.ap-mid{display:flex;align-items:center;gap:2px}
+.ap-btn{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font:600 12px/1 system-ui,sans-serif;transition:background-color .15s}
+.ap-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ap-btn svg .ap-fill{fill:currentColor;stroke:none}
+.ap-btn:hover{background:#ffffff1a}
+.ap-btn:focus-visible,.ap-range:focus-visible{outline:2px solid var(--ap-accent);outline-offset:1px}
+.ap-range{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:pointer}
+.ap-range::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ap-accent) var(--ap-progress,0%),#ffffff33 var(--ap-progress,0%))}
+.ap-range::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:var(--ap-accent);box-shadow:0 0 0 3px var(--ap-bg)}
+.ap-range::-moz-range-track{height:4px;border-radius:2px;background:#ffffff33}
+.ap-range::-moz-range-progress{height:4px;border-radius:2px;background:var(--ap-accent)}
+.ap-range::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ap-accent);box-shadow:0 0 0 3px var(--ap-bg)}
 .ap-time,.ap-frame{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#c7d0de}
-.ap-frame{font-weight:600;color:#fff}
-.ap-grow{flex:1}
+.ap-time{margin-left:4px}
+.ap-frame{min-width:64px;text-align:center;font-weight:600;color:#fff}
+.ap.is-full{display:flex;flex-direction:column;width:100vw;height:100vh;border-radius:0}
+.ap.is-full .ap-stage{flex:1;aspect-ratio:auto !important}
+@media (max-width:480px){.ap-row{grid-template-columns:auto 1fr auto}.ap-time{display:none}}
 @media (pointer:coarse){.ap-btn{min-width:44px;min-height:44px}}
 @media (prefers-reduced-motion:reduce){.ap-btn{transition:none}}
 </style>
