@@ -3,7 +3,7 @@
 // boxes are drawn at the moment the video shows it (the server clock against the video's own delay), moved along their
 // tracks between answers; how far behind the answers are is said; the socket sends its token first and reconnects.
 import { describe, expect, it, vi } from 'vitest';
-import { BoxTimeline, STREAM_SOCKET, boxLabel, colourOf, drawBoxes, objectColour, openLiveSocket, pictureRect, pointsOf, skeletonOf } from './liveBoxes.js';
+import { BoxTimeline, STREAM_SOCKET, boxLabel, colourOf, drawBoxes, drawShapes, objectColour, openLiveSocket, pictureRect, pointsOf, skeletonOf } from './liveBoxes.js';
 
 const frame = (wall, objects, sent = wall + 0.2) => ({ type: 'frame', wall, sent, objects });
 
@@ -169,5 +169,17 @@ describe('a video file and the Run panel (ADM-1517)', () => {
     // The line's arrow points to its "in" side: the right-hand side walking from A to B, y downwards (below the line).
     const arrow = calls.filter(c => c[0] === 'lineTo').find(c => c[1] === 50);
     expect(arrow[2]).toBeGreaterThan(20);
+  });
+
+  it('stacks the labels of shapes drawn in one place so every count can be read (live 2026-12-16: five counters, one line)', () => {
+    const calls = [];
+    const context = new Proxy({ canvas: { width: 100, height: 100 }, measureText: () => ({ width: 30 }) }, {
+      get(target, key) { if (key in target) return target[key]; return (...args) => calls.push([key, ...args]); },
+      set(target, key, value) { target[key] = value; return true; },
+    });
+    const line = (text) => ({ kind: 'line', points: [[0.1, 0.5], [0.9, 0.5]], colour: '#2563eb', text });
+    drawShapes(context, [line('Cars: in 0 / out 166'), line('Motorcycles: in 2 / out 90'), line('Trucks: in 0 / out 11')], { x: 0, y: 0, w: 100, h: 100 });
+    const tops = calls.filter(c => c[0] === 'fillRect').map(c => c[2]);
+    expect(tops).toEqual([32, 12, 50]);                 // above the line, above that, then just below it (no room on top)
   });
 });

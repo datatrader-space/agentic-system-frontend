@@ -319,7 +319,10 @@
             <button type="button" class="wfb-btn" :disabled="pauseBusy" data-test="wrp-resume" @click="resume"><Icon icon="lucide:play" aria-hidden="true" />Back to the video</button>
           </div>
         </section>
+      </section>
 
+      <!-- Under Start/Stop and the settings once a video shows: the frame's JSON, the report, the analyses. -->
+      <section class="wrp-after" aria-label="The frame and the report">
         <WfJsonView :frame="shown" :title-of="titleOf" :name="doc.name?.value || 'workflow'" />
 
         <!-- The report of the test's frames (ADM-1490): live while they arrive, final at the end. -->
@@ -1345,14 +1348,15 @@ defineExpose({ start, stop, setSource })
 .wrp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wrp-left { font-size: 12px; font-weight: 600; color: var(--wf-ink); font-variant-numeric: tabular-nums; }
 .wrp-state { font-size: 12px; color: var(--wf-muted); }
-.wrp-view { display: grid; gap: 8px; min-width: 0; }
+.wrp-view, .wrp-after { display: grid; gap: 8px; min-width: 0; }
 .wrp-show { display: flex; align-items: center; gap: 8px; }
 .wrp-show .wfb-field__label { margin: 0; white-space: nowrap; }
 .wrp-show select { flex: 1; min-width: 0; }
 /* The video first once one shows (owner 2026-12-16), across the panel's whole width; Start or Stop under it; the
    settings folded to one line under that. */
-.wrp-body.has-media .wrp-view { order: -2; }
-.wrp-body.has-media .wrp-run { order: -1; }
+.wrp-body.has-media .wrp-view { order: -3; }
+.wrp-body.has-media .wrp-run { order: -2; }
+.wrp-body.has-media .wrp-setup { order: -1; }
 .wrp-view :deep(.ap) { margin-inline: -12px; }
 .wrp-run { display: grid; gap: 8px; }
 .wrp-setup { border: 1px solid var(--wf-line); border-radius: 8px; background: var(--wf-surface); }

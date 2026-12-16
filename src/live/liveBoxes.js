@@ -176,10 +176,17 @@ export function boxLabel(object) {
 }
 
 // A filled label with white text, its bottom-left corner at (x, y) (or its top-left when it would leave the picture).
-function shapeLabel(context, text, x, y, colour, ratio) {
+// A label that would cover one already drawn (counters sharing one line, live 2026-12-16) moves up past it, or down
+// when there is no room above, so every count can be read. "placed" collects the drawn ones.
+function shapeLabel(context, text, x, y, colour, ratio, placed = []) {
   const h = 18 * ratio;
   const w = context.measureText(text).width + 8 * ratio;
-  const top = y - h >= 0 ? y - h : y;
+  const covers = (t) => placed.some((r) => x < r.x + r.w && r.x < x + w && t < r.y + r.h && r.y < t + h);
+  let top = y - h >= 0 ? y - h : y;
+  const step = h + 2 * ratio;
+  for (let i = 0; covers(top) && i <= placed.length; i += 1) top -= step;
+  if (top < 0) { top = y; for (let i = 0; covers(top) && i <= placed.length; i += 1) top += step; }
+  placed.push({ x, y: top, w, h });
   context.fillStyle = colour;
   context.fillRect(x, top, w, h);
   context.fillStyle = '#fff';
@@ -192,6 +199,7 @@ export function drawShapes(context, shapes, rect, ratio = 1) {
   const at = (x, y) => [(rect.x + x * rect.w) * ratio, (rect.y + y * rect.h) * ratio];
   context.font = `600 ${12 * ratio}px system-ui, sans-serif`;
   context.textBaseline = 'top';
+  const placed = [];
   for (const shape of shapes || []) {
     const points = (shape.points || []).map(([x, y]) => at(x, y));
     if (points.length < 2) continue;
@@ -217,7 +225,7 @@ export function drawShapes(context, shapes, rect, ratio = 1) {
       context.beginPath(); context.arc(tip[0], tip[1], 3.5 * ratio, 0, Math.PI * 2); context.fill();
     }
     const anchor = shape.kind === 'zone' ? points.reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a)) : points[0];
-    if (shape.text) shapeLabel(context, shape.text, Math.max(0, anchor[0]), anchor[1], shape.colour, ratio);
+    if (shape.text) shapeLabel(context, shape.text, Math.max(0, anchor[0]), anchor[1], shape.colour, ratio, placed);
   }
 }
 
