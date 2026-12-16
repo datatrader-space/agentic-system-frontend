@@ -1849,13 +1849,6 @@ export default {
   // gets the sandbox timeout plus headroom rather than the 60s default.
   rerunArtifact: (uuid) => api.post(`/artifacts/${uuid}/rerun/`, {}, { timeout: 620000 }),
 
-  // ── Workspace Status (Live Polling) ──
-  getWorkspaceStatusList: () => api.get('/workspace-status/'),
-  getWorkspaceStatusDetail: (workspaceId) => api.get(`/workspace-status/${workspaceId}/`),
-  pingWorkspace: (workspaceId) => api.post(`/workspace-status/${workspaceId}/ping/`),
-  executeWorkspaceCommand: (workspaceId, command, timeout = 30) =>
-    api.post(`/workspace-status/${workspaceId}/execute/`, { command, timeout }),
-
   // ── Agent Workspace Routing ──
   getAgentWorkspaceRouting: (agentId, opts = {}) => {
     const params = new URLSearchParams()
