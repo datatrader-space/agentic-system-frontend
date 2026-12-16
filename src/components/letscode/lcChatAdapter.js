@@ -14,7 +14,7 @@
 // message's entries are cached by the message and a signature of what it shows, so a 5,000-message chat
 // re-reads only the message that changed while a turn streams.
 import { applyEvent, createChatState } from '@aadml/chat-core'
-import { workRows, isSubagent, needsLoad, outputText, fileDiffs, subagentResult, sentMessageResult } from '@/components/chat/workRail'
+import { workRows, isSubagent, needsLoad, cardText, fileDiffs, subagentResult, sentMessageResult } from '@/components/chat/workRail'
 
 const SESSION = 'lets-code'
 
@@ -154,7 +154,7 @@ function turnEvents(m, steps, loaded, fullText, diffs, followLine = null) {
         // ADM-1434: a SEND_MESSAGE result reads as who it went to, queued/resumed/delivered and the replies, never
         // its JSON for the model (live check 2026-12-09).
         const head = isMessage ? (sentMessageResult(out != null ? out : s.outputHead) || String(s.error || ''))
-          : out != null ? outputText(out) : String(s.outputHead || s.error || '')
+          : out != null ? cardText(out) : String(s.outputHead || s.error || '')
         const ref = needsLoad(s) ? String(s.ioRef) : null
         if (row.kind === 'subagent' || isSubagent(s)) {
           events.push({ type: 'subagent.started', subagent_id: key, agent_type: String(input.subagent_type || 'Subagent'),

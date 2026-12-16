@@ -165,6 +165,22 @@ export function outputText(value) {
   return stripBase64([...lead, body].filter((x) => String(x).trim()).join('\n'))
 }
 
+// The text a chat-ui tool card reads (Let's Code, ADM-1568): a result in the shape above stays whole (base64 still
+// stripped), because the card reads its summary from the header (`count`, `total_lines`, `exit_code`) and shows each
+// section itself; outputText drops that header, and the card then said "No matches" for a search that found 20 files
+// (live, 2026-12-16). Any other value reads as outputText makes it.
+export function cardText(value) {
+  if (typeof value !== 'string') return outputText(value)
+  const text = value.replace(/^\s+/, '')
+  const nl = text.indexOf('\n')
+  let head = null
+  try { head = JSON.parse(nl < 0 ? text : text.slice(0, nl)) } catch { return outputText(value) }
+  if (!head || typeof head !== 'object' || Array.isArray(head)) return outputText(value)
+  // Only the header-and-sections shape: a lone JSON line (no section) reads as outputText makes it, as before.
+  if (nl < 0 || !/^--- [A-Za-z0-9_ ]+ ---$/m.test(text.slice(nl + 1))) return outputText(value)
+  return stripBase64(text)
+}
+
 function inputObject(row) {
   const v = row && row.input
   if (v && typeof v === 'object' && !Array.isArray(v)) return v
@@ -333,7 +349,7 @@ export function compactIo(row) {
   // Its first lines stay as the closed row's preview (Claude Code shows a few faded lines of each); the whole text is
   // loaded by the ref when the row is opened.
   if (inText.length > INLINE_IO_CHARS) { out.inputChars = inText.length; out.inputHead = headOf(ioText(row.input)); delete out.input }
-  if (outText.length > INLINE_IO_CHARS) { out.outputChars = outText.length; out.outputHead = headOf(outputText(row.output)); delete out.output }
+  if (outText.length > INLINE_IO_CHARS) { out.outputChars = outText.length; out.outputHead = cardHeadOf(row.output); delete out.output }
   return out
 }
 
@@ -371,6 +387,14 @@ export const PREVIEW_LINES = 3
 // the preview shows, so its fade still says there is more.
 export function headOf(text) {
   return String(text || '').split('\n').slice(0, PREVIEW_LINES + 1).join('\n').slice(0, 600)
+}
+
+// The kept head of a long result: its header line and the first lines of its sections, as written (cardText), so a
+// card still reads its counts and the timeline still shows its first lines (outputText makes them readable there).
+export function cardHeadOf(value) {
+  const text = cardText(value)
+  if (text === outputText(value)) return headOf(text)
+  return text.split('\n').slice(0, PREVIEW_LINES + 8).join('\n').slice(0, 2000)
 }
 
 // Does a closed tool row show its IN/OUT preview? Claude Code shows a Read as its path alone (the file is the OUT) and

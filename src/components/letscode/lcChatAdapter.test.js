@@ -52,6 +52,18 @@ describe('messageEvents', () => {
     expect(events.map((e) => e.type)).toEqual(['turn.started', 'tool.started'])
   })
 
+  it("a search keeps its result header for the card, so the card says how many it found (ADM-1568, live 2026-12-16)", () => {
+    const out = '{"ok": true, "pattern": "e", "count": 20, "offset": 0, "paths_count": 2}\n--- output ---\nfiles\n'
+      + '--- paths ---\n.gitignore\nAGENTS.md\n--- more ---\n[18 more files: call Code Grep again with offset=2 to see them]'
+    const grep = tool('g1', { tool: 'CODE_GREP', title: 'Search', label: 'e', input: { pattern: 'e' }, output: out })
+    const head = messageEvents(answer('a1', 'ok', [grep]))[2].head
+    expect(head.split('\n')[0]).toBe('{"ok": true, "pattern": "e", "count": 20, "offset": 0, "paths_count": 2}')
+    expect(head).toContain('--- paths ---\n.gitignore')
+    // Another workspace's result with a picture in it: the base64 never reaches the card.
+    const pic = tool('p1', { output: `{"ok": true}\n--- stdout ---\ndata:image/png;base64,${'A'.repeat(400)}` })
+    expect(messageEvents(answer('a1', 'ok', [pic]))[2].head).not.toContain('AAAAAAAAAA')
+  })
+
   it('a Chat turn streams its text as the answer', () => {
     const events = messageEvents({ id: 'a3', role: 'assistant', content: 'Hello', status: 'streaming', turnMode: 'chat' })
     expect(events.at(-1)).toEqual({ type: 'assistant.text.delta', block_id: 'answer', text: 'Hello' })

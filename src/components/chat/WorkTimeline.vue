@@ -204,7 +204,7 @@ function outText(r) {
 // lines deep by the style. Nothing is fetched for a preview.
 function inPreview(r) { return inText(r) || ioText(r.step.inputHead) }
 function outPreview(r) {
-  const t = outText(r) || ioText(r.step.outputHead)
+  const t = outText(r) || outputText(r.step.outputHead)
   return t || (r.step.status === 'running' ? 'Running…' : '')
 }
 function diffClass(sign) {

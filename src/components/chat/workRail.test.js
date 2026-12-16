@@ -1,7 +1,7 @@
 // ADM-1302 — the Work timeline's rows and how a tool row reads (pure).
 import { describe, it, expect } from 'vitest'
 import {
-  workRows, toolDescription, toolName, ioText, outputText, diffLines, dotState, thoughtLabel, subagentChildren, compactIo,
+  workRows, toolDescription, toolName, ioText, outputText, diffLines, dotState, thoughtLabel, subagentChildren, compactIo, cardText,
   needsLoad, stripBase64, elapsedText, INLINE_IO_CHARS, PREVIEW_LINES, subagentResult, sentMessageResult,
 } from './workRail'
 
@@ -104,6 +104,19 @@ describe('the saved snapshot of a row', () => {
     expect(kept.input).toBeUndefined()
     expect(kept.outputChars).toBe(big.length)
     expect(needsLoad(kept)).toBe(true)
+  })
+
+  it("a long result in the header shape keeps its header in its kept head, for the card's counts (ADM-1568)", () => {
+    const paths = Array.from({ length: 400 }, (_, k) => `src/file_${k}.py`).join('\n')
+    const out = `{"ok": true, "pattern": "x", "count": 900, "offset": 0, "paths_count": 250}\n--- output ---\nfiles\n--- paths ---\n${paths}`
+    const kept = compactIo(tool('c1', { input: { pattern: 'x' }, output: out, ioRef: 'step:1' }))
+    expect(kept.output).toBeUndefined()
+    expect(kept.outputHead.split('\n')[0]).toContain('"count": 900')
+    expect(kept.outputHead).toContain('src/file_0.py')
+    // The timeline still shows it readable: no header.
+    expect(outputText(kept.outputHead)).not.toContain('"count"')
+    // Plain text (no header) is kept as before.
+    expect(cardText('just words')).toBe(outputText('just words'))
   })
 
   it("a long one keeps its first lines as the closed row's preview (the whole loads by the ref)", () => {
