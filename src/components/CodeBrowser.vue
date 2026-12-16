@@ -305,8 +305,11 @@
                @dragover="onEditorDragOver($event, view.g)" @dragleave="onEditorDragLeave" @drop="onEditorDrop($event, view.g)">
             <p v-if="editorDrop === view.g" class="drop-hint" aria-hidden="true">{{ split ? `Move to editor group ${view.g + 1}` : 'Open to the side' }}</p>
             <!-- The Coding Agent's chat (the page passes it in): kept mounted while a file is in front, so a running chat
-                 is never stopped or reloaded by switching tabs. -->
-            <div v-if="view.g === 0" v-show="chatFront" class="chat-host" data-test="cb-chat-host"><slot name="chat" /></div>
+                 is never stopped or reloaded by switching tabs. Behind a file it stays LAID OUT, only unseen and inert
+                 (ADM-1582): with display:none (v-show) chat-ui's VirtualList measured every row as 0 px high and drew
+                 no rows when the chat came back, a blank transcript. -->
+            <div v-if="view.g === 0" class="chat-host" :style="chatFront ? null : CHAT_BEHIND" :inert="!chatFront || undefined"
+                 :aria-hidden="!chatFront || undefined" data-test="cb-chat-host"><slot name="chat" /></div>
             <!-- Review the Coding Agent's changes since a message (ADM-1314, ADM-1329): one per message, kept mounted while
                  another tab is in front, so the change shown, the cursor and comments not sent yet are still there. -->
             <ReviewChanges
@@ -631,6 +634,9 @@ const openTabs = ref([])
 const chatTabs = inject(CODING_CHAT_TABS, null)
 const chatOn = computed(() => !!(chatTabs && chatTabs.bound))
 const chatFront = computed(() => chatOn.value && chatTabs.front)
+// The chat behind a file tab: kept in the layout (its transcript keeps its measured rows), never seen, never reached
+// by a click, a key or a screen reader. Opacity hides children that set their own visibility.
+const CHAT_BEHIND = Object.freeze({ visibility: 'hidden', opacity: 0, pointerEvents: 'none', zIndex: -1 })
 function chatTabFront(ct) { return chatFront.value && chatTabs.isActive(ct) }
 // The chat is in the first editor group: a file opened in the second leaves it in front (ADM-1322).
 function showFilesInFront() { if (chatTabs && focusedGroup.value === 0) chatTabs.showFiles(); pane.value = 'editor' }

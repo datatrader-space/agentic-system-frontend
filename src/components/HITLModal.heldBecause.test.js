@@ -39,6 +39,13 @@ describe('why an approval card is asking', () => {
       .toBe("Asked because this agent's policy requires approval for every tool.")
   })
 
+  it('adds no full stop after a reason that ends as a question (ADM-1568)', () => {
+    const w = mountCard(approval({ held_because: '`a.py` has unsaved changes in your editor. The agent wants to change it: save yours first, discard yours, or apply the agent\'s change on top of your unsaved text?' }))
+    const text = w.find('[data-test="hitl-held-because"]').text()
+    expect(text.endsWith('on top of your unsaved text?')).toBe(true)
+    expect(text).not.toContain('?.')
+  })
+
   it('adds nothing to an ordinary approval', () => {
     for (const payload of [{}, { held_because: '' }, { held_because: '   ' }]) {
       const w = mountCard(approval(payload))

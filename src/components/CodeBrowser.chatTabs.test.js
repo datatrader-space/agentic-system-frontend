@@ -83,6 +83,46 @@ describe('CodeBrowser: the Coding Agent chats are editor tabs (ADM-1221)', () =>
     w.unmount()
   })
 
+  // ADM-1582 (live): after a file tab and back to the chat, the transcript was blank. The chat stayed mounted behind the
+  // file with display:none, and chat-ui's VirtualList measured its rows as 0 px high and drew none when the chat came
+  // back. Behind a file the chat now stays laid out, only unseen and inert. jsdom has no layout, so the test checks that
+  // mechanism (never display:none) with the real VirtualList, and that its rows are drawn when the chat is back.
+  it('behind a file tab the chat stays laid out (never display:none), and its rows render when it is back (ADM-1582)', async () => {
+    const { h } = await import('vue')
+    const { VirtualList } = await import('@aadml/chat-ui')
+    const items = [{ id: 'm1', text: 'Add a cart' }, { id: 'm2', text: 'Done: the cart is in.' }]
+    const { ctl } = boundController()
+    const CodeBrowser = (await import('./CodeBrowser.vue')).default
+    const w = mount(CodeBrowser, {
+      props: { repositoryId: REPO, systemId: SYSTEM, editable: true },
+      slots: { chat: () => h(VirtualList, { items }, { default: ({ item }) => h('p', { class: 'row-text' }, item.text) }) },
+      global: { stubs: { Icon: true, SourceControlPanel: { template: '<div />', emits: ['open-diff', 'count'] } }, provide: { [CODING_CHAT_TABS]: ctl } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const host = () => w.get('[data-test="cb-chat-host"]').element
+    expect(w.findAll('.vl-row')).toHaveLength(2)
+    expect(host().hasAttribute('inert')).toBe(false)
+
+    await w.vm.$.setupState.openFile('app.py')
+    await flushPromises()
+    expect(w.find('[data-test="cb-chat-host"]').isVisible()).toBe(false)
+    expect(host().style.display).not.toBe('none')                 // laid out: its rows keep their heights
+    expect(host().style.visibility).toBe('hidden')
+    expect(host().hasAttribute('inert')).toBe(true)               // no click, key or screen reader reaches it
+    expect(host().getAttribute('aria-hidden')).toBe('true')
+    expect(w.findAll('.vl-row')).toHaveLength(2)                  // the transcript is still drawn behind the file
+
+    await w.findAll('[data-test="cb-chat-tab"]')[0].trigger('click')
+    await flushPromises()
+    expect(ctl.front).toBe(true)
+    expect(w.find('[data-test="cb-chat-host"]').isVisible()).toBe(true)
+    expect(host().getAttribute('style') || '').toBe('')
+    expect(host().hasAttribute('inert')).toBe(false)
+    expect(w.findAll('.vl-row').map((r) => r.text())).toEqual(['Add a cart', 'Done: the cart is in.'])
+    w.unmount()
+  })
+
   it('New chat and the close button go to the chat; closing never touches the file tabs', async () => {
     const { ctl, handlers } = boundController()
     const w = await browser(ctl)

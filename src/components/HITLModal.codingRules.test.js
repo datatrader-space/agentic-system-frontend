@@ -71,14 +71,15 @@ describe('the "file not saved" card (editor_unsaved)', () => {
     expect(w.find('[data-test="hitl-editor-discard_mine"]').exists()).toBe(true)
   })
 
-  it('names the file and offers save, discard, apply on top and Decline, not the plain Approve', () => {
+  it('names the file and offers save, discard, apply on top and Change nothing, not the plain Approve', () => {
     const w = mountCard(unsaved())
     expect(w.get('[data-test="hitl-editor-unsaved"]').text()).toContain('src/app.py')
     expect(w.get('[data-test="hitl-editor-save_mine"]').text()).toBe('Save mine first')
     expect(w.get('[data-test="hitl-editor-discard_mine"]').text()).toBe('Discard mine')
     expect(w.get('[data-test="hitl-editor-apply_on_top"]').text()).toBe("Apply the agent's change on top of my unsaved text")
     expect(w.find('[data-test="hitl-approve"]').exists()).toBe(false)
-    expect(w.find('[data-test="hitl-decline"]').exists()).toBe(true)
+    // ADM-1568: the no-op is named for what it does.
+    expect(w.get('[data-test="hitl-decline"]').text()).toBe('Change nothing')
   })
 
   it.each(['save_mine', 'discard_mine', 'apply_on_top'])('%s answers approved with scope editor and the choice', async (choice) => {
@@ -87,7 +88,7 @@ describe('the "file not saved" card (editor_unsaved)', () => {
     expect(w.emitted('respond')[0][0]).toMatchObject({ request_id: 'r1', response_value: { approved: true, scope: 'editor', choice } })
   })
 
-  it('Decline answers no', async () => {
+  it('Change nothing answers no', async () => {
     const w = mountCard(unsaved())
     await w.get('[data-test="hitl-decline"]').trigger('click')
     expect(w.emitted('respond')[0][0]).toMatchObject({ request_id: 'r1', response_value: false })

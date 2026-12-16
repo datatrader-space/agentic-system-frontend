@@ -36,7 +36,7 @@
             <!-- WHY IT IS ASKING, when that is more than "this call changes something": the agent's own
                  rule, or a browser signed in to an account. Without it a card for a harmless tool reads
                  as a fault (seen live 2026-10-09, conversation 2667: "Approve ECHO?" and nothing else). -->
-            <p v-if="heldBecause" class="held-because" data-test="hitl-held-because">Asked because {{ heldBecause }}.</p>
+            <p v-if="heldBecause" class="held-because" data-test="hitl-held-because">Asked because {{ heldBecause }}{{ heldBecauseEnd }}</p>
             <!-- A PARKED approval (backend phase 2b): the run stopped before this step and waits for the person; their
                  answer continues it. No clock: it waits as long as it takes. -->
             <p v-if="isParked" class="parked-note" role="status" data-test="hitl-parked">
@@ -119,7 +119,8 @@
             </div>
 
             <!-- THE AGENT IS ABOUT TO CHANGE A FILE THE PERSON HAS NOT SAVED (owner 2026-12-16; capability
-                 `editor_unsaved`): never overwritten silently. Three ways on, or Decline (the agent does not change it). -->
+                 `editor_unsaved`): never overwritten silently. Three ways on, or Change nothing (the agent does not change
+                 it; answered as Decline, ADM-1568). -->
             <div v-else-if="editorUnsaved" class="response-section" data-test="hitl-editor-unsaved">
               <p class="editor-unsaved-note">
                 <code translate="no">{{ editorUnsaved.path }}</code> has unsaved changes in your editor.
@@ -129,7 +130,7 @@
                         :data-test="`hitl-editor-${c.key}`" @click="respond({ approved: true, scope: 'editor', choice: c.key })">
                   {{ c.label }}
                 </button>
-                <button type="button" class="btn btn-reject" data-test="hitl-decline" @click="respond(false)">Decline</button>
+                <button type="button" class="btn btn-reject" data-test="hitl-decline" @click="respond(false)">Change nothing</button>
               </div>
             </div>
 
@@ -579,6 +580,9 @@ const heldBecause = computed(() => {
   if (!p || p.kind !== 'tool_approval') return '';
   return String(p.held_because || '').trim().replace(/\.+$/, '');
 });
+// Its closing mark: a reason that ends as a question keeps its "?" and gets no "." after it (ADM-1568: the unsaved-file
+// card read "...on top of your unsaved text?.").
+const heldBecauseEnd = computed(() => (/[?!]$/.test(heldBecause.value) ? '' : '.'));
 
 // Title line — for tool approvals, short, in words: "Approve this step: Running a command", never the tool's name
 // ("Approve CODE_RUN_COMMAND?", owner 2026-11-06). The name is only the fallback for a card from an older server.
