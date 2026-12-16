@@ -66,6 +66,16 @@ describe('WfVarField pills', () => {
     expect(wrapper.get('textarea').attributes('aria-invalid')).toBe('true')
     expect(wrapper.get('textarea').attributes('aria-describedby')).toContain(list.attributes('id'))
   })
+
+  it('in a field written once per object (Draw labels), {{class}} and {{speed}} are the object\'s fields, not errors', () => {
+    const ctx = editorHarness({
+      nodeId: 'think', nodes: nodes.map((n) => (n.id === 'think' ? { ...n, data: { prompt: '{{class}} #{{track}} {{speed}} km/h {{nodes.ghost.output}}' } } : n)), edges, nodeStates,
+      render: (editor) => [h(WfVarField, { id: 'f-text', label: 'Text on each object', objectFields: true, ...editor.bindText('prompt', 'Text') })],
+    })
+    wrapper = mount(ctx.Host, { attachTo: document.body })
+    expect(pills().map((p) => p.cls)).toEqual(['is-plain', 'is-plain', 'is-plain', 'is-error'])
+    expect(wrapper.get('.wvf-problems').text()).not.toContain('is not something a workflow can read')
+  })
 })
 
 describe('WfVarField inserting', () => {

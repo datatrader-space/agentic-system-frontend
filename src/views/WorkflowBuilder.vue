@@ -133,6 +133,7 @@
           @undo="undo"
           @redo="redo"
           @tidy="tidy"
+          @help="openHelp"
           @explain="explain"
           @settings="settingsOpen = true"
           @versions="openVersions"
@@ -352,6 +353,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { workflowHelpUrl } from '@/help/workflowHelp'
 import { Icon } from '@iconify/vue'
 import { isPublicId } from '@/utils/publicId'
 import '@/components/workflows/workflow-builder.css'
@@ -572,6 +574,13 @@ function redo() { if (!editLocked.value && history.redo()) announce('Redone.') }
 function renameWorkflow(name) { apply('Rename workflow', [{ op: 'set_name', name }]) }
 const hasNode = (id) => doc.nodes.value.some((n) => n.id === id)
 const titleOf = (id) => { const n = doc.nodes.value.find((x) => x.id === id); return n ? nodeTitle(n.type, n.data) : id }
+
+// ADM-1570: the builder's Help in a new tab, so the workflow stays as it is; with one node selected, at its guide.
+function openHelp() {
+  const ids = canvas.value?.selectedIds?.().nodeIds || []
+  const node = ids.length === 1 ? doc.nodes.value.find((x) => x.id === ids[0]) : null
+  window.open(workflowHelpUrl(node?.type || ''), '_blank', 'noopener')
+}
 
 function tidy() {
   if (editLocked.value) return

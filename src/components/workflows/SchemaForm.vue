@@ -75,6 +75,7 @@
                 :multiline="f.type === 'textarea'"
                 :rows="f.rows || 4"
                 :mono="!!f.mono"
+                :object-fields="!!f.object_fields"
                 :placeholder="f.placeholder || ''"
                 :describedby="describedBy(fieldId(f), { help: f.help, errors: errorsOf(f) }) || ''"
                 :separator="listField(f) ? ', ' : ''"

@@ -27,7 +27,7 @@
     <p v-if="mcpTool?.description" class="mt-help">{{ mcpTool.description }}</p>
     <p v-if="catalogError" class="mt-warn" role="alert">{{ catalogError }}</p>
     <ParamFields :parameters="declared" :empty-help="emptyHelp" />
-    <p class="mt-help">One direct MCP call, no model. A tool that writes or deletes is blocked when the run is unattended.</p>
+    <p class="mt-help">One direct MCP call, no model. It runs on the workflow's own authorization, within the chosen agent's tools: to have a person approve first, put an Approval step before it.</p>
   </div>
 </template>
 

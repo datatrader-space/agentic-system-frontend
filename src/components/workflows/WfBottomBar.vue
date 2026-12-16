@@ -1,7 +1,8 @@
 <!--
   The builder's floating bottom bar (ADM-1413 plan §10.1).
     Run (split: Test the draft, Run published), Save (split: Save, Save and publish, Discard changes), Undo, Redo,
-    Tidy up, Explain, Workflow settings, Versions, Notes (add a note), Add a step, and Collapse.
+    Tidy up, Explain, Workflow settings, Versions, Notes (add a note), Add a step, Help (ADM-1570: the builder's Help, at the
+    selected node's guide; shown to every role), and Collapse.
   Collapsed, it is a small bar with Run and Save and the button that opens it again (remembered in this browser).
   The keyboard shortcuts are the page's and do not change (Ctrl/⌘+Enter runs, Ctrl/⌘+S saves, N adds a step, ...).
 
@@ -69,6 +70,7 @@
         <button type="button" class="wfb-icon-btn" :disabled="disabled" aria-label="Add a note" title="Add a note" @click="emit('note')"><Icon icon="lucide:sticky-note" aria-hidden="true" /></button>
         <button type="button" class="wfb-icon-btn wfbb-add" :disabled="disabled" aria-label="Add a step" title="Add a step (N)" @click="emit('add')"><Icon icon="lucide:plus" aria-hidden="true" /></button>
       </template>
+      <button type="button" class="wfb-icon-btn" aria-label="Help" title="Help: how every node works" data-test="wfbb-help" @click="emit('help')"><Icon icon="lucide:circle-help" aria-hidden="true" /></button>
     </template>
     <button
       type="button" class="wfb-icon-btn" :aria-expanded="collapsed ? 'false' : 'true'" :aria-label="collapsed ? 'Show all the tools' : 'Collapse the bar'"
@@ -103,7 +105,7 @@ const props = defineProps({
 })
 const emit = defineEmits([
   'run', 'stop', 'test', 'save', 'save-publish', 'discard', 'undo', 'redo', 'tidy', 'explain', 'settings', 'versions',
-  'note', 'add', 'update:collapsed',
+  'note', 'add', 'help', 'update:collapsed',
 ])
 const can = computed(() => workflowAbilities(props.role))
 const runMenu = ref(false)

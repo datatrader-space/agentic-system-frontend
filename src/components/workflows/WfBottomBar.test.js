@@ -22,9 +22,9 @@ describe('WfBottomBar', () => {
   it('has Run, Save and every tool, each emitting its action', async () => {
     await mountBar()
     expect(labels()).toEqual(expect.arrayContaining(['Run', 'More ways to run', 'Save', 'More ways to save', 'Undo', 'Redo', 'Tidy up',
-      'Explain the workflow', 'Workflow settings', 'Versions', 'Add a note', 'Add a step', 'Collapse the bar']))
+      'Explain the workflow', 'Workflow settings', 'Versions', 'Add a note', 'Add a step', 'Help', 'Collapse the bar']))
     for (const [label, event] of [['Undo', 'undo'], ['Redo', 'redo'], ['Tidy up', 'tidy'], ['Explain the workflow', 'explain'], ['Workflow settings', 'settings'],
-      ['Versions', 'versions'], ['Add a note', 'note'], ['Add a step', 'add']]) {
+      ['Versions', 'versions'], ['Add a note', 'note'], ['Add a step', 'add'], ['Help', 'help']]) {
       await wrapper.get(`[aria-label="${label}"]`).trigger('click')
       expect(wrapper.emitted(event), event).toHaveLength(1)
     }
@@ -61,6 +61,7 @@ describe('WfBottomBar', () => {
     expect(labels()).not.toContain('Save')
     expect(labels()).not.toContain('Undo')
     expect(labels()).toContain('Explain the workflow')
+    expect(labels()).toContain('Help')
     wrapper.unmount()
     await mountBar({ role: 'runner' })
     expect(labels()).toContain('Run')

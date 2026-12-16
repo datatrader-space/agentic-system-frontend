@@ -30,7 +30,8 @@ export function insertListItem(text, start, end, token, sep = ', ') {
 // `_resolve_expr`: nodes (and the legacy `node`), trigger, vars, inputs, item and run. A root the engine does not
 // know is left as literal braces at run time, so the builder marks it instead of letting it pass silently.
 const TEMPLATE_RE = /\{\{\s*([^}]+?)\s*\}\}/g
-export const TEMPLATE_ROOTS = ['nodes', 'node', 'trigger', 'vars', 'inputs', 'item', 'run']
+// `retry` (ADM-1520): what the attempt before a "retry from step" produced; the engine reads it (templating.py).
+export const TEMPLATE_ROOTS = ['nodes', 'node', 'trigger', 'vars', 'inputs', 'item', 'run', 'retry']
 
 // Every `{{…}}` in `text`: [{ start, end, raw, expr, root, nodeId, field, path }].
 //   {{nodes.fetch.output.items[0]}} → root 'nodes', nodeId 'fetch', field 'output', path 'items[0]'
@@ -92,15 +93,18 @@ export function ancestorIds(nodeId, edges) {
 //   unknown_node  the node id is not in this workflow
 //   self          the node reads its own output
 //   not_upstream  the node exists but is not an ancestor, so the engine refuses the reference
-export function checkTemplateTokens(text, { nodeId = null, nodeIds = [], edges = [] } = {}) {
+// `objectFields`: the field is written once per object (a Draw labels step's text, the server's `object_fields`), so
+// any other root, such as {{class}} or {{speed}}, is that object's own field and is not a problem.
+export function checkTemplateTokens(text, { nodeId = null, nodeIds = [], edges = [], objectFields = false } = {}) {
   const known = new Set(nodeIds)
   const upstream = nodeId ? ancestorIds(nodeId, edges) : null
   return parseTemplateTokens(text).map((t) => {
     let problem = null
     let message = ''
     if (!TEMPLATE_ROOTS.includes(t.root)) {
+      if (objectFields) return { ...t, problem: null, message: '', objectField: true }
       problem = 'unknown_root'
-      message = `"${t.root}" is not something a workflow can read. Use nodes, trigger, vars, inputs, item or run.`
+      message = `"${t.root}" is not something a workflow can read. Use nodes, trigger, vars, inputs, item, run or retry.`
     } else if (t.root === 'nodes' || t.root === 'node') {
       if (!t.nodeId) { problem = 'missing_node'; message = 'Name the node to read, as nodes.<id>.output.' }
       else if (!known.has(t.nodeId)) { problem = 'unknown_node'; message = `There is no node "${t.nodeId}" in this workflow.` }

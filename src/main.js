@@ -263,6 +263,8 @@ const router = createRouter({
         { path: 'workflow-builder', name: 'dashboard-workflow-builder', component: () => import('./views/WorkflowsList.vue') },
         // Templates gallery (ADM-1413): before `workflow-builder/:id`, so "templates" is never read as a workflow id.
         { path: 'workflow-builder/templates', name: 'dashboard-workflow-templates', component: () => import('./views/WorkflowTemplatesPage.vue') },
+        // The builder's Help (ADM-1570), before `workflow-builder/:id` for the same reason.
+        { path: 'workflow-builder/help', name: 'dashboard-workflow-help', component: () => import('./views/WorkflowBuilderHelp.vue') },
         { path: 'workflow-builder/:id', name: 'dashboard-workflow-canvas', component: () => import('./views/WorkflowBuilder.vue') },
         // One workflow's dashboard (ADM-1520): active runs, cost per run and per task, QA pass rate, failures, time per task.
         { path: 'workflow-builder/:id/dashboard', name: 'dashboard-workflow-dashboard', component: () => import('./views/WorkflowDashboardPage.vue') },

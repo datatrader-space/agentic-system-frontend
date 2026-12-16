@@ -24,7 +24,7 @@ describe('parseTemplateTokens', () => {
     expect(parseTemplateTokens(42)).toEqual([])
   })
   it('accepts exactly the engine roots', () => {
-    expect(TEMPLATE_ROOTS).toEqual(['nodes', 'node', 'trigger', 'vars', 'inputs', 'item', 'run'])
+    expect(TEMPLATE_ROOTS).toEqual(['nodes', 'node', 'trigger', 'vars', 'inputs', 'item', 'run', 'retry'])
   })
   it('insertAt splices a token at the caret, or appends when the caret is unknown', () => {
     expect(insertAt('ab', 1, 1, '{{item}}')).toBe('a{{item}}b')
@@ -69,6 +69,15 @@ describe('checkTemplateTokens', () => {
     expect(check('{{nodes.sum.output}}')[0].problem).toBe('self')
     expect(check('{{nodes.}}')[0].problem).toBe('missing_node')
     expect(check('{{steps.fetch.output}}')[0].problem).toBe('unknown_root')
+  })
+  it('reads what the attempt before a retry produced, as the engine does', () => {
+    expect(check('{{retry.error}} {{retry.nodes.qa.findings}}').map((x) => x.problem)).toEqual([null, null])
+  })
+  it('in a field written once per object, any other root is the object\'s own field; a node is still checked', () => {
+    const t = checkTemplateTokens('{{class}} #{{track}} {{score}} {{speed}} km/h {{nodes.ghost.output}}', { nodeId: 'sum', nodeIds, edges, objectFields: true })
+    expect(t.slice(0, 4).map((x) => x.problem)).toEqual([null, null, null, null])
+    expect(t.slice(0, 4).every((x) => x.objectField)).toBe(true)
+    expect(t[4].problem).toBe('unknown_node')
   })
 })
 

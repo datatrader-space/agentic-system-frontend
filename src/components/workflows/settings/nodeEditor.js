@@ -108,8 +108,8 @@ export function createNodeEditor({ nodeId, doc, history, run, catalog = null, va
     if (token.problem) return 'error'
     return tokenResolves(token, { states: states.value, sources: sources.value }) ? 'ok' : 'plain'
   }
-  function checkText(text) {
-    return checkTemplateTokens(text, checkContext.value).map((t) => ({ ...t, state: tokenState(t) }))
+  function checkText(text, { objectFields = false } = {}) {
+    return checkTemplateTokens(text, { ...checkContext.value, objectFields }).map((t) => ({ ...t, state: tokenState(t) }))
   }
 
   // ── keyboard pick ──

@@ -119,6 +119,8 @@ const props = defineProps({
   check: { type: Function, default: null },
   separator: { type: String, default: '' },
   mappable: { type: Boolean, default: true },
+  // The field is written once per object (the server's `object_fields`): {{class}}, {{speed}}... are not errors.
+  objectFields: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue', 'focus', 'blur'])
 
@@ -137,8 +139,8 @@ const pickerGroups = computed(() => props.groups || (editor ? editor.sources.val
 
 const tokens = computed(() => {
   if (props.check) return props.check(text.value)
-  if (editor) return editor.checkText(text.value)
-  return checkTemplateTokens(text.value).map((t) => ({ ...t, state: t.problem ? 'error' : 'plain' }))
+  if (editor) return editor.checkText(text.value, { objectFields: props.objectFields })
+  return checkTemplateTokens(text.value, { objectFields: props.objectFields }).map((t) => ({ ...t, state: t.problem ? 'error' : 'plain' }))
 })
 const problems = computed(() => tokens.value.filter((t) => t.state === 'error' || t.problem))
 const describedByIds = computed(() => [props.describedby, problems.value.length ? problemsId : ''].filter(Boolean).join(' ') || undefined)
