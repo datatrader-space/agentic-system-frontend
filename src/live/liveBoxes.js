@@ -108,12 +108,39 @@ export class BoxTimeline {
     if (!after && at - before.wall > 0.05) return at - before.wall <= this.lateSeconds ? this.predicted(before, at) : [];
     if (at - before.wall > MATCH_SECONDS) return [];
     if (!after || after.wall === before.wall) return this.objectsOf(before);
+    return this.blend(before, after, at);
+  }
+
+  // A video file's objects at moment ``at`` (ADM-1517, owner 2026-12-16: "the box stretches and shrinks with the
+  // object"): between the two answered frames around it, each tracked object's box (and skeleton) slides and resizes
+  // from where it was to where it will be. null when ``at`` is not between two answered frames at most
+  // MATCH_SECONDS apart: the player then draws the frame on screen as it was answered.
+  between(at) {
+    let before = null; let after = null;
+    for (const frame of this.frames) {
+      if (frame.wall <= at) before = frame; else { after = frame; break; }
+    }
+    if (!before || !after || after.wall - before.wall > MATCH_SECONDS) return null;
+    return this.blend(before, after, at);
+  }
+
+  // The objects of ``before`` moved ``share`` of the way to their own place in ``after``, matched by track number. An
+  // untracked object, or one ``after`` no longer has, stays where it was; one only ``after`` has appears when its
+  // frame is reached.
+  blend(before, after, at) {
     const share = Math.min(1, Math.max(0, (at - before.wall) / (after.wall - before.wall)));
+    const mix = (a, b) => a + (b - a) * share;
     const next = new Map(this.objectsOf(after).filter(o => Number.isInteger(o.track)).map(o => [o.track, o]));
     return this.objectsOf(before).map((object) => {
       const later = Number.isInteger(object.track) ? next.get(object.track) : null;
       if (!later || !Array.isArray(object.box) || !Array.isArray(later.box)) return object;
-      return { ...object, box: object.box.map((value, i) => value + (later.box[i] - value) * share) };
+      const moved = { ...object, box: object.box.map((value, i) => mix(value, later.box[i])) };
+      const points = object.keypoints; const laterPoints = later.keypoints;
+      if (Array.isArray(points) && Array.isArray(laterPoints) && points.length === laterPoints.length) {
+        moved.keypoints = points.map((p, i) => (Array.isArray(p) && Array.isArray(laterPoints[i])
+          ? [mix(p[0], laterPoints[i][0]), mix(p[1], laterPoints[i][1]), ...p.slice(2)] : p));
+      }
+      return moved;
     });
   }
 }

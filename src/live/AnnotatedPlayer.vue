@@ -251,9 +251,12 @@ function objectsNow() {
   if (kind.value === 'photo') { const f = t.newest(); return f ? t.objectsOf(f) : []; }
   const at = momentShown();
   if (reduced || kind.value === 'file') {
-    // A file shows the answer of the frame on screen exactly; reduced motion draws each answer where it was found.
+    // Reduced motion draws each answer where it was found. A file draws the answer of the frame on screen, and between
+    // two answered frames each tracked box slides and resizes toward the next (BoxTimeline.between, owner
+    // 2026-12-16); the summary and the JSON under the picture still follow the frame on screen (matchedFrame).
     const f = matchedFrame(at);
-    return f ? t.objectsOf(f) : [];
+    if (!f) return [];
+    return (!reduced && kind.value === 'file' && t.between(at)) || t.objectsOf(f);
   }
   return t.boxesAt(at);
 }

@@ -52,6 +52,20 @@ describe('AnnotatedPlayer, a video file', () => {
     w.unmount()
   })
 
+  it('slides each tracked box between two analysed frames, while the frame shown stays the one on screen (owner 2026-12-16)', async () => {
+    const timeline = fileTimeline()
+    const between = vi.spyOn(timeline, 'between')
+    const w = mount(AnnotatedPlayer, { props: { source: { kind: 'file', url: 'blob:clip' }, timeline, fps: 2 } })
+    const video = w.find('video').element
+    video.currentTime = 3.2
+    await w.find('video').trigger('timeupdate')
+    await settle()
+    expect(between).toHaveBeenCalledWith(3.2)
+    expect(between.mock.results.at(-1).value).toHaveLength(1)
+    expect(w.emitted('frame').at(-1)[0].frame).toBe(6)
+    w.unmount()
+  })
+
   it('draws the workflow\'s zones and lines of the frame on screen under the boxes, and its own labels (owner 2026-12-16)', async () => {
     const timeline = fileTimeline()
     timeline.setObjectsOf((f) => (f.objects || []).map((o) => ({ ...o, drawn_label: `${o.class} 32 km/h` })))

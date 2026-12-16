@@ -25,6 +25,32 @@ describe('BoxTimeline', () => {
     expect(t.boxesAt(10.05)[0].box[0]).toBeCloseTo(0.15, 5);
   });
 
+  it('in a video file, a tracked box slides and resizes between two answered frames, with its skeleton (owner 2026-12-16)', () => {
+    const t = new BoxTimeline({ keepSeconds: Infinity });
+    const points = (x) => [[x, 0.2, 0.9], [x + 0.1, 0.3, 0.8]];
+    t.add({ type: 'frame', wall: 1, objects: [
+      { class: 'car', track: 5, box: [0.1, 0.1, 0.2, 0.2], keypoints: points(0.1) },
+      { class: 'car', track: 6, box: [0.6, 0.6, 0.7, 0.7] },             // gone in the next answer: stays where it was
+      { class: 'cone', box: [0.8, 0.8, 0.9, 0.9] },                       // untracked: stays where it was
+    ] });
+    t.add({ type: 'frame', wall: 1.2, objects: [
+      { class: 'car', track: 5, box: [0.3, 0.1, 0.5, 0.3], keypoints: points(0.3) },  // further right and bigger
+      { class: 'bus', track: 9, box: [0, 0, 0.1, 0.1] },                  // new: appears when its frame is reached
+    ] });
+    const half = t.between(1.1);
+    expect(half.map((o) => o.track ?? o.class)).toEqual([5, 6, 'cone']);
+    half[0].box.forEach((v, i) => expect(v).toBeCloseTo([0.2, 0.1, 0.35, 0.25][i], 5));
+    expect(half[0].keypoints[0][0]).toBeCloseTo(0.2, 5);
+    expect(half[0].keypoints[0][2]).toBe(0.9);                            // a point's score is kept, not blended
+    expect(half[1].box).toEqual([0.6, 0.6, 0.7, 0.7]);
+    expect(half[2].box).toEqual([0.8, 0.8, 0.9, 0.9]);
+    expect(t.between(1.2 + 0.01)).toBeNull();                             // after the last answer: the frame as answered
+    expect(t.between(0.5)).toBeNull();                                    // before the first
+    const far = new BoxTimeline({ keepSeconds: Infinity });
+    far.add({ type: 'frame', wall: 0, objects: [] }); far.add({ type: 'frame', wall: 5, objects: [] });
+    expect(far.between(2)).toBeNull();                                    // answers too far apart to blend
+  });
+
   it('draws nothing far from any answer, and keeps an untracked box as it is', () => {
     const t = new BoxTimeline();
     t.add(frame(10, [{ class: 'cup', box: [0.1, 0.1, 0.2, 0.2] }]), 10.2);
