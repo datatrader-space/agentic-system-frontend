@@ -63,3 +63,14 @@ test('Auto Label steps through the whole batch, and asks only about a photo it o
   assert.match(auto, /\.auto-canvas\{[^}]*align-items:safe center;justify-content:safe center;[^}]*overflow:auto\}/);
   assert.match(auto, /<p v-if="shown\.state==='refused'" class="auto-refused" role="alert">/);
 });
+
+// Owner, 2026-12-16: an idle SAM 3 gave Auto Label a red "Preview needs attention" ("Starting SAM 3 … loading the
+// model") and the person had to press Run Again. The preview now waits for the start and asks again by itself.
+test('Auto Label waits while the model starts and asks again by itself, never a refusal to Run Again', () => {
+  const ask = auto.slice(auto.indexOf('async function ask(preview) {'), auto.indexOf('function stop() {'));
+  assert.match(auto, /import \{ whenStarted \} from '\.\.\/api\/workspace\.js';/);
+  assert.match(ask, /await whenStarted\(\(\) => api\.detect\(props\.state\.ref, preview\.image\.id, chosen\.value, asked\.value\)/);
+  assert.match(ask, /stillWanted: \(\) => !stopped/);
+  assert.match(ask, /onStarting: line => \{\s*preview\.state = 'waiting';/);       // shown as waiting, not refused
+  assert.match(ask, /catch \(e\) \{ if \(!stopped\) Object\.assign\(preview, \{ state: 'refused'/);
+});

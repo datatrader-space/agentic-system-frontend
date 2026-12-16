@@ -67,3 +67,16 @@ test('a generation says how far its model start is while the worker waits for it
   assert.deepEqual(done.images, [{ url: 'u' }]);
   assert.deepEqual(seen, [['queued', ''], ['running', 'Starting FLUX on TITAN (3198bb): downloading 45%. It answers in a minute or two; nothing was charged.'], ['running', '']]);
 });
+
+test('with no state to read (Auto Label), the call is sent again after each wait until the model answers', async () => {
+  const { now, wait } = clock();
+  let sent = 0; const said = [];
+  const answer = await whenStarted(async () => {
+    sent += 1;
+    if (sent < 3) throw starting('Starting SAM 3 on RTX 3070 (6a1e70): loading the model. It answers in a minute or two; nothing was charged.');
+    return { shapes: [] };
+  }, { onStarting: words => said.push(words), now, wait });
+  assert.deepEqual(answer, { shapes: [] });
+  assert.equal(sent, 3);
+  assert.deepEqual(said, ['Starting SAM 3 on RTX 3070 (6a1e70): loading the model…', 'Starting SAM 3 on RTX 3070 (6a1e70): loading the model… 3 s']);
+});

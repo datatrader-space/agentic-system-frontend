@@ -24,6 +24,7 @@ import UiBadge from './UiBadge.vue';
 import UiDialog from './UiDialog.vue';
 import { api, classesOf, askedClasses, keepAskedClasses, rolesOf, geometryLabel, nextClassColor } from '../api/annotate.js';
 import { tidyUp } from '../geometry.js';
+import { whenStarted } from '../api/workspace.js';
 
 const props = defineProps({ batch: Object, state: Object, media: Array, busy: Boolean, optionsOpen: Boolean });
 const emit = defineEmits(['close', 'annotate', 'autolabel', 'options']);
@@ -182,7 +183,17 @@ const stripImages = computed(() => (choosing.value ? props.media : previews.valu
 async function ask(preview) {
   while (!stopped) {
     try {
-      const body = await api.detect(props.state.ref, preview.image.id, chosen.value, asked.value);
+      // An idle model is started by this call: while it loads the server answers 503 ``starting``. The photo says so,
+      // with the seconds waited, and is asked again by itself once the model runs (owner, 2026-12-16: SAM 3 idle gave
+      // a red "Preview needs attention" and the person had to press Run Again). Nothing is charged while it waits.
+      const body = await whenStarted(() => api.detect(props.state.ref, preview.image.id, chosen.value, asked.value), {
+        stillWanted: () => !stopped,
+        wait: ms => new Promise(resolve => timers.push(setTimeout(resolve, ms))),
+        onStarting: line => {
+          preview.state = 'waiting';
+          preview.now = line.replace(/… (\d+) s$/, ' ($1 s)').replace(/…$/, '');
+        },
+      });
       if (body.state === 'waiting') {
         preview.state = 'waiting'; preview.now = `${body.title}: ${body.now}${body.seconds ? ` (${body.seconds} s)` : ''}`;
         await new Promise(resolve => timers.push(setTimeout(resolve, 4000)));
@@ -192,7 +203,7 @@ async function ask(preview) {
       if (body.tidy && shapes.length) shapes = tidyUp(JSON.parse(JSON.stringify(shapes)), rolesOf(props.state.classes)).shapes;
       // ``note``: what the model found that is not drawn and why (a class it needs is missing), never nothing unsaid.
       Object.assign(preview, { state: 'ready', shapes, note: body.note || '' });
-    } catch (e) { Object.assign(preview, { state: 'refused', error: e.message }); }
+    } catch (e) { if (!stopped) Object.assign(preview, { state: 'refused', error: e.message }); }
     return;
   }
 }
