@@ -109,6 +109,8 @@
                   <span class="row-name">{{ c.name }}</span>
                   <span class="row-sub">{{ kindLabel(c) }} · {{ c.tool_count_total }} tool{{ c.tool_count_total === 1 ? '' : 's' }}</span>
                 </span>
+                <!-- ADM-1573: the last real call through this connection failed (its reason and time on hover). -->
+                <span v-if="lastCallFailure(c)" class="status-pill warn" :title="callFailureText(c)" data-test="conn-call-failed">Last call failed</span>
                 <span class="row-action">Manage <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6" /></svg></span>
               </button>
             </div>
@@ -156,6 +158,10 @@
                       {{ selected.connected ? 'Connected' : 'Not connected' }}
                     </span>
                     · {{ authLabel(selected) }}
+                  </p>
+                  <p v-if="lastCallFailure(selected)" class="call-failed-note" role="status" data-test="conn-call-failed-detail">
+                    <span class="status-pill warn">Last call failed</span>
+                    <span>{{ callFailureText(selected) }}</span>
                   </p>
                 </div>
               </div>
@@ -503,6 +509,8 @@ import ConnectorTabs from '../components/connectors/ConnectorTabs.vue'
 import ConnectorGettingStartedSidebar from '../components/connectors/ConnectorGettingStartedSidebar.vue'
 import SecureEntryModal from '../components/connectors/SecureEntryModal.vue'
 import DatabaseConnectionsSection from '../components/connectors/DatabaseConnectionsSection.vue'
+import { lastCallFailure } from '@/utils/mcpCallHealth'
+import { useRelativeTime } from '@/composables/useRelativeTime'
 
 const props = defineProps({ compact: { type: Boolean, default: false } })
 const settingsDialogHost = inject('settingsDialogHost', null)
@@ -531,6 +539,16 @@ const visibleWorkspaces = computed(() =>
 )
 function toggleAllSandboxes() {
   showAllSandboxes.value = !showAllSandboxes.value
+}
+
+// ADM-1573: an MCP connection whose last call failed. The reason is the server's own scrubbed words; an older backend
+// sends no call health and nothing is shown.
+const { relativeTime } = useRelativeTime()
+function callFailureText(c) {
+  const f = lastCallFailure(c)
+  if (!f) return ''
+  const when = f.at ? relativeTime(f.at) : ''
+  return [when && `Failed ${when}.`, f.reason].filter(Boolean).join(' ') || 'The last call to this server failed.'
 }
 
 const wsStatusLabel = (s) =>
@@ -1219,6 +1237,8 @@ onMounted(() => {
 .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; padding: 4px 9px; border-radius: 999px; flex-shrink: 0; }
 .status-pill.on { color: var(--vm-green-ink); background: rgba(16,185,129,.12); }
 .status-pill.off { color: var(--vm-ink-faint); background: var(--vm-bg); border: 1px solid var(--vm-line); }
+.status-pill.warn { color: var(--vm-amber-ink); background: var(--vm-amber-soft); }
+.call-failed-note { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--vm-ink-soft); }
 
 .detail-empty { height: 100%; min-height: 380px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .de-orb { width: 64px; height: 64px; border-radius: 20px; background: var(--vm-g-brand); display: flex; align-items: center; justify-content: center; box-shadow: var(--vm-glow-v); margin-bottom: 16px; animation: vmFloat 5s ease-in-out infinite; }

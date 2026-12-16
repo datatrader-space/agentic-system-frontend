@@ -94,3 +94,32 @@ describe('connector tools: a fast A->B click', () => {
     expect(api.updateConnectorPermissions).toHaveBeenCalledWith('mcp', SERVER_B, 'global', { beta_read: 'ask' })
   })
 })
+
+describe('an MCP connection whose last call failed (ADM-1573)', () => {
+  const at = new Date(Date.now() - 5 * 60_000).toISOString()
+  it('shows "Last call failed" on the row and in the detail, with the reason and when', async () => {
+    const failing = { ...server, call_health: 'degraded', last_call_error: 'The server answered HTTP 520.', last_call_error_at: at, last_call_ok_at: null }
+    api.getConnectorsBundle.mockResolvedValue({ data: { agents: [], connectors: { connectors: [failing] }, workspaces: [] } })
+    const w = render()
+    await flushPromises()
+    const badge = w.get('.conn-row [data-test="conn-call-failed"]')
+    expect(badge.text()).toBe('Last call failed')
+    expect(badge.attributes('title')).toBe('Failed 5 minutes ago. The server answered HTTP 520.')
+    await w.get('.conn-row').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="conn-call-failed-detail"]').text()).toContain('Failed 5 minutes ago. The server answered HTTP 520.')
+  })
+
+  it('shows nothing when the last call worked, and nothing for an older backend without the fields', async () => {
+    const ok = { ...server, call_health: 'ok', last_call_error: null, last_call_error_at: null, last_call_ok_at: at }
+    const old = { ...server, id: SERVER_B, name: 'Older' }
+    api.getConnectorsBundle.mockResolvedValue({ data: { agents: [], connectors: { connectors: [ok, old] }, workspaces: [] } })
+    const w = render()
+    await flushPromises()
+    expect(w.findAll('.conn-row')).toHaveLength(2)
+    expect(w.find('[data-test="conn-call-failed"]').exists()).toBe(false)
+    await w.get('.conn-row').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="conn-call-failed-detail"]').exists()).toBe(false)
+  })
+})
