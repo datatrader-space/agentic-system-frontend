@@ -6,7 +6,7 @@
         <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 shrink-0">
           <div class="flex items-center gap-2">
             <Folder class="w-5 h-5" :class="routing && routing.routed ? 'text-green-600' : 'text-blue-600'" />
-            <h2 class="text-base font-bold text-gray-800">{{ routing && routing.routed ? 'Remote Workspace' : 'Local Workspace' }}</h2>
+            <h2 class="text-base font-bold text-gray-800">Agent files</h2>
             <span v-if="files.length" class="text-xs text-gray-400">({{ formatSize(totalSize) }})</span>
           </div>
           <div class="flex items-center gap-1">
@@ -24,15 +24,16 @@
           <div v-if="routing && routing.routed" class="mx-3 mt-3 mb-2 p-3 bg-green-50 border border-green-200 rounded-lg">
             <div class="flex items-center gap-2 mb-1">
               <span class="w-2 h-2 rounded-full bg-green-500"></span>
-              <span class="text-sm font-semibold text-green-800">Remote Routing Active</span>
+              <span class="text-sm font-semibold text-green-800">Connected to {{ (routing.workspace && routing.workspace.workspace_name) || 'your computer' }}</span>
             </div>
-            <p class="text-xs text-green-700">
-              Tools execute on <strong>{{ routing.workspace && routing.workspace.workspace_name }}</strong>
+            <p class="text-xs text-green-700" data-test="routing-note">
+              This agent's file and command tools run on that computer. Below are the files it saved on AADML.
             </p>
           </div>
           <div v-else class="mx-3 mt-3 mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
-            <p class="text-xs text-gray-500">
-              Tools execute locally on the server. Assign this agent to a workspace and enable routing to execute remotely.
+            <p class="text-xs text-gray-500" data-test="routing-note">
+              Files this agent saved on AADML. Its commands and code run in a cloud sandbox, never on AADML's servers.
+              To let it work with files and commands on your own computer, connect the computer and assign this agent to it.
             </p>
           </div>
 
