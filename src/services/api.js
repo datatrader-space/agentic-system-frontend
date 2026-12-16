@@ -265,8 +265,8 @@ function _clone(d) {
 // A mutation invalidates the GET cache (simple + always-correct for reference data). EXCEPTIONS:
 // high-frequency writes that never change any CACHED endpoint (see _CACHE_TTL): chat/conversation
 // messages, notification reads, help search logs, guided-tour progress, draft autosave and the
-// onboarding flag. Clearing after each of those forced refetches of all reference data.
-const _NO_CACHE_INVALIDATE = /\/(chat|messages?|conversations|turn|long-answer|stream)\b|^\/(notifications|help|guided-tours)\/|\/save-draft\/?$|\/onboarding\/?$/i
+// onboarding flag, the web app's own crash reports. Clearing after each of those forced refetches of all reference data.
+const _NO_CACHE_INVALIDATE = /\/(chat|messages?|conversations|turn|long-answer|stream)\b|^\/(notifications|help|guided-tours)\/|^\/issues\/client-errors\/|\/save-draft\/?$|\/onboarding\/?$/i
 // Only a change of WHO is signed in (or of their credentials) wipes everything, auth state included.
 const _FULL_CLEAR_WRITE = /^\/auth\/(login|logout|register|2fa|change-password|reset-password|verify-email|sessions)\b/i
 // A write to the signed-in user's own record (profile, onboarding flag) refreshes the user only.
@@ -1934,6 +1934,20 @@ export default {
   // "Not helpful" on a Learned chip: retires the learned practice; the DELETE is its Undo.
   markLearnedNotHelpful: (id) => api.post(`/me/learned-practices/${id}/not-helpful/`),
   undoLearnedNotHelpful: (id) => api.delete(`/me/learned-practices/${id}/not-helpful/`),
+
+  // ── Issues (Admin → Issues, platform administrators only; ADM-1575) ──────────────────────────────────────────
+  // The queue: filters status/severity/source/kind/surface/regression/search, sort created|last_seen|occurrences.
+  adminIssues: (params = {}) => api.get('/admin/issues/', { params, noCache: true }),
+  adminIssue: (id) => api.get(`/admin/issues/${id}/`, { noCache: true }),
+  adminIssueUpdate: (id, data) => api.patch(`/admin/issues/${id}/`, data),
+  // Stored occurrences, newest first, each naming the person and the workspace (an audited cross-tenant read).
+  adminIssueOccurrences: (id, params = {}) => api.get(`/admin/issues/${id}/occurrences/`, { params, noCache: true }),
+  // "Copy for developer": the issue as Markdown.
+  adminIssueDeveloperText: (id) => api.get(`/admin/issues/${id}/developer-text/`, { noCache: true }),
+  // "Create Jira issue": 201 new, 200 already forwarded; 503 jira_not_configured, 409 jira_in_progress, 502 jira_failed.
+  adminIssueCreateJira: (id) => api.post(`/admin/issues/${id}/jira/`),
+  // The web app's own crash report (services/crashReporter.js): any signed-in person, the active workspace.
+  reportClientError: (body) => api.post('/issues/client-errors/', body),
 
   // ── Budgets (Budgets page — /dashboard/budgets) ──────────────────────────
   // All calls accept an optional orgId so a multi-org user can target a specific organization. The backend

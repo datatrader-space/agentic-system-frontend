@@ -18,6 +18,7 @@ import { useAadmlIconApi } from './services/iconifyProvider'
 import { startNavProgress, doneNavProgress } from './components/app-shell/NavProgress.vue'
 import { prefetchRoute } from './utils/prefetchRoute'
 import { installChunkReload } from './services/chunkReload'
+import { installCrashReporter } from './services/crashReporter'
 import { prerenderedRoutes, redirectsSignedIn, SIGNED_IN_HINT_KEY, takeOverPrerendered } from './prerenderedPages'
 import reveal, { keepOnScreenShown } from './directives/reveal'
 import { useWorkspace } from './composables/useWorkspace'
@@ -667,6 +668,11 @@ app.provide('notify', (message, type = 'info') => {
 })
 
 app.use(router)
+
+// The web app reports its own crashes (ADM-1575): Vue's errorHandler, window 'error' and 'unhandledrejection' post to
+// /api/issues/client-errors/ with the route PATTERN only, while signed in. No app version is built into the bundle,
+// so none is sent.
+installCrashReporter(app, { router, isSignedIn: () => _auth?.authenticated === true })
 
 // A prerendered page is already on screen. The app takes it over once the route has resolved, auth check and page
 // code included, so it hydrates the page it renders: mounting at once would clear it to an empty page until then.

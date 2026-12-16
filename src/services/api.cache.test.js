@@ -272,6 +272,7 @@ describe('api GET cache — what a write clears (F-H3)', () => {
     ['post', '/help/search-log'],
     ['post', '/guided-tours/intro/progress/'],
     ['post', '/services/save-draft/'],
+    ['post', '/issues/client-errors/'],     // the web app's own crash report (ADM-1575)
   ])('%s %s does not wipe cached reference data', async (method, url) => {
     await api.get('/llm/providers/')
     await api[method](url, {})
