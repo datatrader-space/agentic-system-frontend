@@ -87,6 +87,8 @@
                   </span>
                   <span class="rm-row-side">
                     <span class="rm-row-price">{{ row.price_text || 'No price yet' }}</span>
+                    <span v-if="row.machine_offline" class="rm-tag is-bad" data-test="rm-offline-tag"
+                          title="The machine it runs on is not online: calls are refused until it is back">Offline</span>
                     <span v-if="row.admin_only" class="rm-tag is-warn" data-test="rm-admin-tag">Admin only</span>
                   </span>
                   <ChevronRight :size="16" class="rm-row-go" aria-hidden="true" />
@@ -110,9 +112,14 @@
                 <h2 :id="`rm-name-${m.key}`" class="rm-panel-title">{{ m.name || m.key }}</h2>
                 <p v-if="m.kind_label" class="rm-panel-kind" data-test="rm-kind">{{ m.kind_label }}</p>
               </div>
-              <span class="rm-state is-big" :class="`is-${m.state || 'off'}`" data-test="rm-state">
-                <component :is="STATE_ICON[m.state] || CircleOff" :size="14" aria-hidden="true"
-                           :class="{ 'rm-spin': m.state === 'starting' }" />{{ stateWord(m.state) }}
+              <span class="rm-head-states">
+                <span class="rm-state is-big" :class="`is-${m.state || 'off'}`" data-test="rm-state">
+                  <component :is="STATE_ICON[m.state] || CircleOff" :size="14" aria-hidden="true"
+                             :class="{ 'rm-spin': m.state === 'starting' }" />{{ stateWord(m.state) }}
+                </span>
+                <span v-if="m.machine_offline" class="rm-state is-big is-offline" data-test="rm-offline">
+                  <WifiOff :size="14" aria-hidden="true" />Offline
+                </span>
               </span>
             </div>
 
@@ -132,7 +139,14 @@
                         :aria-label="`Files of ${m.name || m.key}: ${percentOf(m)}%`" data-test="rm-files-bar"></progress>
               <progress v-else :aria-label="`Files of ${m.name || m.key} are being fetched`"></progress>
             </div>
-            <p v-if="m.state === 'idle'" class="rm-idle" data-test="rm-idle">
+            <!-- Its machine is not online (the same check a call makes): no call can start or reach it until the machine
+                 is back, and nothing moves it to another machine by itself. -->
+            <p v-if="m.machine_offline" class="rm-failure" role="status" data-test="rm-offline-note">
+              <WifiOff :size="15" aria-hidden="true" />The machine it runs on{{ m.machine?.name ? ` (${m.machine.name})` : '' }}
+              is not online, so every call is refused. It runs again when that machine is back online, or stop it here
+              and start it on another machine.
+            </p>
+            <p v-else-if="m.state === 'idle'" class="rm-idle" data-test="rm-idle">
               <Moon :size="15" aria-hidden="true" />Nobody called it for {{ m.idle_minutes || 30 }} minutes, so its server
               was stopped to free the machine's GPU and memory for other models. The model stays on the machine: the next
               call starts it again there, in a minute or two.
@@ -448,7 +462,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ArrowLeft, Boxes, Check, ChevronRight, CircleCheck, CircleOff, Clock, Cpu, LoaderCircle, Lock, Moon, Play, Plus, RefreshCw, Save,
-  Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-vue-next'
+  Search, ShieldCheck, Square, Trash2, TriangleAlert, WifiOff } from 'lucide-vue-next'
 import api from '../../services/api'
 import { notify } from '../../composables/useNotify'
 
@@ -1015,6 +1029,8 @@ onBeforeUnmount(() => { disposed = true; stopPolling(); clearTimeout(searchTimer
 
 .rm-panel { position: sticky; top: 16px; padding: 20px 22px; max-height: calc(100dvh - 105px); overflow-y: auto; outline: none; }
 .rm-back { display: none; margin-bottom: 12px; }
+.rm-head-states { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.rm-state.is-offline { color: var(--admin-danger); border-color: currentColor; background: color-mix(in srgb, var(--admin-danger) 9%, var(--admin-surface)); }
 .rm-panel-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .rm-panel-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.3px; overflow-wrap: anywhere; }
 .rm-panel-kind { margin: 2px 0 0; color: var(--admin-muted); font-size: 12.5px; }
@@ -1071,6 +1087,7 @@ onBeforeUnmount(() => { disposed = true; stopPolling(); clearTimeout(searchTimer
 .rm-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
   background: var(--admin-accent-soft); color: var(--admin-accent); white-space: nowrap; }
 .rm-tag.is-warn { background: var(--rm-warn-soft); color: var(--rm-warn); }
+.rm-tag.is-bad { background: color-mix(in srgb, var(--admin-danger) 10%, var(--admin-surface)); color: var(--admin-danger); }
 .rm-tag.is-plain { background: var(--admin-soft); color: var(--admin-ink); font-weight: 500; }
 
 /* Add a model */

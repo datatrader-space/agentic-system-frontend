@@ -150,6 +150,22 @@ describe('AdminReadyModels', () => {
     expect(card.get('[data-test="rm-idle"]').text()).toContain('The model stays on the machine')
     expect(card.find('[data-test="rm-stop"]').exists()).toBe(true)
     expect(w.get('[data-test="rm-row-sam3"] [data-test="rm-row-state"]').text()).toBe('Idle')
+    expect(w.find('[data-test="rm-row-sam3"] [data-test="rm-offline-tag"]').exists()).toBe(false)
+    expect(card.find('[data-test="rm-offline"]').exists()).toBe(false)
+  })
+
+  it('tags an idle model Offline when its machine is not online, and says calls are refused instead of "the next call starts it"', async () => {
+    // Owner, 2026-12-16: SAM 3 said Idle while the Try page refused every call because its machine was offline.
+    api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ state: 'idle', host: 'machine', idle_minutes: 30, machine_offline: true,
+      machine: { id: STUDIO_PC, name: 'Studio PC', gpu: 'RTX 4090 24 GB' } })) })
+    await render()
+    const card = await showModel('sam3')
+    expect(card.get('[data-test="rm-state"]').text()).toBe('Idle')
+    expect(card.get('[data-test="rm-offline"]').text()).toBe('Offline')
+    expect(card.get('[data-test="rm-offline-note"]').text()).toContain('The machine it runs on (Studio PC) is not online, so every call is refused.')
+    expect(card.find('[data-test="rm-idle"]').exists()).toBe(false)
+    expect(card.find('[data-test="rm-stop"]').exists()).toBe(true)
+    expect(w.get('[data-test="rm-row-sam3"] [data-test="rm-offline-tag"]').text()).toBe('Offline')
   })
   it('asks in the page before a stop, and stops only on yes', async () => {
     api.readyModelsAdmin.mockResolvedValue({ data: payload(sam({ state: 'on', host: 'runpod' })) })
