@@ -262,6 +262,8 @@ export const pictureSteps = (nodes) => (nodes || []).filter((n) => PICTURE_TYPES
 export const findLikeSteps = (nodes) => (nodes || []).filter((n) => n?.type === 'vision.find_like' && on(n))
 export const zoneSteps = (nodes) => (nodes || []).filter((n) => ['vision.zone', 'vision.time_in_zone'].includes(n?.type) && on(n))
 export const lineSteps = (nodes) => (nodes || []).filter((n) => n?.type === 'vision.line_counter' && on(n))
+/** The Speed and direction steps, whose road area (four corners) is drawn on the paused frame (ADM-1490). */
+export const speedSteps = (nodes) => (nodes || []).filter((n) => n?.type === 'vision.speed' && on(n))
 
 const fraction = (v, size) => (size > 0 ? v / size : v)
 /** A step's detections ({ kind: 'detections', size: [w, h], items } in pixels) as objects with fractions. */

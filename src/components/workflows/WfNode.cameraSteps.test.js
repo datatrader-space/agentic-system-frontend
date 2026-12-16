@@ -151,6 +151,13 @@ describe('the Phase 1 analytics steps in the builder', () => {
   it('a step needs its key settings before it is ready', () => {
     expect(nodeIsConfigured('vision.speed', { detections: '' })).toBe(false)
     expect(nodeIsConfigured('vision.speed', { detections: '{{nodes.track.output.detections}}' })).toBe(true)
+    // ADM-1490: a road area once started needs its four corners and its width and length.
+    const ROAD = { name: 'Road', points: [[0.1, 0.9], [0.9, 0.9], [0.6, 0.3], [0.4, 0.3]] }
+    const det = '{{nodes.track.output.detections}}'
+    expect(nodeIsConfigured('vision.speed', { detections: det, road: null })).toBe(true)
+    expect(nodeIsConfigured('vision.speed', { detections: det, road: { name: 'Road', points: [] } })).toBe(false)
+    expect(nodeIsConfigured('vision.speed', { detections: det, road: ROAD, road_width: 7 })).toBe(false)
+    expect(nodeIsConfigured('vision.speed', { detections: det, road: ROAD, road_width: 7, road_length: 20 })).toBe(true)
     expect(nodeIsConfigured('vision.heatmap', { detections: 'd' })).toBe(true)
     expect(nodeIsConfigured('vision.stabilize', { detections: '' })).toBe(false)
     expect(nodeIsConfigured('vision.action', { detections: 'd', actions: 'walking' })).toBe(false)
@@ -165,6 +172,7 @@ describe('the Phase 1 analytics steps in the builder', () => {
     expect(nodeConfigPreview('vision.action', { actions: 'walking, falling', alert_on: '' })).toBe('walking, falling')
     expect(nodeConfigPreview('vision.speed', { metres_across: 30, too_fast: 40, direction: 90 })).toBe('km/h · too fast > 40 · right way 90°')
     expect(nodeConfigPreview('vision.speed', {})).toBe('%/s')
+    expect(nodeConfigPreview('vision.speed', { road: { name: 'Road', points: [] }, too_fast: 50 })).toBe('km/h · road area · too fast > 50')
     expect(nodeConfigPreview('vision.heatmap', { show: 'paths' })).toBe('Paths only')
     expect(nodeConfigPreview('vision.stabilize', { appear_frames: 3, hold_seconds: 1 })).toBe('seen 3 frames · hold 1s')
     expect(nodeConfigPreview('logic.aggregate', { window: 'hour', values: [{ name: 'people' }, { name: 'per_zone' }] })).toBe('Each hour · people, per_zone')

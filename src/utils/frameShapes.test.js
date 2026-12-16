@@ -1,7 +1,7 @@
 // ADM-1448 (plan §10.2): the shape rules the Workflow Builder's shape editor and the Training Data Zones tab share.
 import { describe, expect, it } from 'vitest'
 import {
-  addPoint, arrowNudge, cleanPoints, frameStill, movePoint, nudgePoint, pointText, pointsLeft, removePoint, zonePoint,
+  addPoint, arrowNudge, cleanPoints, convexQuad, frameStill, movePoint, nudgePoint, pointText, pointsLeft, removePoint, zonePoint,
   zoneProblems, zoneSvgPoints, ZONE_POINTS_MAX,
 } from './frameShapes'
 
@@ -56,5 +56,27 @@ describe('shapes drawn on a frame, as fractions of it', () => {
     expect(frameStill({ thumbnail: 'http://evil.example/t.jpg' })).toBe('')
     expect(frameStill({ thumbnail: '//evil.example/t.jpg' })).toBe('')
     expect(frameStill({ thumbnail: 'javascript:alert(1)' })).toBe('')
+  })
+})
+
+// Speed and direction's road area (ADM-1490): four corners, 1 and 2 across the road, 3 and 4 further along it.
+describe('a road area', () => {
+  const ROAD = [[0.1, 0.9], [0.9, 0.9], [0.6, 0.3], [0.4, 0.3]]
+
+  it('takes exactly four corners', () => {
+    expect(pointsLeft('road', [])).toBe(4)
+    expect(pointsLeft('road', ROAD)).toBe(0)
+    expect(addPoint('road', ROAD, [0.5, 0.5])).toEqual(ROAD)
+    expect(zoneProblems({ name: 'Road', kind: 'road', points: ROAD })).toEqual({})
+    expect(zoneProblems({ name: 'Road', kind: 'road', points: ROAD.slice(0, 3) }).points).toMatch(/four corners/)
+  })
+
+  it('refuses corners that do not go round it in order, as the server does (camera_core.convex_quad)', () => {
+    const crossed = [ROAD[0], ROAD[2], ROAD[1], ROAD[3]]
+    expect(convexQuad(ROAD)).toBe(true)
+    expect(convexQuad([...ROAD].reverse())).toBe(true)          // either way round
+    expect(convexQuad(crossed)).toBe(false)
+    expect(convexQuad([[0, 0], [0.5, 0], [1, 0], [0.5, 1]])).toBe(false)   // three in a line
+    expect(zoneProblems({ name: 'Road', kind: 'road', points: crossed }).points).toMatch(/in order/)
   })
 })

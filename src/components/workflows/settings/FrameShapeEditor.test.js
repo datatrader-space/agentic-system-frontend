@@ -94,6 +94,31 @@ describe('FrameShapeEditor', () => {
     expect(wrapper.findAll('button').find((b) => b.text() === 'Add a point in the middle').attributes('disabled')).toBeDefined()
   })
 
+  it('a road area (Speed and direction, ADM-1490) takes four corners, written as { name, points }, its width and length sides marked', async () => {
+    const shape = mountEditor({ kind: 'road' })
+    expect(wrapper.find('#shape-anchor').exists()).toBe(false)
+    expect(wrapper.get('label[for="shape-name"]').text()).toBe('Road area name')
+    expect(wrapper.text()).toContain('1 and 2 straight across the road')
+    await click(20, 90)
+    await click(180, 90)
+    expect(wrapper.get('[data-test="fse-road-width"]').text()).toBe('width')
+    expect(wrapper.find('[data-test="fse-road-length"]').exists()).toBe(false)
+    await click(120, 30)
+    await click(80, 30)
+    await click(100, 60)                                           // a fifth corner is not taken
+    expect(shape.value).toEqual({ name: '', points: [[0.1, 0.9], [0.9, 0.9], [0.6, 0.3], [0.4, 0.3]] })
+    expect(wrapper.get('[data-test="fse-road-length"]').text()).toBe('length')
+    expect(wrapper.findAll('.fse-num').map((n) => n.text())).toEqual(['Corner 1', 'Corner 2', 'Corner 3', 'Corner 4'])
+    expect(wrapper.text()).toContain('Give the real width (corner 1 to 2) and length (corner 2 to 3) in metres.')
+    expect(wrapper.find('.fse-msg').exists()).toBe(false)          // a good road area: no problem shown
+  })
+
+  it('a road area whose corners cross says to click them in order', async () => {
+    mountEditor({ kind: 'road', value: { name: 'Road', points: [[0.1, 0.9], [0.6, 0.3], [0.9, 0.9], [0.4, 0.3]] } })
+    await flushPromises()
+    expect(wrapper.get('.fse-msg').text()).toMatch(/in order/)
+  })
+
   it('the keyboard moves a point (arrows, Shift for 10 %) and removes it (Delete); a point is added without a pointer', async () => {
     const shape = mountEditor({ value: { name: 'Desk', points: [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2]], anchor: 'bottom' } })
     await handles()[0].trigger('keydown', { key: 'ArrowRight' })

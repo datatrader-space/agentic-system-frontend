@@ -174,6 +174,21 @@ describe('Object removed and Left behind: the zone they watch', () => {
     expect(wrapper.text()).toContain('Only objects left inside this zone count.')
     expect(saved(ctx).zone).toEqual({ name: 'Zone', points: [], anchor: 'center' })
   })
+
+  it('Speed and direction uses Metres across the picture until a road area is drawn, then shows its width and length (ADM-1490)', async () => {
+    const ctx = mountStep('vision.speed')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No road area: speeds use Metres across the picture')
+    expect(wrapper.find('.fse').exists()).toBe(false)
+    expect(selectFor('Road width (metres)').exists()).toBe(true)
+    expect(selectFor('Road length (metres)').exists()).toBe(true)
+    await wrapper.get('[data-test="sss-toggle-road"]').trigger('click')
+    expect(wrapper.text()).toContain('Speeds are metres on the road a second')
+    expect(wrapper.get('.fse label[for$="-name"]').text()).toBe('Road area name')
+    expect(saved(ctx).road).toEqual({ name: 'Road', points: [] })
+    await wrapper.get('[data-test="sss-toggle-road"]').trigger('click')
+    expect(saved(ctx).road).toBeNull()
+  })
 })
 
 describe('the camera event list: pick, type, or save a new name', () => {

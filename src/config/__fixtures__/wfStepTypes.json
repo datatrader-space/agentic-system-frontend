@@ -4135,6 +4135,9 @@
    "custom_tail": "",
    "defaults": {
     "detections": "",
+    "road": null,
+    "road_width": null,
+    "road_length": null,
     "metres_across": null,
     "too_fast": null,
     "direction": null,
@@ -4152,12 +4155,34 @@
      "help": "What a Track objects step gave: each object carries its track number."
     },
     {
+     "key": "road",
+     "type": "road",
+     "title": "Road area (optional)",
+     "help": "Four corners of a stretch of road drawn on a frame, in order: 1 and 2 straight across the road, then 3 and 4 further along it {name, points: [[x, y] x 4] as fractions of the frame}. With its real width and length the speed is metres on the road a second, right near and far from the camera. Speeds are measured only inside it."
+    },
+    {
+     "key": "road_width",
+     "type": "number",
+     "min": 0.5,
+     "max": 10000,
+     "title": "Road width (metres)",
+     "help": "The real distance from corner 1 to corner 2, straight across the road (a lane is about 3.5 m)."
+    },
+    {
+     "key": "road_length",
+     "type": "number",
+     "min": 0.5,
+     "max": 10000,
+     "title": "Road length (metres)",
+     "help": "The real distance from corner 2 to corner 3, along the road (count lane marks, or measure on a map)."
+    },
+    {
      "key": "metres_across",
      "type": "number",
      "min": 0.1,
      "max": 100000,
      "title": "Metres across the picture (optional)",
-     "help": "How wide the picture is in metres where the objects walk or drive. Set it to get speeds in km/h; empty gives the share of the picture's width crossed each second (%/s)."
+     "help": "Without a road area: how wide the picture is in metres where the objects walk or drive, one scale for the whole picture (right only at that distance from the camera). Empty gives the share of the picture's width crossed each second (%/s)."
     },
     {
      "key": "too_fast",
@@ -4192,7 +4217,7 @@
      "help": "The speed is measured over this long, so one jumpy frame does not count. 1 unless changed."
     }
    ],
-   "hint": "Needs a Track objects step before it. Each object gains speed, heading (degrees), direction (up, down-left …) and moving. An object still within a frame's width over two seconds has no heading.",
+   "hint": "Needs a Track objects step before it. Each object gains speed, heading (degrees), direction (up, down-left …) and moving. An object still within a frame's width over two seconds has no heading. With a road area, an object outside it has no speed.",
    "output_sample": {
     "detections": {
      "kind": "detections",
@@ -4250,7 +4275,7 @@
     },
     "unit": {
      "kind": "text",
-     "description": "km/h, or %/s without metres"
+     "description": "km/h, or %/s without a road area or metres"
     }
    },
    "inputs": {

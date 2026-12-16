@@ -1,7 +1,9 @@
 <!--
   Draw a zone or a line on a camera's picture (ADM-1448, CAMERA_WORKFLOWS_ON_THE_CANVAS_PLAN.md §3.4, §10.2): one shared
   editor for the In zone and Time in zone steps (a zone: { name, points, anchor }, 3 to 50 points) and the Line counter
-  step (a line: { name, points }, 2 points). Points are FRACTIONS of the frame, as a camera's saved zones are, so the
+  step (a line: { name, points }, 2 points), and Speed and direction's road area (a road: { name, points }, exactly 4
+  points: 1 and 2 across the road, 3 and 4 further along it; ADM-1490 four-point calibration, its width and length in
+  metres are the step's own fields). Points are FRACTIONS of the frame, as a camera's saved zones are, so the
   picture only helps to place them: the step never depends on it.
 
   The picture is a still of one of the workspace's cameras (its newest frame), or a test photo chosen here (shown from
@@ -18,10 +20,10 @@
   <div class="fse">
     <div class="fse-row">
       <div class="fse-field fse-grow">
-        <label class="fse-label" :for="`${idBase}-name`">{{ kind === 'line' ? 'Line name' : 'Zone name' }}</label>
+        <label class="fse-label" :for="`${idBase}-name`">{{ kind === 'line' ? 'Line name' : kind === 'road' ? 'Road area name' : 'Zone name' }}</label>
         <input
           :id="`${idBase}-name`" class="fse-in" type="text" :maxlength="SHAPE_NAME_MAX" autocomplete="off" :disabled="disabled"
-          :placeholder="kind === 'line' ? 'Door' : 'Loading bay'" :value="shape.name" @input="emitShape({ name: $event.target.value })"
+          :placeholder="kind === 'line' ? 'Door' : kind === 'road' ? 'Road' : 'Loading bay'" :value="shape.name" @input="emitShape({ name: $event.target.value })"
         >
       </div>
       <div v-if="kind === 'zone'" class="fse-field">
@@ -93,6 +95,11 @@
       </svg>
       <span v-if="inSide" class="fse-side fse-side-in" data-test="fse-in-label" :style="{ left: `${inSide.inAt[0] * 100}%`, top: `${inSide.inAt[1] * 100}%` }">IN</span>
       <span v-if="inSide" class="fse-side fse-side-out" data-test="fse-out-label" :style="{ left: `${inSide.outAt[0] * 100}%`, top: `${inSide.outAt[1] * 100}%` }">OUT</span>
+      <!-- A road area's two measured sides: corner 1 to 2 is its width, corner 2 to 3 its length. -->
+      <span
+        v-for="e in roadEdges" :key="e.id" class="fse-side fse-side-road" :data-test="`fse-road-${e.id}`"
+        :style="{ left: `${e.at[0] * 100}%`, top: `${e.at[1] * 100}%` }"
+      >{{ e.text }}</span>
       <button
         v-for="(p, i) in points" :key="i" ref="handles" type="button" class="fse-point" :class="{ 'is-on': active === i }"
         :style="{ left: `${p[0] * 100}%`, top: `${p[1] * 100}%` }" :disabled="disabled"
@@ -108,9 +115,9 @@
       <button type="button" class="fse-btn" :disabled="disabled || !points.length" @click="emitShape({ points: [] })"><Icon icon="lucide:eraser" aria-hidden="true" />Clear the points</button>
     </div>
 
-    <ol v-if="points.length" class="fse-list" :aria-label="kind === 'line' ? 'The line\'s points' : 'The zone\'s points'">
+    <ol v-if="points.length" class="fse-list" :aria-label="kind === 'line' ? 'The line\'s points' : kind === 'road' ? 'The road area\'s corners' : 'The zone\'s points'">
       <li v-for="(p, i) in points" :key="i" class="fse-item">
-        <span class="fse-num">Point {{ i + 1 }}</span>
+        <span class="fse-num">{{ kind === 'road' ? `Corner ${i + 1}` : `Point ${i + 1}` }}</span>
         <label class="fse-coord">x
           <input
             class="fse-in fse-pct" type="number" min="0" max="100" step="0.1" :value="pct(p[0])" :disabled="disabled"
@@ -143,7 +150,7 @@ import {
 } from './cameraLists'
 
 const props = defineProps({
-  kind: { type: String, default: 'zone', validator: (v) => ['zone', 'line'].includes(v) },
+  kind: { type: String, default: 'zone', validator: (v) => ['zone', 'line', 'road'].includes(v) },
   modelValue: { type: Object, default: null },
   idBase: { type: String, required: true },
   // The workflow's own workspace (meta.workspace): another workspace's cameras are never offered.
@@ -182,14 +189,29 @@ const inSide = computed(() => {
 })
 const left = computed(() => pointsLeft(props.kind, points.value))
 const problem = computed(() => zoneProblems({ name: shape.value.name || 'named', kind: props.kind, points: points.value }).points || '')
+// A road area's measured sides, labelled at their middles: corner 1 to 2 (across, its width), 2 to 3 (along, its length).
+const roadEdges = computed(() => {
+  if (props.kind !== 'road') return []
+  const p = points.value
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const out = []
+  if (p.length >= 2) out.push({ id: 'width', text: 'width', at: mid(p[0], p[1]) })
+  if (p.length >= 3) out.push({ id: 'length', text: 'length', at: mid(p[1], p[2]) })
+  return out
+})
 const hint = computed(() => {
+  if (props.kind === 'road') {
+    return left.value
+      ? 'Click four corners of a stretch of road you can measure, in order: 1 and 2 straight across the road (its width), then 3 further along the road on 2\'s side (its length), then 4 on 1\'s side.'
+      : 'Drag a corner to move it. Give the real width (corner 1 to 2) and length (corner 2 to 3) in metres.'
+  }
   if (props.kind === 'line') return left.value ? 'Click two points on the picture. Crossing toward the arrow counts as in, the other way as out.' : 'The arrow points to the in side: crossing that way counts as in, the other way as out. Drag a point to move the line, or Swap in and out.'
   return left.value ? 'Click the zone\'s corners on the picture, in order (3 to 50).' : 'The zone has 50 points, the most it can have.'
 })
 
 function emitShape(patch) {
   const next = { ...shape.value, ...patch }
-  emit('update:modelValue', props.kind === 'line' ? { name: next.name, points: next.points } : { name: next.name, points: next.points, anchor: next.anchor })
+  emit('update:modelValue', props.kind === 'zone' ? { name: next.name, points: next.points, anchor: next.anchor } : { name: next.name, points: next.points })
 }
 
 // ── the picture: a camera's still or a test photo ──
@@ -236,12 +258,13 @@ onBeforeUnmount(dropPhoto)
 
 // ── a camera's saved zones and lines ──
 const zonesList = computed(() => (cameraId.value ? zonesState(cameraId.value) : { loading: false, error: '', items: null }))
-const saved = computed(() => savedShapes(zonesList.value.items, props.kind))
+// A road area copies a saved zone of exactly four points.
+const saved = computed(() => savedShapes(zonesList.value.items, props.kind).filter((z) => props.kind !== 'road' || z.points.length === 4))
 const savedPick = ref('')
 function useSaved() {
   const z = saved.value.find((x) => String(x.id) === savedPick.value)
   if (!z) return
-  const patch = { points: cleanPoints(z.points).slice(0, props.kind === 'line' ? 2 : 50) }
+  const patch = { points: cleanPoints(z.points).slice(0, props.kind === 'line' ? 2 : props.kind === 'road' ? 4 : 50) }
   if (!String(shape.value.name || '').trim()) patch.name = String(z.name || '').slice(0, SHAPE_NAME_MAX)
   if (props.kind === 'zone' && (z.anchor === 'center' || z.anchor === 'bottom')) patch.anchor = z.anchor
   emitShape(patch)
@@ -347,6 +370,7 @@ watch(() => props.kind, () => { savedPick.value = '' })
 .fse-side { position: absolute; transform: translate(-50%, -50%); padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; pointer-events: none; }
 .fse-side-in { background: #16a34a; }
 .fse-side-out { background: #475569; }
+.fse-side-road { background: #1d4ed8; letter-spacing: 0; font-weight: 600; }
 .fse-point {
   position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0;
   border: 2px solid #0f172a; border-radius: 50%; background: #facc15; color: #0f172a; font: 600 11px/1 var(--vm-font, inherit);

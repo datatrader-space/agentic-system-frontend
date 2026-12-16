@@ -298,7 +298,7 @@
           </template>
 
           <template v-else>
-            <p v-if="!shapeSteps.length" class="wfb-field__help">This draft has no {{ drawMode === 'line' ? 'Line counter' : 'In zone or Time in zone' }} step. Add one, then draw its {{ drawMode }} here.</p>
+            <p v-if="!shapeSteps.length" class="wfb-field__help">This draft has no {{ drawMode === 'line' ? 'Line counter' : drawMode === 'road' ? 'Speed and direction' : 'In zone or Time in zone' }} step. Add one, then draw its {{ drawMode === 'road' ? 'road area' : drawMode }} here.</p>
             <template v-else>
               <div v-if="shapeSteps.length > 1" class="wfb-field">
                 <label class="wfb-field__label" for="wrp-shape-step">Step</label>
@@ -311,7 +311,26 @@
                 :key="`${drawMode}-${shapeStep}`" :kind="drawMode" :model-value="shapeValue" id-base="wrp-shape" :still="paused.url"
                 :workspace="doc.meta?.workspace ?? null" :disabled="!canEdit" @update:model-value="setShape"
               />
-              <p class="wfb-field__help">The {{ drawMode }} is a change of the draft, not saved until you save. Start the test again to run with it.</p>
+              <!-- The road area's real size (ADM-1490): corner 1 to 2 across the road, corner 2 to 3 along it. -->
+              <div v-if="drawMode === 'road'" class="wrp-road">
+                <div class="wfb-field">
+                  <label class="wfb-field__label" for="wrp-road-width">Road width (metres)</label>
+                  <input
+                    id="wrp-road-width" class="wfb-input" type="number" min="0.5" max="10000" step="0.1" inputmode="decimal" :disabled="!canEdit"
+                    :value="roadSize('road_width')" data-test="wrp-road-width" @change="setRoadSize('road_width', $event.target.value)"
+                  >
+                  <p class="wfb-field__help">Corner 1 to corner 2, straight across the road. A lane is about 3.5 m.</p>
+                </div>
+                <div class="wfb-field">
+                  <label class="wfb-field__label" for="wrp-road-length">Road length (metres)</label>
+                  <input
+                    id="wrp-road-length" class="wfb-input" type="number" min="0.5" max="10000" step="0.1" inputmode="decimal" :disabled="!canEdit"
+                    :value="roadSize('road_length')" data-test="wrp-road-length" @change="setRoadSize('road_length', $event.target.value)"
+                  >
+                  <p class="wfb-field__help">Corner 2 to corner 3, along the road: count lane marks, or measure on a map.</p>
+                </div>
+              </div>
+              <p class="wfb-field__help">The {{ drawMode === 'road' ? 'road area' : drawMode }} is a change of the draft, not saved until you save. Start the test again to run with it.</p>
             </template>
           </template>
 
@@ -379,7 +398,8 @@ import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not 
 import {
   LIVE_DEFAULT_RATE, LIVE_MAX_SECONDS, RATE_WINDOW_MS, answeredRate, liveRateText, LIVE_RATES, NOT_RAISED, PHOTO_TYPES, SOURCES, VIDEO_RATES, costText,
   defaultShownStep, draftListens, endedText, fileKind, findLikeSteps, findingSteps, frameStepStates, frameSummary, hourlyText, isLiveSource,
-  lineSteps, pictureSteps, previewError, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame, zoneSteps,
+  lineSteps, pictureSteps, previewError, speedSteps, stepObjects, stepPicture, testActive, testStateText, timeLeftText, timelineFrame,
+  zoneSteps,
 } from './runTest'
 import { frameShapes, labelled, labelStep, shapePlan } from './runDrawing.js'
 import {
@@ -402,6 +422,7 @@ const DRAW_MODES = [
   { id: 'find', label: 'Find objects like this', icon: 'lucide:scan-search' },
   { id: 'zone', label: 'Zone', icon: 'lucide:pentagon' },
   { id: 'line', label: 'Line', icon: 'lucide:minus' },
+  { id: 'road', label: 'Road for speed', icon: 'lucide:ruler' },
 ]
 // A connector camera is started on its machine: its live video is asked for again every START_POLL_MS, at most
 // START_MOST_MS (as Training Data's live view waits).
@@ -1151,17 +1172,32 @@ const boxesReady = computed(() => drawn.value.length > 0 && drawn.value.every((b
 const findSteps = computed(() => findLikeSteps(nodes.value))
 const findStep = ref('')
 watch(findSteps, (list) => { if (!list.some((n) => n.id === findStep.value)) findStep.value = list[0]?.id || '' }, { immediate: true })
-const shapeSteps = computed(() => (drawMode.value === 'line' ? lineSteps(nodes.value) : drawMode.value === 'zone' ? zoneSteps(nodes.value) : []))
+// The key of the shape a draw mode edits on its step: a zone, a line, or Speed and direction's road area.
+const SHAPE_KEY = { zone: 'zone', line: 'line', road: 'road' }
+const shapeSteps = computed(() => (drawMode.value === 'line' ? lineSteps(nodes.value) : drawMode.value === 'zone' ? zoneSteps(nodes.value) : drawMode.value === 'road' ? speedSteps(nodes.value) : []))
 const shapeStep = ref('')
 watch(shapeSteps, (list) => { if (!list.some((n) => n.id === shapeStep.value)) shapeStep.value = list[0]?.id || '' }, { immediate: true })
 const shapeValue = computed(() => {
   const n = nodes.value.find((x) => x.id === shapeStep.value)
-  return (drawMode.value === 'line' ? n?.data?.line : n?.data?.zone) || null
+  return n?.data?.[SHAPE_KEY[drawMode.value]] || null
 })
 function setShape(value) {
   if (!props.canEdit || !shapeStep.value) return
-  const key = drawMode.value === 'line' ? 'line' : 'zone'
-  emit('edit-step', shapeStep.value, { [key]: value }, `Draw the ${key} of ${titleOf(shapeStep.value)} on the test frame`)
+  const key = SHAPE_KEY[drawMode.value]
+  const what = key === 'road' ? 'road area' : key
+  emit('edit-step', shapeStep.value, { [key]: value }, `Draw the ${what} of ${titleOf(shapeStep.value)} on the test frame`)
+}
+// The road area's real width and length, in metres, on its Speed and direction step.
+function roadSize(key) {
+  const v = nodes.value.find((x) => x.id === shapeStep.value)?.data?.[key]
+  return v === null || v === undefined ? '' : v
+}
+function setRoadSize(key, raw) {
+  if (!props.canEdit || !shapeStep.value) return
+  const text = String(raw ?? '').trim()
+  const n = Number(text)
+  const value = text === '' ? null : Number.isFinite(n) ? n : null
+  emit('edit-step', shapeStep.value, { [key]: value }, `Set the road ${key === 'road_width' ? 'width' : 'length'} of ${titleOf(shapeStep.value)}`)
 }
 
 function closePaused() {
@@ -1346,6 +1382,7 @@ defineExpose({ start, stop, setSource })
 .wrp-check input { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; accent-color: var(--wf-accent); }
 .wrp-consent { padding: 8px 10px; border: 1px solid var(--wf-line-2); border-radius: 8px; background: var(--wf-surface-soft); }
 .wrp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wrp-road { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .wrp-left { font-size: 12px; font-weight: 600; color: var(--wf-ink); font-variant-numeric: tabular-nums; }
 .wrp-state { font-size: 12px; color: var(--wf-muted); }
 .wrp-view, .wrp-after { display: grid; gap: 8px; min-width: 0; }

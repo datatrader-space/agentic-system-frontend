@@ -58,6 +58,14 @@ describe('zones and lines from the Draw zones and lines step', () => {
     expect(shapePlan([...nodes, { id: 'draw', type: 'vision.draw_shapes', data: { disabled: true } }])).toBeNull()
   })
 
+  it('draws a Speed and direction step\'s road area when one is drawn, with its name and no count (ADM-1490)', () => {
+    const road = { id: 'speed', type: 'vision.speed', data: { road: { name: 'Road', points: [[0.1, 0.9], [0.9, 0.9], [0.6, 0.3], [0.4, 0.3]] } } }
+    const bare = { id: 'speed2', type: 'vision.speed', data: { road: null } }
+    const plan = shapePlan([road, bare, { id: 'draw', type: 'vision.draw_shapes', data: {} }])
+    expect(plan.shapes.map((s) => [s.id, s.kind, s.name])).toEqual([['speed', 'zone', 'Road']])
+    expect(frameShapes(plan, { steps: { speed: { fastest: 40, moving: 2 } } }).map((s) => s.text)).toEqual(['Road'])
+  })
+
   it('writes each shape\'s count on the frame', () => {
     const plan = shapePlan([...nodes, { id: 'draw', type: 'vision.draw_shapes', data: {} }])
     const frame = { steps: { cars: { in: 2, out: 90, total: 92 }, lane: { count: 3 } } }

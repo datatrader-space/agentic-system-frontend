@@ -15,6 +15,8 @@ const on = (n) => n?.data?.disabled !== true
 export const SHAPE_STEPS = {
   'vision.zone': ['zone', 'zone'], 'vision.time_in_zone': ['zone', 'zone'], 'vision.line_counter': ['line', 'line'],
   'vision.object_removed': ['zone', 'zone'], 'vision.left_behind': ['zone', 'zone'], 'vision.feeding': ['zone', 'zone'],
+  // Speed and direction's road area (ADM-1490), when one is drawn.
+  'vision.speed': ['zone', 'road'],
 }
 /** The server's shape colours, in its order (vision._COLOURS). */
 export const SHAPE_COLOURS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d', '#4f46e5', '#0d9488']

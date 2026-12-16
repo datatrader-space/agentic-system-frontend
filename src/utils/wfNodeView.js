@@ -84,7 +84,8 @@ const CONFIGURED = {
   // ADM-1490 (Phase 1): the tracked objects each works on; Action recognition two actions or more; Aggregate a value
   // with its name and what it totals.
   'vision.action': (d) => isSet(d.detections) && listItems(d.actions).length >= 2,
-  'vision.speed': (d) => isSet(d.detections),
+  // A road area once started (ADM-1490) needs its four corners and its real width and length, as the server checks.
+  'vision.speed': (d) => isSet(d.detections) && (!roadStarted(d.road) || (shapeDrawn(d.road, 4, 4) && Number(d.road_width) > 0 && Number(d.road_length) > 0)),
   'vision.heatmap': (d) => isSet(d.detections),
   'vision.stabilize': (d) => isSet(d.detections),
   'logic.aggregate': (d) => Array.isArray(d.values) && d.values.length > 0 && d.values.every((v) => isSet(v?.name) && isSet(v?.value)),
@@ -137,6 +138,8 @@ const shapeDrawn = (shape, least, most = 50) => {
   const n = Array.isArray(shape?.points) ? shape.points.length : 0
   return n >= least && n <= most
 }
+// Speed and direction's road area is in use once it is anything but empty, as the server reads it.
+const roadStarted = (road) => road !== null && road !== undefined && road !== '' && !(typeof road === 'object' && !Object.keys(road).length)
 
 // The items of a comma-separated setting ("full, half, empty").
 const listItems = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
@@ -291,7 +294,8 @@ export function nodeConfigPreview(type, data) {
     if (type === 'action.frame_code') return frameCodePreview(d)
     if (type === 'vision.action') return isSet(d.alert_on) ? `alert on ${String(d.alert_on).trim()}` : (isSet(d.actions) ? String(d.actions).trim() : '')
     if (type === 'vision.speed') {
-      return [Number(d.metres_across) > 0 ? 'km/h' : '%/s', Number(d.too_fast) > 0 ? `too fast > ${d.too_fast}` : '', isSet(d.direction) ? `right way ${d.direction}°` : '']
+      const unit = roadStarted(d.road) ? 'km/h · road area' : Number(d.metres_across) > 0 ? 'km/h' : '%/s'
+      return [unit, Number(d.too_fast) > 0 ? `too fast > ${d.too_fast}` : '', isSet(d.direction) ? `right way ${d.direction}°` : '']
         .filter(Boolean).join(' · ')
     }
     if (type === 'vision.heatmap') return optionLabel(type, 'show', d.show || 'both')

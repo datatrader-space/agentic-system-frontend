@@ -94,6 +94,11 @@
           v-else-if="type === 'vision.left_behind'" shape-key="zone" optional anchor="center"
           on-text="Only objects left inside this zone count."
         />
+        <!-- ADM-1490 (owner 2026-12-16): Speed and direction's four-point road area, for km/h right near and far. -->
+        <ShapeStepSettings
+          v-else-if="type === 'vision.speed'" shape-key="road" optional
+          on-text="Speeds are metres on the road a second, measured inside this area. Give its real width and length below."
+        />
         <SoundsSettings v-else-if="type === 'vision.sounds'" />
         <StaysSettings v-else-if="type === 'logic.stays'" />
         <ScheduleWindowSettings v-else-if="type === 'logic.schedule_window'" />
