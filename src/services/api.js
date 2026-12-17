@@ -1788,6 +1788,8 @@ export default {
   // operator asking "what needs me" cannot ask it of a single workflow.
   getWorkflowOpsRuns: (params = {}) => api.get('/workflow-runs/', { params }),
   getWorkflowRunTimeline: (runId) => api.get(`/workflow-graph-runs/${runId}/timeline/`),
+  // ADM-1588: what each agent step of a run did (the Console's Agent tab); `{ turn }` reads one turn's steps.
+  getWorkflowRunAgentActivity: (runId, params = {}) => api.get(`/workflow-graph-runs/${runId}/agent-activity/`, { params }),
   // `reuse_input` is REQUIRED for replay and has no default: reusing the original trigger payload and
   // starting fresh are materially different operations, and silence must not pick one.
   controlWorkflowRun: (runId, action, payload = {}) =>

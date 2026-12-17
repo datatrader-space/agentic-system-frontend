@@ -248,6 +248,6 @@ describe('WfConsole runs', () => {
 describe('WfConsole has no Test tab', () => {
   it('offers Log, Runs and Timeline only, for any workflow', () => {
     const w = mountConsole(makeRun({ status: 'success' }), {}, { open: true })
-    expect(w.findAll('[role="tab"]').map((t) => t.text())).toEqual(['Log', 'Runs', 'Timeline'])
+    expect(w.findAll('[role="tab"]').map((t) => t.text())).toEqual(['Log', 'Runs', 'Timeline', 'Agent'])
   })
 })

@@ -1,6 +1,6 @@
 <!--
-  The builder's bottom console (plan §3.1): Log (live step ticks), Runs (history, paged by cursor, C5) and Timeline
-  (every attempt of the run on screen). Collapsed, it is a 36 px strip with the last run's status and counts, which
+  The builder's bottom console (plan §3.1): Log (live step ticks), Runs (history, paged by cursor, C5), Timeline
+  (every attempt of the run on screen) and Agent (what each agent step did, ADM-1588: WfAgentActivity.vue). Collapsed, it is a 36 px strip with the last run's status and counts, which
   replaces the old run banner over the graph; L toggles it. It is resized from its top edge with the pointer or the
   arrow keys. Below 1024 px wide it opens as a bottom sheet instead.
 
@@ -85,6 +85,7 @@ import { computed, defineComponent, h, nextTick, onBeforeUnmount, ref, watch } f
 import { Icon } from '@iconify/vue'
 import AppSheet from '@/components/common/AppSheet.vue'
 import StudioJobList from '@/components/studio/StudioJobList.vue'
+import WfAgentActivity from './WfAgentActivity.vue'
 import defaultApi from '@/services/api'
 import { notify } from '@/composables/useNotify'
 import { NODE_STATUS_ICONS, NODE_STATUS_LABELS } from '@/utils/wfNodeView'
@@ -346,7 +347,7 @@ const { start: startResize, onKey: onResizeKey } = useEdgeResize({
 })
 
 // The body is one render function used in both places (inline and in the sheet), so the two never drift apart.
-const RUN_TABS = [['log', 'Log'], ['runs', 'Runs'], ['timeline', 'Timeline']]
+const RUN_TABS = [['log', 'Log'], ['runs', 'Runs'], ['timeline', 'Timeline'], ['agent', 'Agent']]
 const tabs = computed(() => RUN_TABS)
 const ConsoleBody = defineComponent({
   name: 'WfConsoleBody',
@@ -368,7 +369,7 @@ const ConsoleBody = defineComponent({
         },
       }, label))),
       h('div', { id: `wfb-panel-${tab.value}`, role: 'tabpanel', 'aria-labelledby': `wfb-tab-${tab.value}`, class: 'wfb-console__panel' }, [
-        tab.value === 'log' ? logPanel() : tab.value === 'runs' ? runsPanel() : timelinePanel(),
+        tab.value === 'log' ? logPanel() : tab.value === 'runs' ? runsPanel() : tab.value === 'agent' ? agentPanel() : timelinePanel(),
       ]),
     ])
 
@@ -418,6 +419,12 @@ const ConsoleBody = defineComponent({
         ]))) : null,
         runsMore.value ? btn(runsLoading.value ? 'Loading…' : 'Load more runs', () => loadRuns({ more: true }), { disabled: runsLoading.value }) : null,
       ]
+    }
+
+    // ADM-1588: what each agent step of the shown run did, live while it runs (WfAgentActivity.vue).
+    function agentPanel() {
+      const r = shown.value
+      return [h(WfAgentActivity, { runId: r ? (r.public_id || r.id) : '', status: r ? r.status : '', titleOf, api: props.api })]
     }
 
     function timelinePanel() {
