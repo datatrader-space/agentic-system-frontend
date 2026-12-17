@@ -12,6 +12,8 @@ export const ZONE_POINTS_MAX = 50;
 export const LINE_POINTS = 2;
 export const ROAD_POINTS = 4;
 export const SHAPE_NAME_MAX = 60;
+// A Speed step's road area has been started (anything drawn or saved for it), as the server's road_of reads it.
+export const roadStarted = (road) => road !== null && road !== undefined && road !== '' && !(typeof road === 'object' && !Object.keys(road).length);
 // One arrow key press moves a point this much (1 % of the frame); with Shift, ten times as much.
 export const NUDGE_STEP = 0.01;
 

@@ -6,6 +6,7 @@
 import { WF_CATEGORIES, wfCategory, wfDef } from '../config/wfNodeDefinitions'
 import { scheduleConfigured, scheduleSummary } from '../components/workflows/wfSchedule'
 import { presetConfigured } from '../components/workflows/agentPresets'
+import { roadStarted } from './frameShapes.js'
 import 'virtual:icon-subset-workflows' // the Workflow Builder's own icons (not in the entry)
 
 // A node is "configured" when its key fields are set (drives the idle vs configured indicator).
@@ -139,7 +140,6 @@ const shapeDrawn = (shape, least, most = 50) => {
   return n >= least && n <= most
 }
 // Speed and direction's road area is in use once it is anything but empty, as the server reads it.
-const roadStarted = (road) => road !== null && road !== undefined && road !== '' && !(typeof road === 'object' && !Object.keys(road).length)
 
 // The items of a comma-separated setting ("full, half, empty").
 const listItems = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean)

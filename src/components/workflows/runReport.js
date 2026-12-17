@@ -10,6 +10,25 @@
 //              too-fast crossings said 195 where 24 vehicles were typically over 30 km/h);
 //   series     each total over the video's time, for the chart.
 import { lineSteps } from './runTest.js'
+import { roadStarted } from '../../utils/frameShapes.js'
+
+// How the Speed step turned movement into a speed, for the report's note: its road area (real width and length,
+// ADM-1490), its "Metres across", or neither (a share of the picture a second).
+export function speedScale(data = {}) {
+  if (roadStarted(data.road)) return { kind: 'road', width: num(Number(data.road_width)), length: num(Number(data.road_length)) }
+  const metres = num(Number(data.metres_across))
+  return metres !== null && metres > 0 ? { kind: 'metres', metres } : { kind: 'none' }
+}
+
+// The report's sentence on what the speeds rest on, by ``speedScale``.
+export function scaleNote(scale = { kind: 'none' }, unit = 'km/h') {
+  if (scale.kind === 'road') {
+    return `The speeds are measured inside the Speed step's road area, ${scale.width ?? '?'} m wide and ${scale.length ?? '?'} m long; `
+      + `give its real width and length for true ${unit}. An object outside the road area has no speed.`
+  }
+  if (scale.kind === 'metres') return `The speeds follow the Speed step's "Metres across" (${scale.metres} m); set it to the real distance for true ${unit}.`
+  return 'The speeds are a share of the picture a second: draw a road area in the Speed step, or set its "Metres across", for km/h.'
+}
 
 export const MIN_READINGS = 3
 
@@ -145,7 +164,7 @@ export function buildReport(frames, nodes, titleOf = (id) => id) {
     const over = limit === null ? [] : rows.filter((r) => r.typical !== null && r.typical > limit).sort((a, b) => b.typical - a.typical)
     const overByClass = {}
     for (const r of over) overByClass[r.class] = (overByClass[r.class] || 0) + 1
-    report.speed = { step: step.id, unit, limit, measured: typicals.length,
+    report.speed = { step: step.id, unit, limit, scale: speedScale(step.data), measured: typicals.length,
       median: round1(median(typicals)), p90: round1(quantile(typicals, 0.9)), fastest,
       over, overByClass: Object.entries(overByClass).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })) }
   }

@@ -5,7 +5,7 @@
 // where 24 vehicles were typically over 30 km/h), the totals over time, and the CSV.
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { buildReport, reportCsv, quantile } from './runReport.js'
+import { buildReport, reportCsv, quantile, scaleNote, speedScale } from './runReport.js'
 import WfRunReport from './WfRunReport.vue'
 import { BoxTimeline } from '@/live/liveBoxes.js'
 
@@ -86,6 +86,18 @@ describe('buildReport', () => {
     expect([r.speed.limit, r.speed.over]).toEqual([null, []])
   })
 
+  it('says what the speeds rest on: the road area with its size, Metres across, or neither (ADM-1490)', () => {
+    const road = { name: 'Middle lane', points: [[0.3, 0.7], [0.6, 0.7], [0.6, 0.5], [0.4, 0.5]] }
+    const withRoad = buildReport(frames(), nodes.map((n) => (n.id === 'speed' ? { ...n, data: { road, road_width: 3.65, road_length: 15, metres_across: 30 } } : n)), titleOf)
+    expect(withRoad.speed.scale).toEqual({ kind: 'road', width: 3.65, length: 15 })
+    expect(scaleNote(withRoad.speed.scale, 'km/h')).toContain("inside the Speed step's road area, 3.65 m wide and 15 m long")
+    expect(scaleNote(withRoad.speed.scale, 'km/h')).not.toContain('Metres across')
+    expect(speedScale({ metres_across: 30 })).toEqual({ kind: 'metres', metres: 30 })
+    expect(scaleNote(speedScale({ metres_across: 30 }), 'km/h')).toContain('"Metres across" (30 m)')
+    for (const empty of [{}, { road: {} }, { road: '' }, { metres_across: 0 }]) expect(speedScale(empty)).toEqual({ kind: 'none' })
+    expect(scaleNote(speedScale({}), '%/s')).toContain('draw a road area')
+  })
+
   it('quantile is the nearest rank', () => {
     expect(quantile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9)).toBe(9)
     expect(quantile([], 0.9)).toBe(null)
@@ -119,6 +131,7 @@ describe('WfRunReport', () => {
     expect(w.get('[data-test="wrr-totals"]').text()).toContain('Cars')
     expect(w.get('[data-test="wrr-totals"]').text()).toContain('1')
     expect(w.get('[data-test="wrr-speed"]').text()).toContain('Typically over 30 km/h')
+    expect(w.get('[data-test="wrr-scale"]').text()).toContain('draw a road area')        // this Speed step has neither
     expect(w.get('[data-test="wrr-objects"]').text()).toContain('3 tracked by Speed: 1 car, 1 motorcycle, 1 truck')
     const rows = w.findAll('[data-test="wrr-over"] tbody tr')
     expect(rows).toHaveLength(1)

@@ -46,7 +46,7 @@
           <dd><strong>{{ report.speed.over.length.toLocaleString() }}</strong><template v-if="report.speed.overByClass.length">: {{ classList(report.speed.overByClass) }}</template></dd>
         </template>
       </dl>
-      <p class="wrr-note">Each object's typical speed is the middle of its readings ({{ minReadings }} or more), so one frame's jump does not make it fast. The speeds follow the Speed step's "Metres across"; set it to the real distance for true {{ report.speed.unit }}.</p>
+      <p class="wrr-note">Each object's typical speed is the middle of its readings ({{ minReadings }} or more), so one frame's jump does not make it fast. <span data-test="wrr-scale">{{ scaleNote }}</span></p>
 
       <div v-if="report.speed.over.length" class="wrr-tablewrap">
         <table class="wrr-table" data-test="wrr-over">
@@ -94,7 +94,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { buildReport, clockText, MIN_READINGS, reportCsv } from './runReport.js'
+import { buildReport, clockText, MIN_READINGS, reportCsv, scaleNote as scaleNoteOf } from './runReport.js'
 
 const props = defineProps({
   timeline: { type: Object, default: null },   // the panel's BoxTimeline (its frames, in time order)
@@ -107,6 +107,7 @@ const props = defineProps({
 })
 defineEmits(['seek'])
 const minReadings = MIN_READINGS
+const scaleNote = computed(() => (report.value.speed ? scaleNoteOf(report.value.speed.scale, report.value.speed.unit) : ''))
 
 // ── the report, made at most once a second while frames arrive ──
 const report = shallowRef(buildReport([], []))
