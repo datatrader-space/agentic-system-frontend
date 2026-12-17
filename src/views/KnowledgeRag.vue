@@ -258,7 +258,7 @@ async function onFilePicked(ev) {
     notify.success('File uploaded — indexing started')
     await load(true)
   } catch (e) {
-    notify.error('Upload failed: ' + (e.response?.data?.detail || e.message))
+    notify.error('Upload failed: ' + (e.response?.data?.error || e.response?.data?.detail || e.message))
   } finally {
     uploading.value = false
   }
@@ -299,7 +299,7 @@ async function remove(r) {
     resources.value = resources.value.filter(x => x.id !== r.id)
     notify.success('Deleted')
   } catch (e) {
-    notify.error('Delete failed: ' + (e.response?.data?.detail || e.message))
+    notify.error('Delete failed: ' + (e.response?.data?.error || e.response?.data?.detail || e.message))
   } finally {
     busy[r.id] = false
   }

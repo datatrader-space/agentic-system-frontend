@@ -684,11 +684,11 @@ async function reindexUrl(w) {
   try { await api.reindexWebSource(w.id); notify.success('Re-indexing started'); connectKbWs(); loadUrls() } catch (e) { notify.error(e.response?.data?.error || 'Could not re-index') }
 }
 async function cancelUrl(w) {
-  try { await api.cancelWebSource(w.id); notify.success('Cancelled'); loadUrls() } catch (e) { notify.error('Could not cancel') }
+  try { await api.cancelWebSource(w.id); notify.success('Cancelled'); loadUrls() } catch (e) { notify.error(e.response?.data?.error || 'Could not cancel') }
 }
 async function removeUrl(w) {
   if (!(await confirm({ title: 'Remove website?', message: `Remove "${w.display_name || w.root_url || 'this source'}" and its indexed pages?`, confirmText: 'Remove', danger: true }))) return
-  try { await api.deleteWebSource(w.id); webSources.value = webSources.value.filter(x => x.id !== w.id); loadKbCost() } catch (e) { notify.error('Could not remove URL') }
+  try { await api.deleteWebSource(w.id); webSources.value = webSources.value.filter(x => x.id !== w.id); loadKbCost() } catch (e) { notify.error(e.response?.data?.error || 'Could not remove URL') }
 }
 const WS_INDEXING = new Set(['discovering', 'indexing'])
 function urlMeta(w) {

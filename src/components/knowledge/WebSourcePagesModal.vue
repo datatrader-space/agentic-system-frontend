@@ -152,7 +152,7 @@ async function onRecrawlChange() {
     const r = await api.setWebSourceRecrawl(props.source.id, recrawl.value)
     emit('updated', r.data)
     notify.success(recrawl.value === 'never' ? 'Auto re-crawl off' : `Re-crawl set to ${recrawl.value}`)
-  } catch (e) { notify.error('Failed to set schedule') }
+  } catch (e) { notify.error(e.response?.data?.error || 'Failed to set schedule') }
 }
 
 async function submitAdd() {
