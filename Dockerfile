@@ -28,6 +28,10 @@ RUN --mount=type=cache,target=/root/.npm \
     AADML_PACKAGES_TOKEN="$(cat /run/secrets/aadml_packages_token)" npm ci
 
 COPY . .
+# The release the app reports with its crash reports (ADM-1575): the short commit id CI tags the image with. After the
+# dependency layer, so a new commit never invalidates `npm ci`. Not a secret; build stage only.
+ARG APP_VERSION=""
+ENV VITE_APP_VERSION=$APP_VERSION
 # CI runners have plenty of RAM — this was 2560 only to fit the small EC2 box that
 # used to run the build. Monaco + pdf.js + vue-flow need the headroom.
 ENV NODE_OPTIONS="--max-old-space-size=4096"
