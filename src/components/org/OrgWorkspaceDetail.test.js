@@ -207,4 +207,27 @@ describe('OrgWorkspaceDetail', () => {
     expect(text).toMatch(/agents, chats, runs, files, workflows, schedules and\s+knowledge base/)
     expect(text).not.toContain('Deletes the workspace and its memberships')
   })
+  it('an admin turns External writes off for this workspace; it shows on by default (ADM-1591)', async () => {
+    mockApis()
+    tenancy.updateWorkspace.mockResolvedValue({ data: { allow_external_write: false } })
+    const w = await render({ tab: 'settings' })
+    const sw = w.get('[data-test="ws-external-writes-switch"]')
+    expect(sw.attributes('role')).toBe('switch')
+    expect(sw.attributes('aria-checked')).toBe('true')          // no value from the server = on
+    await sw.trigger('click'); await flushPromises()
+    expect(tenancy.updateWorkspace).toHaveBeenCalledWith(WS, { allow_external_write: false })
+    expect(w.get('[data-test="ws-external-writes-switch"]').attributes('aria-checked')).toBe('false')
+  })
+
+  it('a workspace that turned External writes off shows off, and a refused save keeps it (ADM-1591)', async () => {
+    mockApis()
+    tenancy.getWorkspace.mockResolvedValue({ data: { id: WS, name: 'Research', slug: 'research', llm_policy: {},
+      allow_external_write: false } })
+    tenancy.updateWorkspace.mockRejectedValue({ response: { status: 403, data: { error: 'permission_denied' } } })
+    const w = await render({ tab: 'settings' })
+    const sw = w.get('[data-test="ws-external-writes-switch"]')
+    expect(sw.attributes('aria-checked')).toBe('false')
+    await sw.trigger('click'); await flushPromises()
+    expect(w.get('[data-test="ws-external-writes-switch"]').attributes('aria-checked')).toBe('false')
+  })
 })

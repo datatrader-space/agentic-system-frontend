@@ -162,6 +162,25 @@
           </template>
         </article>
 
+        <article class="oa-panel" aria-labelledby="ws-extwrite-title" data-test="ws-external-writes">
+          <header class="oa-head"><h2 id="ws-extwrite-title">External writes</h2></header>
+          <p class="oa-note" id="ws-extwrite-hint">
+            When this is off, no agent working in this workspace can send or change anything outside AADML: no emails,
+            posts, or changes in connected apps. Scripts still run, in a sandbox with no internet. It is on by default.
+            The agent's own Guardrails page, Organization Guardrails and the platform can also turn it off; any one
+            of them being off is enough.
+          </p>
+          <p v-if="!detail" class="oa-muted" role="status">{{ detailError || 'Loading…' }}</p>
+          <div v-else class="ws-switch-row">
+            <span id="ws-extwrite-label">Allow external writes</span>
+            <button type="button" role="switch" :aria-checked="allowExternalWrite ? 'true' : 'false'"
+                    aria-labelledby="ws-extwrite-label" aria-describedby="ws-extwrite-hint"
+                    :class="['ws-switch', { on: allowExternalWrite }]" data-test="ws-external-writes-switch"
+                    :disabled="!canManageSettings || savingExternal" @click="toggleExternalWrite"><i /></button>
+            <span class="oa-muted" aria-live="polite">{{ savingExternal ? 'Saving…' : (allowExternalWrite ? 'On' : 'Off') }}</span>
+          </div>
+        </article>
+
         <article v-if="canManage" class="oa-panel danger" aria-labelledby="ws-danger-title">
           <header class="oa-head"><h2 id="ws-danger-title">Danger zone</h2></header>
           <div class="oa-danger-row">
@@ -288,6 +307,9 @@ const llmAbsolute = ref({})
 const llmLayers = ref([])
 const llmErrors = ref({})
 const savingLlm = ref(false)
+// "Allow external writes" for this workspace (ADM-1591): on unless the server says the workspace turned it off.
+const allowExternalWrite = computed(() => detail.value?.allow_external_write !== false)
+const savingExternal = ref(false)
 // Members and settings (name, guardrails) are managed by an organization owner or admin, or by an admin OF THIS
 // workspace (ADM-1550); the server says which (`can_manage_members`, `can_manage_settings`) and checks every change
 // again. Deleting the workspace stays with the organization's owner and admins (`canManage`).
@@ -429,6 +451,21 @@ async function saveLlm() {
   }
 }
 
+async function toggleExternalWrite() {
+  if (!canManageSettings.value || savingExternal.value || !detail.value) return
+  const next = !allowExternalWrite.value
+  savingExternal.value = true
+  try {
+    const { data } = await tenancyApi.updateWorkspace(props.workspace.id, { allow_external_write: next })
+    detail.value = { ...detail.value, allow_external_write: data?.allow_external_write !== false }
+    notify.success(next ? 'External writes are on for this workspace' : 'External writes are off for this workspace')
+  } catch (e) {
+    notify.error(errText(e, 'The setting was not saved.'))
+  } finally {
+    savingExternal.value = false
+  }
+}
+
 // ── Sharing in and out ──────────────────────────────────────────────────────
 const pickerEl = ref(null)
 const picker = reactive({ open: false, kind: 'agents', items: [], selected: [], loading: false, busy: false, error: '' })
@@ -500,3 +537,14 @@ async function deleteCredential(c) {
   }
 }
 </script>
+
+<style scoped>
+.ws-switch-row { display: flex; align-items: center; gap: 12px; }
+.ws-switch { width: 40px; height: 22px; border-radius: 999px; border: 0; background: #e5e7eb; position: relative; cursor: pointer; transition: background .15s; flex: none; }
+.ws-switch.on { background: #4f46e5; }
+.ws-switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--vm-surface, #fff); transition: transform .15s; }
+.ws-switch.on i { transform: translateX(18px); }
+.ws-switch:disabled { opacity: .6; cursor: default; }
+.ws-switch:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ws-switch, .ws-switch i { transition: none; } }
+</style>
