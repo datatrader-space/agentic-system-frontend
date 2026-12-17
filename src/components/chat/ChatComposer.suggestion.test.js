@@ -70,6 +70,22 @@ describe('the suggested next message in the composer', () => {
     w.unmount()
   })
 
+  it('a screen reader hears the suggestion with ONE end mark: never ".." or "?."', async () => {
+    const w = mountC()
+    const read = () => document.getElementById(w.get('textarea').attributes('aria-describedby')).textContent
+    for (const [text, heard] of [
+      ['Now add a test for it', 'Now add a test for it. Press Tab'],
+      ['Run the tests again.', 'Run the tests again. Press Tab'],
+      ['Can you explain the diff?', 'Can you explain the diff? Press Tab'],
+    ]) {
+      chat._onEvent({ type: 'next_message_suggestion', conversation_id: CONV, message_id: ANSWER, text })
+      await w.vm.$nextTick()
+      expect(read()).toContain(heard)
+      expect(read()).not.toMatch(/\.\.|\?\./)
+    }
+    w.unmount()
+  })
+
   it('Tab puts it in the box and sends nothing', async () => {
     const w = mountC()
     suggest()

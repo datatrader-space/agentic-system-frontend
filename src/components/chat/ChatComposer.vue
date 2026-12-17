@@ -42,7 +42,7 @@
           <span class="composer-ghost-text">{{ suggestion }}</span>
           <kbd class="composer-ghost-kbd">Tab</kbd>
         </div>
-        <span v-if="suggestion" :id="suggestId" class="sr-only">Suggested message: {{ suggestion }}. Press Tab to put it in the box.</span>
+        <span v-if="suggestion" :id="suggestId" class="sr-only">Suggested message: {{ suggestionSentence }} Press Tab to put it in the box.</span>
         <!-- Mic: records a voice note (VOICE_NOTES_PLAN.md); off and explains why when the agent has no
              transcription model. -->
         <VoiceNoteMic :agent-id="agentId" data-test="composer-mic" @voice-note="(n) => emit('voice-note', n)" />
@@ -485,6 +485,12 @@ const suggestion = computed(() => {
   if (!s || !s.text || props.streaming || draft.value !== '') return ''
   if (chat.conversationId == null || String(s.conversationId) !== String(chat.conversationId)) return ''
   return s.text
+})
+// The suggestion as a sentence for a screen reader: its own end mark kept, a full stop added only when it has none
+// (a suggestion ending in "." or "?" read as ".." or "?.").
+const suggestionSentence = computed(() => {
+  const s = suggestion.value.trim()
+  return /[.!?…]["'”)]?$/.test(s) ? s : `${s}.`
 })
 // Typing anything (or text put in the box another way) drops it, as Claude Code does.
 watch(draft, (value) => { if (value !== '' && chat.nextSuggestion) chat.dismissNextSuggestion() })
