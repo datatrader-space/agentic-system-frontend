@@ -357,7 +357,6 @@ const shownIds = computed(() => new Set((chat.messages || []).map((m) => m && m.
 const SETTINGS_TOOLS = new Set(['WORKFLOW_SETTINGS', 'WORKFLOW_ORGANIZE'])
 const TEST_RUN_TOOL = 'WORKFLOW_TEST_RUN'
 const RUN_LOG_TOOL = 'WORKFLOW_RUN_LOG'
-const PROPOSE_TOOL = 'WORKFLOW_PROPOSE_CHANGE'
 function onBuilderFrame(msg) {
   if (msg?.type === 'workflow_proposal') {
     if (String(msg.graph_id ?? '') === String(props.graphId)) onProposal(msg)
@@ -425,49 +424,65 @@ function onRunResult(tool, raw, { quiet = false, anchor = null } = {}) {
 // A conversation opened (again): its cards come from the results recorded for it, oldest first, through the same
 // builder, so a later read of a run updates its card as it did live. A conversation the person left meanwhile is
 // not drawn; one whose results cannot be read shows no cards (its runs are in the console). Its newest proposal comes
-// back too when it is still waiting (ADM-1582: a reload dropped the card, its buttons and the ghost steps).
+// back too when a change of it is still waiting (ADM-1582: a reload dropped the card, its buttons and the ghost steps).
 async function loadSavedRuns(id) {
   testRuns.value = []
   if (!id) return
+  await Promise.all([readSavedRuns(id), restoreProposal(id)])
+}
+async function readSavedRuns(id) {
   let results = []
   try {
-    const { data } = await api.getConversationToolResults(id, [TEST_RUN_TOOL, RUN_LOG_TOOL, PROPOSE_TOOL])
+    const { data } = await api.getConversationToolResults(id, [TEST_RUN_TOOL, RUN_LOG_TOOL])
     results = Array.isArray(data?.results) ? data.results : []
   } catch { return }
   if (String(chat.conversationId ?? '') !== String(id)) return
   for (const r of results) {
-    if (r && r.output != null && r.tool !== PROPOSE_TOOL) onRunResult(r.tool, r.output, { quiet: true })
+    if (r && r.output != null) onRunResult(r.tool, r.output, { quiet: true })
   }
-  await restoreProposal(id, results)
 }
 
-// ── a proposal read again (ADM-1582) ──
-// The server records the proposal (WORKFLOW_PROPOSE_CHANGE's result: {proposal_id, operations, errors}) but not the
-// person's answer to it, which is made on this page. So the answer is kept in this browser: the id of the proposal of
-// this workflow that has nothing left waiting. Only the NEWEST proposal of the conversation is read again (a later one
-// replaces an earlier one, as it does live), only for this workflow, and not when it was answered; a change the saved
-// workflow already holds counts as accepted (useWorkflowProposal.receive, `restored`).
-const decidedKey = computed(() => `aadml.workflow.proposalDecided.${props.graphId}`)
-function readDecided() { try { return localStorage.getItem(decidedKey.value) || '' } catch { return '' } }
-function writeDecided(proposalId) {
-  try { localStorage.setItem(decidedKey.value, String(proposalId)) } catch { /* storage refused: kept for this visit */ }
-}
-watch(() => [unref(props.proposal.proposalId), pendingCount.value, hunks.value.length], ([proposalId, waiting, all]) => {
-  if (proposalId && all && !waiting) writeDecided(proposalId)
-})
-function newestProposal(results) {
-  for (let i = results.length - 1; i >= 0; i--) {
-    const r = results[i]
-    if (!r || r.tool !== PROPOSE_TOOL || r.output == null) continue
-    const out = readOutput(r.output)
-    if (!out?.proposal_id || !Array.isArray(out.operations)) continue
-    // A result that names its workflow must name this one. One that does not is this workflow's: the conversation is
-    // this workflow's builder conversation, and the tool is bound to the workflow the turn was sent from.
-    if (out.graph_id != null && String(out.graph_id) !== String(props.graphId)) continue
-    return out
+// ── the person's answer to a proposal, kept on the server (ADM-1582) ──
+// Each change's state (pending, accepted, rejected, refused) is saved for the proposal, so the answer is the same on
+// every browser and device and a reload brings back only a proposal with a change still waiting. `saved` is what the
+// server holds for the proposal on the card; a change of any state sends the whole list. One request at a time: a
+// change made while one is in flight is sent, as it then stands, when it returns. A failed save keeps the card working.
+const saved = { proposalId: null, states: '' }
+let saving = false
+function statesOf() { return hunks.value.map((h) => h.state) }
+// What the server wrote when the tool proposed: an operation with its own error (`operations[<i>]`) refused, else
+// pending (backend workflow_builder_tools.initial_decisions).
+function proposedStates(frame) {
+  const refused = new Set()
+  for (const err of Array.isArray(frame?.errors) ? frame.errors : []) {
+    const m = /^operations\[(\d+)\]$/.exec(String(err?.path || ''))
+    if (m) refused.add(Number(m[1]))
   }
-  return null
+  return (frame?.operations || []).map((_, i) => (refused.has(i) ? 'refused' : 'pending'))
 }
+function holds(proposalId, states) {
+  saved.proposalId = proposalId
+  saved.states = states.join(',')
+}
+async function saveDecisions(proposalId, states) {
+  if (saving) return
+  saving = true
+  try {
+    await api.saveWorkflowProposalDecisions(props.graphId, proposalId, states)
+    if (saved.proposalId === proposalId) saved.states = states.join(',')
+  } catch (e) {
+    console.warn('[workflow agent] the answer to the proposal could not be saved', e)
+    saving = false
+    return
+  }
+  saving = false
+  const now = statesOf()
+  if (unref(props.proposal.proposalId) === proposalId && now.join(',') !== saved.states) saveDecisions(proposalId, now)
+}
+watch(() => [unref(props.proposal.proposalId), statesOf().join(',')], ([proposalId, states]) => {
+  if (proposalId && proposalId === saved.proposalId && states !== saved.states) saveDecisions(proposalId, statesOf())
+})
+
 // The workflow's own steps must be on the canvas before the proposal is compared with them.
 function docLoaded() {
   if (!unref(props.doc?.loading)) return Promise.resolve()
@@ -475,17 +490,33 @@ function docLoaded() {
     const stop = watch(() => unref(props.doc?.loading), (loading) => { if (!loading) { stop(); resolve() } })
   })
 }
-async function restoreProposal(id, results) {
-  const out = newestProposal(results)
-  if (!out || String(out.proposal_id) === readDecided()) return
+async function restoreProposal(id) {
+  let waiting = null
+  try {
+    const { data } = await api.getWaitingWorkflowProposal(props.graphId, id)
+    waiting = data?.proposal || null
+  } catch (e) {
+    console.warn('[workflow agent] the waiting proposal could not be read', e)
+    return
+  }
+  if (!waiting?.proposal_id || !Array.isArray(waiting.operations)) return
+  if (waiting.graph_id != null && String(waiting.graph_id) !== String(props.graphId)) return
   await docLoaded()
   if (String(chat.conversationId ?? '') !== String(id)) return
-  const frame = { type: 'workflow_proposal', graph_id: String(props.graphId), proposal_id: out.proposal_id,
-    operations: out.operations, errors: Array.isArray(out.errors) ? out.errors : [] }
-  if (!(await props.proposal.receive(frame, { restored: true }))) return
+  const frame = { type: 'workflow_proposal', graph_id: String(props.graphId), proposal_id: waiting.proposal_id,
+    operations: waiting.operations, errors: Array.isArray(waiting.errors) ? waiting.errors : [] }
+  const decisions = Array.isArray(waiting.decisions) ? waiting.decisions : []
+  // Every change already answered here or in the saved workflow: the server is told, so it stops offering it.
+  const settled = (states) => {
+    if (states.join(',') === decisions.join(',')) return
+    api.saveWorkflowProposalDecisions(props.graphId, waiting.proposal_id, states)
+      .catch((e) => console.warn('[workflow agent] the answer to the proposal could not be saved', e))
+  }
+  if (!(await props.proposal.receive(frame, { restored: true, decisions, settled }))) return
+  holds(waiting.proposal_id, decisions)
   proposalAnchor.value = null
-  const waiting = hunks.value.filter((h) => h.state === 'pending').length
-  say(`${waiting} proposed change${waiting === 1 ? ' is' : 's are'} still waiting. Review them, accept or reject, then save the workflow.`)
+  const left = hunks.value.filter((h) => h.state === 'pending').length
+  say(`${left} proposed change${left === 1 ? ' is' : 's are'} still waiting. Review them, accept or reject, then save the workflow.`)
 }
 watch(() => chat.conversationId, (id, before) => {
   if (String(id ?? '') !== String(before ?? '')) loadSavedRuns(id)
@@ -497,8 +528,14 @@ const proposalAnchor = ref(null)
 const proposalPlaced = computed(() => proposalAnchor.value != null && shownIds.value.has(proposalAnchor.value))
 async function onProposal(frame) {
   emit('update:open', true)
-  const shown = await props.proposal.receive(frame)
+  // Kept the earlier proposal: the new one is saved as answered (all rejected), so a reload shows the kept one.
+  const kept = (states) => {
+    api.saveWorkflowProposalDecisions(props.graphId, frame.proposal_id, states)
+      .catch((e) => console.warn('[workflow agent] the declined proposal could not be saved', e))
+  }
+  const shown = await props.proposal.receive(frame, { kept })
   if (!shown) return
+  holds(frame.proposal_id, proposedStates(frame))
   proposalAnchor.value = currentReplyId()
   const all = hunks.value.length
   const refused = hunks.value.filter((h) => h.state === 'refused').length

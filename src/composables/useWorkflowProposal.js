@@ -5,7 +5,7 @@
 //
 //   const proposal = useWorkflowProposal(doc, history)
 //   proposal.receive(frame)            // the bar calls it on each workflow_proposal frame
-//   proposal.receive(frame, { restored: true })   // a proposal read again after a reload (ADM-1582)
+//   proposal.receive(frame, { restored: true, decisions })   // a proposal read again from the server (ADM-1582)
 //   proposal.hunks                     // [{ index, op, target: {kind, id}, mark, error, state, summary, ... }]
 //   proposal.nodeMarks / edgeMarks     // { id: 'add' | 'change' | 'remove' } for the pending hunks
 //   proposal.ghostNodes / ghostEdges   // added items not yet in the document, for the canvas to draw
@@ -468,11 +468,14 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
    * Show a new proposal. When hunks of the current one are still waiting, the person is asked first; keeping the
    * earlier one ignores the new frame. Resolves true when the new proposal is shown.
    *
-   * `restored` (ADM-1582): the proposal is read again from the conversation's recorded results after a reload. It never
-   * replaces a proposal already shown, asks nothing, and each change the document already holds counts as accepted;
-   * when none is left waiting, nothing is shown.
+   * `restored` (ADM-1582): the proposal is read again from the server after a reload. It never replaces a proposal
+   * already shown and asks nothing. `decisions` are the person's saved answers, one state per operation ('pending' |
+   * 'accepted' | 'rejected' | 'refused'): each change comes back as it was left, and a waiting change the document
+   * already holds counts as accepted. When none is left waiting, nothing is shown and `settled(states)` is called with
+   * the states as they now are, so the caller can tell the server. `kept(states)` is called when the person keeps the
+   * earlier proposal instead of this one, with this one's changes all rejected.
    */
-  async function receive(frame, { restored = false } = {}) {
+  async function receive(frame, { restored = false, decisions = null, settled = null, kept = null } = {}) {
     if (!frame || frame.type !== 'workflow_proposal' || !frame.proposal_id || !Array.isArray(frame.operations)) return false
     if (frame.proposal_id === proposalId.value) return false
     if (restored && (proposalId.value || hunks.value.length)) return false
@@ -484,7 +487,12 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
         confirmText: 'Show the new proposal',
         cancelText: 'Keep the earlier one',
       })
-      if (!ok) return false
+      if (!ok) {
+        // The person kept the earlier proposal: the new one is answered (every change rejected), so a reload brings
+        // back the one they kept, not this one.
+        if (typeof kept === 'function') kept(frame.operations.map(() => 'rejected'))
+        return false
+      }
     }
     const errors = Array.isArray(frame.errors) ? frame.errors : []
     const byOp = new Map()
@@ -524,9 +532,18 @@ export function useWorkflowProposal(doc, history, { confirm = askConfirm, notify
       return hunk
     })
     if (restored) {
+      const saved = Array.isArray(decisions) && decisions.length === list.length ? decisions : []
+      list.forEach((hunk, i) => {
+        if (hunk.state !== 'pending') return
+        if (saved[i] === 'accepted' || saved[i] === 'rejected') hunk.state = saved[i]
+        else if (saved[i] === 'refused') refuse(hunk, { code: 'refused', message: 'This change could not be applied.' })
+      })
       const state = docState()
       for (const hunk of list) if (hunk.state === 'pending' && alreadyIn(hunk, state)) hunk.state = 'accepted'
-      if (!list.some((h) => h.state === 'pending')) return false
+      if (!list.some((h) => h.state === 'pending')) {
+        if (typeof settled === 'function') settled(list.map((h) => h.state))
+        return false
+      }
     }
     placeNewSteps(frame.operations, list)
     proposalId.value = frame.proposal_id

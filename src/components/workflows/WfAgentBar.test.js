@@ -93,6 +93,9 @@ vi.mock('@/components/HITLModal.vue', async () => {
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(async () => ({ data: { first_name: 'Ada' } })),
   getConversationToolResults: vi.fn(async () => ({ data: { results: [] } })),
+  // ADM-1582: the waiting proposal and the person's answer to it, kept on the server.
+  getWaitingWorkflowProposal: vi.fn(async () => ({ data: { proposal: null } })),
+  saveWorkflowProposalDecisions: vi.fn(async () => ({ data: {} })),
   // ADM-1523: the built-in Workflow Agent the panel chats with.
   getWorkflowBuilderAgent: vi.fn(async () => ({ data: { agent_id: ids.WORKFLOW_AGENT } })),
 }))
@@ -403,7 +406,7 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     await flushPromises()
     store.current.conversationId = CHAT
     await flushPromises()
-    expect(apiMock.getConversationToolResults).toHaveBeenCalledWith(CHAT, ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG', 'WORKFLOW_PROPOSE_CHANGE'])
+    expect(apiMock.getConversationToolResults).toHaveBeenCalledWith(CHAT, ['WORKFLOW_TEST_RUN', 'WORKFLOW_RUN_LOG'])
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(1)     // the other workflow's is not drawn
     expect(wrapper.get(`[data-test="wfab-test-${KEPT_RUN}"]`).text()).toContain(`Test run #${KEPT_RUN} failed`)
     expect(wrapper.get(`[data-test="wfab-test-${KEPT_RUN}"] [data-test="wfab-test-meta"]`).text()).toBe('1 passed · 1 failed · cost $0.002')
@@ -415,13 +418,14 @@ describe('WfAgentBar, the builder\'s own parts', () => {
     expect(wrapper.findAll('[data-test^="wfab-test-open-"]')).toHaveLength(0)
   })
 
-  describe('a proposal read again after a reload (ADM-1582)', () => {
+  describe('a proposal read again after a reload, its answer kept on the server (ADM-1582)', () => {
     // The real proposal on a small workflow: one trigger. The agent proposed a step and its connection.
     const OPS = [
       { op: 'add_node', node: { id: 'n1', type: 'logic.delay', position: { x: 300, y: 0 }, data: { label: 'Wait' } } },
       { op: 'add_edge', edge: { id: 'e1', source: 't', target: 'n1' } },
     ]
-    const proposed = (id, extra = {}) => ({ tool: 'WORKFLOW_PROPOSE_CHANGE', output: JSON.stringify({ proposal_id: id, operations: OPS, errors: [], ...extra }) })
+    const waiting = (id, extra = {}) => ({ proposal_id: id, graph_id: GRAPH, operations: OPS, errors: [],
+      decisions: ['pending', 'pending'], created_at: '2026-12-17T00:00:00Z', ...extra })
     function realDoc(nodes = [{ id: 't', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} }], edges = []) {
       const clone = (v) => JSON.parse(JSON.stringify(v))
       return {
@@ -430,20 +434,28 @@ describe('WfAgentBar, the builder\'s own parts', () => {
         toEditableNode: (n) => ({ id: n.id, type: n.type, position: { ...(n.position || { x: 0, y: 0 }) }, data: clone(n.data || {}) }),
       }
     }
-    async function openWith(results, doc = realDoc()) {
+    async function openWith(proposalOnServer, doc = realDoc()) {
       const { useWorkflowProposal } = await import('@/composables/useWorkflowProposal')
       const history = { run: vi.fn(), undo: vi.fn(), canUndo: ref(false), undoLabel: ref('') }
       const proposal = useWorkflowProposal(doc, history, { confirm: vi.fn(async () => true), notify: { error: vi.fn(), warning: vi.fn() } })
-      apiMock.getConversationToolResults.mockResolvedValueOnce({ data: { results } })
+      apiMock.getWaitingWorkflowProposal.mockResolvedValueOnce({ data: { proposal: proposalOnServer } })
       const { wrapper } = mountBar({ proposal, doc, history })
       await flushPromises()
       store.current.conversationId = CHAT
       await flushPromises()
       return { wrapper, proposal }
     }
+    // The answer is the server's: no key of this browser holds it (it once did: aadml.workflow.proposalDecided.<id>).
+    const proposalKeys = () => Object.keys(localStorage).filter((k) => k.toLowerCase().includes('proposal'))
+    beforeEach(() => {
+      apiMock.getWaitingWorkflowProposal.mockClear()
+      apiMock.saveWorkflowProposalDecisions.mockReset()
+      apiMock.saveWorkflowProposalDecisions.mockImplementation(async () => ({ data: {} }))
+    })
 
-    it('shows the newest proposal still waiting: the card, its changes and the ghost steps', async () => {
-      const { wrapper, proposal } = await openWith([proposed('wfp_old'), proposed('wfp_new')])
+    it('asks the server for this workflow and chat, and shows the waiting proposal: the card, its changes and the ghost steps', async () => {
+      const { wrapper, proposal } = await openWith(waiting('wfp_new'))
+      expect(apiMock.getWaitingWorkflowProposal).toHaveBeenCalledWith(GRAPH, CHAT)
       expect(proposal.proposalId.value).toBe('wfp_new')
       expect(wrapper.findAll('[data-test="wfab-proposal"]')).toHaveLength(1)
       expect(wrapper.find('[data-test="wfab-accept-all"]').exists()).toBe(true)
@@ -451,35 +463,100 @@ describe('WfAgentBar, the builder\'s own parts', () => {
       expect(wrapper.findAll('[data-test^="wfab-hunk-"]')).toHaveLength(2)
       expect(proposal.ghostNodes.value.map((n) => n.id)).toEqual(['n1'])
       expect(wrapper.get('[data-test="wfab-pending-count"]').text()).toBe('2 waiting')
+      expect(apiMock.saveWorkflowProposalDecisions).not.toHaveBeenCalled()     // nothing changed: nothing sent
     })
 
-    it('shows nothing for a proposal answered in this browser (rejected), nor an older one', async () => {
-      localStorage.setItem(`aadml.workflow.proposalDecided.${GRAPH}`, 'wfp_new')
-      const { wrapper, proposal } = await openWith([proposed('wfp_old'), proposed('wfp_new')])
+    it('brings each change back as it was answered on another browser', async () => {
+      const { wrapper, proposal } = await openWith(waiting('wfp_new', { decisions: ['rejected', 'pending'] }))
+      expect(proposal.hunks.value.map((h) => h.state)).toEqual(['rejected', 'pending'])
+      expect(proposal.ghostNodes.value).toEqual([])                            // the rejected step is not drawn
+      expect(wrapper.get('[data-test="wfab-pending-count"]').text()).toBe('1 waiting')
+      expect(proposalKeys()).toEqual([])                                       // nothing kept in this browser
+    })
+
+    it('a change the server saved as refused comes back refused, with a reason', async () => {
+      const { proposal } = await openWith(waiting('wfp_new', { decisions: ['pending', 'refused'] }))
+      expect(proposal.hunks.value.map((h) => h.state)).toEqual(['pending', 'refused'])
+      expect(proposal.hunks.value[1].error.message).toBeTruthy()
+    })
+
+    it('shows nothing when the server has no waiting proposal, or it cannot be read', async () => {
+      const { wrapper, proposal } = await openWith(null)
       expect(proposal.hunks.value).toEqual([])
       expect(wrapper.find('[data-test="wfab-proposal"]').exists()).toBe(false)
-      expect(wrapper.find('[data-test="wfab-pending-count"]').exists()).toBe(false)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      apiMock.getWaitingWorkflowProposal.mockRejectedValueOnce(new Error('offline'))
+      store.current.conversationId = OTHER_CHAT
+      await flushPromises()
+      expect(wrapper.find('[data-test="wfab-proposal"]').exists()).toBe(false)
+      expect(warn).toHaveBeenCalled()
+      warn.mockRestore()
     })
 
-    it('shows nothing for a proposal accepted and saved: the workflow already holds its changes', async () => {
+    it('shows nothing for a proposal accepted and saved, and tells the server it is answered', async () => {
       const doc = realDoc(
         [{ id: 't', type: 'trigger.manual', position: { x: 0, y: 0 }, data: {} }, { id: 'n1', type: 'logic.delay', position: { x: 300, y: 0 }, data: { label: 'Wait' } }],
         [{ id: 'e1', source: 't', target: 'n1' }])
-      const { wrapper, proposal } = await openWith([proposed('wfp_new')], doc)
+      const { wrapper, proposal } = await openWith(waiting('wfp_new'), doc)
       expect(proposal.hunks.value).toEqual([])
       expect(wrapper.find('[data-test="wfab-proposal"]').exists()).toBe(false)
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenCalledWith(GRAPH, 'wfp_new', ['accepted', 'accepted'])
     })
 
     it('shows nothing for a proposal of another workflow', async () => {
-      const { wrapper } = await openWith([proposed('wfp_new', { graph_id: OTHER_GRAPH })])
+      const { wrapper } = await openWith(waiting('wfp_new', { graph_id: OTHER_GRAPH }))
       expect(wrapper.find('[data-test="wfab-proposal"]').exists()).toBe(false)
     })
 
-    it('keeps the answer once nothing is left waiting, so a reload does not bring it back', async () => {
-      const { wrapper } = await openWith([proposed('wfp_new')])
+    it('saves every answer on the server: one change, then the rest', async () => {
+      const { wrapper } = await openWith(waiting('wfp_new'))
       await wrapper.get('[data-test="wfab-reject-all"]').trigger('click')
       await flushPromises()
-      expect(localStorage.getItem(`aadml.workflow.proposalDecided.${GRAPH}`)).toBe('wfp_new')
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenCalledTimes(1)
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenLastCalledWith(GRAPH, 'wfp_new', ['rejected', 'rejected'])
+      expect(proposalKeys()).toEqual([])
+    })
+
+    it('a change made while a save is in flight is sent, as it then stands, when that save returns', async () => {
+      const { proposal } = await openWith(waiting('wfp_new'))
+      let release
+      apiMock.saveWorkflowProposalDecisions.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+      proposal.reject(1)
+      await flushPromises()
+      proposal.reject(0)
+      await flushPromises()
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenCalledTimes(1)
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenLastCalledWith(GRAPH, 'wfp_new', ['pending', 'rejected'])
+      release({ data: {} })
+      await flushPromises()
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenCalledTimes(2)
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenLastCalledWith(GRAPH, 'wfp_new', ['rejected', 'rejected'])
+    })
+
+    it('a failed save keeps the card working and is retried with the next change', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { wrapper, proposal } = await openWith(waiting('wfp_new'))
+      apiMock.saveWorkflowProposalDecisions.mockRejectedValueOnce(new Error('offline'))
+      proposal.reject(1)
+      await flushPromises()
+      expect(warn).toHaveBeenCalled()
+      expect(wrapper.get('[data-test="wfab-pending-count"]').text()).toBe('1 waiting')
+      proposal.reject(0)
+      await flushPromises()
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenLastCalledWith(GRAPH, 'wfp_new', ['rejected', 'rejected'])
+      warn.mockRestore()
+    })
+
+    it('a live proposal is saved from what the server wrote: only a change of state is sent', async () => {
+      const { proposal } = await openWith(null)
+      store.current.surfaceHandler({ type: 'workflow_proposal', graph_id: GRAPH, proposal_id: 'wfp_live', operations: OPS,
+        errors: [{ node_id: '', path: 'operations[1]', code: 'operation.invalid', message: 'No.' }] })
+      await flushPromises()
+      expect(proposal.hunks.value.map((h) => h.state)).toEqual(['pending', 'refused'])
+      expect(apiMock.saveWorkflowProposalDecisions).not.toHaveBeenCalled()    // the server already holds these
+      proposal.reject(0)
+      await flushPromises()
+      expect(apiMock.saveWorkflowProposalDecisions).toHaveBeenCalledWith(GRAPH, 'wfp_live', ['rejected', 'refused'])
     })
   })
 

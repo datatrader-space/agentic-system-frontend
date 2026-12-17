@@ -1581,6 +1581,11 @@ export default {
   // What runs the workflow now (ADM-1351 phase 4), read before publishing: { workflow, items: [{ kind, id, name, state,
   // version }], counts, not_shown, total, confirm, message, notes }. The view right; 404 for anyone else.
   getWorkflowGraphImpact: (id) => api.get(`/workflow-graphs/${id}/impact/`),
+  // ADM-1582: the Workflow Agent's newest proposal still waiting for the person, and their answer to each change.
+  getWaitingWorkflowProposal: (id, conversationId) =>
+    api.get(`/workflow-graphs/${id}/proposals/waiting/`, { params: { conversation: conversationId }, noCache: true }),
+  saveWorkflowProposalDecisions: (id, proposalId, decisions) =>
+    api.post(`/workflow-graphs/${id}/proposals/${proposalId}/decision/`, { decisions }),
   getWorkflowMcpCatalog: () => api.get('/workflow-graphs/mcp-catalog/'),
   // The step picker's apps (ADM-1413, plan §9.2): { apps: [{ key, name, kind, icon, logo_url, connected, connect,
   // category, popularity, sections: [{ title, actions: [{ tool, label, description, approval_required, kind,

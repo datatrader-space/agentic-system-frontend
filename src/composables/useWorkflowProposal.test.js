@@ -370,6 +370,21 @@ describe('useWorkflowProposal', () => {
     expect(notify.error).toHaveBeenCalled()
   })
 
+  it('keeping the earlier proposal answers the new one as all rejected (so a reload shows the kept one)', async () => {
+    const confirm = vi.fn(async () => false)
+    const { proposal } = setup({ confirm })
+    const kept = vi.fn()
+    await proposal.receive(frame([{ op: 'update_node', id: 'a', data: { label: 'one' } }], [], 'wfp_1'), { kept })
+    expect(kept).not.toHaveBeenCalled()
+    const two = [{ op: 'remove_node', id: 'c' }, { op: 'remove_edge', id: 'e1' }]
+    expect(await proposal.receive(frame(two, [], 'wfp_2'), { kept })).toBe(false)
+    expect(kept).toHaveBeenCalledWith(['rejected', 'rejected'])
+    // The same proposal sent again is not a "keep": nothing is answered for it.
+    kept.mockClear()
+    expect(await proposal.receive(frame([], [], 'wfp_1'), { kept })).toBe(false)
+    expect(kept).not.toHaveBeenCalled()
+  })
+
   it('a new proposal replaces the pending one only when the person agrees', async () => {
     const confirm = vi.fn(async () => false)
     const { proposal } = setup({ confirm })
